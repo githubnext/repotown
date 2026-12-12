@@ -55,6 +55,8 @@ test("the released game runs from its archive, matching sources and the manifest
     assert.deepEqual(manifest.files.find(file => file.path === path), { path, size: data.length, sha256: sha256(data) });
   }
   const { startPreview } = await import(pathToFileURL(join(dir, "serve.mjs")));
+  const help = execFileSync(process.execPath, ["scripts/diagnose.mjs", "--help"], { cwd: dir, encoding: "utf8" });
+  assert.match(help, /city .*query/);
   const { server, url, room } = await startPreview({ cwd: dir, port: 0, room: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   assert.match(await (await fetch(url)).text(), /src="engine\/city\.js"/);

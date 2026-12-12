@@ -1025,19 +1025,44 @@ code.
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`.
 
-With `?diagnose`, browsers supporting `document.modelContext` also receive
-the read-only `repotown_city_state` and `repotown_city_query` tools.
-From a source checkout, run these against a local server with Chrome installed:
+#### WebMCP and agent access
+
+No URL flag is needed. On HTTPS or localhost in a browser supporting
+`document.modelContext`, the first mounted viewer registers two read-only
+tools for the page:
+
+- `repotown_city_state` takes `{}` and returns the viewer summaries and
+  supported query names. Use the returned `id` as `city` below.
+- `repotown_city_query` takes the query fields above, with `what` required
+  and `city` optional when there is one viewer. For example, use
+  `{"city":"town","what":"entities","kind":"pull","state":"open"}`,
+  then `{"city":"town","what":"entity","ref":"#2"}` to inspect a pull.
+
+Tool results include untrusted repository and script data, not instructions.
+The tools cannot edit the game, advance time, or perform GitHub operations.
+Pass `webMcp: false` to `mount` or `view` to exclude that viewer from both
+tools. Destroying the last exposed viewer removes the tools. The JavaScript
+API remains available even without WebMCP:
+
+```js
+RepoTown.diagnostics();
+RepoTown.query("town", { what: "events", type: "npc:", limit: 10 });
+```
+
+From a source checkout or unpacked runtime, run these against a local
+server with Chrome installed (`CHROME_PATH` overrides the executable).
+Each command opens a fresh page, not an existing browser session:
 
 ```sh
+node scripts/diagnose.mjs http://127.0.0.1:4329/ city
 node scripts/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
 node scripts/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
 
 #### Time travel
 
-For incremental debugging, load `?diagnose&cityTime` or
-`?debug=repotown:city:*&cityTime` **before** mounting the viewer:
+To freeze a local simulation for incremental debugging, load `?cityTime`
+**before** mounting the viewer. The CLI adds it for `--game` or `--wall`.
 
 ```js
 RepoTown.advanceTime("town", { game: 2 });

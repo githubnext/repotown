@@ -10,6 +10,7 @@ const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "screenshot"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
+const registrations = new WeakMap();
 let serial = 0;
 
 const r3 = n => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 1000) / 1000 : n ?? null);
@@ -39,15 +40,18 @@ function plain(value, depth = 0) {
  * with live getters, and calls untrack(id) on destroy. The id is options.id or city-<n>.
  */
 function track(source) {
-  let id = String(source.id || `city-${++serial}`);
-  if (cities.has(id)) id = `${id}#${++serial}`;
+  const base = String(source.id || `city-${++serial}`);
+  let id = base;
+  while (cities.has(id)) id = `${base}#${++serial}`;
   const events = [];
   const world = source.world;
   const off = world.on("*", event => {
     events.push({ t: r3(world.time), frame: world.frame, event });
     if (events.length > MAX_EVENTS) events.shift();
   });
-  cities.set(id, { ...source, id, events, off });
+  const entry = { ...source, id, events, off };
+  cities.set(id, entry);
+  if (source.webMcp) entry.unregister = expose(entry);
   return id;
 }
 function untrack(id) {
@@ -55,6 +59,7 @@ function untrack(id) {
   if (!entry) return;
   entry.off?.();
   cities.delete(id);
+  entry.unregister?.();
 }
 
 const gameId = world => (typeof world.game === "string" ? world.game : world.game?.id ?? null);
@@ -112,20 +117,20 @@ function entityDetail(world, e) {
   return out;
 }
 
-function cityOf(id) {
+function cityOf(id, registry = cities) {
   if (id == null || id === "") {
-    if (cities.size === 1) return [...cities.values()][0];
-    if (!cities.size) bad("no city is live on this page; mount a city first");
-    bad(`${cities.size} cities are live; name one of ${[...cities.keys()].join(", ")}`);
+    if (registry.size === 1) return [...registry.values()][0];
+    if (!registry.size) bad("no city is live on this page; mount a city first");
+    bad(`${registry.size} cities are live; name one of ${[...registry.keys()].join(", ")}`);
   }
-  const entry = cities.get(String(id)) || cities.get(String(id).replace(/^#/, ""));
-  return entry || bad(`unknown city ${id}; live cities: ${[...cities.keys()].join(", ") || "none"}`);
+  const entry = registry.get(String(id)) || registry.get(String(id).replace(/^#/, ""));
+  return entry || bad(`unknown city ${id}; live cities: ${[...registry.keys()].join(", ") || "none"}`);
 }
 
 // Separate from query(): WebMCP's read-only tools must never drive the clock.
 function advanceTime(id, delta) {
   const entry = cityOf(id);
-  if (entry.wallTime?.() == null) bad("time travel requires ?diagnose&cityTime or ?debug&cityTime on a local simulation without a room, live source, external world or playlist");
+  if (entry.wallTime?.() == null) bad("time travel requires ?cityTime on a local simulation without a room, live source, external world, picker or playlist");
   const keys = delta && typeof delta === "object" ? Object.keys(delta) : [];
   const [unit] = keys;
   if (keys.length !== 1 || !["wall", "game"].includes(unit)) bad("pass exactly one of { wall: seconds } or { game: seconds }");
@@ -142,12 +147,16 @@ function advanceTime(id, delta) {
  * @param {string | {what?: string, limit?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string}} [q]
  */
 function query(id, q = {}) {
+  return read(cityOf(id), q);
+}
+
+function read(entry, q) {
   if (typeof q === "string") q = { what: q };
   if (!q || typeof q !== "object" || Array.isArray(q)) bad("pass a query object such as { what: \"npcs\" }");
   const what = q.what ?? "state";
   if (!QUERIES.includes(what)) bad(`what must be one of ${QUERIES.join(", ")}`);
   if (what === "npcs" && q.state != null && !Object.hasOwn(NPC_STATES, q.state)) bad(`npcs state must be one of ${Object.keys(NPC_STATES).join(", ")}`);
-  const entry = cityOf(id), { world } = entry, model = world.model, limit = limitOf(q.limit);
+  const { world } = entry, model = world.model, limit = limitOf(q.limit);
   const page = list => ({ total: list.length, ...(list.length > limit && { more: list.length - limit }), items: list.slice(0, limit) });
   switch (what) {
     case "screenshot": {
@@ -179,7 +188,7 @@ function query(id, q = {}) {
       return { city: entry.id, time: r3(world.time), ...page(entry.events.filter(({ event }) => (!q.type || event.type === q.type || (q.type.endsWith(":") && event.type.startsWith(q.type)))
         && matches(q.match, event.type, event.id, event.lot, event.message, event.text)).slice().reverse().map(({ t, frame, event }) => ({ t, frame, ...plain(event) }))) };
     case "errors":
-      return { city: entry.id, ...page(world.errors.map(plain).filter(e => matches(q.match, e.id, e.script, e.message, e.event))) };
+      return { city: entry.id, ...page(world.errors.map(error => plain(error)).filter(e => matches(q.match, e.id, e.script, e.message, e.event))) };
     case "economy":
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
   }
@@ -187,36 +196,96 @@ function query(id, q = {}) {
 
 /** @param {{ within?: Node }} [options] */
 function diagnostics({ within } = {}) {
-  const list = [...cities.values()].filter(c => !within || within.contains(c.el));
-  return { version: 1, cities: list.map(summary), queries: QUERIES };
+  return describe([...cities.values()].filter(c => !within || within.contains(c.el)));
 }
 
-// Diagnostic pages only. Tools can inspect the simulation but cannot drive the clock.
-const context = globalThis.document?.modelContext;
-if (typeof context?.registerTool === "function" && new URLSearchParams(globalThis.location?.search).has("diagnose")) {
+function describe(entries) {
+  return { version: 1, cities: Array.from(entries, summary), queries: QUERIES };
+}
+
+// Share one pair of tools per document, without exposing other viewers in the host page.
+function expose(entry) {
+  const context = entry.el.ownerDocument.modelContext;
+  if (typeof context?.registerTool !== "function") return;
+  let registration = registrations.get(context);
+  if (!registration) {
+    registration = { viewers: new Map(), controller: new AbortController() };
+    registrations.set(context, registration);
+  }
+  const { viewers, controller } = registration;
+  viewers.set(entry.id, entry);
+  if (viewers.size === 1) {
+    registerTools(context, viewers, controller.signal)
+      .catch(error => console.warn("RepoTown: WebMCP discovery unavailable", error));
+  }
+  return () => {
+    viewers.delete(entry.id);
+    if (viewers.size) return;
+    registrations.delete(context);
+    controller.abort();
+  };
+}
+
+// Browsers can pass arguments through without validating the advertised schema.
+function checkInput(input, { properties, required }) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) bad("expected an input object");
+  for (const key of required) if (!Object.hasOwn(input, key)) bad(`missing ${key}`);
+  for (const [key, value] of Object.entries(input)) {
+    if (!Object.hasOwn(properties, key)) bad(`unknown argument ${key}`);
+    const { type, minimum, maximum } = properties[key];
+    if (type === "integer") {
+      if (!Number.isInteger(value) || value < minimum || value > maximum) bad(`${key} must be an integer from ${minimum} to ${maximum}`);
+    } else if (typeof value !== "string") bad(`${key} must be a string`);
+  }
+}
+
+/**
+ * @param {NonNullable<Document["modelContext"]>} context
+ * @param {AbortSignal} signal
+ */
+async function registerTools(context, viewers, signal) {
   const annotations = { readOnlyHint: true, untrustedContentHint: true };
-  const string = { type: "string" };
+  const schema = (properties = {}, required = []) => ({ type: "object", properties, required, additionalProperties: false });
   const tools = [
     {
-      name: "repotown_city_state", description: "List mounted RepoTown games, clocks, counts, selections and vital signs.",
-      inputSchema: { type: "object", properties: {} }, annotations,
-      execute: async () => diagnostics(),
+      name: "repotown_city_state",
+      description: "List mounted RepoTown games, viewer ids, clocks, NPC, building and error counts, selections, vital signs and available queries.",
+      inputSchema: schema(),
+      run: () => describe(viewers.values()),
     },
     {
-      name: "repotown_city_query", description: "Inspect a RepoTown simulation, its entities, NPCs, events, errors, economy or map screenshot.",
-      inputSchema: { type: "object", required: ["what"], properties: {
+      name: "repotown_city_query",
+      description: "Inspect a running RepoTown game without advancing it. Read state, NPCs, buildings, recent events (newest first), script errors, economy or a screenshot (map and labels as a PNG dataUrl).",
+      inputSchema: schema({
         what: { type: "string", enum: QUERIES },
-        city: { type: "string", description: "Viewer id; optional if there is only one viewer." },
-        ref: { type: "string", description: "Entity or NPC id, or a GitHub reference such as #12." },
-        kind: string, state: string, script: string, type: string, match: string,
-        limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
-      } }, annotations,
-      execute: async ({ city, ...input }) => query(city, input),
+        city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },
+        ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12)." },
+        kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
+        state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },
+        script: { type: "string", description: "NPC script name for npcs." },
+        type: { type: "string", description: "Event type such as npc:arrived or a prefix ending in a colon, e.g. npc:." },
+        match: { type: "string", description: "Case-insensitive substring of a list item's id, label or message." },
+        limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },
+      }, ["what"]),
+      run: ({ city = null, ...input }) => read(cityOf(city, viewers), input),
     },
   ];
-  const registration = Promise.all(tools.map(async tool => context.registerTool(tool)))
-    .catch(error => console.error("RepoTown diagnostic tools unavailable:", error));
-  context.waitForToolsUntil?.(registration);
+  const ready = Promise.all(tools.map(async ({ run, ...tool }) => {
+    try {
+      await context.registerTool({
+        ...tool, annotations,
+        async execute(input = {}, request) {
+          signal.throwIfAborted();
+          request?.signal?.throwIfAborted();
+          checkInput(input, tool.inputSchema);
+          return run(input);
+        },
+      }, { signal });
+    } catch (error) {
+      if (!signal.aborted) console.warn(`RepoTown: could not register WebMCP tool "${tool.name}"`, error);
+    }
+  }));
+  context.waitForToolsUntil?.(ready);
 }
 
 module.exports = { track, untrack, query, diagnostics, advanceTime, QUERIES };
