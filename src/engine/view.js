@@ -77,11 +77,13 @@ function view(container, input, options = {}) {
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
   const SVG = "http://www.w3.org/2000/svg";
-  // An inline Octicon in the given colour; decorative, so the adjacent text always carries the meaning.
+  // Inline Octicons and engine marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
     const svg = doc.createElementNS(SVG, "svg");
     for (const [k, v] of [["class", "ccity-oct"], ["viewBox", "0 0 24 24"], ["width", "14"], ["height", "14"], ["fill", color], ["aria-hidden", "true"], ["focusable", "false"]]) svg.setAttribute(k, v);
-    for (const d of OCTICONS[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
+    const mark = icons[name];
+    if (mark) svg.setAttribute("fill-rule", "evenodd");
+    for (const d of mark ?? OCTICONS[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
     return svg;
   };
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run

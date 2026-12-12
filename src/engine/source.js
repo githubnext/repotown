@@ -9,7 +9,7 @@
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
 import { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
-import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME } from "./workflow.js";
+import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports } from "./workflow.js";
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];
@@ -342,6 +342,10 @@ function checkSource(parsed, spec) {
     };
     if (base.engine && !wf.engine && entries("engine").some(i => i.key !== "id"))
       throw error("engine: remove its extra settings on GitHub before clearing the engine");
+    if (wf.engine !== base.engine && engineImports(wf.engine, wf.imports).length > wf.imports.length) {
+      if (parsed.locked.imports) throw error(`${parsed.locked.imports}: cannot add the engine import`);
+      if (wf.imports.length >= MAX_IMPORTS) throw error("imports: make room for the engine import first");
+    }
     if (wf.permissions.some(id => !base.permissions.includes(id))) {
       for (const it of entries("permissions")) if (wf.permissions.includes(it.key) && !base.permissions.includes(it.key))
         throw error(`permissions: ${it.key}: kept as written, cannot add a second scope`);
@@ -480,6 +484,7 @@ function writeSection(kind, key, sec, next, base, ctx) {
  */
 function renderSource(parsed, spec, ctx = {}) {
   const next = checkSource(parsed, spec), base = parsed.spec, { kind, doc } = parsed;
+  if (kind === "agent" && next.engine !== base.engine) next.imports = engineImports(next.engine, next.imports);
   const changed = Object.keys(next).filter(k => k === "imports" ? JSON.stringify(next[k]) !== JSON.stringify(base[k]) : !same(next[k], base[k]));
   if (!changed.length) return parsed.text;
   const secs = doc.secs.map(s => ({ ...s }));

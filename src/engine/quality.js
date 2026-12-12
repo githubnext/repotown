@@ -2,11 +2,13 @@
 // developer mascot, draws the health of the floors it builds from its own distribution: a normal around its mean
 // with its spread, clamped to 5..100. Games may retune producers with the quality option (data only).
 import { fail, isObject } from "./util.js";
-import { ENGINES, AVATARS } from "./catalog.js";
+import { ENGINES, DECLARATIVE_ENGINES, AVATARS } from "./catalog.js";
 
 const PRODUCERS = [...ENGINES, ...AVATARS];
 // Illustrative defaults, not measurements: steady producers have a small spread, experimental ones a wide one.
+const DEFAULT_QUALITY = Object.freeze({ mean: 70, spread: 15 });
 const QUALITY = Object.freeze({
+  ...Object.fromEntries(Object.keys(DECLARATIVE_ENGINES).map(id => [id, DEFAULT_QUALITY])),
   copilot: Object.freeze({ mean: 78, spread: 12 }),
   claude: Object.freeze({ mean: 80, spread: 10 }),
   codex: Object.freeze({ mean: 75, spread: 14 }),
@@ -36,7 +38,7 @@ function defineQuality(input) {
 
 /** Samples the health of one floor built by producer, with rng() uniform in [0, 1). */
 function sampleHealth(table, producer, rng) {
-  const q = table[producer] || { mean: 70, spread: 15 };
+  const q = table[producer] || DEFAULT_QUALITY;
   // Box-Muller: one standard normal draw.
   const u = Math.max(1e-9, rng()), v = rng(), n = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   return Math.round(Math.min(100, Math.max(5, q.mean + q.spread * n)));
