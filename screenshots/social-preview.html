@@ -27,9 +27,8 @@
   const frame = document.querySelector("iframe");
   await new Promise(r => frame.addEventListener("load", r, { once: true }));
   const game = frame.contentWindow;
-  // Let the demo populate the town, then freeze it without the game UI.
+  // Let the demo populate the town, then hide the game UI.
   await wait(7000);
-  game.town.viewer.pause(true);
   const style = game.document.createElement("style");
   style.textContent = "body > :not(main), main footer, .ccity-hud, .ccity-foot, .ccity-tip, .ccity-build, .ccity dialog { display:none !important }";
   game.document.head.append(style);

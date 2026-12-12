@@ -12,7 +12,8 @@ window.citySim = citySim;
 (() => {
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
-  const theme = /** @type {HTMLSelectElement} */ (document.querySelector("#theme"));
+  const themes = menu.querySelector("#theme");
+  let theme = "night";
   class MissingLevelError extends Error {}
   let startupError;
   button.addEventListener("click", () => {
@@ -88,9 +89,9 @@ window.citySim = citySim;
     showSettings();
     settings.showModal();
   }
-  document.querySelector("#open-settings").addEventListener("click", openSettings);
   const revision = RepoTown.commit || RepoTown.release?.tag;
   const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
+  source.prepend(octiconSvg(document, OCTICONS.code, "currentColor"));
   source.href = `https://github.com/githubnext/repotown${revision ? `/commit/${revision}` : ""}`;
   source.target = "_blank";
   source.rel = "noopener noreferrer";
@@ -110,7 +111,7 @@ window.citySim = citySim;
     failure.querySelector("pre").textContent = error.message;
     for (const link of failure.querySelectorAll("a")) {
       const query = new URLSearchParams(link.getAttribute("href"));
-      if (theme.selectedIndex > 0) query.set("theme", theme.value);
+      if (theme !== "night") query.set("theme", theme);
       link.setAttribute("href", `?${query}`);
     }
     const main = document.querySelector("main");
@@ -153,11 +154,10 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
     const params = new URLSearchParams(location.search);
-    const palette = params.get("theme");
-    if (Object.hasOwn(citySim.skins, palette)) theme.value = palette;
-    citySim.skin(theme.value);
+    const requested = params.get("theme");
+    if (Object.hasOwn(citySim.skins, requested)) theme = requested;
+    citySim.skin(theme);
     const clover = localKey("clover"), modelsKey = localKey("models");
     const configured = params.has("config");
     const creative = params.has("creative");
@@ -210,7 +210,7 @@ window.citySim = citySim;
         const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
-      return { data: citySim.snapshot, game: citySim.game, paused: admission, islands: !admission && !params.has("demo") && islands };
+      return { data: citySim.snapshot, game: citySim.game, islands: !admission && !params.has("demo") && islands };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
@@ -252,11 +252,26 @@ window.citySim = citySim;
         location.search = query.toString();
       };
     }
-    theme.onchange = () => { citySim.skin(theme.value); showLevels(); };
+    const themeIcons = {
+      night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
+      contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
+    };
+    for (const [name, palette] of Object.entries(citySim.skins)) {
+      const label = document.createElement("label"), input = document.createElement("input");
+      label.title = palette.title;
+      input.type = "radio";
+      input.name = "theme";
+      input.value = name;
+      input.checked = name === theme;
+      input.setAttribute("aria-label", palette.title);
+      input.onchange = () => { theme = name; citySim.skin(theme); showLevels(); };
+      label.append(input, octiconSvg(document, themeIcons[name], "currentColor"));
+      themes.append(label);
+    }
     /** @type {HTMLButtonElement} */
     let goal;
     function showLevels() {
-      document.getElementById("creative").setAttribute("href", theme.selectedIndex > 0 ? `?creative&theme=${encodeURIComponent(theme.value)}` : "?creative");
+      document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -265,7 +280,7 @@ window.citySim = citySim;
         else if (blockedBy) row.setAttribute("aria-disabled", "true");
         else {
           const query = new URLSearchParams({ level: level.id });
-          if (theme.selectedIndex > 0) query.set("theme", theme.value);
+          if (theme !== "night") query.set("theme", theme);
           row.setAttribute("href", `?${query}`);
         }
         const progress = `${level.count}/${level.metric.target}`;
@@ -316,10 +331,6 @@ window.citySim = citySim;
         }
         dialog.close();
         const viewer = window.town.viewer;
-        // Reduced motion stops the viewer's clock. Resolve the finite task without animating it.
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          for (let i = 0; i < 30 / viewer.world.game.step && mission.busy; i++) viewer.world.step();
-        }
         viewer.sync();
         viewer.select(null);
         showLevels();
@@ -396,7 +407,7 @@ window.citySim = citySim;
       if (options.game === citySim.game && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
-          if (!viewer.isPaused() && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
+          if (!document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
         }, 2400);
       } else if (steps) {
         let step = 0;

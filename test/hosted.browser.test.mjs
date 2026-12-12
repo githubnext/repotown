@@ -79,7 +79,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   ready = loaded();
   await evaluate("document.querySelector('#levels a').click()");
   await ready;
-  assert.equal(await evaluate("!document.querySelector('main').inert && !town.viewer.isPaused()"), true);
+  assert.equal(await evaluate("!document.querySelector('main').inert && !!document.querySelector('.level')"), true);
   assert.equal(await evaluate("!!document.querySelector('canvas.ccity-gl') && document.querySelector('canvas.ccity-gl').width > 0"), true);
   assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.json()).then(s => s.user.id)`), 42);
   assert.equal(await evaluate("document.cookie.includes('repotown-session')"), false);

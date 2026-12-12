@@ -274,7 +274,7 @@ function view(container, input, options = {}) {
     h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
-    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
+    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
@@ -313,7 +313,7 @@ function view(container, input, options = {}) {
     && !live && !options.world && options.playlist == null && !options.picker;
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
-  let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
+  let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let tooltipPreview = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
@@ -759,34 +759,30 @@ function view(container, input, options = {}) {
     if (destroyed) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
-      const p = clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
+      const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
-    if (!manual && !paused && active && !still) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
+    if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion) sync();
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (!manual && !destroyed && (motion || growing || (active && !paused && !still) || flash.size || (beacon && !still))) schedule();
+    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(unit, seconds) {
+  function advanceTime(seconds) {
     if (!active) fail("time travel requires an active city");
-    const end = wall + seconds;
-    if (unit === "game" || (!paused && !reducedMotion())) {
-      // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
-      const step = world.game.step, from = wall, fraction = world.alpha;
-      let elapsed = 0;
-      for (let i = 1; elapsed < seconds; i++) {
-        const next = Math.min(seconds, (i - fraction) * step);
-        wall = from + next;
-        world.advance(next - elapsed);
-        elapsed = next;
-      }
-      simTime += seconds;
+    // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
+    const step = world.game.step, from = wall, fraction = world.alpha;
+    let elapsed = 0;
+    for (let i = 1; elapsed < seconds; i++) {
+      const next = Math.min(seconds, (i - fraction) * step);
+      wall = from + next;
+      world.advance(next - elapsed);
+      elapsed = next;
     }
-    wall = end;
+    simTime += seconds;
     win.cancelAnimationFrame(frame);
     render();
   }
@@ -1241,7 +1237,7 @@ function view(container, input, options = {}) {
     const events = model.events;
     ticker.hidden = !events.length;
     if (!events.length) return;
-    if (!still && active && !paused && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
+    if (!still && active && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
     else if (tickerAt && now - tickerAt <= 6 && ticker.dataset.index === String(tickerIndex)) return;
     if (!tickerAt) tickerAt = now;
     const e = events[tickerIndex];
@@ -1529,8 +1525,6 @@ function view(container, input, options = {}) {
     Object.assign(camera, saved);
     moveTo(target);
     beacon = { id: e.id, at: clock() };
-    // Reduced motion draws no frames on its own, so repaint once the steady ring is due to go.
-    if (reducedMotion()) win.setTimeout(schedule, BEACON * 1000 + 50);
     schedule();
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
@@ -1658,15 +1652,14 @@ function view(container, input, options = {}) {
     path.setAttribute("d", d);
     if (mirror) path.setAttribute("transform", "translate(24 0) scale(-1 1)");
     svg.appendChild(path);
-    button(svg, hint, action).classList.add("ccity-camera-icon");
+    button(svg, hint, action).classList.add("ccity-bar-icon");
   };
   const arrow = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
   iconButton(arrow, "Rotate left (Shift+R)", () => rotate(-1));
   iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
   iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
   iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
-  button("Fit", "Fit the city (0)", () => fit());
-  const pauseButton = button("Pause", "Pause the simulation (P)", () => pause(!paused));
+  button(octicon("focus-center", "currentColor"), "Fit the city (0)", fit).classList.add("ccity-bar-icon");
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
@@ -1849,22 +1842,27 @@ function view(container, input, options = {}) {
     editor?.close();
     return permit.open(target);
   }
-  function toggleSound(value = sound?.muted) {
-    if (!sound) return false;
-    if (!!value === sound.muted) sound.mute(!value);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
-    return !sound.muted;
-  }
-  const soundButton = sound && button("\u266A", "Sound (M)", () => toggleSound());
-  if (sound) {
-    sound.attach(world).hold(paused).active(active);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
-  }
   const native = options.nativeFullscreen && doc.fullscreenEnabled;
   const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
   const fullButton = button("\u26F6", "Full screen (F)", () => fullscreen(!isFullscreen()));
   fullButton.classList.add("ccity-full"); fullButton.setAttribute("aria-pressed", "false");
   if (native) on(doc, "fullscreenchange", updateFullscreen);
+  const soundButton = sound && button("", "Sound (M)", () => toggleSound());
+  function updateSoundButton() {
+    soundButton.replaceChildren(octicon(sound.muted ? "mute" : "unmute", "currentColor"));
+    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+  }
+  function toggleSound(value = sound?.muted) {
+    if (!sound) return false;
+    if (!!value === sound.muted) sound.mute(!value);
+    updateSoundButton();
+    return !sound.muted;
+  }
+  if (sound) {
+    sound.attach(world).active(active);
+    soundButton.classList.add("ccity-bar-icon");
+    updateSoundButton();
+  }
   // Write mode: merge the selected open pull request, or run the selected agent factory's or Actions run's workflow.
   const liveButton = (text, hint, run) => {
     const b = button(text, hint, async () => {
@@ -1904,17 +1902,6 @@ function view(container, input, options = {}) {
     return line;
   }
   bar.appendChild(ghLink);
-  function pause(value = true) {
-    const changed = paused !== !!value;
-    paused = !!value;
-    pauseButton.textContent = paused ? "Play" : "Pause";
-    pauseButton.setAttribute("aria-pressed", String(paused));
-    const hint = paused ? "Resume the simulation (P)" : "Pause the simulation (P)";
-    pauseButton.title = hint; pauseButton.setAttribute("aria-label", hint);
-    sound?.hold(paused); sound?.ui("pause", { paused });
-    if (changed) options.onPause?.(paused);
-    lastTick = 0; schedule(); return paused;
-  }
   function fullscreen(value) {
     if (destroyed || !!value === isFullscreen()) return isFullscreen();
     if (native) {
@@ -2023,7 +2010,6 @@ function view(container, input, options = {}) {
     else if (e.key === "0") fit();
     else if (e.key === "r") rotate(1);
     else if (e.key === "R") rotate(-1);
-    else if (e.key.toLowerCase() === "p") pause(!paused);
     else if (e.key.toLowerCase() === "f") fullscreen(!isFullscreen());
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
     else if (e.key === "]") step(1);
@@ -2083,7 +2069,7 @@ function view(container, input, options = {}) {
     }
   }
   seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
-  resize(); Object.assign(camera, fitCamera()); pause(paused);
+  resize(); Object.assign(camera, fitCamera());
 
   function update(state) {
     world.update(state, live?.lots);
@@ -2176,8 +2162,8 @@ function view(container, input, options = {}) {
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, pause, fullscreen, pick: (x, y) => pick(x, y),
-    isFullscreen, isPaused: () => paused,
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fullscreen, pick: (x, y) => pick(x, y),
+    isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     /** The sound player (see sound.js), or null with options.sound false. */
     get sound() { return sound; },
@@ -2285,7 +2271,7 @@ function view(container, input, options = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    active: () => active, paused: () => paused, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
   let players = null;
   function syncPlayers() {

@@ -31,7 +31,12 @@ turn features on or off and choose **Town hall size**, then **Apply features**.
 Applying restarts the town; the choices are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
-or enter Creative. The button shows the release version or short
+or enter Creative. Choose a theme with the moon (Night shift), sun
+(Daylight), cloud (Dark dimmed) or split circle (High contrast).
+The town keeps running while the menu is open.
+Reduced motion skips effects like camera transitions and pulsing lights
+without changing how long agents take to finish their work.
+The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
@@ -216,7 +221,8 @@ grant additional tools or permissions.
 
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
-with levels, theme and sound settings. Direct scenario links still work.
+with levels and theme icons. Use the toolbar gear for sound settings.
+Direct scenario links still work.
 
 Each level uses a small, simulated `octo/poem-generator` town. Use the
 level button for the next action or interact with the relevant lot or building.
@@ -1231,10 +1237,9 @@ The city has a declarative sound system, `src/engine/sound.js`. It plays an
 endless background tune and short cues for world events and viewer
 interactions. Every note is synthesized with WebAudio oscillators, filters and
 noise: there are no samples or recordings, and the default score is original.
-Use **M** or the music button to enable sound from a user gesture.
-It is silent while the viewer is parked
-(`cancel()`), and pausing the simulation holds the music while interaction cues
-still play.
+Use **M** or the speaker button next to Full screen to toggle sound.
+The speaker shows an X when muted and sound waves when enabled.
+The viewer is silent while parked (`cancel()`).
 
 The **tune** is composed bar by bar from a seed: a pad that holds the
 progression's chords, a bass line on their roots and fifths, an eighth-note
@@ -1259,7 +1264,7 @@ The **cues** map event types to notes. They cover:
 - Repository changes: `entity:added` and `entity:removed`, and `entity:changed`
   when a pull request merges, an issue closes, or a run passes or fails.
 - People: `npc:arrived`, `npc:said` and `comment:added`.
-- Interactions: `ui:select`, `ui:rotate`, `ui:zoom`, `ui:fit`, `ui:pause`,
+- Interactions: `ui:select`, `ui:rotate`, `ui:zoom`, `ui:fit`,
   `ui:fullscreen`, `ui:editor`, `ui:dispatch` (the crafting table's run slot),
   `ui:build` (an agent factory built), `ui:issue` (an issue filed) and `ui:sound`.
 
@@ -1344,7 +1349,7 @@ call `attach(world)` and then `active(true)`.
   - `select(ref)`, `focus(ref)`, `fit()`, `rotate(steps)`, `zoom(factor)`,
     where `ref` is an id or a GitHub reference.
   - `open()`: opens the selection on GitHub; returns `false` without a link.
-  - `pause()`, `fullscreen(on)`, `pick(x, y)`.
+  - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
     `rect.width / canvas.clientWidth` for client coordinates.
   - `healthBars()`: the building health bars drawn in the last frame, as
@@ -1391,7 +1396,7 @@ call `attach(world)` and then `active(true)`.
 
   - `sound` (the [sound](#sound) player, or `null`) and `setSound(on)`.
 
-  Its options are `label`, `motion: false`, `active`, `paused`, `assets`,
+  Its options are `label`, `motion: false`, `active`, `assets`,
   `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
   `editor: false` (no crafting table), `onWorkflow(agent, spec)`,
   `onActions(run, spec)`,
@@ -1430,11 +1435,10 @@ Keyboard, once the map has focus:
 | Key | Action |
 | --- | --- |
 | `+` / `-` | Zoom in / out (plus and minus in the camera toolbar) |
-| `0` | Fit |
+| `0` | Fit the city (focus-center icon) |
 | `Shift+R` / `R` | Rotate left / right (curved arrows in the camera toolbar) |
 | `[` / `]` | Step through buildings |
 | `O` | Open the selection on GitHub |
-| `P` | Pause |
 | `F` | Full screen (the ⛶ toolbar button) |
 | `M` | Sound on or off |
 | `N` | Show or hide the minimap |
@@ -1575,7 +1579,7 @@ code.
 - `RepoTown.diagnostics({ within })` returns
   `{ version, cities, queries }`. Each city summary has `id`, `repo`,
   `game`, `seed`, `replica`, `live`, `time`, `frame`, `version`, `active`,
-  `paused`, `selected`, `editing`, `entities`, `npcs`, `errors` (NPCs whose
+  `selected`, `editing`, `entities`, `npcs`, `errors` (NPCs whose
   script threw), `vitals` and `camera`. `within` limits the results to viewers
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
@@ -1641,9 +1645,8 @@ RepoTown.advanceTime("town", { game: 2 });
 const shot = RepoTown.query("town", "screenshot");
 ```
 
-`wall` advances the viewer clock, including camera and building animations.
-The simulation follows unless paused or motion is reduced. `game` advances
-both clocks even then, without changing the pause setting. Pass exactly one
+`wall` and `game` both advance the viewer clock and simulation by the
+same amount, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
 updated summary. State and screenshots include `wallTime` alongside `time`
 (completed game ticks) and `frame`; partial ticks carry over. The city stays
@@ -2424,7 +2427,7 @@ what happened, not CI results.
 - `RepoTown.mount(container, { id, playlist, replay })` takes a playlist object or
   the URL of its JSON file, resolved against the document and fetched on
   mount. The city starts from `replay.position` (default the start state).
-  The viewer pause control pauses playback. `town.player` exposes the player,
+  `town.player` controls history playback independently of the simulation,
   `town.loading` the fetch promise and `town.error` any load error.
 - `RepoTown.play(viewer, playlist, options)` drives any viewer and returns
   a player `{ position, length, frame, playing, playlist, play(), pause(),

@@ -11,6 +11,25 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("the town keeps running after P and while the menu is open", async ({ evaluate, navigate, send }) => {
+  for (const value of ["no-preference", "reduce"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+    await navigate("?config=%7B%7D");
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
+    assert.deepEqual(await evaluate(`(async () => {
+      document.querySelector(".version").click();
+      const menu = document.querySelector("#menu"), world = town.viewer.world, start = world.frame;
+      const controls = [...document.querySelectorAll(".ccity-bar button, #menu button")]
+        .filter(b => /^(play|pause|resume)\\b/i.test(b.textContent) || /simulation \\(P\\)/.test(b.title));
+      for (let i = 0; i < 30 && world.frame === start; i++) await new Promise(requestAnimationFrame);
+      const running = menu.open && world.frame > start;
+      menu.querySelector("header button").click();
+      return [controls.length, running, menu.open];
+    })()`), [0, true, false], value);
+  }
+});
+
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
@@ -260,7 +279,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
   await key("p", "KeyP", 80, "p");
   await key("Enter", "Enter", 13, "\r");
-  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl") && town.viewer.isPaused()`));
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
   assert.match(await command("controls"), /Page Up\/Down: scroll/);
   assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
   await evaluate("window.releaseClover()");
@@ -417,12 +436,12 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
     const menu = document.querySelector("#menu");
-    return [menu.open, document.querySelector("main").inert, town.viewer.isPaused(), menu.querySelectorAll("#levels svg").length,
+    return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  })()`), [true, true, true, 3, 2, null, false, true]);
+  })()`), [true, true, 3, 2, null, false, true]);
   for (let n = 1; n <= 3; n++) {
-    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search`));
+    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search + "&cityTime"`));
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
@@ -433,8 +452,10 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       if (${n} === 1) v.buildMenu();
       else goal.click();
       if (!d.open) throw new Error("Missing mission");
-      const submit = d.querySelector("[type=submit]"), start = submit.textContent;
+      const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
+      if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
+      RepoTown.advanceTime("town", { wall: 30 });
       if (!goal.textContent.includes("Review pull request")) throw new Error(goal.textContent);
       v.select(v.model.entities.find(e => e.kind === "pull").id);
       if (!d.open) throw new Error("Missing review");
@@ -459,6 +480,23 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   })()`), [false, true, true, ["issue", "agent", "task"]]);
 });
 
+cityTest("menu theme icons switch palettes and carry the choice to levels and Creative", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector(".version").click();
+    const menu = document.querySelector("#menu");
+    const choices = [...menu.querySelectorAll("#theme input[type=radio]")];
+    choices.find(input => input.checked).focus();
+    return [!!menu.querySelector("select, #open-settings"), choices.map(input => input.getAttribute("aria-label")),
+      menu.querySelectorAll("#theme svg").length, document.activeElement.value];
+  })()`), [false, ["Night shift", "Daylight", "Dark dimmed", "High contrast"], 4, "night"]);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  const selection = `(() => [document.querySelector("#theme :checked").value, document.documentElement.dataset.scheme,
+    document.querySelector("#levels a").search, document.querySelector("#creative").search])()`;
+  assert.deepEqual(await evaluate(selection), ["daylight", "light", "?level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
+  await evaluate(`document.querySelector('#theme input[value="night"]').click()`);
+  assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
+});
+
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
   const state = `(() => {
     const d = document.querySelector("#settings"), s = town.viewer.sound;
@@ -476,8 +514,7 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
   await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
   await navigate("?creative");
-  await evaluate(`document.querySelector("main footer .version").click()`);
-  await evaluate(`document.querySelector("#menu[open] #open-settings").click()`);
+  await evaluate(`document.querySelector('button.settings').click()`);
   assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
   assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
 });
@@ -581,13 +618,13 @@ test("the full-screen story advances from filing to merge and resets on a narrow
       const source = menu.querySelector("#source");
       const open = menu.open;
       menu.querySelector("button").click();
-      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, resumed: !menu.open };
+      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, closed: !menu.open };
     })()`,
   });
   assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
   const root = new URL("../", import.meta.url);
   const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
-  assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, resumed: true,
+  assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, closed: true,
     version: sha ? `RepoTown ${sha.slice(0, 7)}` : "RepoTown",
     source: [`https://github.com/githubnext/repotown${sha ? `/commit/${sha}` : ""}`, "_blank"],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });

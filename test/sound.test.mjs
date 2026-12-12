@@ -119,8 +119,8 @@ test("createSound stays silent until unmuted, then plays music and rate-limited 
 
   player.hold(true);
   assert.equal(player.playing, false);
-  assert.equal(clock.intervals.size, 0, "a paused simulation holds the music");
-  assert.equal(player.ui("pause", { paused: true }), true, "interaction cues still play while paused");
+  assert.equal(clock.intervals.size, 0, "holding music stops the timer");
+  assert.equal(player.ui("fit"), true, "interaction cues still play while music is held");
   player.hold(false).active(false);
   assert.equal(player.playing, false);
   assert.equal(player.ui("select"), false, "a parked viewer is silent");
