@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS } from "./octicons.js";
 import { summarize } from "./model.js";
-import { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } from "./layout.js";
+import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -276,7 +276,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null;
-  let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), routes = [], npcAt = new Map(), districts = [];
+  let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
   // A short glow over the item the view just centred on, so the eye finds it: { id, at } while it plays.
@@ -517,18 +517,7 @@ function view(container, input, options = {}) {
 
   // ----- scene -----
   const lotOf = id => plan.lots.get(id), entityOf = id => model.byId.get(id);
-  function rebuildRoutes() {
-    routes = model.flows.map((f, i) => {
-      const a = model.byId.get(f.from), b = model.byId.get(f.to);
-      const from = a.kind === "person" ? HALL : a.id, to = b.kind === "person" ? HALL : b.id;
-      if (from === to) return null;
-      const path = route(plan, from, to), offset = ((i % 3) - 1) * 0.11;
-      const shifted = path.map((p, j) => {
-        if (j === 0 || j === path.length - 1) return p;
-        return { x: p.x + offset, z: p.z + offset };
-      });
-      return { flow: f, path: shifted, length: lengthOf(shifted), seed: hash(`${f.from}>${f.to}`) };
-    }).filter(Boolean);
+  function rebuildDistricts() {
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
@@ -579,14 +568,6 @@ function view(container, input, options = {}) {
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
     }
-    for (const r of routes) {
-      const col = c(T.accent, r.flow.active ? 0.38 : 0.18, 0.6), w = 0.05;
-      for (let i = 1; i < r.path.length; i++) {
-        const a = r.path[i - 1], b = r.path[i], y = 0.02;
-        const x0 = Math.min(a.x, b.x) - w, x1 = Math.max(a.x, b.x) + w, z0 = Math.min(a.z, b.z) - w, z1 = Math.max(a.z, b.z) + w;
-        flat(staticAlpha, x0, z0, x1, z1, y, col, ALWAYS);
-      }
-    }
   }
   function addBuilding(e, lot, t0, c) {
     STRUCTURES[e.kind]?.({ T: theme, solid: staticSolid, lines: staticLines, c, stateColor, lotOf, entityOf, edge: extent() }, e, lot, t0);
@@ -636,14 +617,6 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x - r, lot.z - r, lot.x - r + w, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
-    }
-    for (const r of routes) {
-      if (!r.flow.active) continue;
-      const count = Math.max(1, Math.round(r.length / 4));
-      for (let i = 0; i < count; i++) {
-        const p = pointAt(r.path, r.length, (still ? 0.5 : (time * 1.4 + r.seed * r.length)) + i * r.length / count), s = 0.07;
-        box(dynSolid, p.x - s, 0.03, p.z - s, p.x + s, 0.03 + s * 1.6, p.z + s, c(T.accent, 1, 0.9), ALWAYS);
-      }
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
@@ -1114,7 +1087,6 @@ function view(container, input, options = {}) {
       ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      row([[null, T.accent]], "Packets: process flows between lots"),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
     const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
@@ -1903,7 +1875,7 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); rebuildRoutes(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
   resize(); Object.assign(camera, fitCamera()); pause(paused);
 
   function update(state) {
@@ -1937,7 +1909,7 @@ function view(container, input, options = {}) {
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
-    rebuildRoutes(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
+    rebuildDistricts(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
     return api;
   }
   const unsync = world.on("model:changed", sync);
