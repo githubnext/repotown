@@ -6,6 +6,7 @@ import { normalize, LOBBY } from "./model.js";
 import { constructionHeight } from "./architecture.js";
 import { defineMap, DEFAULT_MAP } from "./map.js";
 import { resolveRef } from "./refs.js";
+import { KIND_FEATURE } from "./features.js";
 
 const PITCH = 3;
 const BERTH = 1.7;
@@ -23,7 +24,7 @@ const lotOf = (e, bx, bz, slot) => ({ id: e.id, kind: e.kind, bx, bz, slot, x: P
  * lot that is taken by then is ignored and the building goes to its district as usual.
  * Returns { lots, blocks, bounds, river, terrain, map }.
  */
-function layout(model, previous, map, wanted) {
+function layout(model, previous, map, wanted, features = previous?.features) {
   if (!model?.byId) model = normalize(model);
   map = map == null ? previous?.map || DEFAULT_MAP : defineMap(map);
   const { zoned, terrain, zones } = map;
@@ -111,7 +112,10 @@ function layout(model, previous, map, wanted) {
   if (e0) { grow(e0.minBx, e0.minBz); grow(e0.maxBx, e0.maxBz); }
   // A ring of parkland around the built-up area (and the map).
   const r = map.ring;
-  const bounds = { minBx: minBx - r, maxBx: maxBx + r, minBz: minBz - r, maxBz: maxBz + r };
+  const bounds = { minBx: Math.min(-1, minBx - r), maxBx: Math.max(1, maxBx + r), minBz: Math.min(-1, minBz - r), maxBz: Math.max(1, maxBz + r) };
+  if (features?.dependencies === false && features?.releases === false) {
+    return { lots, blocks, bounds, river: null, terrain, map, features };
+  }
   // Reserve a strip of land between the northern road and the river, outside player-buildable lots.
   const x0 = roadAt(bounds.minBx), x1 = roadAt(bounds.maxBx + 1), bank = roadAt(bounds.minBz) - 0.6;
   const columns = (x1 - x0) / 1.5, rows = Math.ceil(docks.length / columns);
@@ -133,7 +137,7 @@ function layout(model, previous, map, wanted) {
     const x = pier + (i + 0.5) * BERTH;
     lots.set(id, { id, kind, bx: Math.round(x / PITCH), bz: bounds.minBz, slot: -1, x, z: z1 - 0.98 });
   });
-  return { lots, blocks, bounds, river, terrain, map };
+  return { lots, blocks, bounds, river, terrain, map, features };
 }
 
 // Building kinds a player may raise on an empty lot, in menu order.
@@ -154,7 +158,7 @@ function lotAt(plan, x, z) {
   const block = plan.blocks.get(key), slot = (dx < 0 ? 0 : 1) + (dz < 0 ? 0 : 2);
   if (block && (block.pinned || block.slots[slot] != null)) return null;
   const district = block?.kind || plan.map?.zoned?.get(key) || null;
-  return { bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5, kinds: [...BUILDABLE], district };
+  return { bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5, kinds: BUILDABLE.filter(kind => plan.features?.[KIND_FEATURE[kind]] !== false), district };
 }
 
 const waterfront = lot => lot.kind === "release" || lot.kind === "dependency";

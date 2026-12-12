@@ -12,6 +12,7 @@ import { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTI
 import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
 import { normalize, summarize } from "./model.js";
 import { QUALITY } from "./quality.js";
+import { FEATURES } from "./features.js";
 import { layout, route } from "./layout.js";
 import { defineMap, mapInput } from "./map.js";
 import { parseRef, resolveRef, linkOf } from "./refs.js";
@@ -49,6 +50,7 @@ const api = {
   createServer, connect, spawn: net.spawn, joinCity, hostRoom, roomEndpoint, worker: net.worker,
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
   quality: QUALITY,
+  features: FEATURES,
   diagnostics, query, advanceTime, queries: QUERIES,
   HALL, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),

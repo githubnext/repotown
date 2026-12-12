@@ -59,6 +59,12 @@ function view(container, input, options = {}) {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
+  const features = world.plan.features || {};
+  const visibleNpcs = () => features.people === false ? [] : world.npcs;
+  options = { ...options };
+  for (const key of ["issues", "editor", "sessions", "minimap", "links", "sound", "motion", "players"]) {
+    if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
+  }
   let model = world.model, plan = world.plan, islands = null;
   const sound = options.sound === false ? null : createSound(defineSound(options.sound ?? true), {
     audio: options.audio, timer: win,
@@ -102,6 +108,7 @@ function view(container, input, options = {}) {
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
   const simulateTasks = options.sessions !== false && !live && !world.live && typeof world.startSession === "function";
+  const liveTasks = options.sessions !== false && live?.tasks;
   const lotAction = !live && !world.live ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
@@ -116,7 +123,7 @@ function view(container, input, options = {}) {
       return body.models;
     } : null,
     tableHeader,
-    onEditWithAgent: live?.tasks || simulateTasks ? editWithAgent : null,
+    onEditWithAgent: liveTasks || simulateTasks ? editWithAgent : null,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
@@ -125,9 +132,9 @@ function view(container, input, options = {}) {
     onClose: () => { host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
   };
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
-  const agentTable = editing ? table(AGENT) : null;
-  const actionsTable = editing && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
-  const queueTable = options.editor !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
+  const agentTable = editing && features.agents !== false ? table(AGENT) : null;
+  const actionsTable = editing && features.runs !== false && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
+  const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
   const tables = [agentTable, actionsTable, queueTable].filter(Boolean);
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
@@ -266,7 +273,7 @@ function view(container, input, options = {}) {
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
-  const chat = live?.tasks ? taskDialog(h, octicon, live, (id, source) => {
+  const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
@@ -287,7 +294,7 @@ function view(container, input, options = {}) {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
-    people: () => world.npcs.flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
+    people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
     selected: () => selected, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
     district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
     center(x, z, animate) {
@@ -511,7 +518,7 @@ function view(container, input, options = {}) {
     let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (const lot of plan.lots.values()) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
     if (!Number.isFinite(e.x0)) e = extent();
-    e.z0 = Math.min(e.z0, plan.river.z0);
+    if (plan.river) e.z0 = Math.min(e.z0, plan.river.z0);
     const saved = { ...camera };
     Object.assign(camera, { yaw, x: 0, z: 0, k: 1 });
     const b = basis(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -581,7 +588,7 @@ function view(container, input, options = {}) {
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
-    flat(staticSolid, e.x0 - 1, islands ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
+    flat(staticSolid, e.x0 - 1, islands && plan.river ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) flat(staticSolid, e.x0, roadAt(k) - 0.5, e.x1, roadAt(k) + 0.5, 0.001, c(T.road), ALWAYS);
@@ -592,10 +599,10 @@ function view(container, input, options = {}) {
     // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
-    drawRiver(lotCtx, plan.river, !!islands);
+    if (plan.river) drawRiver(lotCtx, plan.river, !!islands);
     // Continue the shore road under routes to berths that extend past the town grid.
-    if (plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    if (plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
+    if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
+    if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
@@ -637,7 +644,7 @@ function view(container, input, options = {}) {
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (islands) drawShipping(fx, islands.lanes, camera.k);
-    boat = releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
+    boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
@@ -686,7 +693,7 @@ function view(container, input, options = {}) {
     npcAt.clear();
     if (islands?.overview) return;
     const t = still ? 1 : world.alpha;
-    for (const n of world.npcs) {
+    for (const n of visibleNpcs()) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
@@ -947,7 +954,7 @@ function view(container, input, options = {}) {
       ctx.restore();
     }
     // Speech bubbles from NPC scripts (api.say), above the walker.
-    for (const n of world.npcs) {
+    for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
       if (!at) continue;
       if (n.person.photo) {
@@ -1188,26 +1195,27 @@ function view(container, input, options = {}) {
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     refreshStats(T, s);
     if (pickKey && !renderPick()) closePick(false);
-    const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
+    const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
       row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], "Town Hall: default-branch CI (click for repository stars and details)"),
-      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`),
-      row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order"),
-      row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"),
-      row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building"),
-      row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first"),
-      row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"),
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`),
-      ...(s.deployments ? [row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)")] : []),
-      ...(s.releases ? [row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four")] : []),
-      row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`),
-      row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests"),
-      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back."),
-      ...(model.entities.some(e => e.kind === "queue") ? [row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six")] : []),
+      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`, "issues"),
+      row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order", "features"),
+      row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model", "pulls"),
+      row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building", "pulls"),
+      row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first", "pulls"),
+      row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks", "pulls"),
+      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`, "runs"),
+      row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)", "deployments"),
+      row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four", "releases"),
+      row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`, "agents"),
+      row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests", "agents"),
+      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back.", "dependencies"),
+      row([["database", T.info]], "Data center: repo memory stored on a workflow's memory branch", "memories"),
+      row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six", "queues"),
       ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
+      ...(features.people === false ? [] : [h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)") ])));
     const groups = [["hall", "Town Hall"], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1494,7 +1502,7 @@ function view(container, input, options = {}) {
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
     if (e?.kind === "release") {
-      firstDock = plan.river.docks.indexOf(id);
+      firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
     }
     announceText(e ? describe(e) : `${model.name}: ${model.entities.length - 1} buildings.`);
@@ -2081,7 +2089,7 @@ function view(container, input, options = {}) {
     const before = model.byId;
     model = world.model; plan = world.plan;
     islands?.refresh();
-    const addedDock = plan.river.docks.findIndex(id => before.get(id)?.kind !== "release");
+    const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
     if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
     if (chat) {
       const pending = new Set(world.npcs.filter(n => n.carrying?.output === "session").map(n => n.target));

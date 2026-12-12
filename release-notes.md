@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+World options now accept `game.features`, a map of boolean switches, all
+enabled by default. Creative exposes these in Settings; levels keep their
+predefined feature sets. Disabling dependencies and releases removes the
+waterfront, so `layout.river` can now be `null`; check it before reading river
+coordinates. Towns now have at least a 3 by 3 block footprint, even with
+`map.ring: 0`. Full City snapshots include immutable `features` switches;
+clients connecting to older servers default to all features enabled.
+
 Dependencies now have derived river berths (`slot: -1`) instead of land lots.
 Existing `d` tiles and dependency zone settings still load, but pins and saved
 land lots no longer place dependencies. Use `viewer.locate(id)` for the

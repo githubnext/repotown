@@ -29,12 +29,12 @@ function mount(container, options = {}) {
         options.onPause?.(paused);
       } });
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
-    const allowIslands = options.islands ?? !sharedRoom(options.room);
+    const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
       islands = createIslands(h, viewer, (slot, state, live) => {
         const neighbor = view(el, state, {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
-          game: live ? undefined : { game: "town", seed: state.name }, links: !!live,
+          game: { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, paused: islands.viewer.isPaused(), inset: options.inset,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect, onPause: options.onPause,

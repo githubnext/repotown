@@ -4,6 +4,8 @@ CONSTANTS Clients, Keys, Window, MaxChanges
 
 \* Each changed row carries its revision as a unique abstract value; 0 means
 \* absent. History is an oracle for checking the receiver, not server storage.
+\* Full images also carry immutable game/map/features configuration, which
+\* does not participate in row revisions or delta coalescing.
 VARIABLES history, tomb, watch
 vars == <<history, tomb, watch>>
 Rev == Len(history)

@@ -126,6 +126,17 @@ export function createLevels(definitions, host = window) {
       config: {
         ...definition.config, issues: enabled("issues"), editor: enabled("editor"),
         sessions: enabled("sessions"), minimap: enabled("minimap"),
+        game: {
+          ...definition.config.game,
+          features: {
+            ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),
+            issues: enabled("task") || enabled("issues"), pulls: enabled("merge"),
+            runs: !!definition.adds?.runs, agents: !!definition.adds?.agents || enabled("sessions"),
+            people: enabled("task"),
+            editor: enabled("editor"), sessions: enabled("sessions"), minimap: enabled("minimap"),
+            clover: enabled("clover"), sound: true, motion: true,
+          },
+        },
       },
       get blockedBy() { return prerequisites.find(level => !level.complete); },
       get count() { return count; },

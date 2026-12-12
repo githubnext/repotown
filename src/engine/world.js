@@ -3,7 +3,8 @@
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
 import { HALL, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
-import { normalize } from "./model.js";
+import { normalize, withFeatures } from "./model.js";
+import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
 import { GAMES, SCRIPTS } from "./games.js";
@@ -14,7 +15,7 @@ import { defineQuality } from "./quality.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "economy", "quality"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "economy", "quality", "features"];
 const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -51,11 +52,12 @@ function defineGame(def = {}) {
     }
   }
   const map = def.map == null ? null : defineMap(def.map);
-  const economy = defineEconomy(def.economy);
+  const features = defineFeatures(def.features);
+  const economy = defineEconomy(features.economy ? def.economy : false);
   const quality = defineQuality(def.quality);
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
-    id, seed, step, speed, defaultScript, map, maxRepos, economy, quality,
+    id, seed, step, speed, defaultScript, map, maxRepos, economy, quality, features,
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -78,9 +80,9 @@ const messageOf = err => String(err?.message || err).slice(0, 200);
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
-  let model = state?.byId ? state : normalize(state);
+  let model = withFeatures(state?.byId ? state : normalize(state), game.features);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
-  let plan = layout(model, null, game.map || undefined, saved);
+  let plan = layout(model, null, game.map || undefined, saved, game.features);
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
@@ -368,7 +370,7 @@ function createWorld(state, gameInput, options = {}) {
   // Lots the player chose for buildings the next update adds (see layout's wanted).
   const wanted = new Map();
   function update(next, lots) {
-    next = workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next)));
+    next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
     for (const p of next.people) { const name = scriptName(p); if (!game.scripts.has(name)) fail(`person ${p.id} script "${name}" is not defined`); }
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
@@ -499,7 +501,7 @@ function createWorld(state, gameInput, options = {}) {
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; }, update, emit, on, economy,
-    npc: world.npc, replicated: options.replicated, reserved, ship,
+    npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`), live: !!options?.live });
   for (const p of model.people) spawn(p);

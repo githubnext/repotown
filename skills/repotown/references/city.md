@@ -25,8 +25,13 @@ with `npm run build` and rebuild after engine edits. Open
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
 the toolbar opens the music and sound controls directly.
+The landing page offers predefined levels or **Creative**, which starts with
+every feature enabled. In Creative, open **Settings > Creative features** to
+turn any feature on or off, then choose **Apply features**. Applying restarts
+the town; the switches are kept in the URL. Levels keep their predefined
+feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
-or enter Creative mode. The button shows the release version or short
+or enter Creative. The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
@@ -232,8 +237,9 @@ Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 use `task` and `merge` for `pullsMerged`. `changes` describes the review
 and `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `minimap`
-or `clover` individually for additional tools. Use `town(grid)` for
-a single repository without an economy or extra parkland.
+or `clover` individually for additional tools. use `town(grid)` for
+a single repository without an economy or extra parkland beyond the minimum
+3 by 3 blocks around Town Hall.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
@@ -550,7 +556,8 @@ Sites published from a Pages branch can appear even without a recent deployment.
 
 #### Shipyard
 
-Every town has a river along its northern edge. The Shipyard stands on
+Towns with dependencies or releases enabled have a river along their northern
+edge. Disabling both removes the river and its bank. The Shipyard stands on
 the near bank and launches one boat at a time from its right end.
 Choose **Releases** to focus a dock and replay its launch. Hover over the
 boat to see its label. With reduced motion, the boat stays by the quay.
@@ -1691,8 +1698,11 @@ A map is a grid of characters with one character per city block. The town
 hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
 or open space that any land building may fill. The river runs the full
 width of the town outside the grid and its parkland ring, even without
-releases. Shipyard docks and dependency boats follow the river as the town
+releases, unless both `game.features.dependencies` and `game.features.releases`
+are `false`. Shipyard docks and dependency boats follow the river as the town
 grows and can't be pinned to the grid. The `~` tile still adds water inside the grid.
+Every town includes at least one block on each side of Town Hall (a minimum
+3 by 3 footprint), even with `ring: 0` or an asymmetric grid.
 
 ```js
 RepoTown.defineMap({
@@ -1758,6 +1768,28 @@ is either an id or an object of data options:
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
+| `features` | Boolean feature switches (all default to `true`); see below |
+
+`game.features` configures the whole world, including viewers and connected
+clients. `RepoTown.features` lists switch IDs and display names:
+`issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
+`dependencies`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`editor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
+`clover` and `economy`. Unknown IDs and non-boolean values are errors.
+
+```js
+RepoTown.createWorld(data, {
+  features: { dependencies: false, releases: false, minimap: false },
+  map: { grid: "H", ring: 0 },
+});
+```
+
+Disabled building kinds and people are omitted from the world, including
+subsequent updates. Relationships to them are removed; pull requests whose
+feature stacks are disabled become standalone constructions. Disabled output
+kinds are not created by simulated workflows. View options can further
+restrict tools but cannot turn on a feature disabled by the world.
+Town Hall is always present.
 
 The built-in games are:
 

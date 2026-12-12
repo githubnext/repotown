@@ -187,6 +187,7 @@ function toState(model) {
  * real run: its GitHub state and whether its real workflow has the workflow_dispatch trigger, with no simulated jobs.
  */
 function createRunner(host) {
+  const enabled = feature => host.features?.[feature] !== false;
   const economy = host.economy || createEconomy(host, null);
   const quality = host.quality || QUALITY, rng = host.random || (() => 0.5);
   const runs = new Map(), overrides = new Map(), createdBy = new Map(), sessionEnds = new Map();
@@ -276,7 +277,7 @@ function createRunner(host) {
     const about = host.model.byId.get(target || agent.for);
     const did = results.map(r => OUTPUTS[r.output][0].toLowerCase()).join(", ") || "no safe outputs";
     let index = results.length;
-    if (agent.workflow.tools.includes("repo-memory")) {
+    if (enabled("memories") && agent.workflow.tools.includes("repo-memory")) {
       const branch = agent.workflow.memoryBranch || MEMORY_BRANCH;
       const item = { path: `${agent.id}.md`.slice(-120), line: `- ${about ? about.label : "repository"}: ${did}`.slice(0, 160) };
       host.ship(agent, { output: "repo-memory", target: branch, item }, index++, () => {
@@ -314,6 +315,7 @@ function createRunner(host) {
   }
   const say = (state, text) => state.events.push({ time: "", text: text.slice(0, 140) });
   function deployPages(state, status) {
+    if (!enabled("deployments")) return;
     const site = state.deployments.find(d => isPages(d.environment));
     if (site) { site.status = status; return; }
     if (buildingCount(state) >= MAX_ENTITIES) { say(state, "No room for the GitHub Pages stadium"); return; }
@@ -333,12 +335,12 @@ function createRunner(host) {
     const feature = [target, a.for].map(id => state.features.find(f => f.id === id)?.id || state.pulls.find(o => o.id === id)?.feature).find(Boolean);
     for (const out of agent.workflow.outputs) {
       let to = "", item;
-      if (out === "create-issue" && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+      if (out === "create-issue" && enabled("issues") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-issue`);
         item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]) };
         host.reserved.set(to, { id: to, kind: "issue" });
         created++;
-      } else if (out === "create-pull-request" && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+      } else if (out === "create-pull-request" && enabled("pulls") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-pr`);
         item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng),
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...(feature ? { feature } : {}) };
@@ -706,7 +708,7 @@ function createRunner(host) {
   function summon(issueId) {
     if (live) return "";
     const issue = host.model.byId.get(issueId);
-    if (issue?.kind !== "issue" || issue.state !== "open" || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
+    if (!enabled("people") || !enabled("pulls") || issue?.kind !== "issue" || issue.state !== "open" || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
     if (host.model.people.length >= MAX_PEOPLE) return "";
     let id = "";
     edit(state => {

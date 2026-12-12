@@ -134,7 +134,7 @@ function createServer(data, gameInput, options = {}) {
   function delta(w, { npcs, economy, economyKey, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
-    if (full) Object.assign(out, { full: true, game: game.id, map, step: game.step, interval });
+    if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval });
     if (full || revision > w.sent) {
       if (!changes.has(w.sent)) {
         const list = [], removed = [];
