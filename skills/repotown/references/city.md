@@ -1227,10 +1227,9 @@ The city has a declarative sound system, `src/engine/sound.js`. It plays an
 endless background tune and short cues for world events and viewer
 interactions. Every note is synthesized with WebAudio oscillators, filters and
 noise: there are no samples or recordings, and the default score is original.
-Use **M** or the music button to enable sound from a user gesture.
-It is silent while the viewer is parked
-(`cancel()`), and pausing the simulation holds the music while interaction cues
-still play.
+Use **M** or the speaker button next to Full screen to toggle sound.
+The speaker shows an X when muted and sound waves when enabled.
+The viewer is silent while parked (`cancel()`).
 
 The **tune** is composed bar by bar from a seed: a pad that holds the
 progression's chords, a bass line on their roots and fifths, an eighth-note

@@ -577,18 +577,22 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     localStorage.removeItem("repotown-city-sound");
     const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
     const v = RepoTown.view(div, { name: "octo-org/sound", issues: [{ id: "i1" }] }, { renderer: "none" });
-    const canvas = v.el.querySelector(".ccity-gl"), out = { muted: v.sound.muted, button: [...v.el.querySelectorAll(".ccity-bar button")].some(b => b.textContent.includes("\u266A")) };
-    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    const canvas = v.el.querySelector(".ccity-gl"), button = v.el.querySelector('.ccity-full + button[aria-label="Sound (M)"]');
+    const icon = () => button.querySelector("svg.ccity-oct path").getAttribute("d");
+    const mutedIcon = icon(), out = { muted: v.sound.muted };
+    button.click();
+    out.changed = icon() !== mutedIcon;
     Object.assign(out, { playing: v.sound.playing, cue: v.sound.ui("select", { id: "i1" }), stored: localStorage.getItem("repotown-city-sound") });
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
     out.after = v.sound.playing;
+    out.restored = icon() === mutedIcon;
     const quiet = RepoTown.view(div, { name: "octo-org/quiet" }, { renderer: "none", sound: false });
     out.off = quiet.sound === null;
     quiet.destroy(); v.destroy();
     div.remove(); localStorage.removeItem("repotown-city-sound");
     return out;
   })()`);
-  assert.deepEqual(sound, { muted: true, button: true, playing: true, cue: true, stored: "on", after: false, off: true });
+  assert.deepEqual(sound, { muted: true, changed: true, playing: true, cue: true, stored: "on", after: false, restored: true, off: true });
 });
 
 cityTest("the minimap starts collapsed and can be opened by players or options", async ({ send, evaluate }) => {

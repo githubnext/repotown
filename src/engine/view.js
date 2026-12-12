@@ -1645,14 +1645,14 @@ function view(container, input, options = {}) {
     path.setAttribute("d", d);
     if (mirror) path.setAttribute("transform", "translate(24 0) scale(-1 1)");
     svg.appendChild(path);
-    button(svg, hint, action).classList.add("ccity-camera-icon");
+    button(svg, hint, action).classList.add("ccity-bar-icon");
   };
   const arrow = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
   iconButton(arrow, "Rotate left (Shift+R)", () => rotate(-1));
   iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
   iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
   iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
-  button(octicon("focus-center", "currentColor"), "Fit the city (0)", fit).classList.add("ccity-camera-icon");
+  button(octicon("focus-center", "currentColor"), "Fit the city (0)", fit).classList.add("ccity-bar-icon");
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
@@ -1835,22 +1835,27 @@ function view(container, input, options = {}) {
     editor?.close();
     return permit.open(target);
   }
-  function toggleSound(value = sound?.muted) {
-    if (!sound) return false;
-    if (!!value === sound.muted) sound.mute(!value);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
-    return !sound.muted;
-  }
-  const soundButton = sound && button("\u266A", "Sound (M)", () => toggleSound());
-  if (sound) {
-    sound.attach(world).active(active);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
-  }
   const native = options.nativeFullscreen && doc.fullscreenEnabled;
   const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
   const fullButton = button("\u26F6", "Full screen (F)", () => fullscreen(!isFullscreen()));
   fullButton.classList.add("ccity-full"); fullButton.setAttribute("aria-pressed", "false");
   if (native) on(doc, "fullscreenchange", updateFullscreen);
+  const soundButton = sound && button("", "Sound (M)", () => toggleSound());
+  function updateSoundButton() {
+    soundButton.replaceChildren(octicon(sound.muted ? "mute" : "unmute", "currentColor"));
+    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+  }
+  function toggleSound(value = sound?.muted) {
+    if (!sound) return false;
+    if (!!value === sound.muted) sound.mute(!value);
+    updateSoundButton();
+    return !sound.muted;
+  }
+  if (sound) {
+    sound.attach(world).active(active);
+    soundButton.classList.add("ccity-bar-icon");
+    updateSoundButton();
+  }
   // Write mode: merge the selected open pull request, or run the selected agent factory's or Actions run's workflow.
   const liveButton = (text, hint, run) => {
     const b = button(text, hint, async () => {
