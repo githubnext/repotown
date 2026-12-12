@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { toCityData } from "../src/server/real.mjs";
+import { cityTest } from "./city-browser.mjs";
+
+cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {
+  // A server in a Web Worker: one client's replica drives a viewer, another client's transaction reaches it.
+  const networked = await evaluate(`(async () => {
+    const until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await new Promise(r => setTimeout(r, 10)); return ok(); };
+    const server = RepoTown.spawn({ data: { name: "octo-org/net", issues: [{ id: "i1" }], people: [{ id: "m", avatar: "mona", visits: ["i1", "branch"] }] },
+      game: { game: "stroll", cast: { m: "patrol" } } });
+    const a = server.connect({ id: "a" }), b = server.connect({ id: "b" });
+    await Promise.all([server.ready, a.ready, b.ready]);
+    const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
+    const v = RepoTown.view(div, null, { world: a, renderer: "none" });
+    const before = v.stats().entities;
+    await b.transact([{ op: "put", key: "pulls/p1", value: { state: "open", size: 40 } }]);
+    const seen = await until(() => v.model.byId.has("p1") && a.pending === 0);
+    const at = a.npc("m"), from = [at.x, at.z], moved = await until(() => (a.advance(), a.npc("m").x !== from[0] || a.npc("m").z !== from[1]));
+    const out = { before, after: v.stats().entities, seen, moved, game: a.game, script: a.npc("m").script, listed: !!v.el.querySelector('.ccity-sr [data-id="p1"]') };
+    v.destroy(); div.remove(); server.terminate();
+    const early = RepoTown.spawn({ data: { name: "octo-org/early" } });
+    early.terminate();
+    out.early = await early.ready.then(() => "ready", e => e.status);
+    // Game code is never accepted: not functions, not script URLs, not compiled games.
+    out.refused = [() => ({}), "game.js", RepoTown.defineGame("town")].map(game => { try { RepoTown.spawn({ data: {}, game }).terminate(); return "spawned"; } catch (e) { return e.status; } });
+    // A game file loaded with <script src> registers a new game; the worker loads the same file to run it.
+    try { RepoTown.registerGame("inline", { defaultScript: "idle" }); out.inline = "registered"; } catch (e) { out.inline = /game file/.test(e.message) ? "refused" : e.message; }
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "examples/game.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
+    const g = RepoTown.spawn({ data: { name: "octo-org/standup", pulls: [{ id: "p1", state: "open" }], people: [{ id: "m", avatar: "mona" }] }, game: "standup" });
+    const c = g.connect({ id: "c" });
+    await Promise.all([g.ready, c.ready]);
+    for (let i = 0; i < 1500 && !c.npc("m")?.speech; i++) { c.advance(); await new Promise(r => setTimeout(r, 10)); }
+    Object.assign(out, { fileGame: c.game, script: [out.script, c.npc("m").script], said: c.npc("m").speech?.text });
+    g.terminate();
+    return out;
+  })()`);
+  assert.deepEqual(networked, { before: 2, after: 3, seen: true, moved: true, game: "stroll", script: ["patrol", "attendee"], listed: true, early: "CANCELLED", refused: ["INVALID_ARGUMENT", "INVALID_ARGUMENT", "INVALID_ARGUMENT"],
+    inline: "refused", fileGame: "standup", said: "1 open pull request" });
+
+  const shipment = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;width:640px;height:480px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "pi", workflow: { tools: ["comment-memory"], outputs: ["enqueue"] } }],
+      pulls: [{ id: "pr" }], queues: [{ id: "q", agent: "a" }] }, { game: { economy: false } });
+    v.fit(); await frames2();
+    v.world.dispatch("a", "pr");
+    for (let i = 0; i < 114; i++) v.world.step();
+    await frames2();
+    const first = v.snapshot(), waiting = v.world.model.byId.get("q").count;
+    for (let i = 0; i < 18; i++) v.world.step();
+    const moved = first !== v.snapshot();
+    for (let i = 0; i < 30; i++) v.world.step();
+    const delivered = v.world.model.byId.get("q").count, note = v.world.model.byId.get("pr").commentMemory;
+    v.destroy(); box.remove();
+    return { waiting, moved, delivered, note: !!note, errors: window.errors };
+  })()`);
+  assert.deepEqual(shipment, { waiting: 0, moved: true, delivered: 1, note: true, errors: [] });
+
+  const queue = await evaluate(`(() => {
+    const v = town.viewer, el = v.el, pool = () => v.model.byId.get("triage-pool");
+    el.querySelector('.ccity-sr [data-id="triage-pool"]').click();
+    const table = el.querySelector('[data-table="queue"]'), cards = () => table.querySelectorAll("[data-item]");
+    const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
+    const before = pool().count, second = cards()[1].dataset.item;
+    cards()[1].click();
+    const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), agent: table.querySelector("select").value,
+      copy: !!table.querySelector('h2 button[aria-label="Copy item ID"] svg') };
+    cancel.click();
+    out.cancelled = !pool().items.some(i => i.id === second) && dispatch.disabled;
+    cards()[0].click();
+    const queued = v.world.workflowStatus("aw-triage").queued;
+    dispatch.click();
+    out.sent = v.world.workflowStatus("aw-triage").queued === queued + 1;
+    v.update(citySim.snapshot());
+    out.removed = before - cards().length;
+    v.closeEditor();
+    v.fit();
+    return out;
+  })()`);
+  assert.deepEqual(queue, { open: "triage-pool", selected: "true", agent: "aw-triage", copy: true, cancelled: true, sent: true, removed: 2 });
+
+  // The crafting table: a workflow always has its prompt block, and a trigger dropped on a tool puts the tool on the cursor.
+  const crafted = await evaluate(`(() => {
+    town.viewer.editWorkflow("aw-docs");
+    const ed = town.viewer.el.querySelector(".ccity-wf"), panel = () => ed.querySelector(".ccity-wf-panel:not([hidden])");
+    const click = (t, shiftKey = false) => t.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey, detail: 1 }));
+    const grid = () => [...panel().querySelectorAll(".ccity-wf-grid button")].map(b => b.dataset.block || null);
+    const out = { prompt: grid().includes("in:prompt"), book: !panel().querySelector(".ccity-wf-book").hidden };
+    const tip = ed.querySelector(".ccity-wf-tip");
+    out.openedOnTab = document.activeElement === ed.querySelector('[role="tab"][aria-selected="true"]') && tip.hidden;
+    panel().querySelector(".ccity-wf-grid [data-block]").focus();
+    out.blockTip = !tip.hidden && document.activeElement.getAttribute("aria-describedby") === tip.id;
+    click(panel().querySelector('.ccity-wf-grid [data-block="in:prompt"]'), true);
+    out.kept = grid().includes("in:prompt");
+    click(panel().querySelector('[data-inv="on:issues"]'));
+    click(panel().querySelector('.ccity-wf-grid [data-block="do:edit"]'));
+    const wf = town.viewer.model.byId.get("aw-docs").workflow;
+    Object.assign(out, { on: wf.on, tools: wf.tools, holding: ed.classList.contains("ccity-wf-holding"), cursor: !!ed.querySelector('.ccity-wf-cursor .ccity-wf-item') });
+    ed.querySelector('[data-act="close"]').click();
+    return out;
+  })()`);
+  assert.deepEqual(crafted, { prompt: true, book: true, openedOnTab: true, blockTip: true, kept: true, on: "issues", tools: ["cache-memory", "repo-memory"], holding: true, cursor: true });
+
+  // The Actions crafting table: clicking an Actions run crafts its jobs, each job's steps and needs, and its result slot dispatches it.
+  const actions = await evaluate(`(() => {
+    const run = town.viewer.model.entities.find(e => e.kind === "run" && !["queued", "running"].includes(e.state));
+    const out = { opened: town.viewer.editActions(run.id), notAgent: town.viewer.editWorkflow(run.id) };
+    const ed = town.viewer.el.querySelector('.ccity-wf[data-table="run"]'), panel = () => ed.querySelector(".ccity-wf-panel:not([hidden])");
+    const click = t => t.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const grid = () => [...panel().querySelectorAll(".ccity-wf-grid button")].map(b => b.dataset.block).filter(Boolean);
+    const wf = () => town.viewer.model.byId.get(run.id).workflow;
+    Object.assign(out, { visible: !ed.hidden, editing: town.viewer.editing() === run.id, jobs: grid() });
+    click(ed.querySelector('[data-tab="steps"]'));
+    out.picker = [...panel().querySelectorAll(".ccity-wf-chip")].map(b => b.dataset.job);
+    click(panel().querySelector('.ccity-wf-chip[data-job="test"]'));
+    click(panel().querySelector('[data-inv="step:lint"]'));
+    click(panel().querySelector(".ccity-wf-grid .ccity-wf-empty"));
+    out.steps = wf().jobs.find(j => j.id === "test").steps;
+    click(ed.querySelector('[data-tab="needs"]'));
+    out.needInv = [...panel().querySelectorAll("[data-inv]")].map(b => b.dataset.inv);
+    click(ed.querySelector('[data-tab="yaml"]'));
+    out.yaml = /- name: Lint\\n\\s+run: npm run lint/.test(panel().querySelector(".ccity-wf-md").textContent);
+    click(ed.querySelector('[data-tab="jobs"]'));
+    click(panel().querySelector('[data-act="run"]'));
+    out.dispatched = town.viewer.world.runStatus(run.id).queued;
+    out.status = ed.querySelector(".ccity-wf-status").textContent;
+    ed.querySelector('[data-act="close"]').click();
+    out.closed = ed.hidden && town.viewer.editing() === null;
+    return out;
+  })()`);
+  assert.deepEqual(actions, { opened: true, notAgent: false, visible: true, editing: true, jobs: ["job:build", "job:test"], picker: ["build", "test"],
+    steps: ["checkout", "setup-node", "install", "test", "lint"], needInv: ["need:build"], yaml: true, dispatched: true, status: actions.status, closed: true });
+  assert.match(actions.status, /Dispatched|Queued/);
+
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const session = await evaluate(`(async () => {
+    const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
+    const data = { name: "octo/live", issues: [{ id: "i", number: 7, title: "Fix it" }],
+      pulls: [{ id: "p", number: 9, title: "Review it" }] };
+    let refresh;
+    const starts = [];
+    const live = { mode: "read", repo: data.name, data, version: 1, tasks: [], act() {}, start() {}, stop() {},
+      on(fn) { refresh = fn; return () => {}; },
+      async task(action) {
+        if (action.type === "conversation") return { messages: [] };
+        starts.push(action);
+        live.lots = { lab: action.lot };
+        live.tasks.push({ id: "lab", label: "Queued" });
+        live.data = { ...data, agents: [{ id: "lab", name: "R&D", engine: "copilot", lab: true }] };
+        live.version++; refresh();
+        return { id: "lab" };
+      } };
+    const v = RepoTown.view(box, null, { live, sound: false });
+    const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const open = id => {
+      box.querySelector('.ccity-sr [data-id="' + id + '"]').click();
+      box.querySelector("dialog[open] .ccity-session").click();
+      return prompt.value;
+    };
+    const issue = open("i");
+    chat.close();
+    const pull = open("p"), before = starts.length;
+    prompt.value += " Check CI.";
+    chat.querySelector("button[type=submit]").click();
+    await frames2();
+    const courier = v.world.npcs.find(n => n.carrying?.output === "session");
+    const during = { from: courier?.carrying.agent, to: courier?.target, visible: v.model.byId.has("lab"),
+      reserved: v.layout.lots.has("lab"), chat: chat.open };
+    live.version++; refresh();
+    during.afterPoll = v.model.byId.has("lab");
+    for (let i = 0; i < 60; i++) v.world.step();
+    await frames2();
+    const lab = v.model.byId.get("lab")?.lab;
+    v.destroy(); box.remove();
+    return { issue, pull, before, starts, during, lab };
+  })()`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.equal(session.issue, "Work on issue octo/live#7.");
+  assert.equal(session.pull, "Work on pull request octo/live#9.");
+  assert.equal(session.before, 0);
+  assert.equal(session.starts.length, 1);
+  assert.equal(session.starts[0].type, "start");
+  assert.equal(session.starts[0].prompt, `${session.pull} Check CI.`);
+  assert.ok(Number.isInteger(session.starts[0].lot.slot));
+  assert.deepEqual(session.during, { from: "p", to: "lab", visible: false, reserved: true, chat: false, afterPoll: false });
+  assert.equal(session.lab, true);
+
+  // For real: a live city opens both crafting tables read only, as the city's view of each workflow with a link to the real one.
+  const readOnly = await evaluate(`(() => {
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);
+    const gh = "https://github.com/octo/live/actions/runs/";
+    const data = { name: "octo/live", host: "https://github.com", branch: { name: "main", status: "success" },
+      agents: [{ id: "agent-1", name: "Docs", engine: "copilot", status: "success", url: gh + 1 }],
+      runs: [{ id: "run-2", number: 2, name: "CI", status: "success", workflow: { on: ["push", "workflow_dispatch"] }, url: gh + 2 }] };
+    const live = { mode: "read", repo: "octo/live", data, version: 1, labels: [], act: async () => ({}), on: () => () => {}, start() {}, stop() {} };
+    const v = RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    const click = (t, shiftKey = false) => t.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey, detail: 1 }));
+    const look = (id, table) => {
+      const ed = v.el.querySelector('.ccity-wf[data-table="' + table + '"]'), panel = () => ed.querySelector(".ccity-wf-panel:not([hidden])");
+      const before = JSON.stringify(v.model.byId.get(id).workflow);
+      const out = { readonly: ed.dataset.readonly, link: ed.querySelector("h2 a")?.href, links: ed.querySelectorAll("a[href]").length,
+        runTitle: ed.querySelector("h2 a")?.textContent, tabs: [...ed.querySelectorAll("[role=tab]")].map(t => t.dataset.tab),
+        inventory: !!ed.querySelector("[data-inv]"), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
+      navigator.clipboard.writeText = async value => { out.copied = value; };
+      try { ed.querySelector('h2 button[aria-label="Copy GitHub link"]').click(); }
+      finally { delete navigator.clipboard.writeText; }
+      const block = panel().querySelector(".ccity-wf-grid [data-block]");
+      click(block); out.holding = ed.classList.contains("ccity-wf-holding"); click(block, true);
+      click(panel().querySelector('[data-act="run"]'));
+      click(ed.querySelector('[data-tab="settings"]'));
+      out.locked = [...panel().querySelectorAll("input,select,textarea")].every(i => i.readOnly || i.disabled);
+      out.status = ed.querySelector(".ccity-wf-status").textContent;
+      ed.querySelector('[data-act="close"]').click();
+      out.unchanged = JSON.stringify(v.model.byId.get(id).workflow) === before;
+      return out;
+    };
+    const out = { agent: v.editWorkflow("agent-1") && look("agent-1", "agent"), run: v.editActions("run-2") && look("run-2", "run"),
+      legend: v.el.querySelector(".ccity-legend")?.textContent.includes("click to view its workflow"), errors: [...window.errors] };
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  for (const [table, gh, tabs] of [["agent", 1, ["craft", "engine", "network", "permissions", "settings", "md"]], ["run", 2, readOnly.run.tabs]]) {
+    const t = readOnly[table];
+    assert.equal(t.readonly, "true", `${table} table is read only`);
+    assert.equal(t.link, `https://github.com/octo/live/actions/runs/${gh}`, `${table} table links to GitHub`);
+    assert.equal(t.links, 1, `${table} table links GitHub once`);
+    assert.equal(t.runTitle, `run ${gh}`);
+    assert.equal(t.copied, t.link);
+    assert.deepEqual(t.tabs, tabs);
+    assert.ok(!t.tabs.includes("recipes") && !t.tabs.includes("search"), `${table} table hides recipes and search`);
+    assert.equal(t.inventory, false, `${table} table has no inventory`);
+    assert.ok(t.blocks > 0, `${table} table shows its blocks`);
+    assert.equal(t.holding, false, `${table} blocks cannot be picked up`);
+    assert.equal(t.locked, true, `${table} settings are locked`);
+    assert.equal(t.unchanged, true, `${table} workflow is unchanged`);
+  }
+  assert.doesNotMatch(readOnly.run.status, /dispatch/i);
+  assert.equal(readOnly.legend, true, "the legend says clicking views the workflow");
+  assert.deepEqual(readOnly.errors, []);
+
+  // For real with --city-write: the crafting table edits the real workflow file, keeps what blocks cannot encode,
+  // and Propose sends the changed file to GitHub after the "It's for real!" confirmation.
+  const liveData = JSON.stringify(toCityData({ repo: { nameWithOwner: "octo/city", url: "https://github.com/octo/city", defaultBranchRef: { name: "main" } }, login: "octocat", issues: [],
+    pulls: [{ number: 4, title: "Edit", state: "OPEN", isDraft: false, author: { login: "octocat" }, url: "https://github.com/octo/city/pull/4", headRefName: "city/triage", statusCheckRollup: [] }],
+    runs: [], workflows: [{ id: 11, name: "Triage", path: ".github/workflows/triage.lock.yml", state: "active" }], labels: [] }).data);
+  const proposed = await evaluate(`(async () => {
+    const tick = () => new Promise(r => setTimeout(r, 0)), acts = [];
+    const client = { mode: "write", repo: "octo/city", url: "https://github.com/octo/city", data: ${liveData}, labels: [], version: 1, updated: "", error: "", room: false, confirmed: false,
+      on: () => () => {}, start() {}, stop() {}, refresh: async () => client, confirm() { client.confirmed = true; },
+      source: async id => ({ id, kind: "agent", path: ".github/workflows/triage.md", sha: "b".repeat(40), head: "c".repeat(40), branch: "main",
+        content: "---\\non: issues\\ntools:\\n  serena: [go]\\nsafe-outputs:\\n  add-labels:\\n---\\n\\n# Triage\\n" }),
+      act: async a => { acts.push(a); return { id: "pull-4", url: "https://github.com/octo/city/pull/4", changed: true, compiled: ".github/workflows/triage.lock.yml" }; } };
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:900px;height:700px"; document.body.append(box);
+    const v = RepoTown.view(box, null, { live: client, sound: false, motion: false });
+    const out = { opened: v.editWorkflow("agent-11") };
+    await tick(); await tick();
+    const ed = box.querySelector('.ccity-wf[data-table="agent"]'), panel = () => ed.querySelector(".ccity-wf-panel:not([hidden])");
+    const click = (t, shiftKey = false) => t.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey, detail: 1 }));
+    const save = ed.querySelector('[data-act="save"]');
+    Object.assign(out, { visible: !ed.hidden, tabs: [...ed.querySelectorAll("[data-tab]")].map(t => t.dataset.tab), clean: save.disabled });
+    click(panel().querySelector('[data-inv="do:github"]'), true);
+    out.dirty = !save.disabled;
+    click(ed.querySelector('[data-tab="md"]'));
+    out.kept = panel().querySelector(".ccity-wf-kept").textContent;
+    out.file = panel().querySelector(".ccity-wf-md").textContent;
+    click(save);
+    await tick();
+    const real = box.querySelector(".ccity-real");
+    out.asked = !real.hidden && real.textContent.includes("open a pull request that changes .github/workflows/triage.md");
+    real.querySelector(".ccity-real-yes").click();
+    await tick(); await tick();
+    out.act = acts.map(a => [a.type, a.id, a.sha === "b".repeat(40), a.head === "c".repeat(40), a.content]);
+    out.status = ed.querySelector(".ccity-wf-status").textContent;
+    out.after = save.disabled;
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  const editedFile = "---\non: issues\ntools:\n  serena: [go]\n  github:\nsafe-outputs:\n  add-labels:\n---\n\n# Triage\n";
+  assert.deepEqual(proposed, { opened: true, visible: true, tabs: ["craft", "engine", "network", "permissions", "settings", "search", "md"], clean: true, dirty: true,
+    kept: "Kept as written, not as blocks: tools: serena", file: editedFile, asked: true, act: [["workflow.edit", "agent-11", true, true, editedFile]],
+    status: "Opened #4 with your changes to .github/workflows/triage.md and its compiled triage.lock.yml.", after: true });
+});

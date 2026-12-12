@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { cityTest } from "./city-browser.mjs";
+
+cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {
+  // Building on empty lots (the demo has no host, so no GitHub link): with a run selected, hovering a free issues lot
+  // highlights it, clicking it opens the build menu, Issue opens the permit about the run, and filing stakes the plot on that lot.
+  await evaluate(`town.viewer.select(town.viewer.model.entities.find(e => e.kind === "run").id)`);
+  const spot = kind => evaluate(`(() => {
+    const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
+    for (let y = 20; y < canvas.clientHeight - 20; y += 7) for (let x = 20; x < canvas.clientWidth - 20; x += 7) {
+      const lot = town.viewer.lotAt(x, y), at = { x: r.x + x * scale, y: r.y + y * scale };
+      if (lot && lot.district === ${JSON.stringify(kind)} && !town.viewer.pick(x, y) && document.elementFromPoint(at.x, at.y) === canvas) return { at, lot };
+    }
+    return null;
+  })()`);
+  const free = await spot("issue");
+  assert.ok(free, "a free lot in the issues district is on screen");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...free.at });
+  assert.equal(await evaluate(`town.viewer.el.querySelector("canvas.ccity-gl").classList.contains("ccity-lot")`), true, "an empty lot highlights on hover");
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...free.at, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...free.at, button: "left", clickCount: 1 });
+  const issued = await evaluate(`(() => {
+    const el = town.viewer.el, menu = el.querySelector(".ccity-build"), run = town.viewer.model.entities.find(e => e.kind === "run");
+    const items = [...menu.querySelectorAll("[role=menuitem]")];
+    const out = { bar: [...el.querySelectorAll(".ccity-bar button")].some(b => /^\\+ (Issue|Workflow)$/.test(b.textContent)), menu: !menu.hidden,
+      items: items.map(b => b.dataset.kind), focused: document.activeElement === items[0], about: items[0].textContent.includes(run.label) };
+    items[0].click();
+    const permit = el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name");
+    Object.assign(out, { menuClosed: menu.hidden, open: !permit.hidden && town.viewer.filingIssue(), prefilled: title.value.includes(run.label),
+      github: permit.querySelector(".ccity-is-gh").hidden });
+    title.value = "Make the build green"; title.dispatchEvent(new Event("input"));
+    [...permit.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === "Ducky").click();
+    permit.querySelector(".ccity-is-file").click();
+    const issue = town.viewer.model.entities.find(e => e.kind === "issue" && e.label === "Make the build green"), lot = town.viewer.layout.lots.get(issue?.id);
+    Object.assign(out, { closed: permit.hidden, assignee: issue?.assignee, flow: town.viewer.model.flows.some(f => f.from === issue?.id && f.to === run.id),
+      placed: lot && [lot.bx, lot.bz, lot.slot].join() === ${JSON.stringify([free.lot.bx, free.lot.bz, free.lot.slot].join())},
+      listed: !!el.querySelector('.ccity-sr button[data-id="' + issue?.id + '"][aria-pressed="true"]') });
+    town.viewer.newIssue(); permit.querySelector(".ccity-is-file").click();
+    out.required = !permit.hidden && /title is required/i.test(permit.querySelector(".ccity-is-status").textContent);
+    town.viewer.closeIssue(); out.cancelled = permit.hidden;
+    return out;
+  })()`);
+  assert.deepEqual(issued, { bar: false, menu: true, items: ["issue", "agent"], focused: true, about: true, menuClosed: true, open: true, prefilled: true, github: true,
+    closed: true, assignee: "ducky", flow: true, placed: true, listed: true, required: true, cancelled: true });
+  // The keyboard: B opens the menu on the free lot nearest the view's centre, Escape closes it; an agentic workflows lot builds a factory there.
+  const workflowLot = await spot("agent");
+  const built = await evaluate(`(() => {
+    const el = town.viewer.el, menu = el.querySelector(".ccity-build"), canvas = el.querySelector("canvas.ccity-gl");
+    canvas.focus();
+    const key = k => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    key("b"); const out = { keyed: !menu.hidden && menu.contains(document.activeElement) };
+    key("Escape"); out.escaped = menu.hidden && document.activeElement === canvas;
+    out.opened = town.viewer.buildMenu(${JSON.stringify(workflowLot?.lot ?? null)});
+    menu.querySelector('[data-kind="agent"]').click();
+    const id = town.viewer.editing(), lot = town.viewer.layout.lots.get(id);
+    out.factory = town.viewer.model.byId.get(id)?.kind === "agent";
+    out.placed = lot && [lot.bx, lot.bz, lot.slot].join() === ${JSON.stringify(workflowLot ? [workflowLot.lot.bx, workflowLot.lot.bz, workflowLot.lot.slot].join() : "")};
+    town.viewer.closeEditor();
+    return out;
+  })()`);
+  assert.ok(workflowLot, "a free lot in the agentic workflows district is on screen");
+  assert.deepEqual(built, { keyed: true, escaped: true, opened: true, factory: true, placed: true });
+  // Clicking a vital sign lists its buildings; choosing one selects it and centres the view on its lot.
+  const chipAt = await evaluate(`(() => { town.viewer.fit(); const r = town.viewer.el.querySelector('.ccity-stats [data-pick="issues"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...chipAt });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...chipAt, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...chipAt, button: "left", clickCount: 1 });
+  const picker = await evaluate(`(() => {
+    const el = town.viewer.el, menu = el.querySelector(".ccity-pick"), chip = el.querySelector('.ccity-stats [data-pick="issues"]');
+    const open = town.viewer.model.entities.filter(e => e.kind === "issue" && e.state === "open").map(e => e.id);
+    const items = [...menu.querySelectorAll("button[data-id]")], target = items[items.length - 1];
+    const out = { open: !menu.hidden && town.viewer.pickingVital() === "issues", expanded: chip.getAttribute("aria-expanded"), heading: menu.querySelector(".ccity-build-head").textContent,
+      items: items.map(b => b.dataset.id).join() === open.join(), focused: menu.contains(document.activeElement) };
+    const key = k => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    key("Escape"); out.escaped = menu.hidden && document.activeElement === el.querySelector('.ccity-stats [data-pick="issues"]');
+    town.viewer.pickVital("issues"); menu.querySelector('button[data-id="' + target.dataset.id + '"]').click();
+    const lot = town.viewer.layout.lots.get(target.dataset.id), cam = town.viewer.camera();
+    Object.assign(out, { chosen: menu.hidden, selected: el.querySelector('.ccity-sr button[data-id="' + target.dataset.id + '"]').getAttribute("aria-pressed"),
+      centred: Math.hypot(cam.x - lot.x, cam.z - lot.z) < 1e-6, nothing: town.viewer.model.entities.some(e => e.kind === "run" && e.state === "failure") || !town.viewer.pickVital("failing") });
+    return out;
+  })()`);
+  assert.deepEqual(picker, { open: true, expanded: "true", heading: "Open issues", items: true, focused: true, escaped: true, chosen: true, selected: "true", centred: true, nothing: true });
+  // Clicking an issue's plot reopens the permit to edit it: prefilled, with a state, and saved in place.
+  const plot = await evaluate(`(() => {
+    const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
+    for (const e of town.viewer.model.entities.filter(e => e.kind === "issue" && e.state === "open")) {
+      const p = town.viewer.locate(e.id), at = { x: r.x + p.x * scale, y: r.y + p.y * scale };
+      if (town.viewer.pick(p.x, p.y) === e.id && document.elementFromPoint(at.x, at.y) === canvas) return { at, id: e.id, ref: e.ref || e.id };
+    }
+    return null;
+  })()`);
+  assert.ok(plot, "an open issue's plot is on screen");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...plot.at });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...plot.at, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...plot.at, button: "left", clickCount: 1 });
+  // The click also zooms in on the plot, landing it beside the permit it opened (not under it), and a glow marks it.
+  await new Promise(r => setTimeout(r, 600));
+  assert.deepEqual(await evaluate(`(() => {
+    const id = ${JSON.stringify(plot.id)}, canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
+    const p = town.viewer.locate(id), at = { x: r.x + p.x * scale, y: r.y + p.y * scale }, form = town.viewer.el.querySelector(".ccity-is").getBoundingClientRect();
+    const covered = at.x >= form.left && at.x <= form.right && at.y >= form.top && at.y <= form.bottom;
+    return { onScreen: at.x > r.left && at.x < r.right && at.y > r.top && at.y < r.bottom, covered, zoomed: town.viewer.camera().zoom >= 60, glowing: town.viewer.glowing() };
+  })()`), { onScreen: true, covered: false, zoomed: true, glowing: plot.id });
+  const edited = await evaluate(`(() => {
+    const permit = town.viewer.el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name"), id = ${JSON.stringify(plot.id)};
+    const issue = town.viewer.model.byId.get(id), chip = text => [...permit.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === text);
+    const out = { editing: town.viewer.editingIssue() === id, heading: permit.querySelector("h2").textContent, prefilled: title.value === issue.label,
+      open: chip("Open")?.getAttribute("aria-pressed"), save: permit.querySelector(".ccity-is-file").textContent };
+    title.value = "Renamed plot"; title.dispatchEvent(new Event("input"));
+    chip("Closed").click();
+    permit.querySelector(".ccity-is-file").click();
+    const now = town.viewer.model.byId.get(id);
+    Object.assign(out, { closed: permit.hidden, label: now.label, state: now.state });
+    out.api = town.viewer.editIssue(id) && town.viewer.editingIssue() === id && chip("Closed").getAttribute("aria-pressed") === "true";
+    town.viewer.closeIssue();
+    out.notRun = town.viewer.editIssue(town.viewer.model.entities.find(e => e.kind === "run").id);
+    return out;
+  })()`);
+  assert.deepEqual(edited, { editing: true, heading: `Edit issue ${plot.ref}`, prefilled: true, open: "true", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
+  // A host that touches body classes on every focus change, even for absent classes, must not
+  // retrigger the theme refresh, which re-renders the open picker and refocuses it: that loop froze the page.
+  const churn = await evaluate(`new Promise(done => {
+    let n = 0;
+    const touch = () => { if (n++ < 50) document.body.classList.remove("ccity-absent"); };
+    document.addEventListener("focusin", touch);
+    town.viewer.pickVital("pulls");
+    town.viewer.el.querySelector(".ccity-pick button[data-id]").focus();
+    setTimeout(() => { document.removeEventListener("focusin", touch); const open = town.viewer.pickingVital(); town.viewer.closeVital(); done({ open, settled: n < 5 }); }, 300);
+  })`);
+  assert.deepEqual(churn, { open: "pulls", settled: true });
+
+  // The repo picker: start empty (saved in IndexedDB as the player files an issue), switch, resume the saved city,
+  // open a public repository anonymously (a stubbed api.github.com) read only, and report one that is missing.
+  const picked = await evaluate(`(async () => {
+    const EMPTY = "synthetic/picker-test", DB = "repotown-city:picker-test", gone = name => new Promise(r => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = r; });
+    await gone(DB);
+    const until = async f => { for (let i = 0; i < 300; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 20)); } throw new Error("timed out"); };
+    const requests = [];
+    const fetch = async (url, init) => {
+      requests.push({ url, credentials: init.credentials, token: "Authorization" in init.headers });
+      const path = url.replace("https://api.github.com/repos/", "").split("?")[0];
+      const body = { "octo/pub": { full_name: "octo/pub", html_url: "https://github.com/octo/pub", default_branch: "main" },
+        "octo/pub/issues": [{ number: 1, title: "Public bug", state: "open", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", labels: [], assignees: [] }],
+        "octo/pub/pulls": [], "octo/pub/actions/workflows": { workflows: [] }, "octo/pub/actions/runs": { workflow_runs: [] } }[path];
+      return body ? { ok: true, status: 200, headers: { get: () => null }, json: async () => body } : { ok: false, status: 404, headers: { get: () => null }, json: async () => ({ message: "Not Found" }) };
+    };
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:900px;height:600px;z-index:99"; document.body.append(box);
+    const s = RepoTown.mount(box, { id: "picker", picker: { empty: EMPTY, repos: ["octo/pub"], database: DB, fetch } });
+
+    const out = { shown: !!s.el.querySelector(".ccity-picker"), focused: document.activeElement?.dataset.pick, viewer: !!s.viewer };
+    s.el.querySelector('[data-pick="empty"]').click();
+    await until(() => s.viewer);
+    out.empty = { name: s.viewer.model.name, buildings: s.viewer.model.entities.filter(e => e.kind !== "hall").length, repo: s.repo?.kind };
+    s.viewer.newIssue();
+    const permit = s.viewer.el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name");
+    title.value = "Saved plot"; title.dispatchEvent(new Event("input")); permit.querySelector(".ccity-is-file").click();
+    await s.save();
+    s.el.querySelector(".ccity-switch").click();
+    out.back = !!s.el.querySelector(".ccity-picker") && !s.viewer && !s.repo;
+    (await until(() => s.el.querySelector('[data-saved="' + EMPTY + '"]'))).click();
+    await until(() => s.viewer);
+    out.resumed = s.viewer.model.entities.filter(e => e.kind === "issue").map(e => e.label);
+    s.el.querySelector(".ccity-switch").click();
+    s.el.querySelector('[data-repo="octo/pub"]').click();
+    await until(() => s.viewer);
+    out.public = { name: s.viewer.model.name, issues: s.viewer.model.entities.filter(e => e.kind === "issue").map(e => e.label), mode: s.live.mode,
+      chip: s.viewer.el.querySelector(".ccity-live").textContent.replace(/ \u00B7 [^\u00B7]*$/, ""), anonymous: requests.every(r => r.credentials === "omit" && !r.token) };
+    out.readOnly = await s.live.act({ type: "merge" }).then(() => "wrote", e => /read only/.test(e.message));
+    s.el.querySelector(".ccity-switch").click();
+    const input = s.el.querySelector(".ccity-pick-gh input"); input.value = "octo/missing";
+    s.el.querySelector(".ccity-pick-gh form").requestSubmit();
+    out.missing = (await until(() => { const e = s.el.querySelector(".ccity-pick-error"); return e && !e.hidden && e.textContent; })).replace(/:.*/, "");
+    input.value = "not a repo"; s.el.querySelector(".ccity-pick-gh form").requestSubmit();
+    out.invalid = s.el.querySelector(".ccity-pick-error").textContent.includes("owner/name");
+    s.destroy(); box.remove();
+    out.db = { saved: await RepoTown.listSaved({ database: DB }), names: (await indexedDB.databases()).map(d => d.name).filter(n => n.includes("pub") || n.includes("picker-test")),
+      deployment: RepoTown.dbName() };
+    await gone(DB);
+    return out;
+  })()`);
+  assert.deepEqual(picked, { shown: true, focused: "empty", viewer: false, empty: { name: "synthetic/picker-test", buildings: 0, repo: "synthetic" },
+    back: true, resumed: ["Saved plot"], public: { name: "octo/pub", issues: ["Public bug"], mode: "read", chip: "\u25CF Live \u00B7 public \u00B7 read only", anonymous: true },
+    readOnly: true, missing: "Could not open octo/missing", invalid: true,
+    db: { saved: ["octo/pub", "synthetic/picker-test"], names: ["repotown-city:picker-test"], deployment: "repotown-city:/" } });
+});
