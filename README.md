@@ -60,6 +60,11 @@ uses your signed-in GitHub CLI. **`--city-write` makes real changes** and
 cannot be combined with rooms. The separate `--room --city-tasks` mode
 allows the presenter to start billable cloud tasks. Keep token URLs private.
 
+For a hosted simulation behind HTTPS, `--hosted --hosted-url https://town.example`
+requires GitHub App OAuth and an explicit numeric user ID allowlist. It never
+exposes local live/room capabilities. See [hosted setup](city.md#hosted-github-app-sign-in)
+and the [authentication specification](hosted-auth-spec.md).
+
 See the [engine manual](city.md) for game authoring, history and live modes,
 and [contributing](CONTRIBUTING.md) for source builds, tests and releases.
 

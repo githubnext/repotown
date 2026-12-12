@@ -36,6 +36,106 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+## Hosted GitHub App sign-in
+
+Hosted mode protects the simulation and its assets with a GitHub App OAuth
+web flow. Local `node serve.mjs` remains account-free and loopback-only.
+Hosted mode cannot be combined with shared multiplayer, rooms, presenter
+tasks, `--city-read` or `--city-write`: it never lends the server's `gh`
+account to remote users.
+The existing public-repository picker still makes anonymous read-only
+requests from the browser; signing in does not grant private repository access.
+
+1. Register a **GitHub App**, not an OAuth App, on the GitHub deployment
+   you will use. Set its homepage to your public origin and its user
+   authorization **Callback URL** to
+   `https://town.example/.repotown/auth/callback`. Use the app's **client ID**
+   (not app ID) and generate a client secret. Identity-only sign-in needs
+   no additional repository or account permissions, private key, installation,
+   device flow or webhook. Turn off active webhooks if the app is only used
+   for this server. Keep expiring user tokens enabled.
+2. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` through the deployment's
+   secret manager. Set `REPOTOWN_ALLOWED_USER_IDS` to a comma-separated
+   allowlist of numeric user IDs on that GitHub deployment, for example
+   `42,12345`. Resolve and independently verify each ID against GitHub's
+   user API before provisioning it. Usernames are display labels, not
+   authorization identifiers. Missing/invalid configuration prevents startup;
+   everyone outside the list receives 403 after authentication.
+3. Run behind an HTTPS reverse proxy that preserves the public Host:
+
+   ```sh
+   node serve.mjs --hosted --hosted-url https://town.example \
+     --hosted-host 127.0.0.1 --port 4329
+   ```
+
+`--hosted-host` defaults to `0.0.0.0` for containers. The Node listener itself
+is HTTP; allow access only from the TLS proxy via firewall/container network
+policy. Do not expose that HTTP port directly to the Internet. Proxy all
+paths to this listener, including assets; do not serve authenticated content
+from an unprotected static route or cache. Set body/header/time/connection
+limits and per-client rate limits at the edge. The server checks Host against
+`--hosted-url` and **does not trust Forwarded or X-Forwarded-* headers**.
+Its conservative additional sign-in limits count login and callback requests
+together: 30/minute per direct socket peer and 120/minute globally. A reverse
+proxy shares its peer budget across its users. 429 responses include
+`Retry-After`. Tune edge traffic/admission accordingly.
+
+For GitHub Enterprise Server set `GH_HOST` or `GITHUB_SERVER_URL` before
+starting the server and register the app there. Dedicated `*.ghe.com`
+deployments use their corresponding `api.*.ghe.com` API. GitHub OAuth/API
+traffic must use HTTPS, with PKCE support on the selected deployment.
+There is no insecure or non-PKCE fallback.
+
+Users see **Sign in with GitHub**, authorize the app, and return to the
+simulation with an account indicator and **Sign out**. State and PKCE protect
+the authorization code exchange. GitHub access/refresh tokens never reach
+the browser and are discarded after the verified identity lookup. Sessions
+use opaque, host-only HttpOnly/SameSite cookies, also Secure in HTTPS mode;
+they expire after 30 minutes idle or eight hours absolute. Sign-out requires
+a same-origin POST and invalidates the server-side session. It does not sign
+the user out of GitHub or revoke their GitHub App grant.
+
+For local development only, use
+`--hosted-url http://127.0.0.1:4329 --hosted-host 127.0.0.1` and register that
+exact callback origin in a separate development GitHub App. HTTP is rejected
+for non-loopback origins or non-loopback listener addresses. Never use
+production credentials for HTTP development.
+
+### Operations and security boundary
+
+This is a hardened **single-process authentication baseline**, not a
+certified enterprise identity platform. Sessions, pending flows and rate
+limits are bounded in-memory state, not a distributed store. A restart
+signs everyone out. Run one instance; multi-instance shared session storage,
+central revocation, organization/team policy, SSO enforcement, MFA assurance
+and compliance certification are not implemented. GitHub authentication
+does not attest that an organization SSO/MFA policy was satisfied.
+
+To remove access immediately, update the numeric allowlist and restart;
+the restart invalidates all existing sessions and pending flows. Reload
+secrets by restarting after rotating them in GitHub and the secret manager.
+GitHub grant revocation does not automatically end an already established
+local session: no tokens are reused and no revocation webhook is processed.
+Do not treat this mode as protecting sensitive/private repository data.
+Already delivered JavaScript, game data and browser saves cannot be recalled
+by server logout.
+
+Forward the server's `hosted: {JSON}` audit lines to access-controlled,
+retention-managed logging. They include timestamps, event names, HTTP
+denial status and numeric user IDs when applicable, never cookies, tokens,
+codes, secrets or callback query strings. Protect these identifiers as
+personal data. Configure the proxy/APM to omit callback query strings,
+Cookie/Authorization headers and request/response bodies from logs too.
+Monitor denied sign-ins, upstream failures, throttling and process health.
+The CSP forbids inline/evaluated scripts, framing and cross-origin forms.
+Inline styles remain allowed because the game generates styles dynamically.
+Use a dedicated origin, a supported Node runtime, restricted egress to the
+configured GitHub deployment/API, a least-privilege OS account and a
+read-only runtime filesystem.
+
+The [hosted authentication specification](hosted-auth-spec.md) defines the
+protocol, threat model, normative controls and conformance checks.
+
 ## Shared multiplayer
 
 Run `node serve.mjs --multiplayer` to play one city with friends. It

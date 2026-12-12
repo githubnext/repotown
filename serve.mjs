@@ -12,6 +12,7 @@ import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./city/real.mjs";
 import { MULTIPLAYER_META, startMultiplayer } from "./city/multiplayer.mjs";
 import { resolveRepo } from "./city/repo.mjs";
 import createDebug from "./debug.mjs";
+import { createHostedAuth } from "./hosted.mjs";
 
 const log = createDebug("repotown:serve");
 
@@ -20,6 +21,13 @@ export const HELP = `Usage: node serve.mjs [options]
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
   --city               Play the local simulation (default; optional ?config= JSON; see city.md)
+
+Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or live city modes):
+  --hosted             Require GitHub authentication; bind to 0.0.0.0
+  --hosted-url <origin> Public HTTPS origin (HTTP loopback allowed for development)
+  --hosted-host <addr>  Listener address (default: 0.0.0.0; use 127.0.0.1 behind a local proxy)
+                       Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in the server environment
+                       Set REPOTOWN_ALLOWED_USER_IDS to a comma-separated numeric GitHub user ID allowlist
 
 Live room: phones join from the LAN or a tunnel; the game stays on loopback.
   --room               Start the participant listener and the presenter room API
@@ -69,6 +77,7 @@ export function parseCLI(args) {
     args,
     options: {
       port: { type: "string" }, help: { type: "boolean" },
+      hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
       multiplayer: { type: "boolean" }, "multiplayer-host": { type: "string" }, "multiplayer-port": { type: "string" }, "multiplayer-url": { type: "string" },
@@ -77,6 +86,12 @@ export function parseCLI(args) {
     },
   });
   if (values.help) return { help: true };
+  const hostedFlags = Object.keys(values).filter(k => k.startsWith("hosted-"));
+  if (hostedFlags.length && !values.hosted) throw new Error(`--${hostedFlags[0]} requires --hosted`);
+  if (values.hosted && !values["hosted-url"]) throw new Error("--hosted requires --hosted-url");
+  if (values.hosted && Object.keys(values).some(k => k === "room" || k === "multiplayer" ||
+    k.startsWith("room-") || k.startsWith("multiplayer-") || k.startsWith("city-")))
+    throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   const sharedFlags = Object.keys(values).filter(k => k.startsWith("multiplayer-"));
   if (sharedFlags.length && !values.multiplayer) throw new Error(`--${sharedFlags[0]} requires --multiplayer`);
   if (values.multiplayer) {
@@ -111,6 +126,7 @@ export function parseCLI(args) {
   if (cityMode && !(Number.isFinite(interval) && interval >= 5 && interval <= 3600)) throw new Error("--city-interval must be a number of seconds from 5 to 3600");
   const city = cityMode ? { mode: cityMode, repo: values["city-repo"], interval: interval * 1000 } : undefined;
   const options = { port: values.port === undefined ? 4329 : Number(values.port) };
+  if (values.hosted) return { ...options, hosted: { url: values["hosted-url"], host: values["hosted-host"] ?? "0.0.0.0" } };
   return tasks ? { ...options, room, city: { ...city, tasks: true } } : room ? { ...options, room } : city ? { ...options, city } : options;
 }
 
@@ -124,8 +140,9 @@ export function parseCLI(args) {
 // With `multiplayer` (options for city/multiplayer.mjs startMultiplayer, with `data` as a JSON file path read here once),
 // also hosts one shared simulation on a second listener; the result then includes `multiplayer` and `play`, the loopback
 // URL carrying the join token. It cannot be combined with `room` or `city`.
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, env: environment = process.env } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
+  if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
   if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
   if (cityOptions && roomOptions && !cityOptions.tasks) throw new Error(`--city-${cityOptions.mode === "write" ? "write" : "read"} is single player only; drop --room`);
@@ -140,6 +157,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     env.GH_HOST = url.host;
     cityHost = url.origin;
   }
+  const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost) : null;
   // Only the working directory names the repository, never the server's installation directory.
   const inCwd = (cmd, args) => { try { return execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   const repo = cityOptions ? cityOptions.repo ?? resolveRepo(env, [inCwd]) : null;
@@ -154,7 +172,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const root = await realpath(fileURLToPath(new URL(".", import.meta.url)));
 
   // Serves an allowlisted file; throws a failure for anything else. `meta` is injected into the page's <head>.
-  async function files(req, res, meta) {
+  async function files(req, res, meta, account) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.setHeader("Allow", "GET, HEAD");
       throw failure(405, "Only GET and HEAD are supported");
@@ -176,7 +194,12 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     const path = await realpath(resolve(root, `.${pathname}`));
     if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
     let body = await readFile(path);
-    if (pathname === "/index.html" && meta) body = Buffer.from(body.toString("utf8").replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + meta));
+    if (pathname === "/index.html" && (meta || account)) {
+      let html = body.toString("utf8");
+      if (meta) html = html.replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + meta);
+      if (account) html = html.replace("</body>", `${account}</body>`);
+      body = Buffer.from(html);
+    }
     log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
     res.writeHead(200, {
       "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
@@ -186,8 +209,10 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   }
   function failed(req, res, error) {
     const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
-    log("%s %s: %d %s%s", req.method, req.url, status, error.code ? `${error.code}: ` : "", error.message);
-    if (status === 500) console.error(`serve: ${req.method} ${req.url}: ${error.message}`);
+    hosted?.auditFailure(status);
+    const target = hosted ? (req.url || "").split("?")[0] : req.url;
+    log("%s %s: %d %s%s", req.method, target, status, error.code ? `${error.code}: ` : "", error.message);
+    if (status === 500) console.error(`serve: ${req.method} ${target}: ${error.message}`);
     if (!res.headersSent) {
       res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
       res.end(`${status}: ${status === 500 ? "Could not read preview file; see server output" : error.status ? error.message : status === 404 ? "Preview file not found" : "Preview file is not accessible"}\n`);
@@ -197,9 +222,16 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   let hosts = new Set(), shared = null;
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    hosted?.securityHeaders(res);
     try {
       // DNS rebinding defense: a page on another hostname resolved to 127.0.0.1 still sends its own Host.
-      if (!hosts.has((req.headers.host || "").toLowerCase())) throw failure(403, "Host must be a loopback address");
+      if (!hosts.has((req.headers.host || "").toLowerCase())) throw failure(403, hosted ? "Host must match --hosted-url" : "Host must be a loopback address");
+      let user;
+      if (hosted) {
+        if (await hosted.handle(req, res)) return;
+        user = hosted.requireUser(req, res);
+        if (!user) return;
+      }
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
@@ -207,22 +239,35 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         (real ? '<meta name="repotown-live" content="true">' : "") +
         (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
         (sharedOptions ? MULTIPLAYER_META : "");
-      await files(req, res, cityMeta);
+      await files(req, res, cityMeta, user && hosted.accountHTML(user));
     } catch (error) {
       failed(req, res, error);
     }
   });
+  if (hosted) {
+    server.requestTimeout = 15000;
+    server.headersTimeout = 10000;
+    server.keepAliveTimeout = 5000;
+    server.maxHeadersCount = 100;
+    server.maxRequestsPerSocket = 100;
+    server.on("close", () => hosted.close());
+  }
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => {
+    server.listen(port, hosted?.host ?? "127.0.0.1", () => {
       server.removeListener("error", reject);
       resolve();
     });
   });
   const bound = server.address().port;
-  hosts = new Set(["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
-  const url = `http://127.0.0.1:${bound}/`;
-  log("listening on 127.0.0.1:%d (requested %d), allowed hosts %s", bound, port, [...hosts].join(" "));
+  hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
+  const url = hosted ? `${hosted.origin}/` : `http://127.0.0.1:${bound}/`;
+  log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
+  if (hosted) {
+    const close = server.close.bind(server);
+    server.close = callback => { server.closeAllConnections(); return close(callback); };
+    return { server, url, root };
+  }
   if (real) {
     real.start();
     const close = server.close.bind(server);
@@ -296,7 +341,7 @@ if (isMain(import.meta.url)) {
     if (options.help) console.log(HELP);
     else {
       const { server, url, root, room, presenter, city, cityUrl, multiplayer, play } = await startPreview(options);
-      console.log(`preview: ${url}\nserve: ${root} (loopback only; Cache-Control: no-store)`);
+      console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
       if (multiplayer) {
         console.log(`play: ${play}\n  Open this URL to play the shared city yourself.`);
         console.log(`join: ${multiplayer.join}\n  Share this link with other players (up to ${options.multiplayer.max}); it carries the join token.`);
