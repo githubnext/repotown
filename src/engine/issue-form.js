@@ -4,7 +4,7 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or see its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { LABELS, MAX_BODY, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
+import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
 const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copilot", "Copilot"]];
 let forms = 0;
@@ -22,7 +22,6 @@ let forms = 0;
 function createIssueForm(env) {
   const { h, octicon, world } = env;
   const n = ++forms;
-  /** @type {ReturnType<typeof suggestIssue> & { state?: string }} */
   let draft = suggestIssue(null);
   let initial = draft;
   let lot = null, returnFocus = null, error = "", editing = null, busy = false, opening = 0;
@@ -37,47 +36,62 @@ function createIssueForm(env) {
   const bodyField = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: body.id }, "Description"), body);
   const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
   const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
-  const states = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "State" });
-  const stateField = h("div", { class: "ccity-is-state", hidden: true }, h("h3", {}, "State"), states);
+  const activity = h("section", { class: "ccity-is-timeline", "aria-label": "Timeline", hidden: true });
   const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
   const cancel = h("button", { type: "button" }, "Cancel");
   const submit = h("button", { type: "submit", class: "ccity-is-file" });
-  const key = name => `ccity-is-${n}-${name}`;
-  const details = h("div", { class: "ccity-is-fields", id: key("details") },
+  const changeState = h("button", { type: "button", class: "ccity-is-state" });
+  const reasons = CLOSE_REASONS.map(reason => h("button", { type: "button", role: "menuitemradio", tabindex: "-1" },
+    octicon(reason === "completed" ? "issue-closed" : "circle-slash", "currentColor"), `Close as ${reason}`));
+  const menu = h("div", { class: "ccity-is-reasons", id: `ccity-is-reasons-${n}`, role: "menu", "aria-label": "Close reason", hidden: true }, ...reasons);
+  const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
+    "aria-controls": menu.id, "aria-expanded": "false" });
+  const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
+  const form = h("form", { class: "ccity-is-form", novalidate: "" },
     h("label", { for: title.id }, "Title"), title,
-    bodyField,
+    bodyField, activity,
     h("h3", {}, "Labels"), stickers,
     h("h3", {}, "Assignee"), people,
-    stateField);
-  const activity = h("section", { class: "ccity-is-timeline", id: key("timeline"), role: "tabpanel",
-    "aria-labelledby": key("tab-timeline"), tabindex: "0", hidden: true });
-  const panels = [details, activity];
-  const tabs = [["details", "Details", "pencil"], ["timeline", "Timeline", "clock"]].map(([id, label, icon]) =>
-    h("button", { type: "button", role: "tab", id: key(`tab-${id}`), "aria-controls": key(id) }, octicon(icon, "currentColor"), label));
-  const rail = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Issue", hidden: true }, ...tabs);
-  const form = h("form", { class: "ccity-is-form", novalidate: "" }, ...panels, status,
-    h("div", { class: "ccity-is-actions" }, github, cancel, submit));
-  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, rail, form);
+    status, h("div", { class: "ccity-is-actions" }, github, cancel, split, submit));
+  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
 
-  function showTab(index, focus = false) {
-    tabs.forEach((tab, i) => {
-      tab.tabIndex = i === index ? 0 : -1;
-      tab.setAttribute("aria-selected", String(i === index));
-      panels[i].hidden = i !== index;
-    });
-    submit.hidden = index !== 0;
-    if (focus) tabs[index].focus();
+  let closeReason = CLOSE_REASONS[0];
+  function renderState(issue) {
+    split.hidden = !issue;
+    toggle.hidden = issue?.state !== "open";
+    if (toggle.hidden) hideReasons();
+    changeState.textContent = toggle.hidden ? "Reopen issue" : closeReason === "completed" ? "Close issue" : `Close as ${closeReason}`;
+    reasons.forEach((item, i) => item.setAttribute("aria-checked", String(CLOSE_REASONS[i] === closeReason)));
+    changeState.disabled = toggle.disabled = busy || loading;
   }
-  tabs.forEach((tab, i) => tab.addEventListener("click", () => showTab(i)));
-  rail.addEventListener("keydown", e => {
-    const index = tabs.indexOf(e.target);
-    if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  function hideReasons() {
+    menu.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+  }
+  function showReasons(index) {
+    menu.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+    reasons[index].focus();
+  }
+  toggle.addEventListener("click", () => menu.hidden ? showReasons(CLOSE_REASONS.indexOf(closeReason)) : hideReasons());
+  split.addEventListener("focusout", e => { if (!split.contains(e.relatedTarget)) hideReasons(); });
+  split.addEventListener("keydown", e => {
+    if (e.target === changeState) return;
+    if (e.key === "Escape" && !menu.hidden) {
+      e.stopPropagation(); e.preventDefault(); hideReasons(); toggle.focus(); return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    showTab(e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1
-      : (index + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length, true);
+    const index = reasons.indexOf(e.target);
+    const last = reasons.length - 1;
+    showReasons(e.key === "Home" ? 0 : e.key === "End" ? last : e.key === "ArrowDown" ? (index + 1) % reasons.length : index <= 0 ? last : index - 1);
   });
+  reasons.forEach((item, i) => item.addEventListener("click", () => {
+    closeReason = CLOSE_REASONS[i];
+    hideReasons(); renderState(world.model.byId.get(editing)); changeState.focus();
+  }));
 
   function renderTimeline(entries) {
     activity.replaceChildren(entries?.length
@@ -101,8 +115,7 @@ function createIssueForm(env) {
     about.textContent = issue ? (target ? `About: ${named(target)}` : "Zoned plot")
       : target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
-    stateField.hidden = !issue;
-    if (issue) states.replaceChildren(...[["open", "Open"], ["closed", "Closed"]].map(([id, text]) => chip(text, draft.state === id, "", () => { draft.state = id; })));
+    renderState(issue);
     const colors = new Map(offered().map(l => [l.name, l.color]));
     const labels = [...new Set([...colors.keys(), ...draft.labels])];
     stickers.replaceChildren(...labels.map(l => chip(l, draft.labels.includes(l), colors.get(l) || "", () => {
@@ -135,13 +148,19 @@ function createIssueForm(env) {
     api.close(false);
     env.onFile?.(id, saved);
   }
-  form.addEventListener("submit", e => {
-    e.preventDefault();
-    if (busy || loading || details.hidden) return;
+  form.addEventListener("submit", e => { e.preventDefault(); save(false); });
+  changeState.addEventListener("click", () => save(true));
+  function save(transition) {
+    if (busy || loading) return;
+    hideReasons();
     const issue = { title: title.value, labels: draft.labels, assignee: draft.assignee, about: draft.about };
-    const changes = Object.fromEntries(Object.entries({ ...issue, state: draft.state })
+    const changes = Object.fromEntries(Object.entries(issue)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
     if (editing && !body.readOnly && body.value !== originalBody) changes.body = body.value;
+    if (transition) {
+      changes.state = toggle.hidden ? "open" : "closed";
+      if (changes.state === "closed") changes.closeReason = closeReason;
+    }
     if (env.submit) {
       const id = editing, request = opening;
       busy = true; error = ""; render();
@@ -153,7 +172,7 @@ function createIssueForm(env) {
       }, err => {
         if (request !== opening) return;
         busy = false; error = reason(err); render();
-        if (!details.hidden) title.focus();
+        title.focus();
       });
       return;
     }
@@ -166,7 +185,7 @@ function createIssueForm(env) {
       render(); title.focus(); return;
     }
     done(id, changed);
-  });
+  }
 
   const api = {
     el,
@@ -185,7 +204,7 @@ function createIssueForm(env) {
       const issue = world.model.byId.get(String(id));
       if (issue?.kind !== "issue" || (typeof world.editIssue !== "function" && !env.submit)) return false;
       editing = issue.id;
-      return show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id), state: issue.state }, null, issue);
+      return show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id) }, null, issue);
     },
     close(restore = true) {
       if (el.hidden) return;
@@ -209,17 +228,11 @@ function createIssueForm(env) {
     title.value = draft.title;
     body.value = id && !loading ? target.body : "";
     originalBody = body.value;
-    rail.hidden = bodyField.hidden = !id;
-    if (id) {
-      details.setAttribute("role", "tabpanel");
-      details.setAttribute("aria-labelledby", tabs[0].id);
-      renderTimeline(loading ? [] : target.timeline);
-    } else {
-      details.removeAttribute("role");
-      details.removeAttribute("aria-labelledby");
-    }
-    showTab(0);
+    closeReason = CLOSE_REASONS[0]; hideReasons();
+    activity.hidden = bodyField.hidden = !id;
+    if (id) renderTimeline(loading ? [] : target.timeline);
     el.hidden = false;
+    el.scrollTop = 0;
     render(); env.onOpen?.(target);
     title.focus({ preventScroll: true });
     if (title.value) title.select();

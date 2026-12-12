@@ -27,7 +27,7 @@ import createDebug from "../debug.mjs";
 import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
-import { MAX_BODY, MAX_TIMELINE } from "../engine/issues.js";
+import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
 
@@ -390,9 +390,12 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
         args.push(...was.logins.map(l => `--remove-assignee=${/copilot/i.test(l) ? "@copilot" : l}`), ...(next ? [`--add-assignee=${ASSIGN[next]}`] : []));
       }
       const steps = args.length ? [["issue", "edit", String(n), R, ...args]] : [];
+      if (action.closeReason != null && (action.state !== "closed" || !CLOSE_REASONS.includes(action.closeReason)))
+        throw fail(400, "closeReason must be completed or not planned when closing an issue");
       if (action.state != null) {
         if (!["open", "closed"].includes(action.state)) throw fail(400, "state must be open or closed");
-        if (action.state !== was.state) steps.push(["issue", action.state === "closed" ? "close" : "reopen", String(n), R]);
+        if (action.state !== was.state) steps.push(["issue", action.state === "closed" ? "close" : "reopen", String(n), R,
+          ...(action.closeReason ? [`--reason=${action.closeReason}`] : [])]);
       }
       return steps;
     }
@@ -678,13 +681,14 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     if (!snapshot) await poll();
     if (!snapshot) throw fail(503, error || "the city has not loaded GitHub yet");
     if (!snapshot.issues.has(n)) throw fail(404, `issue #${n} is not in the city; wait for the next poll`);
-    const issue = await json(["issue", "view", String(n), `--repo=${repo}`, "--json=body,createdAt,closedAt,updatedAt,comments"]);
+    const issue = await json(["issue", "view", String(n), `--repo=${repo}`, "--json=body,createdAt,closedAt,stateReason,updatedAt,comments"]);
     const after = refuse();
     if (after) throw after;
     if (typeof issue?.body !== "string") throw fail(502, `GitHub returned no body for issue #${n}`);
     const events = [
       { time: issue.createdAt, text: "Issue opened" },
-      { time: issue.closedAt, text: "Issue closed" },
+      { time: issue.closedAt, text: issue.stateReason === "NOT_PLANNED" ? "Issue closed as not planned"
+        : issue.stateReason === "COMPLETED" ? "Issue closed as completed" : "Issue closed" },
       ...(issue.comments || []).map(c => ({ time: c.createdAt, text: c.body ? `Comment: ${clip(c.body, 180)}` : "Comment added" })),
     ];
     if (issue.updatedAt && !events.some(event => event.time === issue.updatedAt)) events.push({ time: issue.updatedAt, text: "Issue last updated" });

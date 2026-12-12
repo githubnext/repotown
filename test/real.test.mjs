@@ -191,6 +191,8 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", labels: [], assignee: "", state: "closed" }),
     [["issue", "edit", "1", "--repo=octo/city", "--remove-label=bug", "--remove-assignee=@me"], ["issue", "close", "1", "--repo=octo/city"]]);
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", title: "Fix the parser" }), []);
+  assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "not planned" }),
+    [["issue", "close", "1", "--repo=octo/city", "--reason=not planned"]]);
   assert.deepEqual(plan({ type: "workflow.dispatch", id: "run-100" }), [["workflow", "run", "10", "--repo=octo/city", "--ref=main"]]);
   assert.deepEqual(plan({ type: "pull.merge", id: "pull-4" }), [["pr", "merge", "4", "--repo=octo/city", "--squash"]]);
   for (const [action, status, message] of [
@@ -198,6 +200,8 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
     [{ type: "issue.create", title: "x", assignee: "ducky" }, 400, /Ducky stands for other contributors/],
     [{ type: "issue.create", title: "two\nlines" }, 400, /one line/],
     [{ type: "issue.edit", id: "issue-9" }, 404, /not in the city/],
+    [{ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "unknown" }, 400, /closeReason/],
+    [{ type: "issue.edit", id: "issue-2", state: "open", closeReason: "completed" }, 400, /closeReason/],
     [{ type: "pull.merge", id: "pull-5" }, 409, /not open and ready/],
     [{ type: "pull.merge", id: "pull-4", method: "force" }, 400, /method/],
     [{ type: "workflow.dispatch", id: "issue-1" }, 404, /dispatch/],

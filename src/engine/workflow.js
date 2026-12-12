@@ -4,7 +4,7 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
-import { defineIssue, aboutOf, MAX_TIMELINE } from "./issues.js";
+import { CLOSE_REASONS, defineIssue, aboutOf, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 
 const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
@@ -708,6 +708,8 @@ function createRunner(host) {
     const issue = host.model.byId.get(String(ref));
     if (issue?.kind !== "issue") fail(`editIssue: unknown issue ${ref}`);
     if (!isObject(patch)) fail("editIssue: the patch must be an object");
+    if (patch.closeReason != null && (patch.state !== "closed" || !CLOSE_REASONS.includes(patch.closeReason)))
+      fail("editIssue: closeReason must be completed or not planned when closing an issue");
     const was = { title: issue.label, body: issue.body, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id), state: issue.state };
     const next = { ...defineIssue({ ...was, ...patch }, host.model, "editIssue"), state: patch.state == null ? was.state : oneOf(patch.state, STATES.issue, "editIssue: state") };
     if (next.about === issue.id) fail("editIssue: an issue cannot be about itself");
@@ -723,7 +725,8 @@ function createRunner(host) {
       }
       const fields = changed.filter(k => k !== "state").map(k => k === "body" ? "description" : k);
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
-      recordIssue(o, `${by || "Someone"} ${action} this issue${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
+      recordIssue(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
       say(state, `${by ? `${by} ${action}` : "Edited"}: ${next.title}`);
     });
     const { title, labels, assignee, about, state } = next;

@@ -10,6 +10,7 @@ const LABELS = {
   "good first issue": "#7057ff", "help wanted": "#008672",
 };
 const MAX_LABELS = 8, MAX_TITLE = 160, MAX_BODY = 4000, MAX_TIMELINE = 12;
+const CLOSE_REASONS = ["completed", "not planned"];
 
 function issueBody(value, where) {
   const body = typeof value === "string" ? value.replace(/\r\n?/g, "\n") : value ?? "";
@@ -85,4 +86,4 @@ function newIssueUrl(model, issue) {
   return `${model.url}/issues/new?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
-export { LABELS, MAX_TITLE, MAX_BODY, MAX_TIMELINE, defineIssue, issueBody, issueTimeline, aboutOf, suggestIssue, newIssueUrl };
+export { CLOSE_REASONS, LABELS, MAX_TITLE, MAX_BODY, MAX_TIMELINE, defineIssue, issueBody, issueTimeline, aboutOf, suggestIssue, newIssueUrl };
