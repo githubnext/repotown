@@ -26,6 +26,12 @@ const CSS = `
 .ccity-legend ul{margin:6px 0 2px;padding:0;list-style:none;display:grid;gap:4px}.ccity-legend li{display:flex;gap:7px;align-items:center}.ccity-legend li .ccity-dot{transform:translateY(1px)}
 .ccity-ticker{flex:1;min-width:0;max-width:520px;margin-left:auto;padding:7px 12px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
 .ccity-ticker[hidden]{display:none}.ccity-ticker b{font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-accent);margin-right:8px}
+.ccity-minimap[hidden]{display:none}.ccity-minimap{flex:none;padding:6px 10px 8px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px)}
+.ccity-minimap summary{cursor:pointer;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
+.ccity-minimap-layers{display:flex;gap:4px;margin:6px 0}.ccity .ccity-minimap-layers button{flex:1;min-height:24px;min-width:0;padding:2px 4px;border-radius:6px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:0;text-transform:uppercase;color:var(--_cc-muted)}
+.ccity .ccity-minimap-layers button[aria-pressed=true]{color:var(--_cc-fg);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg))}
+.ccity-map canvas.ccity-minimap-view{position:static;display:block;width:272px;height:170px;border-radius:8px;cursor:crosshair;touch-action:none}
+.ccity-minimap-caption{margin:6px 0 0;width:272px;font-size:11px;color:var(--_cc-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccity-info{padding:8px 12px;min-height:34px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--_cc-line);font-size:12px;color:var(--_cc-muted)}
 .ccity-tip{position:absolute;z-index:4;pointer-events:none;width:270px;max-width:calc(100% - 20px);padding:12px 14px;border:1px solid var(--_cc-line);border-radius:14px;background:var(--_cc-panel);backdrop-filter:blur(16px);box-shadow:0 10px 40px #0004;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .ccity-tip[hidden]{display:none}.ccity-tip strong{display:block;font-size:14px}.ccity-tip p{margin:2px 0 8px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}

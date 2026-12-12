@@ -1162,6 +1162,13 @@ call `attach(world)` and then `active(true)`.
     `"deployments"`, `"releases"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
     lists nothing). `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
+  - `minimap(open)` shows or hides the [minimap](#minimap) and returns
+    whether it is open (omit `open` to read it; `false` with
+    `minimap: false`). `minimapLayer(layer)` switches its data layer
+    (`"status"`, `"districts"`, `"activity"` or `"attention"`) and returns the
+    current one (omit `layer` to read it). `minimapLocate(ref)` returns where
+    an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
+    top-left corner, or `null`.
   - `glowing()` returns the id of the item whose locator glow is playing
     after `focus` (about 1.8 s), or `null`.
 
@@ -1174,7 +1181,8 @@ call `attach(world)` and then `active(true)`.
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
   `onIssueEdit(issue, changed)`,
-  `sound` (a [sound spec](#sound), or `false`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
+  `sound` (a [sound spec](#sound), or `false`), `minimap` (`false` hides
+  it, or `{ layer, open }`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
   client, see [Server and clients](#server-and-clients)) with `data: null`
   instead of `game` or `map` to draw a replica; the viewer redraws on every
   `model:changed`.
@@ -1209,6 +1217,7 @@ Keyboard, once the map has focus:
 | `P` | Pause |
 | `F` | Full screen (the ⛶ toolbar button) |
 | `M` | Sound on or off |
+| `N` | Show or hide the minimap |
 | `I` | File an issue about the selection |
 | `B` | Open the build menu on the free lot nearest the view's centre |
 | `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
@@ -1233,6 +1242,28 @@ move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
 On compact screens, the standalone page keeps the vital signs at their full
 label width in a horizontally scrollable row.
+
+### Minimap
+
+The **Map** panel in the HUD's bottom-right corner draws the whole city from
+above. It turns with the camera, so up on the minimap is up on screen. The
+river, roads, parks and plazas are drawn first, then a dot for each
+building. A rectangle marks the part of the city in view. Four layers
+recolour the dots:
+
+| Layer | Shows |
+| --- | --- |
+| Status | Each item in its state colour, as on its tile |
+| Districts | Each district block tinted, with items as neutral dots |
+| Activity | Running builds and agents, PRs with checks running, and people (red when their script failed); the rest fade |
+| Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
+
+Click open ground to glide the camera there, or drag to pan. Click a dot to
+select its item and centre the view on it. Hover a dot to see its tooltip;
+the caption under the map then names it, or names the district under the
+pointer. With nothing hovered, the caption summarizes the layer. The wheel
+zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
+than 720 × 480 px leave the minimap out so it never covers the city.
 
 ### Debugging
 
@@ -2118,6 +2149,7 @@ fails when a required output is missing or stale.
 | `net/join.js` | Joining a [shared city](#shared-multiplayer) over one WebSocket (`joinCity`) |
 | `net/play.js` | Participant-owned actors and validated phone commands for the presenter's simulation |
 | `playlist.js` | History playlists: validation, replayed states and the timed player |
+| `minimap.js` | The HUD minimap: data layers, viewport rectangle and click or drag navigation |
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
