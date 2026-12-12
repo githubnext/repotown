@@ -1,0 +1,86 @@
+import { random } from "../util.js";
+import { sailingPosition } from "../islands.js";
+import { flat } from "./mesh.js";
+import { drawBoat } from "./buildings.js";
+import { hex, mix } from "./style.js";
+
+function placed(g, x, z, angle = 0, scale = 1) {
+  const a = Math.cos(angle), b = Math.sin(angle);
+  return {
+    v(u, y, v, nx, ny, nz, color, born) {
+      g.v(x + scale * (a * u - b * v), y * scale, z + scale * (b * u + a * v),
+        a * nx - b * nz, ny, b * nx + a * nz, color, born);
+    },
+  };
+}
+
+const seaColor = T => mix(T.info, T.ground, T.light ? 0.55 : 0.7);
+
+function drawSea({ T, solid, c, born }, { tiles, lanes }) {
+  const water = seaColor(T);
+  const rand = random("sea");
+  const foam = c(mix(water, [1, 1, 1], T.light ? 0.48 : 0.22), 1, 1);
+  const glint = c(mix(water, [1, 1, 1], T.light ? 0.26 : 0.12), 1, 1);
+  const trough = c(mix(water, T.light ? T.info : T.ground, 0.28), 1, 1);
+  const { x, z } = tiles[0];
+  const reachX = Math.max(72.5, ...tiles.map(t => Math.abs(t.x - x) + t.w + 28));
+  const reachZ = Math.max(72.5, ...tiles.map(t => Math.abs(t.z - z) + t.h + 28));
+  // One surface under every harbor, just below the islands' ground at -0.02.
+  flat(solid, x - reachX, z - reachZ, x + reachX, z + reachZ, -0.04, c(water, 1, 1), born);
+  // Broken crests and offset troughs share the same pattern across quays and open sea.
+  for (let i = 0; i < 4200; i++) {
+    const u = x + (rand() * 2 - 1) * reachX, v = z + (rand() * 2 - 1) * reachZ;
+    const width = 0.28 + rand() * 0.82;
+    flat(solid, u, v, u + width, v + 0.09, -0.033, trough, born);
+    if (rand() < 0.35) continue;
+    flat(solid, u + 0.12, v - 0.08, u + width + 0.12, v, -0.03, rand() < 0.4 ? foam : glint, born);
+    if (width > 0.65) {
+      flat(solid, u + width + 0.21, v - 0.08, u + width + 0.45, v, -0.03, glint, born);
+      flat(solid, u - 0.18, v + 0.27, u + width * 0.4, v + 0.34, -0.03, glint, born);
+    }
+  }
+  for (const { path } of lanes) for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], len = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let d = 0; d < len; d += 0.66) {
+      const x = a.x + (b.x - a.x) * d / len, z = a.z + (b.z - a.z) * d / len;
+      flat(solid, x - 0.08, z - 0.08, x + 0.08, z + 0.08, -0.015, c(T.fg), born);
+    }
+  }
+}
+
+function drawSlots(ctx, project, T, tiles, active) {
+  ctx.save();
+  for (const tile of tiles) {
+    if (tile.viewer) continue;
+    const { x, z, w, h } = tile;
+    ctx.beginPath();
+    for (const [dx, dz] of [[-w, -h], [w, -h], [w, h], [-w, h]]) {
+      const p = project(x + dx, z + dz);
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    if (tile === active) {
+      ctx.fillStyle = hex(T.accent);
+      ctx.globalAlpha = 0.22;
+      ctx.fill();
+    }
+    ctx.globalAlpha = tile === active ? 1 : 0.55;
+    ctx.strokeStyle = hex(tile === active ? T.accent : T.fg);
+    ctx.lineWidth = tile === active ? 2.5 : 1.25;
+    ctx.setLineDash(tile === active ? [] : [6, 5]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawShipping(fx, lanes, zoom) {
+  lanes.forEach((lane, i) => {
+    const progress = fx.still ? 0.5 : (fx.time / 10 + i * 0.37) % 1;
+    const { x, z, angle } = lane.boat = sailingPosition(lane.path, progress);
+    const boat = g => placed(g, x, z, angle, Math.min(1.8, Math.max(1, 24 / zoom)));
+    drawBoat({ ...fx, solid: boat(fx.solid), alpha: boat(fx.alpha) }, lane.release || lane.dependency,
+      { x: 0, z: 0, wake: fx.still ? 0 : 1, opacity: 1 });
+  });
+}
+
+export { placed, seaColor, drawSea, drawSlots, drawShipping };
