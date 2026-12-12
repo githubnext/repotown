@@ -21,7 +21,7 @@ export const HELP = `Usage: node src/runtime/serve.mjs [options]
 
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
-  --city               Play the local simulation (default; optional ?config= JSON; see city.md)
+  --city               Play the local simulation (default; optional ?config= JSON; see skills/repotown/references/city.md)
 
 Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or live city modes):
   --hosted             Require GitHub authentication; bind to 0.0.0.0

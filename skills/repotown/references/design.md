@@ -1,0 +1,81 @@
+# Design and modify RepoTown
+
+RepoTown should feel like the GitHub Copilot app as a game. Use familiar
+GitHub and Copilot terms and let players assign work, follow progress, and
+review results by interacting with the town. Design with
+[GitHub branding](branding.md), including dark and light themes.
+
+## Design a scenario
+
+Use the [engine manual](city.md) to author [repository data](city.md#data),
+choose a [map](city.md#maps) and assign [a built-in game and NPC scripts](city.md#games-and-npc-scripts).
+Try changes with a [standalone scenario](city.md#standalone-play).
+For an embedded game, see [the loading API](city.md#loading) and
+[theme tokens](city.md#theme). Use [rooms](room.md) for phone participants
+or [shared multiplayer](city.md#shared-multiplayer) for desktop players.
+For a hosted simulation behind GitHub App sign-in, read the
+[setup guide](city.md#hosted-github-app-sign-in) and
+[authentication specification](hosted-auth-spec.md).
+
+Use the latest verified [runtime](runtime.md) for scenarios supported by
+its existing options. Changing mechanics, adding a built-in game or NPC
+script, or changing the renderer requires modifying the source.
+
+## Modify the engine
+
+Use Node.js 24+. If you are not already in a RepoTown source checkout,
+clone it into a separate directory; do not overlay the project that
+installed the skill. To contribute without write access, use a
+[fork](https://github.com/githubnext/repotown/fork) as your writable remote.
+
+```sh
+gh repo clone githubnext/repotown repotown
+cd repotown
+npm ci
+npm run build
+node src/runtime/serve.mjs --port 0
+```
+
+Use the [source layout](city.md#source-layout) to find the owning module:
+`src/engine/games.js`, `scripts.js` and `world.js` own the built-in
+games, NPC behavior and simulation. Theme and rendering live in
+`src/engine/render/`; the game page and controls also use `public/`.
+Edit source, not the generated `public/engine/city.js` or
+`public/engine/modules/`. Rebuild after engine changes; never commit
+the generated output.
+
+- Keep zero runtime dependencies: use browser APIs and Node built-ins.
+  Use native ES modules with relative `.js` imports. Keep game logic
+  independent of the page and simulation steps deterministic.
+- Treat repository data, history, URLs and room frames as untrusted data.
+  Select built-in games and NPC scripts by id. Load fixture games only
+  in tests (see `test/fixtures/game.js`). Do not evaluate code, use string
+  timers or Blob scripts, or import code selected by user data.
+- The room owner controls the connection. Borrow only the game channels;
+  never close or replace the host connection. Keep anonymous participants
+  distinct by room id. For wire changes, update `spec/city.proto`,
+  `test/net.test.mjs` and the models under `spec/` together.
+- For changes to RepoTown's own agentic workflows, edit
+  `.github/workflows/*.md` and run `gh aw compile --no-check-update`.
+  Never edit generated locks by hand.
+
+## Playtest and contribute
+
+1. Use synthetic fixtures, fake GitHub runners and loopback listeners.
+   Never start live writes, cloud tasks, workflow runs or a release as part of
+   a playtest. Never log tokens or share private server URLs.
+2. Add focused regression coverage for the changed behavior. Run the
+   affected `node --test` selection (for example, `node --test test/net.test.mjs`),
+   plus `node scripts/build.mjs --check`, `npm run lint` and `npm run typecheck`.
+3. For visible changes, use a WebGL browser and act as a player. Compare
+   before and after on the same seeded scenario. The preview URL with
+   `?config=%7B%7D` enables **Capture City trace**; see
+   [Debugging](city.md#debugging) for diagnostics. Report skipped browser
+   checks and keep screenshots or traces free of private data.
+4. Update the relevant manual in this skill. Put breaking changes and
+   migrations under Unreleased in the checkout's `release-notes.md`.
+
+To share a patch, propose an upstream pull request from your branch or fork.
+Include the player task, the behavior that changed, and the smallest way to
+verify it. If you have feedback rather than a patch, use
+[reflection](reflection.md) to prepare a GitHub issue instead.
