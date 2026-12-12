@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("selecting a deployment stadium opens the published site link", async ({ send, evaluate }) => {
+  const at = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "octo/city", deployments: [{ id: "pages", environment: "github-pages", status: "success", url: "https://docs.example.org/" }] });
+    v.fit();
+    v.el.querySelector('[data-pick="deployments"]').click();
+    v.el.querySelector('.ccity-pick [data-id="pages"]').click();
+    await frames2();
+    const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect(), p = v.locate("pages");
+    return { x: r.x + p.x, y: r.y + p.y, hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href };
+  })()`);
+  assert.equal(at.hit, "pages");
+  assert.equal(at.href, "https://docs.example.org/");
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  const details = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-details[open]"), a = dialog.querySelector("a");
+    return [dialog.textContent, a.href, a.target, a.rel];
+  })()`);
+  assert.match(details[0], /GitHub Pages.*View site.*success/);
+  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer"]);
+});
+
 cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {
   // Building on empty lots (the demo has no host, so no GitHub link): with a run selected, hovering a free issues lot
   // highlights it, clicking it opens the build menu, Issue opens the permit about the run, and filing stakes the plot on that lot.

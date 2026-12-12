@@ -14,7 +14,7 @@ import { Code, CityError, portEndpoint, channel } from "./rpc.js";
 import { SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
 
-const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", memories: "memory", queues: "queue" };
+const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", dependencies: "dependency", memories: "memory", queues: "queue" };
 const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
 // A person with no row (one the simulation added, such as a coding agent) comes from its NPC record.
 const personOf = rec => ({ id: rec.id, kind: "person", avatar: [...AVATARS, ...ENGINES].includes(rec.avatar) ? rec.avatar : "mona",

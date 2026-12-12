@@ -4,10 +4,10 @@ import { hash } from "../util.js";
 import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES } from "../catalog.js";
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
-import { architecture } from "./architecture.js";
+import { architecture, PREFABS } from "./architecture.js";
 import { box, flat, quad, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
 import { mix } from "./style.js";
-import { PITCH } from "../layout.js";
+import { PITCH, heightOf } from "../layout.js";
 import { ATLAS_SLOTS, signOf } from "./atlas.js";
 
 // Output docks share the east edge: dock i of n spans this z range.
@@ -164,6 +164,20 @@ const STRUCTURES = {
   },
   pull(ctx, e, lot, t0) {
     floor(ctx, e, lot, t0);
+  },
+  deployment({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
+    const h = heightOf(e), lights = c(stateColor(e), 1, e.state === "success" ? 0.85 : 0.3);
+    const build = (x0, y0, z0, x1, y1, z1, col) => box(g, x + x0, y0 * h, z + z0, x + x1, y1 * h, z + z1, col, t0);
+    PREFABS.stadium(build, null, null, c(mix(T.building, T.fg, 0.3)), c(T.roof), lights, { turf: c(T.ok) });
+    // A marked pitch inside the stepped stands, with gates on both long sides.
+    const chalk = c(mix(T.ok, [1, 1, 1], 0.85)), y = 0.08 * h + 0.003;
+    flat(g, x - 0.008, z - 0.19, x + 0.008, z + 0.19, y, chalk, t0);
+    ring(g, x, z, 0.055, 0.07, y, y + 0.002, chalk, t0);
+    for (const side of [-1, 1]) {
+      const gate = z + side * 0.33;
+      box(g, x - 0.08, 0, gate - 0.015, x + 0.08, 0.12, gate + 0.015, c(T.road), t0);
+      box(g, x - 0.11, 0.12, gate - 0.025, x + 0.11, 0.15, gate + 0.025, lights, t0);
+    }
   },
   run(ctx, e, lot, t0) {
     const { T, solid: g, c, stateColor } = ctx, x = lot.x, z = lot.z;

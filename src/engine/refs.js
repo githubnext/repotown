@@ -1,6 +1,8 @@
 // GitHub references: link entities back to github.com (or GitHub Enterprise) and resolve "#12", "owner/repo#12" or a
 // GitHub URL to the building that shows it, so maps, scripts and viewer calls can name real issues, pulls, runs and
 // Dependabot alerts.
+import { isPages } from "./deployments.js";
+
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot)\/(\d+))?\/?(?:[?#].*)?$/i;
 const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"] };
@@ -43,6 +45,10 @@ function urlOf(e, host, repo) {
   repo = e.repo || repo;
   if (!host || !repo) return "";
   const base = `${host}/${repo}`;
+  if (e.kind === "deployment" && isPages(e.environment) && host === "https://github.com") {
+    const [owner, project] = repo.split("/"), domain = `${owner.toLowerCase()}.github.io`;
+    if (/^[a-z0-9-]+$/i.test(owner) && !/^\.{1,2}$/.test(project)) return `https://${domain}/${project.toLowerCase() === domain ? "" : `${project}/`}`;
+  }
   if (e.kind === "hall" || e.kind === "memory") return e.label ? `${base}/tree/${e.label.split("/").map(encodeURIComponent).join("/")}` : base;
   if (!e.number) return "";
   return `${base}/${e.kind === "issue" ? "issues" : e.kind === "pull" ? "pull" : e.kind === "dependency" ? "security/dependabot" : "actions/runs"}/${e.number}`;
@@ -63,10 +69,12 @@ function refOf(e, repo) {
  */
 function linkOf(model, e) {
   if (!e) return null;
+  if (e.kind === "deployment" && e.url) return { url: e.url, text: "View site", title: `${e.label} site`, exact: true };
   if (e.url) return { url: e.url, text: e.ref || (e.kind === "hall" ? e.label : "GitHub"), title: e.ref || e.label, exact: true };
   const repo = e.repo || model.repo;
   if (!model.host || !repo) return null;
   const base = `${model.host}/${repo}`;
+  if (e.kind === "deployment") return { url: `${base}/deployments`, text: "Deployments", title: `${repo} deployments`, exact: false };
   if (e.kind === "issue" || e.kind === "pull" || e.kind === "feature") {
     const q = `repo:${repo} ${e.kind === "issue" ? "is:issue " : e.kind === "pull" ? "is:pr " : ""}"${e.label.replace(/"/g, "")}"`;
     return { url: `${model.host}/search?type=issues&q=${encodeURIComponent(q)}`, text: "Search", title: `a search for \u201C${e.label}\u201D in ${repo}`, exact: false };

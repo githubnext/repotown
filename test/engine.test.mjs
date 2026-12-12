@@ -360,6 +360,32 @@ test("Actions runs dispatch through workflow_dispatch, run their jobs in needs o
   assert.throws(() => world.setActions("r1", { jobs: [{ id: "build", needs: ["build"] }] }), /build/);
 });
 
+test("a simulated deploy-pages job updates one stadium, but a skipped job does not deploy", () => {
+  const data = { name: "octo/city", runs: [{ id: "docs", status: "success", workflow: {
+    on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
+  } }] };
+  const world = C.createWorld(data, { seed: 1 });
+  const sites = () => world.model.entities.filter(e => e.kind === "deployment");
+  world.dispatchRun("docs");
+  run(world, 2);
+  assert.equal(sites().length, 0, "building the artifact is not a deployment");
+  run(world, 2.5);
+  assert.equal(sites()[0].state, "running");
+  run(world, 2);
+  assert.equal(sites()[0].state, "success");
+  assert.equal(sites()[0].url, "https://octo.github.io/city/");
+  const lot = world.plan.lots.get(sites()[0].id);
+  world.dispatchRun("docs");
+  run(world, 7);
+  assert.equal(sites().length, 1);
+  assert.deepEqual(world.plan.lots.get(sites()[0].id), lot);
+  const skipped = C.createWorld(data, { seed: 13 });
+  skipped.dispatchRun("docs");
+  run(skipped, 7);
+  assert.equal(skipped.runStatus("docs").jobs[1].state, "skipped");
+  assert.equal(C.summarize(skipped.model).deployments, 0);
+});
+
 test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permissions, network, imports and timeouts", () => {
   const wf = C.defineWorkflow({ on: "slash_command", engine: "claude", reaction: "eyes", stopAfter: "+30d", timeoutMinutes: 15,
     permissions: ["issues", "contents"], network: ["defaults", "python"], imports: ["shared/mcp/tavily.md", "githubnext/agentics/shared/a.md@v1"],
@@ -1104,12 +1130,42 @@ test("publicRepo keeps Enterprise REST requests, links and cached snapshots on t
     await client.refresh();
     client.stop();
     assert.equal(client.error, "");
-    assert.deepEqual(calls.map(url => url.split("?")[0]), ["", "/issues", "/pulls", "/actions/workflows", "/actions/runs"]
+    assert.deepEqual(calls.map(url => url.split("?")[0]), ["", "/issues", "/pulls", "/actions/workflows", "/actions/runs", "/deployments"]
       .map(path => `${base}/repos/octo/pub${path}`));
     assert.equal(client.data.branch.url, `${host}/octo/pub/tree/main`);
     assert.throws(() => C.parseRepo("https://github.com/octo/pub", { host }), /owner\/name/);
   }
   store.close();
+});
+
+test("public deployments use the latest environment status, prioritize Pages and never follow API-provided URLs", async () => {
+  const paths = [];
+  const fetch = async url => {
+    const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
+    paths.push(path);
+    const body = {
+      "": { ...restRepo, has_pages: true },
+      "/deployments": [{ id: 6, environment: "Preview", statuses_url: "https://other.example" }, { id: 5, environment: "preview" },
+        { id: 4, environment: "production" }, { id: 3, environment: "dev" }, { id: 2, environment: "github-pages" }],
+      "/deployments/6/statuses": [{ state: "in_progress", environment_url: "javascript:bad" }],
+      "/deployments/4/statuses": [{ state: "success", environment_url: "https://app.example.org/" }],
+      "/deployments/2/statuses": [{ state: "success", target_url: "https://logs.example.org/" }],
+      "/pages": { html_url: "https://docs.example.org/" },
+    }[path] ?? [];
+    return { ok: true, json: async () => body };
+  };
+  const client = C.publicRepo("octo/pub", { fetch });
+  await client.refresh();
+  assert.equal(client.error, "");
+  assert.deepEqual(paths.filter(p => p.endsWith("/statuses")).sort(), ["/deployments/2/statuses", "/deployments/4/statuses", "/deployments/6/statuses"]);
+  assert.equal(paths.length, 10);
+  assert.deepEqual(client.data.deployments, [
+    { id: "deployment-github-pages", environment: "github-pages", status: "success", url: "https://docs.example.org/" },
+    { id: "deployment-preview", environment: "Preview", status: "running" },
+    { id: "deployment-production", environment: "production", status: "success", url: "https://app.example.org/" },
+  ]);
+  const legacy = C.normalize(C.fromRest({ repo: { ...restRepo, has_pages: true } }));
+  assert.equal(legacy.byId.get("deployment-github-pages").url, "https://octo.github.io/pub/");
 });
 
 test("publicRepo follows a public repository anonymously, read only, from its saved snapshot first", async () => {
@@ -1121,7 +1177,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
     assert.equal(init.headers.Authorization, undefined, "no token");
     if (limited) return { ok: false, status: 403, headers: { get: k => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "0" })[k] ?? null }, json: async () => ({}) };
     const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
-    const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs } }[path];
+    const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs }, "/deployments": [] }[path];
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
   };
   let clock = 1_000_000;
@@ -1135,7 +1191,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   await client.ready;
   await client.refresh();
   assert.equal(client.data.name, "octo/pub");
-  assert.equal(calls.length, 5, "one poll is five requests, and a refresh during it joins it");
+  assert.equal(calls.length, 6, "a poll without deployments costs six requests, and a refresh during it joins it");
   client.stop();
   assert.equal((await store.get("github")).data.name, "octo/pub", "the snapshot is saved");
 

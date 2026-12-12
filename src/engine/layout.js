@@ -181,6 +181,7 @@ function heightOf(e) {
   if (e.kind === "hall") return 0;
   if (e.kind === "issue") return 0.2;
   if (e.kind === "run") return 1.1;
+  if (e.kind === "deployment") return 0.55;
   if (e.kind === "agent") return 1.15;
   if (e.kind === "dependency") return 1.05;
   if (e.kind === "memory") return 0.55;
