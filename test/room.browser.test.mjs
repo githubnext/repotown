@@ -187,6 +187,17 @@ test("a city server in the presenter's Web Worker serves participants over the r
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (/** @type {string} */ m, /** @type {any} */ p) => browser.send(m, p, sessionId);
     await send("Page.enable");
+    await send("Network.enable");
+    const citySockets = new Set();
+    let cityPipeReady = false;
+    browser.on(e => {
+      if (e.sessionId !== sessionId) return;
+      if (e.method === "Network.webSocketCreated" && new URL(e.params.url).searchParams.get("pipe")?.split(",").includes("city")) {
+        citySockets.add(e.params.requestId);
+      }
+      if (e.method === "Network.webSocketFrameReceived" && citySockets.has(e.params.requestId) &&
+          e.params.response.payloadData.startsWith("retry:")) cityPipeReady = true;
+    });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.errors = []; addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason)));` });
     const loaded = new Promise(done => browser.on((/** @type {any} */ e) => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(undefined); }));
     await send("Page.navigate", { url: preview.presenter });
@@ -208,6 +219,8 @@ test("a city server in the presenter's Web Worker serves participants over the r
       await Promise.all([server.ready, me.ready]);
       window.hosted = RepoTown.hostRoom(server);
     })()`);
+    // hostRoom queues the channel claim; the first roster frame confirms the new stream owns it.
+    await until(() => cityPipeReady, "the presenter to claim the city pipe");
 
     const room = preview.room.room, key = room.joinKey();
     const [ada, bob, eve] = await Promise.all(["Ada", "Bob", "Eve"].map(login => room.join({ key, login, resolved: true }, null)));
@@ -238,7 +251,6 @@ test("a city server in the presenter's Web Worker serves participants over the r
     }, "Ada to reconnect");
 
     // Pipe batches stay under the server's 1 MiB body limit once JSON escapes the frames (each '"' doubles).
-    await send("Network.enable");
     const statuses = [];
     browser.on(e => {
       if (e.sessionId !== sessionId || e.method !== "Network.webSocketFrameReceived") return;
