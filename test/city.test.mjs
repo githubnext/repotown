@@ -220,7 +220,7 @@ test("dependencies are power towers: outdated ones break down, Dependabot alerts
   }
 });
 
-test("free lots vary between a lawn, trees, a pond, a garden and a parking lot, each inside its lot", () => {
+test("free lots vary between a lawn, trees, a meadow, a garden and a parking lot, each inside its lot", () => {
   const T = new Proxy({}, { get: (_, k) => (k === "light" ? false : [0.4, 0.5, 0.6]) });
   const seen = new Set();
   for (let i = 0; i < 100; i++) seen.add(lotSceneOf(i / 100));
@@ -235,6 +235,17 @@ test("free lots vary between a lawn, trees, a pond, a garden and a parking lot, 
     meshes.add(solid.count);
   }
   assert.equal(meshes.size, LOT_SCENES.length, "each scene draws something different");
+});
+
+test("a meadow keeps its wildflowers in place across redraws", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const draw = r => {
+    const solid = buffer();
+    assert.equal(drawFreeLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, 0, 0, r), "meadow");
+    return solid.view();
+  };
+  assert.deepEqual(draw(0.65), draw(0.65));
+  assert.notDeepEqual(draw(0.65), draw(0.7));
 });
 
 test("power towers fit their lot, sag when outdated and throw more sparks the more severe their alert", () => {

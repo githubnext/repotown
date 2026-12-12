@@ -756,7 +756,7 @@ permission and runner ids. Recipes live in `src/engine/actions-table.js`.
 Players build the way a city builder places a zone:
 
 1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
-   lots show a lawn, trees, a pond, a garden or a small parking lot, picked
+   lots show a lawn, trees, a wildflower meadow, a garden or a small parking lot, picked
    per lot so the open city does not repeat; park terrain is always wooded. Any
    free lot takes an issue or an agent factory, whatever its district: issues,
    pull requests, Actions, agents or open ground. The build menu names the

@@ -1,12 +1,12 @@
-// Free lots: every lot without a building shows a small scene (a lawn, trees, a pond, a garden or a parking lot) picked
+// Free lots: every lot without a building shows a small scene (a lawn, trees, a meadow, a garden or a parking lot) picked
 // by its hash, so the open city reads as varied parkland rather than one repeated pattern. Park terrain is always wooded.
-import { hash } from "../util.js";
-import { box, flat, pyramid, ring } from "./mesh.js";
+import { hash, random } from "../util.js";
+import { box, flat, pyramid } from "./mesh.js";
 import { mix } from "./style.js";
 
-const LOT_SCENES = ["lawn", "trees", "pond", "garden", "parking"];
+const LOT_SCENES = ["lawn", "trees", "meadow", "garden", "parking"];
 // r in [0, 1) picks the scene; trees stay the most common.
-const lotSceneOf = r => (r < 0.45 ? "trees" : r < 0.58 ? "lawn" : r < 0.72 ? "pond" : r < 0.86 ? "garden" : "parking");
+const lotSceneOf = r => (r < 0.45 ? "trees" : r < 0.58 ? "lawn" : r < 0.72 ? "meadow" : r < 0.86 ? "garden" : "parking");
 
 const SCENES = {
   lawn() {},
@@ -18,16 +18,15 @@ const SCENES = {
       pyramid(solid, tx, tz, s, 0.08, 0.08 + s * 2.8, c(mix(T.park, T.ok, T.light ? 0.3 : 0.24)), born);
     }
   },
-  // A round pond in a stone rim, with a lily pad and a clump of reeds.
-  pond({ T, solid, c, born }, x, z, r) {
-    const px = x + (hash(`${r}px`) - 0.5) * 0.12, pz = z + (hash(`${r}pz`) - 0.5) * 0.12;
-    ring(solid, px, pz, 0.27, 0.33, 0, 0.02, c(mix(T.road, T.fg, 0.25)), born);
-    ring(solid, px, pz, 0, 0.27, 0, 0.008, c(mix(T.info, T.ground, T.light ? 0.35 : 0.5)), born);
-    ring(solid, px - 0.08, pz + 0.06, 0, 0.05, 0, 0.012, c(mix(T.park, T.ok, 0.45)), born, 10);
-    const reed = c(mix(T.park, T.ok, T.light ? 0.4 : 0.32));
-    for (let i = 0; i < 3; i++) {
-      const rx = px + 0.27 - i * 0.04, rz = pz - 0.24 + i * 0.03, h = 0.1 + hash(`${r}${i}reed`) * 0.08;
-      box(solid, rx - 0.008, 0, rz - 0.008, rx + 0.008, h, rz + 0.008, reed, born);
+  // Wildflowers scattered among tufts of tall grass.
+  meadow({ T, solid, c, born }, x, z, r) {
+    const rand = random(`meadow:${r}`), grass = c(mix(T.park, T.ok, 0.5));
+    const blooms = [c(T.run), c(mix(T.done, T.fg, 0.3))];
+    for (let i = 0; i < 16; i++) {
+      const fx = x - 0.37 + (i % 4) * 0.2 + rand() * 0.14, fz = z - 0.37 + Math.floor(i / 4) * 0.2 + rand() * 0.14;
+      const h = 0.06 + rand() * 0.09;
+      pyramid(solid, fx, fz, 0.055, 0, h, grass, born);
+      if (i % 3 === 0) box(solid, fx - 0.03, h - 0.02, fz - 0.03, fx + 0.03, h + 0.02, fz + 0.03, blooms[i % 2], born);
     }
   },
   // A community garden: rows of crops on dark soil, with a flower bed along one edge.
