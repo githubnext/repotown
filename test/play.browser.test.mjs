@@ -110,6 +110,49 @@ cityTest("simulated towns open shared neighboring slots and grow beyond the star
   })()`), [[6, 7, 8, 8, 10], "synthetic/island-5", "octo-org/hello-city", true]);
 });
 
+cityTest("world repository limits disable islands or cap occupied towns without restricting placement", async ({ evaluate, navigate }) => {
+  const play = maxRepos => navigate(`?islands&config=${encodeURIComponent(JSON.stringify({ game: { maxRepos } }))}`);
+  await play(1);
+  assert.equal(await evaluate(`document.querySelector(".ccity-island-nav, .ccity-island-form, [data-island]")`), null);
+  await play(3);
+  assert.deepEqual(await evaluate(`(async () => {
+    const home = town.viewer, dialog = document.querySelector(".ccity-island-form");
+    const slot = i => document.querySelector('[data-island="' + i + '"]');
+    const unused = slot(1);
+    slot(4).click();
+    window.fetch = async url => Response.json(url.endsWith("/org/lib") ? { full_name: "org/lib" } : []);
+    dialog.querySelector("input").value = "org/lib";
+    dialog.querySelector("form").requestSubmit();
+    for (let i = 0; i < 30 && dialog.open; i++) await new Promise(requestAnimationFrame);
+    slot(7).click();
+    dialog.querySelector(":scope > button").click();
+    await new Promise(requestAnimationFrame);
+    unused.click();
+    const result = { open: dialog.open, slots: [...document.querySelectorAll("[data-island]")].map(b => b.dataset.island) };
+    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    key("q");
+    result.previous = town.viewer.model.name;
+    key("e");
+    result.next = town.viewer.model.name;
+    slot(0).click();
+    result.home = town.viewer === home;
+    return result;
+  })()`), { open: false, slots: ["0", "4", "7"], previous: "org/lib", next: "synthetic/island-7", home: true });
+});
+
+cityTest("an embedded game can opt into repository islands unless the host disables them", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    town.destroy();
+    const game = RepoTown.defineGame({ maxRepos: 2 });
+    return [{ game }, { game, islands: false }, {}].map(options => {
+      const mount = RepoTown.mount(document.querySelector("main"), { data: RepoTown.emptyCity(), ...options });
+      const enabled = !!mount.el.querySelector(".ccity-island-nav");
+      mount.destroy();
+      return enabled;
+    });
+  })()`), [true, false, false]);
+});
+
 cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
   assert.ok(await evaluate(`(async () => {
     const button = document.querySelector('button[aria-label="Chat with Clover"]');

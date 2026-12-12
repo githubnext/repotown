@@ -60,6 +60,13 @@ inside it to type a name or add a simulated town without GitHub access.
 Hover or tab to a tile to highlight it. Public repositories
 use the [repo picker's](#repo-picker) anonymous, read-only GitHub client.
 
+Set `game.maxRepos` to a positive integer to count the starting town and
+all added repositories, public or simulated. For example, the standalone
+config `{"game":{"maxRepos":3}}` lets players place two more towns on any
+free tiles. At the limit, empty tiles disappear but travel still works.
+Use `1` to turn off the map, even with `?islands`. Omit the option to keep
+the scenario's default: free play and custom scenarios have no limit.
+
 Select a town to enter it. **E** cycles forward from the starting town
 through the initial tiles clockwise at the starting camera angle, then
 through new tiles in the order they appeared. **Q** goes back. Both
@@ -1285,6 +1292,8 @@ call `attach(world)` and then `active(true)`.
   embedded viewers otherwise expand into a page overlay.
 - For `data` or `picker` mounts, `islands: true` enables the
   [repository map](#repository-islands); `islands: "map"` starts zoomed out.
+  A `game.maxRepos` above `1` also enables the map for local play.
+  `islands: false` keeps it off regardless of the game setting.
   `onReady` runs for each new viewer and `onIsland(viewer)` runs when
   switching repositories. `town.viewer` follows the current
   island; use its `debugId` in `RepoTown.query` when multiple towns are open.
@@ -1716,6 +1725,7 @@ is either an id or an object of data options:
 | `cast` | Person id to script name |
 | `defaultScript` | Script for everyone else (default: the game's) |
 | `map` | A [map](#maps) |
+| `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 

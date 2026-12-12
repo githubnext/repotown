@@ -175,6 +175,13 @@ test("games are picked by id; game options never carry game code", () => {
   assert.equal(Object.isFrozen(game.cast), true);
 });
 
+test("world repository limits count the starting town and reject invalid counts", () => {
+  assert.equal(C.createWorld(state(), { maxRepos: 1 }).game.maxRepos, 1);
+  for (const maxRepos of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, null, true, "3"]) {
+    assert.throws(() => C.defineGame({ maxRepos }), /game\.maxRepos/);
+  }
+});
+
 const linked = () => ({
   name: "octo-org/engine",
   branch: { name: "release/1.x" },

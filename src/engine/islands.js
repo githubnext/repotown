@@ -97,8 +97,10 @@ function sailingPosition(path, progress) {
   return { x: a.x + dx * distance / lengths[i], z: a.z + dz * distance / lengths[i], angle: Math.atan2(dz, dx) };
 }
 
-function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
+function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland }) {
   const viewers = [home], slots = [[0, 0]];
+  // Players can pick any free slot, so the viewer array can have gaps.
+  const full = () => viewers.filter(Boolean).length >= maxRepos;
   expandSlots(slots, 0);
   let current = 0, overview = false, destination = 0, request = 0;
   const button = (text, title, action) => {
@@ -122,7 +124,8 @@ function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
   dialog.addEventListener("close", () => { if (!dialog.open) request++; });
   form.addEventListener("submit", e => { e.preventDefault(); add(input.value); });
   function choose(tile, text) {
-    if (tile.viewer) return visit(tile.slot);
+    if (viewers[tile.slot]) return visit(tile.slot);
+    if (full()) return;
     destination = tile.slot;
     status.textContent = "";
     submit.disabled = false;
@@ -133,6 +136,7 @@ function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
   }
   const duplicate = name => viewers.some(v => v && key(v.model.name) === key(name));
   async function add(text) {
+    if (!dialog.open || full()) return;
     const token = ++request;
     let client, data;
     try {
@@ -157,7 +161,7 @@ function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
         if (duplicate(client.data.name)) throw new Error(`${client.data.name} is already on the map.`);
       }
       viewers[destination] = createViewer(destination, data, client);
-      expandSlots(slots, destination);
+      if (!full()) expandSlots(slots, destination);
     } catch (error) {
       client?.stop();
       status.textContent = error.message;
@@ -207,7 +211,9 @@ function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
     if (origin || viewer.el.contains(viewer.el.ownerDocument.activeElement)) viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
   }
   function refresh(frame = false, origin = null) {
-    const tiles = islandLayout(viewers, current, slots), lanes = shippingLanes(tiles);
+    const layout = islandLayout(viewers, current, slots);
+    const tiles = full() ? layout.filter(t => t.viewer) : layout;
+    const lanes = shippingLanes(tiles);
     const labels = tiles.map(t => {
       const name = t.viewer?.model.name;
       const title = name ? `Visit ${name}` : `Add repository on island ${t.slot}`;
@@ -244,14 +250,14 @@ function createIslands(h, home, createViewer, github, startOnMap, onIsland) {
     }
     viewers[current].setIslands({
       overview, tiles, lanes, current, refresh, choose, drop,
-      focused: () => tiles.find(t => !t.viewer && labels[t.slot] === layer.ownerDocument.activeElement),
+      focused: () => tiles.find((t, i) => !t.viewer && labels[i] === layer.ownerDocument.activeElement),
       at: p => tiles.find(t => Math.abs(p.x - t.x) <= t.w && Math.abs(p.z - t.z) <= t.h && (overview || t.slot !== current)),
       draw(project, width, height, zoom) {
         const compact = zoom < 7, distant = zoom < 4.5;
         layer.classList.toggle("ccity-compact-map", compact);
         layer.classList.toggle("ccity-distant-map", distant);
-        for (const t of tiles) {
-          const b = labels[t.slot];
+        for (const [i, t] of tiles.entries()) {
+          const b = labels[i];
           if (!overview && t.slot === current) { b.hidden = true; continue; }
           const p = project(t.x, t.z);
           if (t.viewer && !distant) {

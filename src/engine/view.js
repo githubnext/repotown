@@ -2122,7 +2122,7 @@ function view(container, input, options = {}) {
         resize();
         if (origin) {
           // Carry the previous town's camera into the destination's local coordinates.
-          const t = scene.tiles[origin.slot], from = origin.camera;
+          const t = scene.tiles.find(tile => tile.slot === origin.slot), from = origin.camera;
           Object.assign(camera, { x: from.x + t.x - t.cx, z: from.z + t.z - t.cz, k: from.zoom });
         }
         moveTo(fitCamera(), origin || scene?.overview ? 420 : 0);
