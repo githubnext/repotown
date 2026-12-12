@@ -7,14 +7,15 @@
 // swap it, click the inventory to put it back; shift-click quick-moves; drag and drop works too.
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
 // their own table (see actions-table.js) with the same hand, drag and drop, search and keyboard.
-import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, MODEL_ROUTERS } from "./catalog.js";
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
 import { toMarkdown, validModel } from "./workflow.js";
 
 const GRID = 9;
 // Ingredients that shape the agent's body rather than its tools; richer ones (RAG, skills...) join here later.
 const INGREDIENTS = { prompt: ["Prompt", "book", "done"] };
 const ENGINE_TONES = { copilot: "agent", claude: "warn", codex: "ok", pi: "info", agy: "open" };
-const ENGINE_BLOCKS = Object.fromEntries(ENGINES.map(e => [e, [ENGINE_NAMES[e], e, ENGINE_TONES[e] || "idle"]]));
+const ENGINE_BLOCKS = Object.fromEntries(ENGINES.map(e => [e, [ENGINE_NAMES[e], e, ENGINE_TONES[e] || "info",
+  Object.hasOwn(DECLARATIVE_ENGINES, e) ? "Declarative engine" : "Built-in engine"]]));
 const MODEL_BLOCKS = Object.fromEntries(Object.entries(MODEL_ROUTERS).map(([id, name], i) =>
   [id, [`${name} router${id === "router" ? " (recommended)" : ""}`, ["workflow", "hourglass", "tools", "shield"][i], "ok"]]));
 const MODEL_FAMILY_VENDORS = {
@@ -134,7 +135,7 @@ const AGENT = {
     aria: (name, spec) => `${name} recipe: on: ${spec.on}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ")}`,
   },
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
-  searchPlaceholder: "Search blocks: trigger, tool, output, network, permission\u2026",
+  searchPlaceholder: "Search blocks: trigger, tool, output, engine, network, permission\u2026",
   // The prompt book under the Craft grid and the Settings anvil: the frontmatter keys that are values rather than blocks.
   panels({ h, octicon, field, settle, edit, fail, n, models, addModels, readOnly }) {
     const inventory = h("p", { class: "ccity-wf-hint", role: "status" });
@@ -429,7 +430,7 @@ function createEditor(env, profile = AGENT) {
   function showTip(key, target, x, y) {
     const { prefix, block } = blockOf(key);
     if (!block) return hideTip();
-    const about = GROUPS[prefix][1], st = STATION_OF[prefix];
+    const about = block[3] || GROUPS[prefix][1], st = STATION_OF[prefix];
     tip.replaceChildren(h("strong", {}, block[0]), keyed(profile.yaml(key)), h("span", {}, profile.lore(key, about, st)),
       ...(readOnly ? [] : [h("em", {}, held ? "Click a slot to place" : `Click to pick up \u00B7 shift-click to ${tab === st?.id || tab === "search" ? "quick-move" : "add"}`)]));
     tip.hidden = false;
@@ -519,7 +520,10 @@ function createEditor(env, profile = AGENT) {
     if (tab === "search") {
       const q = query.trim().toLowerCase(), crafted = new Set(STATIONS.filter(x => x.groups).flatMap(x => x.read(spec, job)));
       const hits = Object.entries(GROUPS).flatMap(([prefix, [, , blocks]]) => Object.keys(blocks).map(b => `${prefix}:${b}`))
-        .filter(key => offered(STATION_OF[blockOf(key).prefix], key, spec) && (!q || `${label(key)} ${GROUPS[blockOf(key).prefix][1]}`.toLowerCase().includes(q)));
+        .filter(key => {
+          const { prefix, block } = blockOf(key);
+          return offered(STATION_OF[prefix], key, spec) && (!q || `${label(key)} ${GROUPS[prefix][1]} ${block[3] || ""}`.toLowerCase().includes(q));
+        });
       found.replaceChildren(...(hits.length ? hits.map(key => slotButton(key, { "data-inv": key, "data-block": key, "data-key": `find:${key}`, "aria-pressed": String(crafted.has(key)),
         "aria-label": `${label(key)}: ${crafted.has(key) ? "remove" : "add"}` })) : [h("p", { class: "ccity-wf-hint" }, "No block matches")]));
     }

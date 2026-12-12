@@ -19,7 +19,7 @@ function hostPlayers(world, room) {
         targets.push({ id: n.id, task: true, label: `Copilot: ${n.person.visits[0]}` });
     }
     for (const e of world.model.entities) {
-      if (e.kind === "agent" && e.engine === "copilot" && e.state === "running")
+      if (e.kind === "agent" && !e.lab && e.engine === "copilot" && e.state === "running")
         targets.push({ id: e.id, task: true, label: `Copilot: ${e.label}` });
       if (e.kind === "pull" && ["open", "draft"].includes(e.state))
         targets.push({ id: e.id, label: `${e.number ? `#${e.number}` : e.id} ${e.label}`, draft: e.state === "draft", ready: e.stack.ready });

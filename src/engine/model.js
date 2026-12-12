@@ -1,8 +1,9 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, resolveRef, urlOf, refOf } from "./refs.js";
-import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME } from "./workflow.js";
+import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt } from "./workflow.js";
 import { defineActions } from "./actions.js";
+import { issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
@@ -69,13 +70,15 @@ function wire(entities) {
 }
 
 /**
- * Validates a repository state and returns { name, repo, host, url, branch, entities, people, flows, events, byId }.
+ * Validates a repository state and returns { name, repo, host, stars, url, branch, entities, people, flows, events, byId }.
  * Entities with a number link back to GitHub; closes, for, feature, visits and flow ends accept ids or GitHub
  * references. Features are buildings whose floors are the pull requests that name them (see stack()).
  */
 function normalize(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("state must be an object");
   const name = text(input.name, "name", 100) || "repository";
+  const stars = input.stars;
+  if (stars != null && (!Number.isSafeInteger(stars) || stars < 0)) fail("stars must be a non-negative integer");
   const repo = REPO.test(name) ? name : "";
   const host = input.host === false ? "" : (link(input.host ?? "https://github.com", "host") || "https://github.com").replace(/\/+$/, "");
   const byId = new Map(), entities = [], people = [], flows = [], events = [];
@@ -126,7 +129,8 @@ function normalize(input) {
   list("issues").forEach((o, i) => {
     const id = idOf(o, `issues[${i}]`), where = `issue ${id}`;
     const labels = o.labels == null ? [] : Array.isArray(o.labels) ? o.labels.slice(0, 8).map((l, j) => text(l, `${where} labels[${j}]`, 40)) : fail(`${where}: labels must be an array`);
-    add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels, ...commentMemory(o, where),
+    add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels,
+      body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
       assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...github(o, where) });
   });
   list("pulls").forEach((o, i) => {
@@ -150,9 +154,10 @@ function normalize(input) {
     const workflow = defineWorkflow(o.workflow, `${where} workflow`);
     const memory = o.memory == null ? 0 : Number(o.memory);
     if (!Number.isInteger(memory) || memory < 0 || memory > MAX_MEMORY) fail(`${where}: memory must be an integer from 0 to ${MAX_MEMORY}`);
+    const sessionPrompt = o.lab === true && o.sessionPrompt != null ? defineSessionPrompt(o.sessionPrompt) : "";
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
       state: oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
-      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}), ...github(o, where) });
+      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}), ...(sessionPrompt ? { sessionPrompt } : {}), ...github(o, where) });
   });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;
@@ -257,7 +262,7 @@ function normalize(input) {
     const value = text(o.text, `events[${i}] text`, 140);
     if (value) events.push({ time: text(o.time, `events[${i}] time`, 40), text: value });
   });
-  return { name, repo, host, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
+  return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
 }
 
 /** Counts for the HUD and the screen-reader summary. */

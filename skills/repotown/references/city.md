@@ -237,9 +237,11 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 ```js
 {
   name: "octo-org/repo",
+  stars: 5800,                            // optional non-negative count shown beside the repository name
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
-  issues: [{ id, number, repo, title, state: "open" | "closed", assignee, labels, url, commentMemory }],
+  issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
+             timeline: [{ time, text }] }],
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
             checks: "success" | "failure" | "running" | "pending",
@@ -248,7 +250,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
             health }],                    // optional floor quality, 0 to 100
   runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
            workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
-  agents: [{ id, number, repo, name, engine: "copilot" | "claude" | "codex" | "pi" | "agy",
+  agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
@@ -265,6 +267,14 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   events: [{ text, time }],               // the advisor ticker, oldest first
 }
 ```
+
+The **Stars** button shows the count before its label, like the other HUD
+counters. Hover over an abbreviated count (for example, `5.8k`) for the exact
+number. The HUD shows `0` for zero stars and hides the button when
+the count is unknown. In a simulation, click the count to add a star for this
+view and **Starred** to remove it. Public and read-only repositories show the
+count without allowing changes. GitHub supplies it with the regular snapshot,
+without a separate request or timer.
 
 #### Features and floors
 
@@ -445,7 +455,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | `prompt` | The markdown body, up to 2,000 characters |
 | `maxAic` | gh-aw `max-ai-credits`: the AI Credits one run may spend (default: the game's) |
 | `maxDailyAic` | gh-aw `max-daily-ai-credits`: the AI Credits one game day of runs may spend (default: the game's) |
-| `engine` | gh-aw `engine:`, one of `copilot`, `claude`, `codex`, `pi`, `agy`; overrides the agent's `engine` (default: the agent's) |
+| `engine` | A built-in or declarative engine ID from the [Engine inventory](#crafting-table); overrides the agent's `engine` (default: the agent's) |
 | `model` | gh-aw `model:`: `router` (recommended), `router/economy`, `router/balanced`, `router/robust`, or a model id or alias; `""` leaves the engine's default unchanged |
 | `network` | gh-aw `network: allowed:` ecosystems: `defaults`, `github`, `node`, `python`, `go`, `java`, `dotnet`, `ruby`, `rust`, `containers`, `playwright`, `linux-distros` |
 | `permissions` | gh-aw `permissions:` read scopes: `contents`, `issues`, `pull-requests`, `discussions`, `actions`, `checks`, `statuses`, `security-events` |
@@ -550,9 +560,9 @@ The world adds:
   `dispatch(id, target)` (queues a manual run; `false` when the queue is full
   or the city is broken) and `workflowStatus(id)` (`{ running, queued, until,
   target, stalled, broken, today, maxAic, maxDailyAic }`).
-- `fileIssue({ title, labels, assignee, about }, by, { lot })`: files a new open issue
+- `fileIssue({ title, body, labels, assignee, about }, by, { lot })`: files a new open issue
   (on `lot` when given) and returns its id (see [Filing issues](#filing-issues)).
-- `editIssue(id, { title, labels, assignee, about, state }, by)`: edits an
+- `editIssue(id, { title, body, labels, assignee, about, state, closeReason }, by)`: edits an
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
@@ -667,13 +677,23 @@ the second, then use the result slot to run the crafted workflow. Empty slots
 keep the agent's engine and model defaults. Both slots support the same
 click-to-hold, drag-and-drop, shift-click and keyboard interactions as the
 original crafting grid. Engine blocks cannot replace model blocks or vice versa.
+
+The **Engine** inventory uses the same marks as the agent factories. One grid
+shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
+[declarative engines](https://github.com/github/gh-aw/blob/9644792c564d22c35e7d92c6fb802641592d8fca/.github/aw/engines.json)
+(`aider`, `crush`, `cursor`, `deepseek-harness`, `factory`, `goose`, `kiro`,
+`langgraph`, `mini-swe-agent`, `opencode`, `pydantic-ai`). Search for
+`declarative` to see just those blocks. Choosing one adds its pinned definition
+to the exported `imports:` unless you've already supplied a local or pinned
+definition. Switching blocks before export doesn't accumulate imports.
+
 The labeled **Model routers** row is recommended and sits above pinned models.
 **Automatic** chooses per task,
 **Economy** favors cost, **Balanced** balances cost and capability, and
 **Robust** favors success. An empty model slot omits `model:` without changing
-existing defaults. Alternatively, pin a detected model or alias block. Engine
-blocks use the factory's engine icons; models use a matching mark when their
-family is known, such as Codex for GPT and Claude for Haiku. The `auto` alias
+existing defaults. Alternatively, pin a detected model or alias block. Models
+use a matching mark when their family is known, such as Codex for GPT and
+Claude for Haiku. The `auto` alias
 isn't offered; use the Automatic router instead. Existing `model: auto` values
 are kept until changed. On the local preview server, opening **Engine**
 automatically loads pinned model options from
@@ -688,8 +708,8 @@ Real workflow drafts retain top-level `model:` or an existing nested
 `engine.model`, including surrounding comments. Ambiguous or unsupported
 model settings stay locked and are kept as written.
 
-Each grid tab shows its grid, a result slot and the inventory below. Octicon
-blocks, groups and the summary line use the gh-aw keys (for example
+Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
+the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it
 exports. The interactions follow Minecraft:
 
@@ -766,15 +786,15 @@ permission and runner ids. Recipes live in `src/engine/actions-table.js`.
 Players build the way a city builder places a zone:
 
 1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
-   lots show a lawn, trees, a pond, a garden or a small parking lot, picked
+   lots show a lawn, trees, a wildflower meadow, a garden or a small parking lot, picked
    per lot so the open city does not repeat; park terrain is always wooded. Any
-   free lot takes an issue or an agent factory, whatever its district: issues,
+   free lot takes an issue, agent factory or simulated agent session, whatever its district: issues,
    pull requests, Actions, agents or open ground. The build menu names the
    lot's district, which keeps its name. Streets, the town hall, terrain and
    pinned blocks are not buildable.
 2. Click it (or press `B` for the free lot nearest the view's centre). A build
-   menu offers **Issue** (**Issue about <name>** when a building is selected)
-   and **Agentic workflow**. Arrow keys move through it and `Escape` closes it.
+   menu offers **Issue** (**Issue about <name>** when a building is selected),
+   **Agentic workflow** and **Agent session**. Arrow keys move through it and `Escape` closes it.
    An agentic workflow is built on the lot and its crafting table opens.
 3. For an issue, fill in the permit, which shares the crafting table's
    GitHub-style controls. It is prefilled from the selection: for
@@ -800,9 +820,14 @@ A lot that is taken by the time it is built is ignored, and the building goes
 to its district as usual.
 
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
-to reopen the permit as **Edit issue**, prefilled with its title, labels,
-assignee and state. Change them, mark it **Open** or **Closed**, and press
-**Save issue**. The gray issue number in the title (for example, **#12**) is
+to open its **Edit issue** crafting table. Edit the title, Markdown description
+(up to 4,000 characters), labels or assignee, then press **Save issue**.
+The timeline below the description shows when the issue was filed and its
+recent edits. **Close issue** saves your edits and closes the issue as
+completed. Use its dropdown to choose **Close as not planned** instead,
+then press the button to confirm. Closed issues offer **Reopen issue**.
+From code, `closeReason` is `"completed"` or `"not planned"` with `state: "closed"`.
+The gray issue number in the title (for example, **#12**) is
 underlined when it links to GitHub. Click it to open the issue in a new tab,
 or use the adjacent copy icon to copy the URL. Without a link, as for
 simulated issues or when links are disabled, the number is plain text and
@@ -814,8 +839,15 @@ clicking a plot there only selects it.
 
 ### Coding agents
 
-Assigning an open issue to an engine (`copilot`, `claude`, `codex`, `pi` or
-`agy`) summons that engine's coding agent. The issue can be filed with the
+Choose **Agent session** on any free lot in a local simulation to start
+Copilot work without filing an issue. Enter a prompt and select **Start
+session** to place a lab on that lot. Select the lab to review the prompt
+and status. It completes after a few seconds of simulation time, without
+contacting GitHub, running an agent or opening a PR. For real work, use a
+[presenter-only cloud session](#presenter-only-copilot-cloud-tasks).
+
+Assigning an open issue to an [engine](#crafting-table) summons that
+engine's coding agent. The issue can be filed with the
 assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
 the data the world starts from summon no one.
 
@@ -1301,6 +1333,9 @@ tooltip shows the error.
 
 ## Server and clients
 
+See the [City server specification](city-server-spec.md) for the v1
+connection, transaction and delta rules and the limits of convergence.
+
 The engine can run as an authoritative server in a Web Worker, with any number
 of clients that keep an eventually consistent replica. This is the classic
 authoritative-server model with client-side prediction and reconciliation, as
@@ -1328,7 +1363,7 @@ in Quake and Source:
   [coding agent](#coding-agents), has no row; its NPC record carries its
   `avatar` and `label` instead.
 
-Ops, by row key (`repo`, `branch`, `events`, `issues/<id>`, `pulls/<id>`,
+Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
 `runs/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
@@ -1443,9 +1478,9 @@ const client = RepoTown.connect(RepoTown.roomEndpoint({ url: joinOrigin, token }
   `createServer().serve(endpoint, { clientId })` are the building blocks:
   they serve any `{ post, listen }` endpoint bound to an authenticated id.
 
-The wire protocol is the `cracktro.city.v1.City` gRPC service in
+The wire protocol is the `cracktro.city.v1.City` gRPC-style service in
 `spec/city.proto`: unary `Transact` and server-streaming `Watch`. Messages
-carry plain objects shaped like the proto messages over `postMessage`, and
+carry JSON text frames with payloads shaped like the proto messages, and
 errors use gRPC status codes (`RepoTown.Code`). Another transport, such as
 gRPC-Web, can carry the same service. Clients never run scripts; NPC state
 comes only from the server.
@@ -1464,7 +1499,7 @@ session logs (`gh agent-task view --log`) and pull request creation.
 Cloud work can consume credits. The server uses `gh` to talk to GitHub;
 it never runs an agent or checks out the task branch locally.
 
-1. Click an empty lot or press **B**, choose **R&D · Copilot cloud task**,
+1. Click any empty lot or press **B**, choose **Agent session**,
    enter a prompt and select **Start cloud task**. No PR opens yet.
    Alternatively, click an issue or PR and choose **New session**. Review
    or edit the prompt referencing that item, then select **Start cloud task**
@@ -1500,7 +1535,7 @@ real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
-node src/runtime/serve.mjs --city-write             # also file, edit, run, merge and propose workflow edits
+node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose workflow edits
 node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
@@ -1573,9 +1608,14 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 
 With `--city-write`, and only then:
 
+- **Stars** and **Starred** add or remove the signed-in `gh` account's star
+  on GitHub. The button uses that account's star status from the repository
+  query, separate from the shared count.
 - `I` opens the permit to file an issue in the issues district. Clicking an
-  issue's plot (or `Enter` on it) opens **Edit issue** for its title, labels,
-  assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  issue's plot (or `Enter` on it) opens **Edit issue** for its title, description,
+  labels, assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  The timeline below the description shows recent GitHub activity: opening, closing,
+  comments and the latest update. Use the issue link for its full GitHub history.
   Assigning Copilot hands the issue to the Copilot coding agent
   (`--assignee @copilot`).
 - A selected open, ready pull request shows **Merge #N**, which squash-merges
@@ -1619,7 +1659,8 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
 - exactly one `--repo=` for the followed repository
 - only `--flag` or `--flag=value` options, with no newline outside `--body`
 - `pr create` only from a `city/` branch
-- `gh api` only to create a `city/` branch (`POST repos/<repo>/git/refs` with
+- `gh api` only to add or remove a star (`PUT` or `DELETE` on
+  `user/starred/<repo>` with no fields), create a `city/` branch (`POST repos/<repo>/git/refs` with
   `ref` and `sha`) or to commit a file under `.github/workflows/` to it
   (`PUT repos/<repo>/contents/<path>` with `message`, base64 `content`, the
   file's `sha` and the `branch`), each field once and on one line. A new file

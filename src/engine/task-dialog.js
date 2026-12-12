@@ -1,10 +1,12 @@
-// Only the live presenter client advertises tasks. Keep transcripts out of the
+import { SESSION_PROMPT_LIMIT } from "./workflow.js";
+
+// Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
 function taskDialog(h, live, selected) {
   const close = h("button", { type: "button", "aria-label": "Close conversation" }, "\u00d7");
   const status = h("span", { role: "status" });
   const log = h("div", { class: "ccity-chat-log", role: "log", "aria-label": "Cloud conversation" });
-  const prompt = h("textarea", { class: "ccity-is-name", rows: "3", maxlength: "4000", required: "", "aria-label": "Message Copilot" });
+  const prompt = h("textarea", { class: "ccity-is-name", rows: "3", maxlength: String(SESSION_PROMPT_LIMIT), required: "", "aria-label": "Message Copilot" });
   const error = h("div", { role: "alert", class: "ccity-is-status" });
   const send = h("button", { type: "submit" });
   const pull = h("button", { type: "button" }, "Create draft PR");
@@ -141,4 +143,45 @@ function taskDialog(h, live, selected) {
   } };
 }
 
-export { taskDialog };
+function simulatedTaskDialog({ h, start, get, selected }) {
+  const close = h("button", { type: "button", "aria-label": "Close session" }, "\u00d7");
+  const status = h("span", { role: "status" });
+  const heading = h("h2", {});
+  const log = h("div", { class: "ccity-chat-log", hidden: true });
+  const prompt = h("textarea", { rows: "3", maxlength: String(SESSION_PROMPT_LIMIT), required: "", "aria-label": "Message Copilot", placeholder: "What should Copilot work on?" });
+  const error = h("div", { role: "alert", class: "ccity-is-status" });
+  const form = h("form", { class: "ccity-is-form" }, prompt,
+    h("small", {}, "This session is simulated. No real agent runs and nothing is sent to GitHub."),
+    error, h("div", { class: "ccity-is-actions" }, h("button", { type: "submit" }, "Start session")));
+  const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": "Simulated Copilot session" },
+    h("div", { class: "ccity-details-bar" }, "Copilot / Simulation", status, close), heading, log, form);
+  let lot, id;
+  function refresh() {
+    if (!el.open || !id) return;
+    const session = get(id);
+    if (!session?.sessionPrompt) { el.close(); return; }
+    if (heading.textContent !== session.label) heading.textContent = session.label;
+    const text = session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
+    if (status.textContent !== text) status.textContent = text;
+    if (log.textContent !== session.sessionPrompt) log.textContent = session.sessionPrompt;
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    let started;
+    try { started = start(prompt.value, lot); }
+    catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
+    el.close();
+    selected(started);
+  });
+  close.addEventListener("click", () => el.close());
+  return { el, refresh, open(at, existing) {
+    lot = at; id = existing;
+    heading.textContent = "New agent session"; status.textContent = error.textContent = prompt.value = "";
+    log.hidden = !id; form.hidden = !!id;
+    el.showModal();
+    if (id) refresh(); else prompt.focus();
+    return true;
+  } };
+}
+
+export { taskDialog, simulatedTaskDialog };

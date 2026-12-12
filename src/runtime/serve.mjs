@@ -52,7 +52,7 @@ Shared multiplayer (no room): this process hosts one simulation; every browser w
 
 For real mode (single player, not with --room): poll GitHub with gh.
   --city-read          Follow the repository read only; detects GH_HOST or GITHUB_SERVER_URL
-  --city-write         Also file and edit issues, run workflows, merge pull requests and propose workflow edits for real
+  --city-write         Also star or unstar the repo, file and edit issues, run workflows, merge PRs and propose workflow edits for real
                        (the first write in a browser tab asks "It's for real!" first)
   --city-repo <owner/name>  Repository to follow (default: the current checkout's GitHub repository)
   --city-interval <seconds> Seconds between gh polls, at least 5 (default: 30)
@@ -385,7 +385,7 @@ if (isMain(import.meta.url)) {
       }
       if (city) {
         console.log(`city: ${cityUrl}\n  Open this URL for the for-real city of ${city.repo} (${city.mode === "write" ? "read and write" : "read only"}); it carries the city token, so do not share it.`);
-        if (city.mode === "write") console.warn("city: warning: write mode files and edits issues, runs workflows and merges pull requests on GitHub for real, as your gh account");
+        if (city.mode === "write") console.warn("city: warning: write mode stars and unstars the repo, files and edits issues, runs workflows and merges pull requests on GitHub for real, as your gh account");
       }
       if (room) {
         if (options.city?.tasks) console.warn("city: the presenter can start billable Copilot cloud tasks and open draft pull requests as your gh account");

@@ -67,7 +67,6 @@ jobs:
           diff -r -x SKILL.md skills/repotown "$destination/repotown"
 
   city-tlc:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -79,9 +78,11 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           echo 'f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a  tla2tools.jar' | sha256sum -c -
-      - name: Check replication and room authority
+      - name: Check replication, Watch delivery and room authority
         working-directory: spec
         run: |
-          for model in CityReplication CityRoom; do
+          set -e
+          for model in CityReplication CityWatch CityRoom; do
+            echo "Checking $model"
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
           done

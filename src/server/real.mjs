@@ -1,13 +1,14 @@
 // "For real" city mode: src/runtime/serve.mjs --city-read or --city-write polls a GitHub repository with gh in the background
 // and serves its live state as city data to the game on loopback (see city.md, For real mode). With --city-write, the
-// city's permit, Run workflow, Merge and Propose buttons call the API below, which runs the matching gh command for real.
+// city's permit, Star, Run workflow, Merge and Propose buttons call the API below, which runs the matching gh command for real.
 //
 // The API lives under CITY_PREFIX on the loopback preview server. Every request carries the token printed in the
 // preview URL's #city= fragment as a bearer token; writes must also come from the same origin.
-//   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, data }
+//   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data }
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
-//   POST action  -> { ok, id, url, state } (write mode only): issue.create, issue.edit, workflow.dispatch, pull.merge,
+//   GET  issue?id=<issue id> -> { body, timeline }: description and recent activity for the single-player issue editor
+//   POST action  -> { ok, id, url, state } (write mode only): repo.star, issue.create, issue.edit, workflow.dispatch, pull.merge,
 //        workflow.edit (commits an edited workflow file to a new city/ branch, with its gh aw compiled lock file for an
 //        agentic workflow, and opens a pull request)
 // Each Actions run carries its real workflow's triggers (on:, read with gh workflow view --yaml and cached), so the city
@@ -26,12 +27,13 @@ import createDebug from "../debug.mjs";
 import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
+import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
 
 export const CITY_PREFIX = "/.repotown/city/api/";
 export const MODES = Object.freeze(["read", "write"]);
-export const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4, title: 256, body: 4000, labels: 8, label: 50, source: 64 * 1024, lock: 1024 * 1024, bytes: 160 * 1024 });
+export const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4, title: 256, body: MAX_BODY, labels: 8, label: 50, source: 64 * 1024, lock: 1024 * 1024, bytes: 160 * 1024 });
 export const ISSUE_FIELDS = "number,title,state,assignees,labels,url,updatedAt,createdAt";
 export const PULL_FIELDS = "number,title,state,isDraft,additions,deletions,statusCheckRollup,reviewDecision,author,url,closingIssuesReferences,headRefName,updatedAt,mergedAt";
 export const RUN_FIELDS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headBranch,event,url,createdAt,updatedAt";
@@ -252,7 +254,7 @@ export function shownRuns(raw, limits = LIMITS) {
 const workflowUrl = (base, path) => `${base}/actions/workflows/${encodeURIComponent(String(path).split("/").pop())}`;
 
 /**
- * Turns one poll of gh results ({ repo: { nameWithOwner, url, defaultBranchRef }, login, issues, pulls, runs, workflows,
+ * Turns one poll of gh results ({ repo: { nameWithOwner, url, defaultBranchRef, stargazerCount }, login, issues, pulls, runs, workflows,
  * triggers: { [workflow id]: trigger names or null } }) into city data (see city.md, Data). Every building links to its GitHub page. Logins never reach the data: you
  * (the gh user) are Mona, Copilot is the copilot engine and everyone else is Ducky. Also returns the lookup tables
  * writes need: issue and pull request numbers, and which workflow each run or agent factory dispatches.
@@ -317,7 +319,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     ...(copilot.length ? [{ id: "copilot", avatar: "copilot", label: "Copilot coding agent", visits: recent(copilot) }] : []),
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
-  const data = { name: repo, host, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
+  const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
     issues: cityIssues, pulls: cityPulls, runs: cityRuns, agents: cityAgents, people, events };
   return { data, dispatch, branch };
 }
@@ -330,6 +332,11 @@ const line = (value, where, max) => {
   if (!v) throw fail(400, `${where} is required`);
   if (v.length > max || CONTROL.test(v) || /[\r\n]/.test(v)) throw fail(400, `${where} must be one line of at most ${max} characters`);
   return v;
+};
+const issueBodyArg = value => {
+  const body = typeof value === "string" ? value.replace(/\r\n?/g, "\n") : value;
+  if (typeof body !== "string" || body.length > LIMITS.body || CONTROL.test(body)) throw fail(400, `body must be text of at most ${LIMITS.body} characters`);
+  return `--body=${body}`;
 };
 const labelsOf = value => {
   if (value == null) return [];
@@ -363,17 +370,20 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
   if (!action || typeof action !== "object") throw fail(400, "action must be an object");
   const R = `--repo=${repo}`;
   switch (action.type) {
+    case "repo.star": {
+      if (typeof action.starred !== "boolean") throw fail(400, "starred must be a boolean");
+      return [["api", action.starred ? "--method=PUT" : "--method=DELETE", `user/starred/${repo}`]];
+    }
     case "issue.create": {
       const title = line(action.title, "title", LIMITS.title), labels = known(labelsOf(action.labels), snapshot), assignee = assigneeOf(action.assignee);
-      const body = action.body == null ? "" : String(action.body);
-      if (body.length > LIMITS.body || CONTROL.test(body)) throw fail(400, `body must be text of at most ${LIMITS.body} characters`);
-      return [["issue", "create", R, `--title=${title}`, `--body=${body}`, ...labels.map(l => `--label=${l}`), ...(assignee ? [`--assignee=${ASSIGN[assignee]}`] : [])]];
+      return [["issue", "create", R, `--title=${title}`, issueBodyArg(String(action.body ?? "")), ...labels.map(l => `--label=${l}`), ...(assignee ? [`--assignee=${ASSIGN[assignee]}`] : [])]];
     }
     case "issue.edit": {
       const n = numberOf(action, "issue"), was = snapshot.issues.get(n);
       if (!was) throw fail(404, `issue #${n} is not in the city; wait for the next poll`);
       const args = [];
       if (action.title != null) { const title = line(action.title, "title", LIMITS.title); if (title !== was.title) args.push(`--title=${title}`); }
+      if (action.body !== undefined) args.push(issueBodyArg(action.body));
       if (action.labels != null) {
         const next = labelsOf(action.labels), old = was.labels;
         known(next.filter(l => !old.includes(l)), snapshot);
@@ -384,9 +394,12 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
         args.push(...was.logins.map(l => `--remove-assignee=${/copilot/i.test(l) ? "@copilot" : l}`), ...(next ? [`--add-assignee=${ASSIGN[next]}`] : []));
       }
       const steps = args.length ? [["issue", "edit", String(n), R, ...args]] : [];
+      if (action.closeReason != null && (action.state !== "closed" || !CLOSE_REASONS.includes(action.closeReason)))
+        throw fail(400, "closeReason must be completed or not planned when closing an issue");
       if (action.state != null) {
         if (!["open", "closed"].includes(action.state)) throw fail(400, "state must be open or closed");
-        if (action.state !== was.state) steps.push(["issue", action.state === "closed" ? "close" : "reopen", String(n), R]);
+        if (action.state !== was.state) steps.push(["issue", action.state === "closed" ? "close" : "reopen", String(n), R,
+          ...(action.closeReason ? [`--reason=${action.closeReason}`] : [])]);
       }
       return steps;
     }
@@ -428,18 +441,22 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
         ["pr", "create", R, `--base=${snapshot.branch}`, `--head=${branch}`, `--title=Edit the ${name} workflow`, `--body=${body}`],
       ];
     }
-    default: throw fail(400, "type must be issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge");
+    default: throw fail(400, "type must be repo.star, issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge");
   }
 }
 
 // gh subcommands a write may run, and the arguments each takes besides --repo and --flag=value options.
 const WRITES = { "issue create": 0, "issue edit": 1, "issue close": 1, "issue reopen": 1, "workflow run": 1, "pr merge": 1, "pr create": 0 };
-// gh api writes (workflow.edit only): a city/ branch, then workflow files committed to it, with these fields only. A
+// Workflow edit writes: a city/ branch, then workflow files committed to it, with these fields only. A
 // PUT without sha creates a file (a lock file the workflow did not have yet); GitHub refuses it for an existing file.
 const API_FIELDS = { POST: ["ref", "sha"], PUT: ["message", "content", "sha", "branch"] };
 const API_REQUIRED = { POST: ["ref", "sha"], PUT: ["message", "content", "branch"] };
 function checkApi(args, repo) {
   const [, method, endpoint, ...fields] = args, verb = /^--method=(POST|PUT)$/.exec(method || "")?.[1];
+  if (endpoint === `user/starred/${repo}`) {
+    invariant((method === "--method=PUT" || method === "--method=DELETE") && !fields.length, "starring takes only PUT or DELETE without fields");
+    return;
+  }
   invariant(verb, `gh api must POST or PUT, got ${clip(method, 20)}`);
   const path = verb === "POST" ? (endpoint === `repos/${repo}/git/refs` ? "refs" : null)
     : endpoint?.startsWith(`repos/${repo}/contents/`) && SOURCE.test(endpoint.slice(`repos/${repo}/contents/`.length)) ? "contents" : null;
@@ -573,7 +590,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const R = `--repo=${repo}`;
     login ??= (await run(["api", "user", "--jq", ".login"])).trim();
     const [info, issues, pulls, runs, workflows, labels] = await Promise.all([
-      json(["repo", "view", repo, "--json", "nameWithOwner,url,defaultBranchRef"]),
+      json(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
       json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
       json(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
       json(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),
@@ -603,10 +620,11 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       return Promise.resolve();
     }
     return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(raw => {
-      const out = toCityData(raw, { host }), text = JSON.stringify([out.data, labelsIn(raw.labels)]);
+      const starred = mode === "write" ? raw.repo.viewerHasStarred : undefined;
+      const out = toCityData(raw, { host }), text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
       if (text !== body) { body = text; version++; }
       const me = (login || "").toLowerCase();
-      snapshot = { data: out.data, dispatch: out.dispatch, branch: out.branch, labels: labelsIn(raw.labels),
+      snapshot = { data: out.data, starred, dispatch: out.dispatch, branch: out.branch, labels: labelsIn(raw.labels),
         issues: new Map(raw.issues.map(i => [i.number, { title: i.title, state: i.state === "CLOSED" ? "closed" : "open", labels: (i.labels || []).map(l => l.name ?? l),
           logins: (i.assignees || []).map(a => (a.login.toLowerCase() === me ? "@me" : a.login)), assignee: who((i.assignees || []).map(a => a.login), login) }])),
         pulls: new Map(raw.pulls.map(p => [p.number, { state: p.state, isDraft: !!p.isDraft }])) };
@@ -644,7 +662,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     projected = next;
   }
   const state = () => ({ mode, repo, url: `${snapshot?.data.host || host}/${repo}`, version, updated, interval, error, rateLimits,
-    labels: snapshot?.labels ?? [], data: snapshot?.data ?? null, ...projected });
+    labels: snapshot?.labels ?? [], starred: snapshot?.starred, data: snapshot?.data ?? null, ...projected });
   function task(action) {
     const job = queue.then(async () => {
       if (!labs || !roomRunning()) throw fail(403, "Cloud tasks require the room presenter and --city-tasks");
@@ -664,6 +682,28 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     if (roomRunning()) return fail(403, "write is not allowed in room mode: the for-real city is single player");
     return null;
   };
+  // Details are read on demand rather than including GitHub descriptions and comments in every city snapshot.
+  async function issueDetails(id) {
+    const refused = refuse();
+    if (refused) throw refused;
+    const n = numberOf({ id }, "issue");
+    if (!snapshot) await poll();
+    if (!snapshot) throw fail(503, error || "the city has not loaded GitHub yet");
+    if (!snapshot.issues.has(n)) throw fail(404, `issue #${n} is not in the city; wait for the next poll`);
+    const issue = await json(["issue", "view", String(n), `--repo=${repo}`, "--json=body,createdAt,closedAt,stateReason,updatedAt,comments"]);
+    const after = refuse();
+    if (after) throw after;
+    if (typeof issue?.body !== "string") throw fail(502, `GitHub returned no body for issue #${n}`);
+    const events = [
+      { time: issue.createdAt, text: "Issue opened" },
+      { time: issue.closedAt, text: issue.stateReason === "NOT_PLANNED" ? "Issue closed as not planned"
+        : issue.stateReason === "COMPLETED" ? "Issue closed as completed" : "Issue closed" },
+      ...(issue.comments || []).map(c => ({ time: c.createdAt, text: c.body ? `Comment: ${clip(c.body, 180)}` : "Comment added" })),
+    ];
+    if (issue.updatedAt && !events.some(event => event.time === issue.updatedAt)) events.push({ time: issue.updatedAt, text: "Issue last updated" });
+    const timeline = events.filter(event => event.time).sort(byTime).slice(-MAX_TIMELINE).map(event => ({ ...event, time: stamp(event.time) }));
+    return { body: issue.body, timeline };
+  }
   function act(action) {
     const what = `${action?.type ?? "?"} ${action?.id ?? action?.number ?? ""}`.trim();
     let refused;
@@ -686,6 +726,8 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
           out = await run(args);
         }
       } finally { await lock?.dispose?.(); }
+      // A poll started before the write may still have the previous star state.
+      if (inflight) await inflight;
       await fetchSnapshot(true);
       const url = /https:\/\/\S+/.exec(out)?.[0] || "";
       const created = /\/issues\/(\d+)/.exec(url)?.[1];
@@ -761,13 +803,17 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         seen = now();
         return send(res, 200, await source(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
+      if (path === "issue" && req.method === "GET") {
+        seen = now();
+        return send(res, 200, await issueDetails(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
+      }
       if ((path === "action" || path === "task") && req.method === "POST") {
         const site = req.headers["sec-fetch-site"], origin = req.headers.origin;
         if ((site && site !== "same-origin") || (origin !== undefined && origin !== `http://${req.headers.host}`)) throw fail(403, "Cross-origin request rejected");
         const action = await readBody(req);
         return send(res, 200, await (path === "task" ? task(action) : act(action)));
       }
-      const known = ["state", "action", "workflow"].includes(path);
+      const known = ["state", "action", "workflow", "issue"].includes(path);
       throw fail(known ? 405 : 404, known ? "Method not allowed" : "Not found");
     } catch (e) {
       const status = e.status || 500;

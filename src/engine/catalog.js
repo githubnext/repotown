@@ -17,8 +17,13 @@ const REVIEWS = ["approved", "changes", "pending"];
 const BRANCH_STATES = ["success", "failure", "running", "pending"];
 // Dependabot alert severities, mildest first: a worse alert throws more sparks and leans its tower further.
 const SEVERITIES = ["low", "moderate", "high", "critical"];
-const ENGINES = ["codex", "claude", "copilot", "pi", "agy"];
-const ENGINE_NAMES = { copilot: "Copilot", claude: "Claude", codex: "Codex", pi: "Pi", agy: "Antigravity" };
+// Offline catalog of import-based engines from github/gh-aw/.github/aw/engines.json.
+const DECLARATIVE_ENGINES = {
+  aider: "Aider", crush: "Crush", cursor: "Cursor", "deepseek-harness": "DeepSeek Harness", factory: "Factory Droid",
+  goose: "Goose", kiro: "Kiro", langgraph: "LangGraph", "mini-swe-agent": "mini-SWE-agent", opencode: "OpenCode", "pydantic-ai": "Pydantic AI",
+};
+const ENGINE_NAMES = { codex: "Codex", claude: "Claude", copilot: "Copilot", pi: "Pi", agy: "Antigravity", ...DECLARATIVE_ENGINES };
+const ENGINES = Object.keys(ENGINE_NAMES);
 const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
 const AVATARS = ["mona", "ducky"];
 const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
@@ -101,7 +106,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
 export {
-  STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
+  STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,
 };

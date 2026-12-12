@@ -298,6 +298,30 @@ test("editing imports preserves block and flow spellings and comments", () => {
   edit(block, { imports: ["b.md", "a.md"] }, block.replace("- 'a.md' # keep\n- b.md", "- b.md\n- 'a.md' # keep"));
 });
 
+test("declarative engines export their definition without replacing local imports or pins", () => {
+  for (const path of ["shared/goose.md", "github/gh-aw/.github/workflows/shared/goose.md@v1"]) {
+    const md = toMarkdown({ workflow: { engine: "goose", imports: [path] } });
+    assert.deepEqual(parseSource(md, "agent").spec.imports, [path]);
+  }
+  const text = "---\nengine: copilot\nimports: [shared/setup.md] # keep\n---\n";
+  const drafts = createDrafts();
+  drafts.load("a", { path: "a.md", kind: "agent", content: text });
+  const select = engine => drafts.set("a", { ...drafts.spec("a"), engine });
+  select("aider");
+  select("pydantic-ai");
+  const exported = drafts.text("a"), parsed = parseSource(exported, "agent");
+  assert.equal(parsed.spec.engine, "pydantic-ai");
+  assert.equal(parsed.spec.imports.length, 2);
+  assert.equal(parsed.spec.imports[0], "shared/setup.md");
+  assert.match(parsed.spec.imports[1], /^pydantic\/pydantic-ai\/src\/pydantic_ai_harness\/gh-aw\/pydantic\.md@[a-f0-9]{40}$/);
+  assert.equal(renderSource(parsed, parsed.spec), exported);
+  select("copilot");
+  assert.equal(drafts.text("a"), text);
+
+  const locked = parseSource("---\nimports:\n  - path: shared/a.md\n    inputs: {}\n---\n", "agent");
+  assert.throws(() => renderSource(locked, { ...locked.spec, engine: "cursor" }), /cannot add the engine import/);
+});
+
 test("selecting a third trigger promotes its original configuration without losing other triggers", () => {
   const text = "---\non:\n  issues:\n  push:\n    branches: [release]\n  schedule: weekly\n  future: true\n---";
   edit(text, { on: "schedule" }, text.replace("  schedule: weekly\n", "").replace("  issues:", "  schedule: weekly"));

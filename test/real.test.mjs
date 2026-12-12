@@ -102,6 +102,41 @@ test("either low API budget throttles polls; exhaustion preserves the snapshot u
   assert.equal(city.state().updated, new Date(t).toISOString());
 });
 
+test("live stars come from the existing repository metadata request", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  raw.repo.stargazerCount = 0;
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  const views = gh.calls.filter(c => c[0] === "repo" && c[1] === "view");
+  assert.equal(views.length, 1);
+  assert.ok(views[0].at(-1).split(",").includes("stargazerCount"));
+  assert.equal(city.state().data.stars, 0);
+});
+
+test("star and unstar use the signed-in account and refresh its state without sharing it", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  Object.assign(raw.repo, { stargazerCount: 7, viewerHasStarred: true });
+  const run = async args => {
+    if (args[0] === "api" && args[2] === `user/starred/${REPO}`) {
+      raw.repo.viewerHasStarred = args[1] === "--method=PUT";
+      raw.repo.stargazerCount += raw.repo.viewerHasStarred ? 1 : -1;
+    }
+    return gh.run(args);
+  };
+  const city = createRealCity({ mode: "write", repo: REPO, run });
+  await city.poll();
+  assert.ok(gh.calls.find(c => c[0] === "repo").at(-1).split(",").includes("viewerHasStarred"));
+  assert.equal(city.state().starred, true);
+  assert.equal("starred" in city.state().data, false);
+  await assert.rejects(city.act({ type: "repo.star", starred: "false" }), { status: 400 });
+  for (const starred of [false, true]) {
+    const { state } = await city.act({ type: "repo.star", starred });
+    assert.equal(state.starred, starred);
+    assert.equal(state.data.stars, starred ? 7 : 6);
+  }
+  assert.deepEqual(gh.writes(), [["api", "--method=DELETE", "user/starred/octo/city"], ["api", "--method=PUT", "user/starred/octo/city"]]);
+});
+
 test("live links use GH_HOST before polling and when gh omits the repository URL", async () => {
   const raw = fixture();
   delete raw.repo.url;
@@ -191,6 +226,8 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", labels: [], assignee: "", state: "closed" }),
     [["issue", "edit", "1", "--repo=octo/city", "--remove-label=bug", "--remove-assignee=@me"], ["issue", "close", "1", "--repo=octo/city"]]);
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", title: "Fix the parser" }), []);
+  assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "not planned" }),
+    [["issue", "close", "1", "--repo=octo/city", "--reason=not planned"]]);
   assert.deepEqual(plan({ type: "workflow.dispatch", id: "run-100" }), [["workflow", "run", "10", "--repo=octo/city", "--ref=main"]]);
   assert.deepEqual(plan({ type: "pull.merge", id: "pull-4" }), [["pr", "merge", "4", "--repo=octo/city", "--squash"]]);
   for (const [action, status, message] of [
@@ -198,6 +235,8 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
     [{ type: "issue.create", title: "x", assignee: "ducky" }, 400, /Ducky stands for other contributors/],
     [{ type: "issue.create", title: "two\nlines" }, 400, /one line/],
     [{ type: "issue.edit", id: "issue-9" }, 404, /not in the city/],
+    [{ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "unknown" }, 400, /closeReason/],
+    [{ type: "issue.edit", id: "issue-2", state: "open", closeReason: "completed" }, 400, /closeReason/],
     [{ type: "pull.merge", id: "pull-5" }, 409, /not open and ready/],
     [{ type: "pull.merge", id: "pull-4", method: "force" }, 400, /method/],
     [{ type: "workflow.dispatch", id: "issue-1" }, 404, /dispatch/],
@@ -255,6 +294,9 @@ test("writes refuse while a room runs and re-check their invariants right before
     const ok = { mode: "write", room: false, repo: REPO, snapshot };
     checkWrite({ ...ok, steps: [["issue", "create", R, "--title=t", "--body=two\nlines", "--label=bug", "--assignee=@me"], ["pr", "merge", "4", R, "--squash"]] });
     for (const [bad, message] of [
+      [{ steps: [["api", "--method=DELETE", "user/starred/other/repo"]] }, /POST or PUT/],
+      [{ steps: [["api", "--method=PUT", `user/starred/${REPO}`, "--raw-field=extra=x"]] }, /without fields/],
+      [{ steps: [["api", "--method=POST", `user/starred/${REPO}`]] }, /PUT or DELETE/],
       [{ mode: "read" }, /read mode/],
       [{ room: true }, /room/],
       [{ snapshot: null }, /loaded/],
@@ -288,6 +330,33 @@ async function serve(city) {
   const base = `http://127.0.0.1:${tcpAddress(server).port}${CITY_PREFIX}`;
   return { base, close: () => new Promise(r => server.close(r)) };
 }
+
+test("the live issue editor reads details on demand and can replace or clear the description", async t => {
+  const raw = fixture(), gh = fakeGh(raw), token = "s".repeat(32);
+  const original = "## Steps\n\n    check the gears\n";
+  const details = { ...raw.issues[0], body: original, comments: [{ createdAt: "2026-01-02T10:00:00Z", body: "A comment" }] };
+  let room = false;
+  const city = createRealCity({ mode: "write", repo: REPO, token, room: () => room,
+    run: args => args[0] === "issue" && args[1] === "view" ? Promise.resolve(JSON.stringify(details)) : gh.run(args) });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const client = live({ token, base: new URL(base).origin, room: () => room });
+  await client.refresh();
+  assert.equal(client.data.issues[0].body, undefined, "descriptions are not part of the polling snapshot");
+  assert.equal((await fetch(`${base}issue?id=issue-1`)).status, 401);
+  const issue = await client.issue("issue-1");
+  assert.equal(issue.body, original);
+  assert.deepEqual(issue.timeline.map(e => e.text), ["Issue opened", "Comment: A comment"]);
+  await assert.rejects(client.issue("issue-99"), /not in the city/);
+  for (const body of ["A new description\n\n- Step one", ""]) {
+    assert.equal((await client.act({ type: "issue.edit", id: "issue-1", body })).changed, true);
+    assert.deepEqual(gh.writes().at(-1), ["issue", "edit", "1", `--repo=${REPO}`, `--body=${body}`]);
+  }
+  await assert.rejects(client.act({ type: "issue.edit", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }), /body must be text/);
+  room = true;
+  const refused = await fetch(`${base}issue?id=issue-1`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(refused.status, 403);
+});
 
 test("room labs launch only cloud work on free lots, show session logs and hand the lot to a draft PR", async t => {
   const raw = fixture(), gh = fakeGh(raw), writes = [];
