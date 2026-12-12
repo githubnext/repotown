@@ -167,7 +167,7 @@ const AGENT = {
 
 /**
  * env: { h, octicon(name, color), tone(name) => css colour, world, branch() => name, onChange(entity), onOpen(entity), onDispatch(ok),
- *   onClose(), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
+ *   onClose(), onEditWithAgent(entity), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
  *   actions-table.js). A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
  *   locked settings and an inert result slot. A profile that edits a real file (see live-table.js) also has
  *   exporter.kept(entity), the parts of the file kept as
@@ -198,7 +198,10 @@ function createEditor(env, profile = AGENT) {
   const tip = h("div", { class: "ccity-wf-tip", role: "tooltip", id: `ccity-wf-tip-${n}`, hidden: true });
   const cursor = h("div", { class: "ccity-wf-cursor", "aria-hidden": "true", hidden: true });
   const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub")) : null;
-  const header = env.tableHeader(`ccity-wf-title-${n}`, closeButton, meta, lock);
+  const agentButton = profile.kind === "agent" && env.onEditWithAgent
+    ? h("button", { type: "button", class: "ccity-wf-agent", "data-act": "edit-agent", "aria-haspopup": "dialog" }, octicon("copilot", "currentColor"), "Edit with an Agent")
+    : null;
+  const header = env.tableHeader(`ccity-wf-title-${n}`, [agentButton, closeButton], meta, lock);
 
   const field = (key, input, about) => h("label", { class: "ccity-wf-field", title: about }, h("span", { class: "ccity-wf-key" }, `${key}:`), input, h("small", {}, about));
   const settle = patch => { note = ""; if (edit(patch)) render(); };
@@ -480,6 +483,7 @@ function createEditor(env, profile = AGENT) {
     const st = station(tab), keyboard = e.detail === 0;
     hideTip();
     if (t.dataset.act === "close") return api.close();
+    if (t.dataset.act === "edit-agent") return env.onEditWithAgent(entity());
     if (t.dataset.act === "run") return run();
     if (t.dataset.act === "copy") return copyMarkdown();
     if (t.dataset.act === "save") return save();

@@ -46,6 +46,36 @@ cityTest("crafting tables and the issue permit are flat and themed in a narrow e
   assert.deepEqual(styles, { flat: true, tab: true, dark: "dark", keyboard: true, fits: true, tooltip: true, light: "light", issue: true, primary: true });
 });
 
+cityTest("Edit with an Agent opens an editable workflow prompt and builds a nearby session lab", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/town", agents: [{ id: "docs", name: "Daily docs", engine: "copilot" }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("docs");
+      const button = box.querySelector('[data-table="agent"] [data-act="edit-agent"]');
+      button.click();
+      const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+      const out = { label: button.textContent, draft: prompt.value, focused: chat.open && document.activeElement === prompt,
+        editing: v.editing(), actions: !!box.querySelector('[data-table="run"] [data-act="edit-agent"]') };
+      chat.close();
+      out.cancelled = !v.model.entities.some(e => e.lab);
+      v.editWorkflow("docs");
+      button.click();
+      prompt.value += " Run on Mondays.";
+      chat.querySelector("form").requestSubmit();
+      const lab = v.model.entities.find(e => e.lab);
+      const from = v.layout.lots.get("docs"), to = v.layout.lots.get(lab.id);
+      out.prompt = lab.sessionPrompt;
+      out.distance = Math.hypot(from.x - to.x, from.z - to.z);
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  const draft = '/agentic-workflows edit the "Daily docs" agentic workflow in octo/town.';
+  assert.deepEqual(result, { label: "Edit with an Agent", draft, focused: true, editing: null, actions: false,
+    cancelled: true, prompt: `${draft} Run on Mondays.`, distance: 1 });
+});
+
 cityTest("engine blocks show their factory marks from inventory to placement and search", async ({ evaluate }) => {
   const marks = await evaluate(`(() => {
     town.viewer.editWorkflow("aw-docs");
@@ -202,9 +232,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.match(actions.status, /Dispatched|Queued/);
 
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const workflows = toCityData({ workflows: [{ id: 11, name: "Triage", path: ".github/workflows/issue-triage.lock.yml", state: "active" }] }).data.agents;
   const session = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
-    const data = { name: "octo/live", issues: [{ id: "i", number: 7, title: "Fix it" }],
+    const data = { name: "octo/live", agents: ${JSON.stringify(workflows)}, issues: [{ id: "i", number: 7, title: "Fix it" }],
       pulls: [{ id: "p", number: 9, title: "Review it" }],
       dependencies: [{ id: "lodash", name: "lodash", number: 12, ecosystem: "npm", version: "4.17.20", latest: "4.17.21", severity: "high" }] };
     let refresh;
@@ -214,10 +245,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       async task(action) {
         if (action.type === "conversation") return { messages: [] };
         starts.push(action);
-        const id = starts.length === 1 ? "dep-task" : "lab";
+        const id = ["dep-task", "lab", "workflow-task"][starts.length - 1];
         live.lots = { ...live.lots, [id]: action.lot };
         live.tasks.push({ id, label: "Queued" });
-        live.data = { ...data, agents: live.tasks.map(task => ({ id: task.id, name: "R&D", engine: "copilot", lab: true })) };
+        live.data = { ...data, agents: [...data.agents, ...live.tasks.map(task => ({ id: task.id, name: "R&D", engine: "copilot", lab: true }))] };
         live.version++; refresh();
         return { id };
       } };
@@ -250,8 +281,15 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     for (let i = 0; i < 60; i++) v.world.step();
     await frames2();
     const lab = v.model.byId.get("lab")?.lab;
+    v.editWorkflow("agent-11");
+    box.querySelector('[data-act="edit-agent"]').click();
+    const workflow = { draft: prompt.value, before: starts.length };
+    prompt.value += " Update labels.";
+    chat.querySelector("button[type=submit]").click();
+    await frames2();
+    workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab };
+    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.equal(session.dependency.open, true);
@@ -268,12 +306,16 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
   assert.equal(session.before, 1);
-  assert.equal(session.starts.length, 2);
+  assert.equal(session.starts.length, 3);
   assert.equal(session.starts[1].type, "start");
   assert.equal(session.starts[1].prompt, `${session.pull} Check CI.`);
   assert.ok(Number.isInteger(session.starts[1].lot.slot));
   assert.deepEqual(session.during, { from: "p", to: "lab", visible: false, reserved: true, chat: false, afterPoll: false });
   assert.equal(session.lab, true);
+  assert.deepEqual(session.workflow, { draft: '/agentic-workflows edit the "Triage" agentic workflow in octo/live at .github/workflows/issue-triage.md.', before: 2, placed: true });
+  assert.equal(session.starts[2].type, "start");
+  assert.equal(session.starts[2].prompt, `${session.workflow.draft} Update labels.`);
+  assert.ok(Number.isInteger(session.starts[2].lot.slot));
 
   // For real: a live city opens both crafting tables read only, as the city's view of each workflow with a link to the real one.
   const readOnly = await evaluate(`(() => {
@@ -290,7 +332,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       const before = JSON.stringify(v.model.byId.get(id).workflow);
       const out = { readonly: ed.dataset.readonly, link: ed.querySelector("h2 a")?.href, links: ed.querySelectorAll("a[href]").length,
         runTitle: ed.querySelector("h2 a")?.textContent, tabs: [...ed.querySelectorAll("[role=tab]")].map(t => t.dataset.tab),
-        inventory: !!ed.querySelector("[data-inv]"), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
+        inventory: !!ed.querySelector("[data-inv]"), session: !!ed.querySelector('[data-act="edit-agent"]'), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
       navigator.clipboard.writeText = async value => { out.copied = value; };
       try { ed.querySelector('h2 button[aria-label="Copy GitHub link"]').click(); }
       finally { delete navigator.clipboard.writeText; }
@@ -319,6 +361,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     assert.deepEqual(t.tabs, tabs);
     assert.ok(!t.tabs.includes("recipes") && !t.tabs.includes("search"), `${table} table hides recipes and search`);
     assert.equal(t.inventory, false, `${table} table has no inventory`);
+    assert.equal(t.session, false, "no agent sessions without presenter tasks in live mode");
     assert.ok(t.blocks > 0, `${table} table shows its blocks`);
     assert.equal(t.holding, false, `${table} blocks cannot be picked up`);
     assert.equal(t.locked, true, `${table} settings are locked`);

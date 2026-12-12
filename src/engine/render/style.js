@@ -74,6 +74,14 @@ const CSS = `
 .ccity .ccity-wf :focus-visible{outline:2px solid var(--_wf-focus);outline-offset:2px}
 .ccity .ccity-wf .ccity-wf-x,.ccity .ccity-wf .ccity-item-ref button{--_wf-button-bg:transparent;border:0;color:var(--_cc-muted);padding:0;justify-content:center}
 .ccity-wf-head-end{display:flex;align-items:center;gap:8px;flex:none;color:var(--_cc-muted)}
+.ccity .ccity-wf-agent{color:var(--_cc-fg);white-space:nowrap}
+@container (max-width:440px){
+  .ccity-wf-head:has(.ccity-wf-agent){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .ccity-wf-head-end:has(.ccity-wf-agent){display:contents}
+  .ccity-wf-head-end:has(.ccity-wf-agent) [role=status]:empty{display:none}
+  .ccity-wf-agent{grid-area:2/1/3/-1;justify-self:start}
+  .ccity-wf-agent+.ccity-wf-x{grid-area:1/2}
+}
 .ccity-wf-tabs{display:flex;flex:none;gap:4px;border-bottom:1px solid var(--_cc-line);overflow-x:auto;scrollbar-width:thin}
 .ccity .ccity-wf [role=tab]{--_wf-button-bg:transparent;display:inline-flex;flex:none;align-items:center;gap:6px;padding:6px 8px;border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;color:var(--_cc-muted);font-weight:400}
 .ccity .ccity-wf [role=tab][aria-selected=true]{border-bottom-color:light-dark(#bc4c00,#f78166);color:var(--_cc-fg);font-weight:600}.ccity-wf [role=tab] .ccity-oct{margin:0;width:14px;height:14px}
