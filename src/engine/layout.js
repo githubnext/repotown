@@ -20,7 +20,7 @@ const lotOf = (e, bx, bz, slot) => ({ id: e.id, kind: e.kind, bx, bz, slot, x: P
  * layout's map is the default. Pinned items always take their block, which no other building may use. wanted maps
  * the ids of new buildings to the free lot ({ bx, bz, slot }) the player chose for them (see lotAt), in any district; a
  * lot that is taken by then is ignored and the building goes to its district as usual.
- * Returns { lots, blocks, bounds, terrain, map }.
+ * Returns { lots, blocks, bounds, river, terrain, map }.
  */
 function layout(model, previous, map, wanted) {
   if (!model?.byId) model = normalize(model);
@@ -44,8 +44,9 @@ function layout(model, previous, map, wanted) {
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
     }
   }
-  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [];
+  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [];
   for (const e of model.entities) {
+    if (e.kind === "release") { docks.push(e); continue; }
     if (e.kind === "hall" || pinnedIds.has(e.id) || floorOf(e)) continue;
     const old = previous?.lots?.get(e.id), zone = zoneOf(e.kind), hint = !old && wanted?.get(e.id);
     if (hint && Number.isInteger(hint.bx) && Number.isInteger(hint.bz) && [0, 1, 2, 3].includes(hint.slot)) { hinted.push([e, hint]); continue; }
@@ -108,7 +109,20 @@ function layout(model, previous, map, wanted) {
   if (e0) { grow(e0.minBx, e0.minBz); grow(e0.maxBx, e0.maxBz); }
   // A ring of parkland around the built-up area (and the map).
   const r = map.ring;
-  return { lots, blocks, bounds: { minBx: minBx - r, maxBx: maxBx + r, minBz: minBz - r, maxBz: maxBz + r }, terrain, map };
+  const bounds = { minBx: minBx - r, maxBx: maxBx + r, minBz: minBz - r, maxBz: maxBz + r };
+  // Reserve a strip of land between the northern road and the river, outside player-buildable lots.
+  const x0 = roadAt(bounds.minBx), x1 = roadAt(bounds.maxBx + 1), bank = roadAt(bounds.minBz) - 0.6;
+  const columns = (x1 - x0) / 1.5, rows = Math.ceil(docks.length / columns);
+  const z1 = bank - rows * 1.5;
+  const launch = (x0 + x1) / 2 + (Math.min(columns, docks.length) - 1) * 0.75 + 0.45;
+  const river = { x0: x0 - 1, x1: docks.length ? Math.max(x1 + 1, launch + 4) : x1 + 1,
+    z0: z1 - 2.4, z1, bank, launch, docks: docks.map(e => e.id) };
+  docks.forEach(({ id, kind }, i) => {
+    const row = Math.floor(i / columns), count = Math.min(columns, docks.length - row * columns);
+    const x = (x0 + x1) / 2 + (i % columns - (count - 1) / 2) * 1.5;
+    lots.set(id, { id, kind, bx: Math.round(x / PITCH), bz: bounds.minBz, slot: -1, x, z: z1 + 0.8 + row * 1.5 });
+  });
+  return { lots, blocks, bounds, river, terrain, map };
 }
 
 // Building kinds a player may raise on an empty lot, in menu order.
@@ -134,6 +148,7 @@ function lotAt(plan, x, z) {
 
 const doorOf = (lot, toward) => lot.kind === "hall"
   ? { x: toward.x >= 0 ? 1.5 : -1.5, z: 0 }
+  : lot.kind === "release" ? { x: lot.x, z: roadAt(lot.bz) }
   : { x: roadAt(lot.bx + (lot.slot % 2)), z: lot.z };
 const rowNear = (z, target) => {
   const r0 = roadAt(Math.floor((z + 1.5) / PITCH)), r1 = r0 + PITCH;
@@ -146,7 +161,7 @@ function route(plan, from, to) {
   return routeBetween(a, b);
 }
 function routeBetween(a, b) {
-  const da = doorOf(a, b), db = doorOf(b, a), row = rowNear(da.z, db.z);
+  const da = doorOf(a, b), db = doorOf(b, a), row = b.kind === "release" ? db.z : rowNear(da.z, db.z);
   const points = [{ x: a.x, z: a.z }, da, { x: da.x, z: row }, { x: db.x, z: row }, db, { x: b.x, z: b.z }];
   const out = [];
   for (const p of points) {
@@ -182,6 +197,7 @@ function heightOf(e) {
   if (e.kind === "issue") return 0.2;
   if (e.kind === "run") return 1.1;
   if (e.kind === "deployment") return 0.55;
+  if (e.kind === "release") return 1.05;
   if (e.kind === "agent") return 1.15;
   if (e.kind === "dependency") return 1.05;
   if (e.kind === "memory") return 0.55;

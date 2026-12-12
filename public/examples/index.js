@@ -172,6 +172,10 @@ export default (() => {
       pulls: sim.pulls.map(p => ({ id: p.id, number: num(p.id), title: p.title, state: p.state, size: p.size, checks: p.checks || undefined, review: p.review || undefined, author: p.author, closes: has(p.closes) })),
       runs: sim.runs.map(r => ({ id: r.id, number: num(r.id), name: r.name, status: r.status, for: has(r.for) })),
       deployments: [{ id: "deployment-github-pages", environment: "github-pages", status: "success" }],
+      releases: [
+        { id: "release-preview", tag: "v1.1.0-rc.1", name: "ARM preview", state: "prerelease", assets: 3, notes: "Try the new ARM builds before the next stable release." },
+        { id: "release-stable", tag: "v1.0.0", name: "First stable release", assets: 2, notes: "Includes the command-line tools for macOS and Linux." },
+      ],
       agents: sim.agents.map(a => ({ id: a.id, name: a.name, engine: a.engine, status: a.status, for: has(a.for), memory: a.memory, workflow: WORKFLOWS[a.id] })),
       memories: [{ id: "memory/docs", files: [{ path: "notes.md", content: `${sim.notes.join("\n")}\n` }, { path: "style.md", content: "Use sentence case for headings.\nKeep examples runnable.\n" }] }],
       queues: [{ id: "triage-pool", name: "Triage backlog", agent: "aw-triage", items: waiting.filter(item => has(item.target)) }],
@@ -213,7 +217,6 @@ export default (() => {
     seed: "hello-city",
     map: {
       grid: `
-        ~~~~~~~~
         1iii*pp2
         .iii*pp.
         *q==H==*

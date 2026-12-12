@@ -4,7 +4,8 @@
 WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
-constructions, Actions runs are factories, deployments are stadiums, and
+constructions, Actions runs are factories, deployments are stadiums,
+releases launch cargo boats from the Shipyard, and
 agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
@@ -253,6 +254,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
            workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
   deployments: [{ id, environment, url,   // published site, not the API or workflow log
                   status: "queued" | "pending" | "running" | "success" | "failure" | "inactive" | "unknown" }],
+  releases: [{ id, tag, name, state: "published" | "prerelease", publishedAt, assets, notes, url }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
              memory,                      // optional stored memory entries, 0 to 8
@@ -304,6 +306,33 @@ environment from the last 30 deployments, up to three environments with
 priority for GitHub Pages. They use the latest status's `environment_url`,
 then the Pages site's `html_url` when available, including custom domains.
 Sites published from a Pages branch can appear even without a recent deployment.
+
+#### Shipyard
+
+Every town has a river along its northern edge. The Shipyard stands on
+the near bank and launches one boat at a time from its right end.
+Choose **Releases** to focus a dock and replay its launch. With reduced
+motion, the boat stays by the quay. Click the boat, click its dock even
+after it sails away, or press **Enter** on the selected dock to read the
+release notes. The tag links to the release on GitHub. A green tag
+marks a published release and an amber hourglass marks a prerelease.
+Each ship carries one crate per uploaded asset, up to four; the details
+show the full count. Releases are read-only, separate from deployments
+and Actions runs.
+
+```js
+releases: [
+  { id: "preview", tag: "v2.0.0-rc.1", state: "prerelease", assets: 2 },
+  { id: "stable", tag: "v1.9.0", name: "Winter", notes: "Adds offline play." }
+]
+```
+
+Supply an `id` and `tag`. The name defaults to the tag, state to
+`published` and `assets` to zero. `publishedAt` is the publication
+timestamp. `notes` is plain text (up to 4,000 characters). An explicit
+HTTP(S) `url` overrides the repository's release tag link. Public and
+live repositories read the first six entries from GitHub Releases, omit
+drafts and shorten longer notes. They never download assets.
 
 #### Features and floors
 
@@ -1058,7 +1087,7 @@ call `attach(world)` and then `active(true)`.
     opened.
   - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
     `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
-    `"deployments"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
+    `"deployments"`, `"releases"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
     lists nothing). `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
   - `glowing()` returns the id of the item whose locator glow is playing
@@ -1271,7 +1300,10 @@ The `world` object exposes:
 
 A map is a grid of characters with one character per city block. The town
 hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
-or open space that any kind may fill.
+or open space that any land building may fill. The river runs the full
+width of the town outside the grid and its parkland ring, even without
+releases. Shipyard docks follow the riverbank as the town grows and can't
+be pinned to the grid. The `~` tile still adds water inside the grid.
 
 ```js
 RepoTown.defineMap({
@@ -1422,7 +1454,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `deployments/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |
@@ -1611,7 +1643,7 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   picker. Restart the server to change hosts. History's `--host URL` overrides
   links only.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
-  polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, workflows
+  polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
   minutes per workflow. It polls only while a browser asked for state in the last four
@@ -1834,9 +1866,9 @@ come from `.lock.yml` workflows. Logins never show: maintainers become Mona,
 everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
-limit of 60 requests an hour per address and one poll makes six to ten
+limit of 60 requests an hour per address and one poll makes seven to eleven
 depending on the [deployment environments](#deployment-stadiums), so it
-polls every 10 minutes by default (at least every minute). When the limit is
+polls every 12 minutes by default (minimum interval one minute). When the limit is
 used up, the picker says when it resets. A repository that does not exist or
 is private shows "Could not open" on the picker.
 

@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the Releases picker focuses a Shipyard dock and clicking it opens safe release notes", async ({ send, evaluate }) => {
+  const at = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "octo/city", releases: [{ id: "ship", tag: "v2", name: "Preview", state: "prerelease", assets: 3, notes: "<b>New</b>" }] });
+    v.fit();
+    v.el.querySelector('[data-pick="releases"]').click();
+    v.el.querySelector('.ccity-pick [data-id="ship"]').click();
+    await frames2();
+    const r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate("ship");
+    return { x: r.x + p.x, y: r.y + p.y, hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href };
+  })()`);
+  assert.equal(at.hit, "ship");
+  assert.equal(at.href, "https://github.com/octo/city/releases/tag/v2");
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  const details = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-details[open]");
+    return [dialog.textContent, dialog.querySelector("a").href];
+  })()`);
+  assert.match(details[0], /Preview.*v2.*prerelease.*Assets3.*Release notes<b>New<\/b>/);
+  assert.equal(details[1], at.href);
+});
+
 cityTest("selecting a deployment stadium opens the published site link", async ({ send, evaluate }) => {
   const at = await evaluate(`(async () => {
     const v = town.viewer;

@@ -5,7 +5,7 @@ import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES } from "../cat
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
 import { architecture, PREFABS } from "./architecture.js";
-import { box, flat, quad, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
+import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
 import { mix } from "./style.js";
 import { PITCH, heightOf } from "../layout.js";
 import { ATLAS_SLOTS, signOf } from "./atlas.js";
@@ -177,6 +177,27 @@ const STRUCTURES = {
       const gate = z + side * 0.33;
       box(g, x - 0.08, 0, gate - 0.015, x + 0.08, 0.12, gate + 0.015, c(T.road), t0);
       box(g, x - 0.11, 0.12, gate - 0.025, x + 0.11, 0.15, gate + 0.025, lights, t0);
+    }
+  },
+  release({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
+    const paint = c(stateColor(e), 1, 0.3), steel = c(mix(T.roof, T.fg, 0.35)), dark = c(T.road);
+    box(g, x - 0.69, 0, z - 0.54, x + 0.69, 0.07, z + 0.49, dark, t0, steel);
+    // A boat shed with a roll-up door facing the street, and a hoist facing the river.
+    box(g, x - 0.61, 0.07, z - 0.34, x + 0.05, 0.55, z + 0.35, c(T.building), t0);
+    gable(g, x - 0.65, z - 0.39, x + 0.09, z + 0.4, 0.55, 0.75, paint, t0);
+    box(g, x - 0.5, 0.07, z + 0.35, x - 0.06, 0.45, z + 0.36, dark, t0);
+    for (let i = 1; i <= 3; i++) {
+      const y = 0.07 + i * 0.095;
+      box(g, x - 0.48, y, z + 0.36, x - 0.08, y + 0.025, z + 0.37, steel, t0);
+    }
+    box(g, x + 0.2, 0.07, z - 0.31, x + 0.34, 0.95, z - 0.17, paint, t0);
+    box(g, x + 0.18, 0.94, z - 0.77, x + 0.36, 1.05, z + 0.02, paint, t0);
+    beam(g, [x + 0.27, 0.6, z - 0.25], [x + 0.27, 0.96, z - 0.59], 0.06, steel, t0);
+    box(g, x + 0.255, 0.58, z - 0.72, x + 0.285, 0.94, z - 0.69, dark, t0);
+    box(g, x + 0.21, 0.51, z - 0.76, x + 0.33, 0.6, z - 0.65, paint, t0);
+    for (let i = 0; i < Math.min(e.assets, 4); i++) {
+      const left = x + 0.12 + (i % 2) * 0.26, y = 0.07 + Math.floor(i / 2) * 0.2;
+      box(g, left, y, z, left + 0.23, y + 0.19, z + 0.35, paint, t0);
     }
   },
   run(ctx, e, lot, t0) {
@@ -449,6 +470,41 @@ function feeder(ctx, e, f, lot, t0) {
   });
 }
 
+// One shared slipway: cast off, ease out into the channel, fade at the river's edge, then launch the next tag.
+function releaseBoat({ docks, launch, x1, z1 }, elapsed, first = 0) {
+  if (!docks.length) return null;
+  const t = elapsed % 10;
+  if (t >= 9) return null;
+  const id = docks[(first + Math.floor(elapsed / 10)) % docks.length];
+  const p = Math.max(0, (t - 1) / 8), turn = Math.min(1, p * 3);
+  return { id, x: launch + (x1 - 0.7 - launch) * p * (0.45 + 0.55 * p),
+    z: z1 - 0.52 - 0.72 * turn * (2 - turn), wake: turn, opacity: Math.min(1, 9 - t) };
+}
+
+function drawBoat({ T, solid, alpha, c, stateColor }, e, { x, z, wake, opacity }) {
+  const g = opacity < 1 ? alpha : solid, t0 = ALWAYS;
+  const paint = c(stateColor(e), opacity, 0.3), hull = c(mix(T.road, T.bg, 0.4), opacity);
+  const white = c(mix(T.building, [1, 1, 1], 0.85), opacity), deck = c(T.roof, opacity);
+  box(g, x - 0.62, 0, z - 0.3, x + 0.37, 0.2, z + 0.3, hull, t0, deck);
+  const bow = [x + 0.68, 0.2, z], keel = [x + 0.55, 0, z];
+  tri(g, [x + 0.37, 0.2, z - 0.3], bow, [x + 0.37, 0.2, z + 0.3], deck, t0);
+  for (const side of [-0.3, 0.3]) {
+    quad(g, [x + 0.37, 0, z + side], keel, bow, [x + 0.37, 0.2, z + side], hull, t0, [x, 0, z]);
+    box(g, x - 0.62, 0.14, z + side - 0.01, x + 0.37, 0.2, z + side + 0.01, paint, t0);
+    if (wake) tri(alpha, [x + 0.25, 0.01, z + side], [x - 0.95, 0.01, z + side * 1.3],
+      [x - 1.3, 0.01, z + side * 2], c(white, 0.6 * wake * opacity), t0);
+  }
+  box(g, x - 0.56, 0.2, z - 0.23, x - 0.26, 0.47, z + 0.23, white, t0);
+  box(g, x - 0.57, 0.47, z - 0.24, x - 0.25, 0.57, z + 0.24, hull, t0);
+  box(g, x - 0.6, 0.57, z - 0.26, x - 0.22, 0.62, z + 0.26, white, t0);
+  box(g, x - 0.52, 0.62, z - 0.08, x - 0.38, 0.8, z + 0.08, paint, t0, hull);
+  for (let i = 0; i < Math.min(e.assets, 4); i++) {
+    const left = x - 0.2 + (i % 2) * 0.31, y = 0.2 + Math.floor(i / 2) * 0.19;
+    box(g, left, y, z - 0.24, left + 0.28, y + 0.18, z + 0.24, paint, t0);
+    box(g, left + 0.11, y, z - 0.245, left + 0.16, y + 0.185, z + 0.245, white, t0);
+  }
+}
+
 // (ctx, entity, lot, bornAt), every frame: ctx adds { alpha, sprite(cell, x, y, z, size, bornAt), basis, time, still, pulse }.
 const EFFECTS = {
   pull(ctx, e, lot, t0) {
@@ -573,4 +629,4 @@ const EFFECTS = {
   },
 };
 
-export { STRUCTURES, EFFECTS, ALWAYS, pylon, TOWER, feederRoute, MEMORY, DATA_CENTER };
+export { STRUCTURES, EFFECTS, ALWAYS, pylon, TOWER, feederRoute, MEMORY, DATA_CENTER, releaseBoat, drawBoat };

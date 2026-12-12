@@ -11,8 +11,8 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
 import { STRIDE, buffer, tri, box, flat, dot } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
-import { STRUCTURES, EFFECTS } from "./render/buildings.js";
-import { drawFreeLot } from "./render/lots.js";
+import { STRUCTURES, EFFECTS, releaseBoat, drawBoat } from "./render/buildings.js";
+import { drawFreeLot, drawRiver } from "./render/lots.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createQueueTable } from "./queue-table.js";
@@ -275,6 +275,7 @@ function view(container, input, options = {}) {
   let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), routes = [], npcAt = new Map(), districts = [];
   let yawStep = 0;
+  let boat = null, launchAt = 0, firstDock = 0;
   // A short glow over the item the view just centred on, so the eye finds it: { id, at } while it plays.
   let beacon = null;
   const BEACON = 1.8;
@@ -332,7 +333,7 @@ function view(container, input, options = {}) {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
     if (s === "closed") return e.kind === "issue" ? theme.done : theme.fail;
     if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
-    if (e.kind === "deployment") return theme[SIGNS[signOf(e)][1]];
+    if (e.kind === "deployment" || e.kind === "release") return theme[SIGNS[signOf(e)][1]];
     if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
     if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
     return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
@@ -471,6 +472,7 @@ function view(container, input, options = {}) {
     let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (const lot of plan.lots.values()) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
     if (!Number.isFinite(e.x0)) e = extent();
+    e.z0 = Math.min(e.z0, plan.river.z0);
     const saved = { ...camera };
     Object.assign(camera, { yaw, x: 0, z: 0, k: 1 });
     const b = basis(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -548,6 +550,7 @@ function view(container, input, options = {}) {
     // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
+    drawRiver(lotCtx, plan.river);
     const ground = { water: c(mix(T.info, T.ground, 0.6)), plaza: c(mix(T.road, T.fg, 0.12)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
@@ -591,6 +594,8 @@ function view(container, input, options = {}) {
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse, lotOf, entityOf };
+    boat = releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
+    if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
       if (e.kind === "hall") continue;
       const lot = plan.lots.get(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
@@ -612,7 +617,7 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || id === HALL || !plan.lots.has(id)) continue;
-      const lot = plan.lots.get(id), r = 0.5 + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
+      const lot = plan.lots.get(id), r = (lot.kind === "release" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - r, lot.z - r, lot.x + r, lot.z - r + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
@@ -819,6 +824,10 @@ function view(container, input, options = {}) {
       }
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
+    if (camera.k >= 20 && plan.river.docks.length) {
+      const { bank, docks } = plan.river, p = project(b, lotOf(docks[0]).x, 0, bank + 0.4);
+      tag("Shipyard", p.x, p.y, fg, true, "tag");
+    }
     for (const e of model.entities) {
       if (e.kind === "hall") continue;
       const lot = plan.lots.get(e.id);
@@ -910,19 +919,23 @@ function view(container, input, options = {}) {
       if (Math.hypot(p.x - x, p.y - y) < Math.max(11, camera.k * 0.28)) return id;
     }
     let best = null, depth = Infinity;
-    for (const e of model.entities) {
-      if (e.kind === "hall") continue;
-      const lot = plan.lots.get(e.id), r = 0.42, spans = spansOf(e);
-      if (e.kind === "agent") spans[0][1] += 0.35;
+    function consider(lot, spans, rx, rz) {
       // A feature's floors share its lot: each is picked by its own storey.
       const hit = spans.find(([y0, y1]) => {
         const corners = [];
-        for (const cx of [lot.x - r, lot.x + r]) for (const cz of [lot.z - r, lot.z + r]) for (const cy of [y0, y1]) corners.push(project(b, cx, cy, cz));
+        for (const cx of [lot.x - rx, lot.x + rx]) for (const cz of [lot.z - rz, lot.z + rz]) for (const cy of [y0, y1]) corners.push(project(b, cx, cy, cz));
         return inside(hull(corners), x, y);
       });
-      if (!hit) continue;
+      if (!hit) return;
       const d = project(b, lot.x, (hit[0] + hit[1]) / 2, lot.z).depth;
-      if (d < depth) { depth = d; best = e.id; }
+      if (d < depth) { depth = d; best = lot.id; }
+    }
+    if (boat && model.byId.has(boat.id)) consider(boat, [[0, 0.8]], 0.68, 0.31);
+    for (const e of model.entities) {
+      if (e.kind === "hall") continue;
+      const spans = spansOf(e);
+      if (e.kind === "agent") spans[0][1] += 0.35;
+      consider(plan.lots.get(e.id), spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
     }
     return best;
   }
@@ -935,7 +948,7 @@ function view(container, input, options = {}) {
   const who = name => ENGINE_NAMES[name] || (name === "mona" ? "Mona" : "Ducky");
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
   function describe(e) {
-    const ref = e.ref ? ` ${e.ref}` : "";
+    const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `Default branch ${e.label}: ${STATE_TEXT[e.state]}`;
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
@@ -966,6 +979,7 @@ function view(container, input, options = {}) {
     running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
     failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
     deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
+    releases: { heading: "Shipyard releases", items: () => model.entities.filter(e => e.kind === "release") },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
@@ -1023,6 +1037,7 @@ function view(container, input, options = {}) {
       chip("sync", hex(T.run), s.running, "builds running", "", "running"),
       chip("x-circle", hex(T.fail), s.failing, `${s.failing ? "! " : ""}failing`, "", "failing"),
       ...(s.deployments ? [chip("rocket", hex(T.info), s.deployments, "deployments", "Stadiums: deployment environments", "deployments")] : []),
+      ...(s.releases ? [chip("tag", hex(T.ok), s.releases, "releases", "Shipyard: GitHub releases", "releases")] : []),
       chip("agent", hex(T.agent), `${s.activeAgents}/${s.agents}`, "agents active", "", "agents"),
       ...(pools.length ? [chip("stack", hex(T.warn), pools.reduce((n, q) => n + q.count, 0), "waiting", "Work queues", "queues")] : []),
       ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Power towers: the repository's dependencies", "dependencies")] : []),
@@ -1087,6 +1102,7 @@ function view(container, input, options = {}) {
       row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"),
       row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`),
       ...(s.deployments ? [row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)")] : []),
+      ...(s.releases ? [row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four")] : []),
       row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`),
       row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests"),
       row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Power tower: a dependency, strung to the rest of its ecosystem by power lines (rusting, leaning and sagging = outdated, sparks = Dependabot alert)"),
@@ -1096,7 +1112,7 @@ function view(container, input, options = {}) {
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       row([[null, T.accent]], "Packets: process flows between lots"),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
-    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
+    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
@@ -1130,6 +1146,10 @@ function view(container, input, options = {}) {
     if (e.kind === "deployment") {
       fields.push(["Environment", e.environment]);
       if (links && e.url) fields.push(["Site", new URL(e.url).host]);
+    }
+    if (e.kind === "release") {
+      if (e.publishedAt) fields.push(["Published", e.publishedAt]);
+      fields.push(["Assets", String(e.assets)]);
     }
     const npc = e.kind === "person" && world.npc(e.id);
     if (npc) {
@@ -1246,6 +1266,7 @@ function view(container, input, options = {}) {
       title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
+      ...(e.kind === "release" && e.notes ? [h("h3", {}, "Release notes"), h("p", {}, e.notes)] : []),
       ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (canStartSession(e)) {
@@ -1344,6 +1365,10 @@ function view(container, input, options = {}) {
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
+    if (e?.kind === "release") {
+      firstDock = plan.river.docks.indexOf(id);
+      launchAt = simTime;
+    }
     announceText(e ? describe(e) : `${model.name}: ${model.entities.length - 1} buildings.`);
     if (e) sound?.ui("select", { id: e.id, kind: e.kind });
     if (e && center) focus(id);
@@ -1430,8 +1455,8 @@ function view(container, input, options = {}) {
     if (activate && !moved) { const p = position(e), lot = pick(p.x, p.y) ? null : freeLot(p.x, p.y); if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; } }
     if (activate && !moved) {
       const p = position(e), hit = select(pick(p.x, p.y));
-      // Open stadium details on click: the click following pointerup would light-dismiss the dialog.
-      if (hit?.kind !== "deployment" && edit(hit)) hideTooltip(); else editor?.close();
+      // Open details on click: the click following pointerup would light-dismiss the dialog.
+      if (!opensDetails(hit) && edit(hit)) hideTooltip(); else editor?.close();
       if (hit) focus(hit.id);
     }
   };
@@ -1443,7 +1468,7 @@ function view(container, input, options = {}) {
     if (moved) return;
     if (!inspecting(e)) {
       const hit = model.byId.get(selected);
-      if (hit?.kind === "deployment") edit(hit);
+      if (opensDetails(hit)) edit(hit);
       return;
     }
     if (e.pointerType === "touch") return;
@@ -1559,7 +1584,7 @@ function view(container, input, options = {}) {
   on(doc, "pointerdown", e => { if (!buildMenu.hidden && !buildMenu.contains(e.target)) closeBuild(false); }, true);
   // ----- vital sign pickers -----
   const pickChip = () => pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
-  const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref ? `${e.ref} ` : ""}${e.label}`;
+  const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref && e.ref !== e.label ? `${e.ref} ` : ""}${e.label}`;
   function pickIcon(e) {
     const T = theme || readTheme();
     if (e.kind === "person") return AVATAR_FILES[e.avatar] ? face(e.avatar) : octicon("agent", hex(T.agent));
@@ -1618,11 +1643,11 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
+  const opensDetails = e => e?.kind === "deployment" || e?.kind === "release";
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
-    // Data centers and stadiums open their read-only details.
-    if (e?.kind === "memory" || e?.kind === "deployment") { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -1887,6 +1912,8 @@ function view(container, input, options = {}) {
     seenVersion = world.version;
     const before = model.byId;
     model = world.model; plan = world.plan;
+    const addedDock = plan.river.docks.findIndex(id => before.get(id)?.kind !== "release");
+    if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
     if (chat) {
       const pending = new Set(world.npcs.filter(n => n.carrying?.output === "session").map(n => n.target));
       if (pending.size) {
@@ -1972,7 +1999,7 @@ function view(container, input, options = {}) {
     buildMenu: lot => openBuild(lot === undefined ? nearestLot() : lot && lotAt(plan, lot.x, lot.z)),
     /**
      * Opens the picker for a vital sign ("issues", "pulls", "merged", "features", "blocked", "running", "failing",
-     * "deployments", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
+     * "deployments", "releases", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
      */
     pickVital: key => openPick(key),
     /** Closes the vital sign picker. */

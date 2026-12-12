@@ -9,7 +9,7 @@ import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { lotAt } from "./layout.js";
 
-const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
+const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
 const CODER = "coder", NEAR = 3;
 const copilotTask = npc => npc?.person.avatar === "copilot" &&
@@ -147,7 +147,7 @@ function toMarkdown(agent, branch = "main") {
 function toState(model) {
   const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
   const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...(model.branch.url ? { url: model.branch.url } : {}) },
-    features: [], issues: [], pulls: [], runs: [], deployments: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory"]);
@@ -157,6 +157,7 @@ function toState(model) {
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature"]), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
+    else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
     else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt"]),
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.

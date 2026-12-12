@@ -69,7 +69,7 @@ it is not a GitHub write or a promise of persistence across restarts.
 
 The singleton keys are `repo` (name and host), `branch` and `events` (an
 array of repository data, **not** the live event stream). Collection keys
-are `<collection>/<id>` for `features`, `issues`, `pulls`, `runs`, `deployments`, `agents`,
+are `<collection>/<id>` for `features`, `issues`, `pulls`, `runs`, `deployments`, `releases`, `agents`,
 `dependencies`, `memories`, `queues` and `people`. IDs in operation keys
 MUST be nonempty, trimmed and at most 120 UTF-16 code units. A flow key
 is `flows/<from>><to>` (for example `flows/a>b`), with nonempty trimmed
@@ -236,7 +236,9 @@ rows. An unseen concurrent addition is therefore not an implied deletion.
 2. Apply Watch messages in order, including equal-revision messages. On
    `full`, clear confirmed rows, NPCs and prior layout first. Replace
    supplied rows, reinserting a key whose `ord` changed, and remove the
-   keys in `removed`. Use authoritative lots for confirmed buildings.
+   keys in `removed`. Use authoritative lots for confirmed land buildings.
+   Release rows have no grid lot. Derive Shipyard docks in document order
+   on the bank between the northern road and the river.
 3. Retire all pending requests through `ack`. Rebuild the visible view
    by replaying the remaining requests in sequence against confirmed
    state, skipping any batch that no longer applies. A successful unary

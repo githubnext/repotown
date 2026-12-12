@@ -49,6 +49,7 @@ function fakeGh(raw = fixture()) {
     if (args[0] === "api" && args[1] === "rate_limit") return JSON.stringify({ resources: raw.resources });
     const [a, b] = args;
     if (a === "api" && b.startsWith(`repos/${REPO}/deployments`)) return "[]";
+    if (a === "api" && b.startsWith(`repos/${REPO}/releases?`)) return JSON.stringify(raw.releases ?? []);
     if (a === "api" && b === `repos/${REPO}/pages`) throw new Error("HTTP 404");
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
@@ -123,6 +124,22 @@ test("live deployments link to the environment, not its REST endpoint, and optio
   assert.equal(city.state().error, "");
   assert.deepEqual(city.state().data.deployments, []);
   assert.ok(city.state().data.issues.length);
+});
+
+test("live Shipyard shows published previews but not drafts, download URLs or unbounded notes", async () => {
+  const gh = fakeGh({ ...fixture(), releases: [
+    { id: 8, tag_name: "v2", draft: true, body: "Unpublished" },
+    { id: 7, tag_name: "v2-rc", prerelease: true, body: "x".repeat(5000), assets: [{ url: "https://example.org/bundle" }] },
+  ] });
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  const { releases } = city.state().data;
+  assert.equal(releases.length, 1);
+  assert.equal(releases[0].state, "prerelease");
+  assert.equal(releases[0].id, "release-7");
+  assert.equal(releases[0].notes.length, 4000);
+  assert.equal(releases[0].assets, 1);
+  assert.doesNotMatch(JSON.stringify(releases), /Unpublished|example\.org/);
 });
 
 test("live stars come from the existing repository metadata request", async () => {

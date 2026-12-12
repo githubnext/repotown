@@ -69,4 +69,20 @@ function drawFreeLot(ctx, x, z, r, scene = lotSceneOf(r)) {
   return scene;
 }
 
-export { LOT_SCENES, lotSceneOf, drawFreeLot };
+function drawRiver({ T, solid, c, born }, { x0, x1, z0, z1, bank }) {
+  const water = mix(T.info, T.ground, T.light ? 0.45 : 0.5), stone = c(mix(T.road, T.fg, 0.3));
+  if (bank > z1) {
+    flat(solid, x0, z1, x1, bank, -0.01, c(T.ground), born);
+    flat(solid, x0 + 0.2, z1, x1 - 0.2, bank, 0, c(mix(T.road, T.fg, 0.1)), born);
+  }
+  flat(solid, x0, z0, x1, z1, 0, c(water), born);
+  flat(solid, x0, z0 - 0.32, x1, z0, 0, c(T.park), born);
+  box(solid, x0, 0, z1, x1, 0.06, z1 + 0.15, stone, born);
+  for (let x = x0 + 0.5; x < x1; x += 1.5) box(solid, x - 0.05, 0.06, z1, x + 0.05, 0.18, z1 + 0.14, c(T.building), born, stone);
+  const rand = random("river"), ripple = c(mix(water, [1, 1, 1], 0.45));
+  for (let z = z0 + 0.12; z < z1 - 0.12; z += 0.28) {
+    for (let x = x0 + rand(); x < x1 - 0.5; x += 0.65 + rand()) flat(solid, x, z, x + 0.12 + rand() * 0.36, z + 0.03, 0.004, ripple, born);
+  }
+}
+
+export { LOT_SCENES, lotSceneOf, drawFreeLot, drawRiver };
