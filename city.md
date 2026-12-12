@@ -250,8 +250,9 @@ and the copy icon copies the link. Without a link, it copies the ID instead.
 Press Escape or use Close to return to the city. On the map, Shift-click opens
 a link in a new window, middle-click in a new tab, and the context menu can
 copy or open its address. A plain click still selects, and a drag never follows
-the link. Touch only selects. The crafting table hides the toolbar, so its header
-links the factory or run it edits. Pass `links: false` to the viewer to hide
+the link. Touch only selects. The agent, Actions and work queue crafting
+tables have the same ID and copy icon in the title, including in read-only
+mode. Pass `links: false` to the viewer to hide
 the links.
 
 Label synthetic data as synthetic, both in event text and in the UI. Feed
@@ -347,6 +348,8 @@ factory to the data center. Only on arrival is the line appended to the
 latest file contents and the center highlighted (unless motion is reduced).
 Clicking a data center, or pressing Enter on it, opens its content pane: the
 branch, the workflows writing to it and each file's text, shown as written.
+Click the branch name in the title to open it on GitHub. The copy icon copies
+the branch URL, or the branch name when there is no link.
 `toState` stores only data centers that `memories[]` declared or that hold
 files; the others re-derive from their agents. `toMarkdown` exports a
 `memoryBranch` as `branch-name:`, and a real workflow's `branch-name:` reads
@@ -600,7 +603,9 @@ to its district as usual.
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
 to reopen the permit as **Edit issue**, prefilled with its title, labels,
 assignee and state. Change them, mark it **Open** or **Closed**, and press
-**Save issue**. **Open on GitHub** links the issue itself when it has a URL.
+**Save issue**. In the title, click the issue number (for example, **#12**)
+to open it on GitHub or use the adjacent copy icon to copy its URL. If links
+are disabled, the number is plain text and the icon copies the reference.
 `world.editIssue(id, patch, by)` does the same from code, with the same rules,
 for any issue. Edits to a filed issue survive later updates; an update that
 mentions an issue replaces its edits. A replica has no `editIssue`, so

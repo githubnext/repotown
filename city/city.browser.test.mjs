@@ -269,7 +269,7 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       const focusTip = id => { const b = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`); b.focus(); const t = v.el.querySelector(".ccity-tip-gh")?.textContent; b.blur(); return t; };
       const tips = { pull: focusTip("p"), feature: focusTip("f") };
       v.editWorkflow("a");
-      const wf = v.el.querySelector(".ccity-wf-gh"), editor = { hidden: wf.hidden, href: wf.href, text: wf.textContent, target: wf.target };
+      const wf = v.el.querySelector('[data-table="agent"] h2 a'), editor = { href: wf.href, text: wf.textContent, target: wf.target };
       window.open = open;
       v.destroy(); div.remove();
       return { repo, pull, opened, fallback, tips, editor };
@@ -285,7 +285,41 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
     const mod = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl"`);
     assert.equal(linked.tips.pull, `${mod}-click for details \u00B7 Select then O \u2197 github.com/octo-org/linked/pull/13`);
     assert.equal(linked.tips.feature, `${mod}-click for details \u00B7 Select then O \u2197 github.com/search`);
-    assert.deepEqual(linked.editor, { hidden: false, href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197", target: "_blank" }, "the crafting table, which hides the toolbar, links to GitHub too");
+    assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
+
+    const titles = await evaluate(`(async () => {
+      const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box);
+      const v = RepoTown.view(box, { name: "octo-org/linked", issues: [{ id: "i", number: 12, title: "Fix it" }],
+        memories: [{ id: "memory/notes", files: [{ path: "notes.md", content: "Hello" }] }] }, { renderer: "none" });
+      let copied;
+      navigator.clipboard.writeText = async value => { copied = value; };
+      try {
+        v.el.querySelector('.ccity-sr button[data-id="i"]').click();
+        const permit = v.el.querySelector(".ccity-is"), heading = permit.querySelector("h2");
+        const a = heading.querySelector("a"), copy = heading.querySelector('button[aria-label="Copy GitHub link"]');
+        copy.click();
+        await Promise.resolve();
+        const out = { heading: heading.textContent, ref: a.textContent, href: a.href, target: a.target, rel: a.rel,
+          icon: !!copy.querySelector("svg") && copy.offsetWidth > 0, copied, status: permit.querySelector(".ccity-wf-head [role=status]").textContent,
+          editing: v.editingIssue(), links: permit.querySelectorAll("a[href]").length };
+        v.closeIssue(); v.newIssue();
+        out.filing = heading.textContent === "File an issue" && !heading.querySelector("a,button") && !permit.querySelector(".ccity-is-gh").hidden;
+        v.closeIssue();
+        v.select("memory/notes");
+        v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        const memory = v.el.querySelector("dialog:modal");
+        memory.querySelector('h2 button[aria-label="Copy GitHub link"]').click();
+        out.memory = { heading: memory.querySelector("h2").textContent, href: memory.querySelector("h2 a").href, copied,
+          file: memory.querySelector(".ccity-memory-files pre").textContent };
+        memory.close();
+        return out;
+      } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
+    })()`);
+    const issueUrl = "https://github.com/octo-org/linked/issues/12";
+    const branchUrl = "https://github.com/octo-org/linked/tree/memory/notes";
+    assert.deepEqual(titles, { heading: "Edit issue #12", ref: "#12", href: issueUrl, target: "_blank", rel: "noopener noreferrer",
+      icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
+      memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 
     // Plain clicks select, Ctrl/Cmd-click inspects, Shift- and middle-click follow the link.
     // Real input goes through CDP; a document listener records whether
@@ -341,7 +375,7 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
     });
     const local = await evaluate(`(async () => {
       const box = document.createElement("div"); document.body.append(box);
-      const v = RepoTown.view(box, { name: "octo/local", issues: [{ id: "road", title: "Pave road" }] }, { links: false });
+      const v = RepoTown.view(box, { name: "octo/local", issues: [{ id: "road", title: "Pave road" }, { id: "i", number: 12 }] }, { links: false });
       let copied;
       navigator.clipboard.writeText = async value => { copied = value; };
       try {
@@ -352,11 +386,15 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
         const dialog = v.el.querySelector("dialog:modal");
         dialog.querySelector('button[aria-label="Copy item ID"]').click();
         dialog.querySelector('button[aria-label="Close"]').click();
-        return { hint, copied, linked: !!dialog.querySelector("a"), open: dialog.open };
+        const out = { hint, copied, linked: !!dialog.querySelector("a"), open: dialog.open };
+        v.editIssue("i");
+        const heading = v.el.querySelector(".ccity-is h2");
+        heading.querySelector('button[aria-label="Copy item ID"]').click();
+        return { ...out, ref: copied, linkedIssue: !!heading.querySelector("a") };
       } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
     })()`);
     await send("Emulation.setUserAgentOverride", { userAgent: "" });
-    assert.deepEqual(local, { hint: "Ctrl-click for details", copied: "road", linked: false, open: false });
+    assert.deepEqual(local, { hint: "Ctrl-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false });
 
     const sound = await evaluate(`(() => {
       localStorage.removeItem("repotown-city-sound");
@@ -436,7 +474,8 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
       const before = pool().count, second = cards()[1].dataset.item;
       cards()[1].click();
-      const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), agent: table.querySelector("select").value };
+      const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), agent: table.querySelector("select").value,
+        copy: !!table.querySelector('h2 button[aria-label="Copy item ID"] svg') };
       cancel.click();
       out.cancelled = !pool().items.some(i => i.id === second) && dispatch.disabled;
       cards()[0].click();
@@ -449,7 +488,7 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       v.fit();
       return out;
     })()`);
-    assert.deepEqual(queue, { open: "triage-pool", selected: "true", agent: "aw-triage", cancelled: true, sent: true, removed: 2 });
+    assert.deepEqual(queue, { open: "triage-pool", selected: "true", agent: "aw-triage", copy: true, cancelled: true, sent: true, removed: 2 });
 
     // The crafting table: a workflow always has its prompt block, and a trigger dropped on a tool puts the tool on the cursor.
     const crafted = await evaluate(`(() => {
@@ -570,8 +609,12 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       const look = (id, table) => {
         const ed = v.el.querySelector('.ccity-wf[data-table="' + table + '"]'), panel = () => ed.querySelector(".ccity-wf-panel:not([hidden])");
         const before = JSON.stringify(v.model.byId.get(id).workflow);
-        const out = { readonly: ed.dataset.readonly, link: ed.querySelector(".ccity-wf-source")?.href, head: ed.querySelector(".ccity-wf-gh")?.hidden, tabs: [...ed.querySelectorAll("[role=tab]")].map(t => t.dataset.tab),
+        const out = { readonly: ed.dataset.readonly, link: ed.querySelector("h2 a")?.href, links: ed.querySelectorAll("a[href]").length,
+          runTitle: ed.querySelector("h2 a")?.textContent, tabs: [...ed.querySelectorAll("[role=tab]")].map(t => t.dataset.tab),
           inventory: !!ed.querySelector("[data-inv]"), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
+        navigator.clipboard.writeText = async value => { out.copied = value; };
+        try { ed.querySelector('h2 button[aria-label="Copy GitHub link"]').click(); }
+        finally { delete navigator.clipboard.writeText; }
         const block = panel().querySelector(".ccity-wf-grid [data-block]");
         click(block); out.holding = ed.classList.contains("ccity-wf-holding"); click(block, true);
         click(panel().querySelector('[data-act="run"]'));
@@ -591,7 +634,9 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       const t = readOnly[table];
       assert.equal(t.readonly, "true", `${table} table is read only`);
       assert.equal(t.link, `https://github.com/octo/live/actions/runs/${gh}`, `${table} table links to GitHub`);
-      assert.equal(t.head, true, `${table} table links GitHub once, from its read-only note`);
+      assert.equal(t.links, 1, `${table} table links GitHub once`);
+      assert.equal(t.runTitle, `run ${gh}`);
+      assert.equal(t.copied, t.link);
       assert.deepEqual(t.tabs, tabs);
       assert.ok(!t.tabs.includes("recipes") && !t.tabs.includes("search"), `${table} table hides recipes and search`);
       assert.equal(t.inventory, false, `${table} table has no inventory`);
@@ -729,7 +774,7 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
       for (const e of town.viewer.model.entities.filter(e => e.kind === "issue" && e.state === "open")) {
         const p = town.viewer.locate(e.id), at = { x: r.x + p.x * scale, y: r.y + p.y * scale };
-        if (town.viewer.pick(p.x, p.y) === e.id && document.elementFromPoint(at.x, at.y) === canvas) return { at, id: e.id };
+        if (town.viewer.pick(p.x, p.y) === e.id && document.elementFromPoint(at.x, at.y) === canvas) return { at, id: e.id, ref: e.ref || e.id };
       }
       return null;
     })()`);
@@ -760,7 +805,7 @@ test("repo city renders GitHub-branded WebGL, picks, rotates, themes, updates an
       out.notRun = town.viewer.editIssue(town.viewer.model.entities.find(e => e.kind === "run").id);
       return out;
     })()`);
-    assert.deepEqual(edited, { editing: true, heading: "Edit issue", prefilled: true, open: "true", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
+    assert.deepEqual(edited, { editing: true, heading: `Edit issue ${plot.ref}`, prefilled: true, open: "true", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
     // A host that touches body classes on every focus change, even for absent classes, must not
     // retrigger the theme refresh, which re-renders the open picker and refocuses it: that loop froze the page.
     const churn = await evaluate(`new Promise(done => {
