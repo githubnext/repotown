@@ -46,6 +46,28 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Levels
+
+The opening screen shows a paused town and your saved progress. Choose an
+unlocked level to enter, or expand **Scenarios** for free play (`?town`) and
+other game modes. Direct level and scenario links skip the selection screen.
+
+In Level 1 (`?level=create-issue`), select **Create an issue** or press **I**,
+enter a title and choose **File issue**. Only a successful new
+filing counts, not an existing issue, an edit or an automated workflow output.
+**RepoTown → Levels** shows progress and which level to finish to unlock another.
+Other scenarios, custom configurations, live repositories and shared games
+do not earn level progress.
+
+The standalone catalog in `public/levels.js` lists levels in display order.
+Each entry has a stable `id`, a player-facing `goal`, a `config` with the
+town's `data` and `game` mount options, and a `metric` with a `name` and a
+positive integer `target`. `issuesCreated` counts the viewer's `onIssue`
+callbacks. Set `requires` to an array of earlier level IDs; all must be
+complete before the level can start. Omit it for an unlocked level.
+The browser stores only the count per level in local storage, not the issue
+or town. Clearing site data resets progress.
+
 ### Push-to-talk dictation
 
 Focus an editable text field in the town or repository picker. Hold the
