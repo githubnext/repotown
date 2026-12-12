@@ -9,7 +9,7 @@
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
 import { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
-import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports } from "./workflow.js";
+import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];
@@ -101,6 +101,7 @@ function replaceValue(line, value) {
   else if (/^[+-]\d+$/.test(value)) value = JSON.stringify(value);
   return line.slice(0, value ? start : line.length - raw.length) + value + old.slice(token.length);
 }
+const replaceModel = (line, value) => replaceValue(line, /^['"]/.test(KEY.exec(line)[5].trimStart()) ? value : plain(value));
 const header = (s, name) => !s ? `${name}:` : s.inline ? replaceValue(s.head, "") : s.head;
 function trailing(lines) {
   let end = lines.length;
@@ -245,7 +246,7 @@ const CLASSIFY = {
 };
 // The top-level sections each table reads, and the spec fields each one holds.
 const OWNED = {
-  agent: { on: ["on", "reaction", "stopAfter"], engine: ["engine"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
+  agent: { on: ["on", "reaction", "stopAfter"], engine: ["engine"], model: ["model"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
     "timeout-minutes": ["timeoutMinutes"], timeout_minutes: ["timeoutMinutes"], imports: ["imports"] },
   run: { on: ["on"], permissions: ["permissions"] },
 };
@@ -272,6 +273,8 @@ function parseSource(text, kind) {
     } else { fm = []; suffix = text; body = lines.join("\n"); }
   }
   const secs = split(fm), find = key => secs.find(s => s.key === key);
+  const nestedModel = kind === "agent" && find("engine") ? shape(find("engine")).items.find(i => i.key === "model") : null;
+  const modelNested = !!nestedModel && !find("model");
   const fields = {}, kept = [];
   const take = (name, r) => { fields[name] = r; kept.push(...(r.kept || [])); if (r.locked) kept.push(r.locked); };
   if (kind === "agent") {
@@ -280,6 +283,13 @@ function parseSource(text, kind) {
     kept.push(...on.kept);
     if (on.on.locked) kept.push(on.on.locked);
     take("engine", readEngine(find("engine")));
+    take("model", readScalar(find("model") || nestedModel, "model", v => validModel(v) && v ? v : undefined));
+    fields.model.value ??= "";
+    if (modelNested && !fields.model.locked) {
+      const at = kept.indexOf("engine: model");
+      if (at >= 0) kept.splice(at, 1);
+    }
+    if (nestedModel && find("model")) fields.model.locked = "model: also configured under engine";
     take("network", readNetwork(find("network")));
     take("permissions", mapIds(find("permissions"), "permissions", CLASSIFY.agentPerm));
     take("tools", mapIds(find("tools"), "tools", CLASSIFY.tools));
@@ -317,11 +327,12 @@ function parseSource(text, kind) {
     }
   }
   kept.unshift(...secs.filter(s => s.key != null && !Object.hasOwn(OWNED[kind], s.key)).map(s => `${s.key}:`));
+  if (modelNested && fields.engine.locked) fields.model.locked = fields.engine.locked;
   const spec = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.value]));
   const locked = Object.fromEntries(Object.entries(fields).filter(([, f]) => f.locked).map(([k, f]) => [k, f.locked]));
   const keptTriggers = kind === "run" ? kept.filter(k => k.startsWith("on: ")).length : 0;
   return { kind, text, spec: kind === "run" ? { ...DEFAULT_ACTIONS, jobs: [], ...spec } : spec, kept: [...new Set(kept)], locked,
-    doc: { secs, body, open, close, suffix, eol, keptTriggers, timeoutKey: secs.some(s => s.key === "timeout_minutes") && !secs.some(s => s.key === "timeout-minutes") ? "timeout_minutes" : "timeout-minutes" } };
+    doc: { secs, body, open, close, suffix, eol, keptTriggers, modelNested, timeoutKey: secs.some(s => s.key === "timeout_minutes") && !secs.some(s => s.key === "timeout-minutes") ? "timeout_minutes" : "timeout-minutes" } };
 }
 
 // ----- validating and writing --------------------------------------------------------------------------------------
@@ -401,11 +412,15 @@ function writeAgentOn(sec, next, base, ctx) {
   }
   return assemble(s, "on", items.flatMap(i => i.lines));
 }
-function writeEngine(sec, value) {
+function writeEngine(sec, value, model, baseModel) {
   if (value == null) return null;
   const s = sec ? shape(sec) : null;
   if (!s?.items.length) return s ? [replaceValue(s.head, value), ...s.trail] : [`engine: ${value}`];
-  return assemble(s, "engine", s.items.flatMap(i => (i.key === "id" ? [replaceValue(i.lines[0], value), ...i.lines.slice(1)] : i.lines)));
+  return assemble(s, "engine", s.items.flatMap(i => {
+    if (i.key === "id") return [replaceValue(i.lines[0], value), ...i.lines.slice(1)];
+    if (i.key === "model" && model !== baseModel) return model ? [replaceModel(i.lines[0], model), ...i.lines.slice(1)] : trailing(i.lines);
+    return i.lines;
+  }));
 }
 
 // Edit lists in place: do not serialize retained domains or imports from their decoded values.
@@ -462,7 +477,8 @@ function writeSection(kind, key, sec, next, base, ctx) {
   }
   switch (key) {
     case "on": return writeAgentOn(sec, next, base, ctx);
-    case "engine": return writeEngine(sec, next.engine);
+    case "engine": return writeEngine(sec, next.engine, next.model, base.model);
+    case "model": return next.model ? sec ? [replaceModel(sec.lines[0], next.model), ...sec.lines.slice(1)] : [`model: ${plain(next.model)}`] : null;
     case "network": return writeNetwork(sec, next.network);
     case "permissions": { const r = writeMap(sec, next.permissions, CLASSIFY.agentPerm, id => [`${id}: read`]); return r.empty ? null : assemble(r.s, "permissions", r.out); }
     case "tools": { const r = writeMap(sec, next.tools, CLASSIFY.tools, id => [`${id}:`]); return r.empty ? null : assemble(r.s, "tools", r.out); }
@@ -489,7 +505,9 @@ function renderSource(parsed, spec, ctx = {}) {
   if (!changed.length) return parsed.text;
   const secs = doc.secs.map(s => ({ ...s }));
   // timeout-minutes has two spellings: write the one the file uses.
-  const groups = Object.entries(OWNED[kind]).filter(([key, fields]) => fields.some(f => changed.includes(f)) && !(key.startsWith("timeout") && key !== doc.timeoutKey));
+  const groups = Object.entries(OWNED[kind]).filter(([key, fields]) =>
+    (fields.some(f => changed.includes(f)) || key === "engine" && doc.modelNested && changed.includes("model")) &&
+    !(key === "model" && doc.modelNested) && !(key.startsWith("timeout") && key !== doc.timeoutKey));
   for (const [key] of groups) {
     const at = secs.findIndex(s => s.key === key), lines = writeSection(kind, key, at >= 0 ? secs[at] : null, next, base, ctx);
     if (at >= 0) {

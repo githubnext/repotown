@@ -249,6 +249,8 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", labels: [], assignee: "", state: "closed" }),
     [["issue", "edit", "1", "--repo=octo/city", "--remove-label=bug", "--remove-assignee=@me"], ["issue", "close", "1", "--repo=octo/city"]]);
   assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", title: "Fix the parser" }), []);
+  assert.deepEqual(plan({ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "not planned" }),
+    [["issue", "close", "1", "--repo=octo/city", "--reason=not planned"]]);
   assert.deepEqual(plan({ type: "workflow.dispatch", id: "run-100" }), [["workflow", "run", "10", "--repo=octo/city", "--ref=main"]]);
   assert.deepEqual(plan({ type: "pull.merge", id: "pull-4" }), [["pr", "merge", "4", "--repo=octo/city", "--squash"]]);
   for (const [action, status, message] of [
@@ -256,6 +258,11 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
     [{ type: "issue.create", title: "x", assignee: "ducky" }, 400, /Ducky stands for other contributors/],
     [{ type: "issue.create", title: "two\nlines" }, 400, /one line/],
     [{ type: "issue.edit", id: "issue-9" }, 404, /not in the city/],
+    [{ type: "issue.comment", id: "issue-9", body: "Hello" }, 404, /not in the city/],
+    [{ type: "issue.comment", id: "issue-1", body: "  \n" }, 400, /comment is required/],
+    [{ type: "issue.comment", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }, 400, /body must be text/],
+    [{ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "unknown" }, 400, /closeReason/],
+    [{ type: "issue.edit", id: "issue-2", state: "open", closeReason: "completed" }, 400, /closeReason/],
     [{ type: "pull.merge", id: "pull-5" }, 409, /not open and ready/],
     [{ type: "pull.merge", id: "pull-4", method: "force" }, 400, /method/],
     [{ type: "workflow.dispatch", id: "issue-1" }, 404, /dispatch/],
@@ -349,6 +356,37 @@ async function serve(city) {
   const base = `http://127.0.0.1:${tcpAddress(server).port}${CITY_PREFIX}`;
   return { base, close: () => new Promise(r => server.close(r)) };
 }
+
+test("the live issue editor reads details on demand, comments and edits the description separately", async t => {
+  const raw = fixture(), gh = fakeGh(raw), token = "s".repeat(32);
+  const original = "## Steps\n\n    check the gears\n";
+  const details = { ...raw.issues[0], body: original, comments: [{ createdAt: "2026-01-02T10:00:00Z", body: "A comment" }] };
+  let room = false;
+  const city = createRealCity({ mode: "write", repo: REPO, token, room: () => room,
+    run: args => args[0] === "issue" && args[1] === "view" ? Promise.resolve(JSON.stringify(details)) : gh.run(args) });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const client = live({ token, base: new URL(base).origin, room: () => room });
+  await client.refresh();
+  assert.equal(client.data.issues[0].body, undefined, "descriptions are not part of the polling snapshot");
+  assert.equal((await fetch(`${base}issue?id=issue-1`)).status, 401);
+  const issue = await client.issue("issue-1");
+  assert.equal(issue.body, original);
+  assert.deepEqual(issue.timeline.map(e => e.text), ["Issue opened", "Comment: A comment"]);
+  await assert.rejects(client.issue("issue-99"), /not in the city/);
+  const comment = { type: "issue.comment", id: "issue-1", body: "## Review\r\n\r\n--looks-like-a-flag" };
+  assert.equal((await client.act(comment)).changed, true);
+  assert.deepEqual(gh.writes(), [["issue", "comment", "1", `--repo=${REPO}`, "--body=## Review\n\n--looks-like-a-flag"]]);
+  for (const body of ["A new description\n\n- Step one", ""]) {
+    assert.equal((await client.act({ type: "issue.edit", id: "issue-1", body })).changed, true);
+    assert.deepEqual(gh.writes().at(-1), ["issue", "edit", "1", `--repo=${REPO}`, `--body=${body}`]);
+  }
+  await assert.rejects(client.act({ type: "issue.edit", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }), /body must be text/);
+  room = true;
+  await assert.rejects(client.act(comment), /not allowed in room mode/);
+  const refused = await fetch(`${base}issue?id=issue-1`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(refused.status, 403);
+});
 
 test("room labs launch only cloud work on free lots, show session logs and hand the lot to a draft PR", async t => {
   const raw = fixture(), gh = fakeGh(raw), writes = [];

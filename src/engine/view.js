@@ -19,7 +19,7 @@ import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
-import { taskDialog } from "./task-dialog.js";
+import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { elements } from "./dom.js";
 import { brands, icons } from "./render/brands.js";
@@ -99,6 +99,13 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
+    models: doc.querySelector('meta[name="repotown-models"]') ? async () => {
+      const res = await win.fetch("/.repotown/models", { credentials: "same-origin", cache: "no-store" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || `Model discovery failed: HTTP ${res.status}`);
+      if (!Array.isArray(body.models) || !body.models.every(m => typeof m === "string")) throw new Error("The server sent an invalid model list");
+      return body.models;
+    } : null,
     tableHeader,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
@@ -146,8 +153,8 @@ function view(container, input, options = {}) {
     close() { loading = null; for (const t of tables) t.close(); },
     refresh() { for (const t of tables) t.refresh(); },
   } : null;
-  // Building on empty lots: hovering a free lot highlights it and clicking it opens the build menu (an issue or an agentic
-  // workflow). An issue opens the permit (I opens it about the selection), filled in and a plot is zoned on that lot.
+  // Hovering a free lot highlights it and clicking it opens the build menu. An issue opens the permit (I opens it
+  // about the selection), filled in and a plot is zoned on that lot.
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
@@ -155,6 +162,13 @@ function view(container, input, options = {}) {
   const permit = filing ? createIssueForm({
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
+    ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
+    postComment(id, body) {
+      if (live) return writeLive(`comment on ${model.byId.get(id)?.ref || id}`, { type: "issue.comment", id, body });
+      if (!world.comment(id, body, "You")) fail("could not post the comment");
+      sync();
+      return true;
+    },
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
@@ -204,16 +218,21 @@ function view(container, input, options = {}) {
   }
   function submitLive(kind, id, issue) {
     const before = id && model.byId.get(id);
-    const about = issue.about && model.byId.get(issue.about);
+    const { about, ...fields } = issue;
+    const target = about && model.byId.get(about);
+    if (kind === "edit" && !Object.keys(fields).length) return Promise.resolve({ id, changed: [] });
     const action = kind === "file"
-      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: about ? `About ${about.ref || about.label}${about.url ? `: ${about.url}` : ""}` : "" }
-      : { type: "issue.edit", id, title: issue.title, labels: issue.labels, assignee: issue.assignee || "", state: issue.state };
+      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
+      : { type: "issue.edit", id, ...fields };
     return writeLive(kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",` : `edit ${before?.ref || id}`, action).then(result => {
       if (!result) return null;
       if (kind === "file") return { id: result.id };
       const after = model.byId.get(id);
       const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
-      return { id, changed: after && before ? [["title", "label"], ["labels", "labels"], ["assignee", "assignee"], ["state", "state"]].filter(([, k]) => !same(before[k], after[k])).map(([n]) => n) : [] };
+      const changed = after && before ? [["title", "label"], ["labels", "labels"], ["assignee", "assignee"], ["state", "state"]]
+        .filter(([name, key]) => Object.hasOwn(fields, name) && !same(before[key], after[key])).map(([name]) => name) : [];
+      if (result.changed && issue.body !== undefined) changed.push("body");
+      return { id, changed };
     });
   }
   const buildHead = h("p", { class: "ccity-build-head" });
@@ -232,7 +251,11 @@ function view(container, input, options = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }) : null;
-  const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...(chat ? [chat.el] : []));
+  const simChat = !live && !world.live && typeof world.startSession === "function" ? simulatedTaskDialog({
+    h, start: (prompt, lot) => world.startSession(prompt, lot), get: id => model.byId.get(id),
+    selected(id) { sync(); select(id, true); sound?.ui("build", { id }); },
+  }) : null;
+  const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
   container.append(host, themeProbe);
@@ -913,6 +936,7 @@ function view(container, input, options = {}) {
     const ref = e.ref ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `Default branch ${e.label}: ${STATE_TEXT[e.state]}`;
+    if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${e.state}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
@@ -940,7 +964,8 @@ function view(container, input, options = {}) {
     running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
     failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
     deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
-    agents: { heading: "Agentic workflows", items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
+    agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
+      items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
     memories: { heading: "Repo memory", items: () => model.entities.filter(e => e.kind === "memory") },
     queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
@@ -1007,20 +1032,21 @@ function view(container, input, options = {}) {
     stats.replaceChildren(...items);
     if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
   }
-  const starButton = h("button", { class: "ccity-stars", type: "button" });
+  const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false;
   function refreshStars() {
     if (model.stars == null) return;
     const starred = live ? live.starred : simulatedStar === model.name;
     const count = model.stars + (!live && starred ? 1 : 0);
-    const total = `${count.toLocaleString()} ${count === 1 ? "star" : "stars"}`;
+    const label = count === 1 ? "Star" : "Stars";
+    const total = `${count.toLocaleString()} ${label.toLowerCase()}`;
     const action = starred ? "Unstar" : "Star";
     starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || world.live);
     starButton.setAttribute("aria-pressed", String(!!starred));
     starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
     starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
     starButton.setAttribute("aria-label", starButton.title);
-    starButton.replaceChildren(octicon("star-fill", "currentColor"), starred ? "Starred " : "Star ", h("span", {}, STAR_COUNT.format(count).replace("K", "k")));
+    starButton.replaceChildren(octicon("star-fill", "currentColor"), h("b", {}, STAR_COUNT.format(count).replace("K", "k")), starred ? " Starred" : ` ${label}`);
   }
   on(starButton, "click", async () => {
     if (starring || starButton.disabled || model.stars == null) return;
@@ -1063,11 +1089,12 @@ function view(container, input, options = {}) {
       row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests"),
       row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Power tower: a dependency, strung to the rest of its ecosystem by power lines (rusting, leaning and sagging = outdated, sparks = Dependabot alert)"),
       ...(model.entities.some(e => e.kind === "queue") ? [row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six")] : []),
-      ...(!live && (permit || agentTable) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to build an issue or an agentic workflow on it")] : []),
-      ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud task. Click R&D to chat.")] : []),
+      ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
+      ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to view it.")] : []),
+      ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       row([[null, T.accent]], "Packets: process flows between lots"),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
-    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["agent", "Agentic workflows"], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
+    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
@@ -1132,7 +1159,7 @@ function view(container, input, options = {}) {
       if (st.blocked) fields.push(["Blocked", `${st.blocked} PR${st.blocked === 1 ? "" : "s"} awaiting approval or earlier merges`]);
       if (st.health != null) fields.push(["Health", `${st.health}/100`]);
     }
-    if (e.lab) fields.push(["Facility", "Copilot cloud R&D"]);
+    if (e.lab) fields.push(["Facility", e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D"]);
     else if (e.kind === "agent") {
       fields.push(["Engine", ENGINE_NAMES[e.engine]], ["Trigger", TRIGGERS[e.workflow.on][0]]);
       if (e.workflow.tools.length) fields.push(["Tools", e.workflow.tools.map(t => TOOLS[t][0]).join(", ")]);
@@ -1213,7 +1240,7 @@ function view(container, input, options = {}) {
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), KIND_NAMES[e.kind], title.status, close),
+      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
       title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
@@ -1245,7 +1272,7 @@ function view(container, input, options = {}) {
     // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    tooltip.replaceChildren(h("p", {}, e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`), h("strong", {}, e.kind === "person" ? who(e.avatar) : e.label),
+    tooltip.replaceChildren(h("p", {}, e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`), h("strong", {}, e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
       h("small", { class: "ccity-tip-gh" }, `${MOD}-click for details${gh ? ` \u00B7 ${selected === e.id ? "O" : "Select then O"} \u2197 ${short(where, 48)}` : ""}`));
     tooltip.hidden = false;
@@ -1257,7 +1284,7 @@ function view(container, input, options = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e) return null;
+    if (!links || !e || e.sessionPrompt) return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: `Open ${t.title} (O)` };
     if (t) return { ...t, site: false, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
@@ -1444,10 +1471,12 @@ function view(container, input, options = {}) {
   const pauseButton = button("Pause", "Pause the simulation (P)", () => pause(!paused));
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
-  const kindsHere = lot => chat ? ["task"] : live ? [] : lot.kinds.filter(k => (k === "issue" ? !!permit : !!agentTable));
+  const kindsHere = lot => chat ? ["task"] : live ? [] : [
+    ...lot.kinds.filter(k => (k === "issue" ? !!permit : !!agentTable)), ...(simChat ? ["task"] : []),
+  ];
   /** The free lot under the screen point that something can be built on, or null. */
   function freeLot(x, y) {
-    if (!permit && !agentTable && !chat) return null;
+    if (!permit && !agentTable && !chat && !simChat) return null;
     const g = ground(basis(), x, y), lot = lotAt(plan, g.x, g.z);
     return lot && kindsHere(lot).length ? lot : null;
   }
@@ -1478,10 +1507,10 @@ function view(container, input, options = {}) {
     menuLot = lot;
     const about = selected && model.byId.get(selected);
     const items = kinds.map(kind => {
-      const text = kind === "task" ? "R&D · Copilot cloud task" : kind === "issue" ? (about && about.kind !== "hall" ? `Issue about ${about.label}` : "Issue") : "Agentic workflow";
-      const hint = kind === "task" ? "Start a cloud task without opening a PR" : kind === "issue" ? "Stake out a zoned plot and file an issue" : "Build an agent factory and open its crafting table";
+      const text = kind === "task" ? "Agent session" : kind === "issue" ? (about && about.kind !== "hall" ? `Issue about ${about.label}` : "Issue") : "Agentic workflow";
+      const hint = kind === "task" ? (chat ? "Start a Copilot cloud session without opening a PR" : "Start a simulated Copilot session") : kind === "issue" ? "Stake out a zoned plot and file an issue" : "Build an agent factory and open its crafting table";
       const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: hint },
-        octicon(kind === "issue" ? "issue-opened" : "workflow", "currentColor"), h("span", {}, text));
+        octicon(kind === "task" ? "copilot" : kind === "issue" ? "issue-opened" : "workflow", "currentColor"), h("span", {}, text));
       on(b, "click", () => build(kind));
       return b;
     });
@@ -1505,13 +1534,12 @@ function view(container, input, options = {}) {
     if (restore && menuReturn?.isConnected) menuReturn.focus({ preventScroll: true });
     menuReturn = null; schedule();
   }
-  // Builds kind ("issue" or "agent") on the menu's lot: an issue opens the permit, a workflow is built at once.
   function build(kind) {
     const lot = menuLot;
     if (!lot) return false;
     const about = selected && model.byId.get(selected);
-    closeBuild(false);
-    if (kind === "task" && chat) return chat.open(lot);
+    closeBuild(kind === "task");
+    if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
     if (kind !== "agent" || !agentTable) return false;
     let id;
@@ -1588,6 +1616,10 @@ function view(container, input, options = {}) {
     // Data centers and stadiums open their read-only details.
     if (e?.kind === "memory" || e?.kind === "deployment") { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
+    if (simChat && e?.sessionPrompt) {
+      closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
+      return simChat.open(null, e.id);
+    }
     if (e?.kind === "dependency") {
       closePick(false); editor?.close();
       if (!chat) { showDetails(e); return true; }
@@ -1710,7 +1742,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || chat?.el.open) return;
+    if (details.open || chat?.el.open || simChat?.el.open) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -1756,7 +1788,7 @@ function view(container, input, options = {}) {
       // Inside the permit, keys type into the form; Escape cancels and Tab stays in the dialog.
       if (e.key === "Escape") { e.preventDefault(); permit.close(); }
       else if (e.key === "Tab") {
-        const all = [...permit.el.querySelectorAll("a[href],button,input")].filter(el => el.offsetParent !== null && !el.hidden);
+        const all = [...permit.el.querySelectorAll("a[href],button,input,textarea,[tabindex]")].filter(el => el.offsetParent !== null && el.tabIndex >= 0 && !el.disabled);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -1785,7 +1817,7 @@ function view(container, input, options = {}) {
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
     else if (e.key.toLowerCase() === "i" && permit) fileAbout(selected);
-    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat)) handled = openBuild(nearestLot());
+    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.startsWith("Arrow") && e.target === canvas) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
@@ -1866,7 +1898,7 @@ function view(container, input, options = {}) {
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
-    rebuildRoutes(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); schedule();
+    rebuildRoutes(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
     return api;
   }
   const unsync = world.on("model:changed", sync);
@@ -1973,12 +2005,12 @@ function view(container, input, options = {}) {
       return out.toDataURL("image/png");
     },
     resume() { active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule(); },
-    cancel() { active = false; syncPlayers(); chat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;
       syncPlayers();
-      chat?.el.close(); answerReal(false); live?.stop(); unlive?.();
+      chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); unsync(); for (const off of unecon) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();

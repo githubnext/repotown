@@ -6,11 +6,12 @@
 // refuses before anything is sent. The separate task() endpoint requires --room --city-tasks and a presenter token.
 // ?debug=repotown:city:real logs polls, writes and refusals (never the token).
 import { roomActive } from "./net/room.js";
+import { issueTimeline } from "./issues.js";
 
 const PREFIX = "/.repotown/city/api/";
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 const KEY = "repotown.city.real", OK = "repotown.city.real.ok";
-const ACTIONS = ["repo.star", "issue.create", "issue.edit", "workflow.dispatch", "workflow.edit", "pull.merge"];
+const ACTIONS = ["repo.star", "issue.create", "issue.edit", "issue.comment", "workflow.dispatch", "workflow.edit", "pull.merge"];
 const root = globalThis;
 // Logging is optional for pages that load the engine without debug.js.
 let logger = null;
@@ -63,9 +64,10 @@ let token = root.document && root.location ? readToken() : null;
  * interval (ms between polls, default 5000), timer (setTimeout and clearTimeout), base (default: this page's origin) }.
  * Returns null without a token. The client: { mode ("read" or "write"), repo, url, data, updated, error, version, rateLimits,
  * ready (a promise of the client once the first state or error arrived), labels, on(fn) (fn(client) on every new state; returns an unsubscribe), start(), stop(),
- * refresh(), source(id), act(action), confirmed, confirm() }. source(id) reads the workflow file behind an agent factory
+ * refresh(), source(id), issue(id), act(action), confirmed, confirm() }. issue(id) reads a GitHub issue's description
+ * and activity. source(id) reads the workflow file behind an agent factory
  * or an Actions run ({ id, kind, path, sha, head, branch, content }) for the crafting tables. act() posts a write action
- * ({ type: repo.star, issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
+ * ({ type: repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
  * changed } once the city shows the result (workflow.edit: the id of the pull request it opened); it
  * rejects in read mode and while a room runs (options.room, default: RepoTownRoom says one runs in this window; mode
  * then reads "read"). confirmed says whether the player already accepted, in this tab, that writes change GitHub.
@@ -153,6 +155,12 @@ function live(options = {}) {
       const out = await call(`workflow?id=${encodeURIComponent(id)}`);
       if (!out || typeof out.content !== "string" || typeof out.path !== "string") throw new Error("the server sent no workflow file");
       return out;
+    },
+    async issue(id) {
+      if (client.mode !== "write") throw new Error("Issue details are only loaded in the single-player GitHub editor");
+      const out = await call(`issue?id=${encodeURIComponent(id)}`);
+      if (typeof out?.body !== "string") throw new Error("the server sent no issue description");
+      return { body: out.body, timeline: issueTimeline(out.timeline, "issue timeline") };
     },
     /** Whether the player accepted, in this tab, that write actions change the real repository. */
     get confirmed() { return accepted; },

@@ -271,7 +271,7 @@ test("fixture scripts resolve GitHub references, wait for events and react to ch
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
   assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
-    engine: null, reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
+    engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
   const wf = C.defineWorkflow({ on: "issues", tools: ["github", "github"], outputs: ["add-labels", "add-comment"], prompt: "  Triage it.  " });
   assert.deepEqual(wf.tools, ["github"]);
   assert.equal(wf.prompt, "Triage it.");
@@ -288,6 +288,19 @@ test("workflows validate their trigger, tools and safe outputs and export gh-aw 
   assert.match(md, /# Issue triage\n\nTriage it\.\n$/);
   // toState round-trips a normalized model.
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("triage").workflow, wf);
+});
+
+test("workflows persist and export router levels and explicit model selections", () => {
+  for (const model of ["router", "router/economy", "router/balanced", "router/robust", "copilot/gpt-5.3-codex?effort=high", "claude-sonnet-5"]) {
+    const workflow = C.defineWorkflow({ model });
+    const normalized = C.normalize(state({ agents: [{ id: "a", engine: "copilot", workflow }] }));
+    assert.equal(C.normalize(C.toState(normalized)).byId.get("a").workflow.model, model);
+    assert.match(C.toMarkdown(normalized.byId.get("a")), new RegExp(`^model: ${JSON.stringify(model).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+  }
+  for (const model of [42, {}, "router/fast", "bad\nmodel", "${{ secrets.MODEL }}", "x".repeat(201)]) {
+    assert.throws(() => C.defineWorkflow({ model }), /workflow.model/);
+  }
+  assert.doesNotMatch(C.toMarkdown({ engine: "copilot" }), /^model:/m);
 });
 
 test("Actions workflows validate jobs, steps and needs and export GitHub Actions YAML", () => {
@@ -774,6 +787,29 @@ test("people file issues: a zoned plot about a building, kept across updates, th
   assert.throws(() => world.fileIssue({ title: "x", about: "nope" }), /unknown building/);
 });
 
+test("standalone sessions keep the chosen lot and status across city updates and saves", () => {
+  const data = state(), world = C.createWorld(data, { seed: 1, economy: false });
+  const pull = world.plan.lots.get("p1");
+  const lot = [0, 1, 2, 3].map(slot => L.lotAt(world.plan, L.PITCH * pull.bx + slot % 2 - 0.5, L.PITCH * pull.bz + (slot >> 1) - 0.5)).find(Boolean);
+  const prompt = "Update the docs\nCheck the examples";
+  assert.equal(lot.district, "pull");
+  assert.throws(() => world.startSession(prompt, { x: L.roadAt(pull.bx), z: pull.z }), /empty lot/);
+  assert.throws(() => world.startSession(prompt, pull), /empty lot/);
+  const id = world.startSession(prompt, lot);
+  assert.throws(() => world.startSession("Try another", lot), /empty lot/);
+  assert.throws(() => world.dispatch(id), /unknown agent/);
+  world.update(data);
+  assert.partialDeepStrictEqual(world.model.byId.get(id), { label: "Update the docs", sessionPrompt: prompt, state: "running", lab: true });
+  const saved = P.saveOf(world);
+  const restored = C.createWorld(saved.data, { seed: 1, economy: false }, { lots: saved.lots });
+  run(restored, 5);
+  assert.partialDeepStrictEqual(restored.plan.lots.get(id), { bx: lot.bx, bz: lot.bz, slot: lot.slot });
+  assert.partialDeepStrictEqual(restored.model.byId.get(id), { state: "success", sessionPrompt: prompt });
+  assert.deepEqual(restored.model.entities.filter(e => e.kind === "pull").map(e => e.id), ["p1"]);
+  const live = C.createWorld(data, {}, { live: true });
+  assert.throws(() => live.startSession(prompt, lot), /live city/);
+});
+
 test("an issue assigned to a coding agent summons its NPC, who opens a draft pull request beside the plot, marks it ready and leaves", () => {
   const world = C.createWorld(state({ issues: [{ id: "i1", assignee: "copilot" }, { id: "i2" }, { id: "i3" }] }), { seed: 1, economy: false }), events = [];
   world.on("*", e => { if (["agent:assigned", "pull:built", "pull:ready", "agent:left"].includes(e.type)) events.push(e); });
@@ -904,6 +940,40 @@ test("people edit issues: title, labels, assignee, about and state change in pla
   assert.throws(() => world.editIssue(id, { title: " " }), /editIssue: title is required/);
   assert.throws(() => world.editIssue(id, { state: "merged" }), /state/);
   assert.throws(() => world.editIssue(id, { about: id }), /about itself/);
+});
+
+test("issue descriptions preserve Markdown and the timeline follows the issue through saved state", () => {
+  const world = C.createWorld({ issues: [{ id: "other", body: "Unrelated" }] }, { seed: 1 });
+  const id = world.fileIssue({ title: "Repair the clock", body: "Start here" }, "You");
+  const body = "## Steps\r\n\r\n    check the gears\r\n";
+  assert.deepEqual(world.editIssue(id, { body }, "Ducky"), ["body"]);
+  assert.deepEqual(world.editIssue(id, { body }), [], "resaving the same description does not record another edit");
+  assert.throws(() => world.editIssue(id, { body: "x".repeat(4001) }), /body must be text of at most 4000/);
+  const reopened = C.createWorld(C.toState(world.model), { seed: 1 });
+  const issue = reopened.model.byId.get(id);
+  assert.equal(issue.body, "## Steps\n\n    check the gears\n");
+  assert.deepEqual(issue.timeline.map(e => e.text), ["You opened this issue", "Ducky edited this issue (description)"]);
+  assert.deepEqual(reopened.model.byId.get("other").timeline, []);
+  assert.deepEqual(reopened.editIssue(id, { body: "" }), ["body"]);
+  assert.equal(reopened.model.byId.get(id).body, "");
+});
+
+test("issue comments keep Markdown in saved activity and fire issue_comment without editing the issue", () => {
+  const world = C.createWorld({ issues: [{ id: "i", state: "closed", body: "Unchanged" }],
+    agents: [{ id: "a", engine: "copilot", workflow: { on: "issue_comment", outputs: ["noop"] } }] }, { seed: 1 });
+  const comments = [];
+  world.on("comment:added", e => comments.push([e.target, e.by, e.text]));
+  assert.equal(world.comment("i", " \n "), false);
+  assert.throws(() => world.comment("i", "x".repeat(4001)), /at most 4000/);
+  const message = `## Notes\n\n    ${"x".repeat(240)}`;
+  assert.equal(world.comment("i", message, "Mona"), true);
+  world.step();
+  assert.deepEqual(comments, [["i", "Mona", message]]);
+  assert.equal(world.workflowStatus("a").target, "i");
+  const issue = C.createWorld(C.toState(world.model)).model.byId.get("i");
+  assert.equal(issue.body, "Unchanged");
+  assert.equal(issue.state, "closed");
+  assert.deepEqual(issue.timeline, [{ text: "Mona commented", time: "0:00", body: message }]);
 });
 
 test("players build on free lots in any district: lotAt finds them, and new issues and factories take the chosen lot", () => {

@@ -19,7 +19,7 @@ function hostPlayers(world, room) {
         targets.push({ id: n.id, task: true, label: `Copilot: ${n.person.visits[0]}` });
     }
     for (const e of world.model.entities) {
-      if (e.kind === "agent" && e.engine === "copilot" && e.state === "running")
+      if (e.kind === "agent" && !e.lab && e.engine === "copilot" && e.state === "running")
         targets.push({ id: e.id, task: true, label: `Copilot: ${e.label}` });
       if (e.kind === "pull" && ["open", "draft"].includes(e.state))
         targets.push({ id: e.id, label: `${e.number ? `#${e.number}` : e.id} ${e.label}`, draft: e.state === "draft", ready: e.stack.ready });
@@ -81,7 +81,7 @@ function hostPlayers(world, room) {
       const line = typeof cmd.body === "string" && text(cmd.body, "message", 80);
       if (!line) return "Enter a message.";
       const steer = cmd.op === "steer";
-      if (!(steer ? world.steer(e.id, line, by) : world.comment(e.id, line, by))) return "Task or PR no longer active.";
+      if (!(steer ? world.steer(e.id, line, by) : e.kind === "pull" && world.comment(e.id, line, by))) return "Task or PR no longer active.";
       p.claim.say(line);
       return steer ? "Guidance sent to Copilot." : "Comment posted.";
     }

@@ -42,9 +42,9 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
     reader.destroy(); box.remove();
     return out;
   })()`);
-  assert.deepEqual(result, { initial: "Star 5.8k", exact: true, asked: true, cancelled: true, readOnly: true,
+  assert.deepEqual(result, { initial: "5.8k Stars", exact: true, asked: true, cancelled: true, readOnly: true,
     writes: [true, false, true].map(starred => ({ type: "repo.star", starred })),
-    added: ["Starred 5.8k", "true", 5802], removed: ["Star 5.8k", "false", 5801], failed: ["Star 5.8k", "GitHub said no: Star refused"] });
+    added: ["5.8k Starred", "true", 5802], removed: ["5.8k Stars", "false", 5801], failed: ["5.8k Stars", "GitHub said no: Star refused"] });
 });
 
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
@@ -87,7 +87,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     v.destroy(); box.remove();
     return counts;
   })()`);
-  assert.deepEqual(stars, ["Star 0", "Star 1", "Star 999", "Star 5.8k", "Star 1.2M", null, "Starred 1", "Star 0"]);
+  assert.deepEqual(stars, ["0 Stars", "1 Star", "999 Stars", "5.8k Stars", "1.2M Stars", null, "1 Starred", "0 Stars"]);
+
+  const [starStyle, pullStyle] = await evaluate(`[".ccity-stars", "[data-pick=pulls]"].map(selector => {
+    const chip = town.viewer.el.querySelector(selector), style = getComputedStyle(chip);
+    return [style.height, style.borderRadius, style.padding, style.font, style.textTransform, style.color, getComputedStyle(chip.querySelector("b")).font];
+  })`);
+  assert.deepEqual(starStyle, pullStyle, "the star count matches the other HUD labels");
 
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
