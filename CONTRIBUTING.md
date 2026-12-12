@@ -55,6 +55,13 @@ to the absolute path of the TLC jar pinned in CI:
 
 ## Workflows and releases
 
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+On each push to `main`, **Game Pages** rebuilds the engine, uploads the
+public game files and license as a Pages artifact, then deploys it to the
+`github-pages` environment. To stage the same static site locally, run
+`node city/build.mjs` followed by `node .github/scripts/pages.mjs _site`
+with a new `_site` directory. Server modes still require `node serve.mjs`.
+
 Daily City Playtest and Daily City Performance can propose draft PRs. Edit
 their Markdown, then run `gh aw compile --no-check-update` and include the
 generated lock files. Install the optional tool with `gh extension install

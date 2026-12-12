@@ -5,8 +5,9 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runtimeRelease, stampRuntime } from "../../release.mjs";
+import { PUBLIC_FILES } from "../../serve.mjs";
 import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES } from "./runtime-bundle.mjs";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
@@ -14,6 +15,20 @@ const walk = dir => readdirSync(dir, { withFileTypes: true, recursive: true })
   .filter(entry => entry.isFile())
   .map(entry => relative(dir, join(entry.parentPath, entry.name)))
   .sort();
+
+test("Pages stages only public game files and the license in a fresh directory", t => {
+  const dir = mkdtempSync(join(tmpdir(), "repotown-pages-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const site = join(dir, "site");
+  const script = fileURLToPath(new URL("./pages.mjs", import.meta.url));
+  const stage = () => execFileSync(process.execPath, [script, site], { stdio: "pipe" });
+  stage();
+  assert.deepEqual(walk(site), [...PUBLIC_FILES, "LICENSE"].sort());
+  for (const file of PUBLIC_FILES) {
+    assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../${file}`, import.meta.url)), file);
+  }
+  assert.throws(stage, /EEXIST/);
+});
 
 test("the released game runs from its archive, matching sources and the manifest", async t => {
   const bundle = buildRuntimeBundle("v1.2.3");
