@@ -204,6 +204,14 @@ test("toCityData maps GitHub state to valid city data that links every building 
   assert.equal(model.byId.get("pull-4").closes, "issue-1");
 });
 
+test("live CI keeps the default branch result separate from newer PR runs", () => {
+  const raw = fixture();
+  raw.runs[0].headBranch = "fix";
+  const { data } = toCityData(raw);
+  assert.equal(data.branch.status, "failure");
+  assert.equal(data.runs[0].for, "pull-4");
+});
+
 test("triggersOf reads a workflow's on: triggers in every YAML form, and cityTriggers maps them to the city's", () => {
   assert.deepEqual(triggersOf("name: CI\non: push\n"), ["push"]);
   assert.deepEqual(triggersOf("on: [push, 'workflow_dispatch'] # manual too\n"), ["push", "workflow_dispatch"]);

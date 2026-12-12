@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { heightOf } from "../src/engine/layout.js";
+import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
@@ -31,24 +33,26 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
     } });
     await client.refresh();
     const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    box.querySelector('[data-id="branch"]').click();
     const button = box.querySelector(".ccity-stars");
     const settled = async () => {
       for (let i = 0; i < 100 && button.getAttribute("aria-disabled") === "true"; i++) await frames2();
     };
     const out = { initial: button.textContent, exact: button.title.includes((5801).toLocaleString()), writes };
     button.click();
-    out.asked = !box.querySelector(".ccity-real").hidden;
+    out.asked = !box.querySelector(".ccity-details").open && document.activeElement === box.querySelector(".ccity-real-actions button:first-child");
     box.querySelector(".ccity-real-actions button:first-child").click(); await settled();
-    out.cancelled = writes.length === 0;
+    out.cancelled = writes.length === 0 && document.activeElement === button;
     button.click(); box.querySelector(".ccity-real-yes").click(); button.click(); await settled();
     out.added = [button.textContent, button.getAttribute("aria-pressed"), v.model.stars];
     button.click(); await settled();
     out.removed = [button.textContent, button.getAttribute("aria-pressed"), v.model.stars];
     button.click(); await settled();
-    out.failed = [button.textContent, box.querySelector(".ccity-info").textContent];
+    out.failed = [button.textContent, box.querySelector(".ccity-details[open] [role=status]").textContent];
     v.destroy();
     state.mode = "read"; state.version++; await client.refresh();
     const reader = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    box.querySelector('[data-id="branch"]').click();
     const readButton = box.querySelector(".ccity-stars");
     readButton.click(); await frames2();
     out.readOnly = readButton.disabled;
@@ -58,6 +62,54 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
   assert.deepEqual(result, { initial: "5.8k Stars", exact: true, asked: true, cancelled: true, readOnly: true,
     writes: [true, false, true].map(starred => ({ type: "repo.star", starred })),
     added: ["5.8k Starred", "true", 5802], removed: ["5.8k Stars", "false", 5801], failed: ["5.8k Stars", "GitHub said no: Star refused"] });
+});
+
+cityTest("Town Hall opens from the fallback list and follows stars and default-branch CI", async ({ evaluate }) => {
+  const states = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
+    v.el.querySelector('.ccity-sr [data-id="branch"]').click();
+    const dialog = v.el.querySelector(".ccity-details[open]");
+    const states = ["pending", "running", "failure", "success"].map((status, stars) => {
+      v.update({ name: "octo/repo", stars, branch: { name: "Release", status } });
+      return [dialog.querySelector(".ccity-stars").textContent, dialog.querySelector("dl").textContent];
+    });
+    v.destroy(); box.remove();
+    return states;
+  })()`);
+  assert.deepEqual(states, [["0 Stars", "Default branchReleaseCIpending"], ["1 Star", "Default branchReleaseCIrunning"],
+    ["2 Stars", "Default branchReleaseCIfailing"], ["3 Stars", "Default branchReleaseCIpassing"]]);
+});
+
+cityTest("Town Hall floats a CI icon and reveals repository details only on interaction", async ({ send, evaluate }) => {
+  const hall = { kind: "hall" };
+  const at = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.rotate(); v.focus("branch"); await frames2();
+    const p = v.locate("branch"), { zoom, pitch } = v.camera();
+    const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
+    const y = p.y - ${signHeight(hall) - heightOf(hall) / 2} * zoom * Math.cos(pitch * Math.PI / 180);
+    const image = new Image(); image.src = v.snapshot(); await image.decode();
+    const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / canvas.clientWidth;
+    ctx.drawImage(image, p.x * scale - 14, y * scale - 14, 28, 28, 0, 0, 28, 28);
+    const pixels = ctx.getImageData(0, 0, 28, 28).data;
+    const green = pixels.filter((r, i) => i % 4 === 0 && pixels[i + 1] > Math.max(r, pixels[i + 2]) + 40).length;
+    return { x: rect.left + p.x, y: rect.top + y, green,
+      fixed: !!v.el.querySelector(".ccity-repo-tile,.ccity-hud :is(.ccity-title,.ccity-stars,.ccity-ci),.ccity-tip:not([hidden])") };
+  })()`);
+  assert.equal(at.fixed, false);
+  assert.ok(at.green > 100, "the passing CI sign renders above the tower");
+  const mouse = type => send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+  await mouse("mouseMoved");
+  const tip = await evaluate(`town.viewer.el.querySelector(".ccity-tip:not([hidden])").textContent`);
+  assert.match(tip, /Town Hallocto-org\/hello-cityDefault branchmainCIpassing/);
+  assert.ok(tip.includes(await evaluate(`"Stars" + (5800).toLocaleString()`)));
+  await mouse("mousePressed"); await mouse("mouseReleased");
+  assert.deepEqual(await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-details[open]"), button = dialog.querySelector(".ccity-stars");
+    button.click();
+    return [dialog.querySelector("h2").textContent, button.getAttribute("aria-pressed")];
+  })()`), ["octo-org/hello-city main", "true"]);
 });
 
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
@@ -85,9 +137,10 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   const stars = await evaluate(`(() => {
     const box = document.createElement("div"); document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
+    v.el.querySelector('[data-id="branch"]').click();
     const counts = [0, 1, 999, 5801, 1200000, undefined].map(stars => {
       v.update({ name: "octo/repo", stars });
-      const badge = v.el.querySelector(".ccity-title .ccity-stars");
+      const badge = v.el.querySelector(".ccity-details .ccity-stars:not([hidden])");
       return badge && badge.textContent;
     });
     v.update({ name: "octo/repo", stars: 0 });
@@ -101,12 +154,6 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     return counts;
   })()`);
   assert.deepEqual(stars, ["0 Stars", "1 Star", "999 Stars", "5.8k Stars", "1.2M Stars", null, "1 Starred", "0 Stars"]);
-
-  const [starStyle, pullStyle] = await evaluate(`[".ccity-stars", "[data-pick=pulls]"].map(selector => {
-    const chip = town.viewer.el.querySelector(selector), style = getComputedStyle(chip);
-    return [style.height, style.borderRadius, style.padding, style.font, style.textTransform, style.color, getComputedStyle(chip.querySelector("b")).font];
-  })`);
-  assert.deepEqual(starStyle, pullStyle, "the star count matches the other HUD labels");
 
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
@@ -317,17 +364,27 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       descriptions: [...v.el.querySelectorAll(".ccity-sr button")].map(b => b.textContent).join(" "),
       rendered: v.stats() };
     v.destroy();
+    div.style.setProperty("--city-accent", "#00ff00");
     const empty = RepoTown.view(div, { branch: { name: "main" } });
+    await frames2();
     const at = empty.locate("branch");
+    const image = new Image(); image.src = empty.snapshot(); await image.decode();
+    const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / div.clientWidth;
+    ctx.drawImage(image, at.x * scale - 20, at.y * scale - 20, 40, 40, 0, 0, 40, 40);
+    const pixels = ctx.getImageData(0, 0, 40, 40).data;
+    out.roof = pixels.filter((r, i) => i % 4 === 0 && pixels[i + 1] > Math.max(r, pixels[i + 2]) + 60).length;
     out.plazaPick = empty.pick(at.x, at.y);
-    empty.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }));
+    for (const key of ["]", "Enter"]) empty.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    out.opened = !!empty.el.querySelector(".ccity-details[open]");
     out.emptyButtons = empty.el.querySelectorAll(".ccity-sr button").length;
     empty.destroy(); div.remove();
     return out;
   })()`);
-  assert.equal(architecture.hallButton, false, "the default branch is not a building in the navigation list");
-  assert.equal(architecture.plazaPick, null, "the invisible routing anchor cannot be picked as a building");
-  assert.equal(architecture.emptyButtons, 0);
+  assert.equal(architecture.hallButton, true);
+  assert.ok(architecture.roof > 100, "Town Hall's accent roof renders in the empty plaza");
+  assert.equal(architecture.plazaPick, "branch");
+  assert.equal(architecture.emptyButtons, 1);
+  assert.equal(architecture.opened, true);
   assert.equal(architecture.rendered.renderer, "webgl");
   assert.ok(architecture.rendered.triangles > 10000, "the full architectural gallery renders geometry");
   assert.match(architecture.conflict, /merge conflict/);

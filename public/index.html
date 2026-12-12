@@ -60,12 +60,11 @@
   @media(max-width:900px), (max-height:560px) {
     main .ccity-hud { flex-direction:column; gap:6px }
     main .ccity-head { width:100%; max-width:100% }
-    main .ccity-title { flex-wrap:nowrap; padding:4px 8px }
     main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start }
     main .ccity-stats>*, main .ccity-bar>* { flex:none }
     main .ccity-bar [aria-haspopup=dialog] { order:-1 }
     body:has(.crr-pill) .ccity-hud { right:10px }
-    body:has(.crr-pill) .ccity-title { margin-right:134px; min-height:28px }
+    body:has(.crr-pill) .ccity-stats { width:calc(100% - 134px); min-height:28px }
   }
 </style>
 </head>

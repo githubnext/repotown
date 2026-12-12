@@ -66,7 +66,6 @@ function view(container, input, options = {}) {
   // Keep native Shift-click, middle-click and context menus; plain clicks select and Ctrl/Cmd-click inspects.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
-  const title = h("div", { class: "ccity-title" });
   const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar", "aria-label": "City camera" });
   // Links back to GitHub: the selected building's issue, pull request or run, else the repository.
@@ -186,7 +185,7 @@ function view(container, input, options = {}) {
     onClose: () => schedule(),
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
-  const liveChip = live ? h("span", { class: "ccity-pill ccity-live" }) : null;
+  const liveChip = live ? h("span", { class: "ccity-pill ccity-live", role: "listitem" }) : null;
   const budgetAlert = live ? h("span", { class: "ccity-pill ccity-budget", role: "alert" }) : null;
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
@@ -204,13 +203,21 @@ function view(container, input, options = {}) {
     realReturn = null; done?.(ok);
   }
   /** Resolves whether the player goes ahead with what (such as "merge #12"); asks only before the tab's first write. */
-  function confirmReal(what) {
-    if (!live || live.confirmed) return Promise.resolve(true);
+  async function confirmReal(what) {
+    if (!live || live.confirmed) return true;
     answerReal(false);
+    // The map's first-write confirmation would be inert behind Town Hall.
+    const fromHall = details.open && details.contains(starButton);
+    if (fromHall) details.close();
     realText.textContent = `This will ${what} in ${live.repo} on GitHub. It is not a simulation: the change is real and everyone watching the repository sees it.`;
     realReturn = doc.activeElement; realBox.hidden = false;
     realNo.focus({ preventScroll: true });
-    return new Promise(resolve => { realAnswer = resolve; });
+    const confirmed = await new Promise(resolve => { realAnswer = resolve; });
+    if (fromHall && active && !destroyed) {
+      showDetails(model.branch);
+      starButton.focus({ preventScroll: true });
+    }
+    return confirmed;
   }
   /** Confirms, then sends a write action; resolves the server's result, or null when the player called it off. */
   async function writeLive(what, action) {
@@ -248,7 +255,7 @@ function view(container, input, options = {}) {
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
-    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, title, stats), bar),
+    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
     h("div", { class: "ccity-foot" }, legend, ticker), tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = live?.tasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
@@ -275,7 +282,7 @@ function view(container, input, options = {}) {
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
-  let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null;
+  let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -562,13 +569,12 @@ function view(container, input, options = {}) {
     }
     const still = reducedMotion();
     for (const entity of model.entities) {
-      if (entity.kind === "hall") continue;
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       addBuilding(entity, lot, t0, c);
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
-      const hgt = heightOf(entity), r = 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
+      const hgt = heightOf(entity), r = entity.kind === "hall" ? 0.82 : 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
       const x0 = lot.x - r, x1 = lot.x + r, z0 = lot.z - r, z1 = lot.z + r, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
@@ -587,7 +593,6 @@ function view(container, input, options = {}) {
     boat = releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
-      if (e.kind === "hall") continue;
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
       if (sign && e.kind !== "agent") {
@@ -612,8 +617,8 @@ function view(container, input, options = {}) {
       box(dynAlpha, glow.x - r, 0, glow.z - r, glow.x + r, 0.2 + 2.6 * Math.sin(Math.min(1, glow.p * 2) * Math.PI / 2) * fade, glow.z + r, c(T.accent, 0.4 * fade, 1), ALWAYS);
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
-      if (!id || id === HALL || !plan.lots.has(id)) continue;
-      const lot = lotOf(id), r = (lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
+      if (!id || !plan.lots.has(id)) continue;
+      const lot = lotOf(id), r = (id === HALL ? 1 : lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - r, lot.z - r, lot.x + r, lot.z - r + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
@@ -949,11 +954,15 @@ function view(container, input, options = {}) {
     }
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, 0.8]], 0.68, 0.31);
     for (const e of model.entities) {
-      if (e.kind === "hall") continue;
       const spans = spansOf(e);
       if (e.kind === "agent") spans[0][1] += 0.35;
       const lot = lotOf(e.id);
-      if (e.kind === "dependency") {
+      if (e.kind === "hall") {
+        const sign = project(b, lot.x, signHeight(e), lot.z);
+        if (Math.hypot(sign.x - x, sign.y - y) <= Math.max(10, camera.k * 0.23)) return e.id;
+        consider(lot, [[0, 0.88]], 0.82, 0.82);
+        consider(lot, [[0.88, heightOf(e)]], 0.32, 0.32);
+      } else if (e.kind === "dependency") {
         const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
         consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
       } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
@@ -972,7 +981,7 @@ function view(container, input, options = {}) {
   function describe(e) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
-    if (e.kind === "hall") return `Default branch ${e.label}: ${stateText(e)}`;
+    if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
@@ -1051,6 +1060,7 @@ function view(container, input, options = {}) {
     const focused = stats.contains(doc.activeElement) ? doc.activeElement.dataset.pick : null;
     const pools = VITALS.queues.items();
     const items = [
+      ...(liveChip ? [liveChip] : []),
       chip("issue-opened", hex(T.open), s.openIssues, "open issues", "", "issues"),
       chip("git-pull-request", hex(T.open), s.openPulls + s.drafts, `PRs${s.drafts ? ` (${s.drafts} draft)` : ""}`, "", "pulls"),
       chip("git-merge", hex(T.done), s.merged, "merged", "", "merged"),
@@ -1072,11 +1082,13 @@ function view(container, input, options = {}) {
     if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
   }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
-  let simulatedStar = null, starring = false;
+  let simulatedStar = null, starring = false, refreshHallDetails = null;
+  const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
   function refreshStars() {
+    starButton.hidden = model.stars == null;
     if (model.stars == null) return;
     const starred = live ? live.starred : simulatedStar === model.name;
-    const count = model.stars + (!live && starred ? 1 : 0);
+    const count = starCount();
     const label = count === 1 ? "Star" : "Stars";
     const total = `${count.toLocaleString()} ${label.toLowerCase()}`;
     const action = starred ? "Unstar" : "Star";
@@ -1099,23 +1111,21 @@ function view(container, input, options = {}) {
     try {
       const result = await writeLive(starred ? "add your star" : "remove your star", { type: "repo.star", starred });
       if (result) announceText(`${starred ? "Starred" : "Unstarred"} ${live.repo} on GitHub.`);
-    } catch (err) { announceText(`GitHub said no: ${err.message}`); }
-    finally { starring = false; refreshStars(); }
+    } catch (err) {
+      announceText(`GitHub said no: ${err.message}`);
+      if (details.contains(starButton)) details.querySelector("[role=status]").textContent = info.textContent;
+    } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
-    const T = theme || readTheme(), s = summarize(model), hall = model.branch;
-    const starFocused = doc.activeElement === starButton;
+    const T = theme || readTheme(), s = summarize(model);
     refreshStars();
-    title.replaceChildren(h("span", {}, model.name),
-      ...(model.stars != null ? [starButton] : []),
-      ...(liveChip ? [liveChip, budgetAlert] : []),
-      h("span", { class: "ccity-pill", style: `color:var(--city-${hall.state === "success" ? "ok" : hall.state === "failure" ? "fail" : hall.state === "running" ? "run" : "idle"},${hex(stateColor(hall))})` },
-        `${hall.label} ${{ success: "\u2713", failure: "!", running: "\u25CF", pending: "\u25CB" }[hall.state]} ${STATE_TEXT[hall.state]}`));
-    if (starFocused) starButton.focus({ preventScroll: true });
+    if (details.open) refreshHallDetails?.();
+    if (hovered === HALL && tooltipTarget === canvas) showTooltip(HALL, tooltipPoint);
     refreshStats(T, s);
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
+      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], "Town Hall: default-branch CI (click for repository stars and details)"),
       row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`),
       row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order"),
       row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"),
@@ -1133,7 +1143,7 @@ function view(container, input, options = {}) {
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
-    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
+    const groups = [["hall", "Town Hall"], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
@@ -1163,7 +1173,8 @@ function view(container, input, options = {}) {
   function itemFields(e) {
     const fields = [];
     if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", stateText(e)]);
+    else if (e.kind === "hall") fields.push(["Default branch", e.label], ["CI", stateText(e)]);
+    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" ? "Status" : "State", stateText(e)]);
     if (e.kind === "deployment") {
       fields.push(["Environment", e.environment]);
       if (links && e.url) fields.push(["Site", new URL(e.url).host]);
@@ -1241,6 +1252,7 @@ function view(container, input, options = {}) {
       ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 }, h("summary", {}, octicon("file-code", "currentColor"), f.path), h("pre", {}, f.content || "(empty)"))));
   }
   function itemRef(e) {
+    if (e.kind === "hall") return e.label;
     if (e.kind === "memory") return e.branch;
     if (e.ref) return e.ref;
     // A workflow may have its latest run's URL but no run number in the feed.
@@ -1279,18 +1291,27 @@ function view(container, input, options = {}) {
   }
   function showDetails(e) {
     hideTooltip();
+    refreshHallDetails = null;
     const title = itemTitle(`${tooltip.id}-title`);
-    title.render(e);
+    title.render(e, e.kind === "hall" ? model.name : e.label);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
+      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.kind === "hall" ? "Town Hall" : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
       title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
       ...(e.kind === "release" && e.notes ? [h("h3", {}, "Release notes"), h("p", {}, e.notes)] : []),
       ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
+    if (e.kind === "hall") {
+      details.append(starButton);
+      refreshHallDetails = () => {
+        title.render(model.branch, model.name);
+        details.querySelector(".ccity-details-bar .ccity-oct").replaceWith(pickIcon(model.branch));
+        details.querySelector("dl").replaceWith(fieldList(itemFields(model.branch)));
+      };
+    }
     if (canStartSession(e)) {
       const start = h("button", { type: "button", class: "ccity-session" }, "New session");
       start.addEventListener("click", () => {
@@ -1309,17 +1330,20 @@ function view(container, input, options = {}) {
     const e = id && model.byId.get(id);
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
-    tooltipTarget = target; target.setAttribute("aria-describedby", tooltip.id);
+    tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     const fields = itemFields(e);
+    if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
-    else if (e.ref || (gh && !gh.site)) fields.push(["GitHub", e.ref || (e.kind === "hall" && model.repo ? `${model.repo} @ ${e.label}` : gh.exact ? "linked" : gh.text)]);
+    else if (e.kind !== "hall" && (e.ref || (gh && !gh.site))) fields.push(["GitHub", e.ref || (gh.exact ? "linked" : gh.text)]);
     // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    tooltip.replaceChildren(h("p", {}, e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`), h("strong", {}, e.kind === "person" ? who(e.avatar) : e.label),
+    const kind = e.kind === "hall" ? "Town Hall" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
+    const hint = e.kind === "hall" ? "Click" : `${MOD}-click`;
+    tooltip.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${MOD}-click for details${gh ? ` \u00B7 ${selected === e.id ? "O" : "Select then O"} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint} for details${gh ? ` \u00B7 ${selected === e.id ? "O" : "Select then O"} \u2197 ${short(where, 48)}` : ""}`));
     tooltip.hidden = false;
     const rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const x = (point.x - rect.left) * sx, y = (point.y - rect.top) * sy;
@@ -1431,7 +1455,7 @@ function view(container, input, options = {}) {
     return bands[0].w >= 48 && bands[0].h >= 48 ? bands[0] : centre;
   }
   function step(delta) {
-    const order = [...model.entities.filter(e => e.kind !== "hall").map(e => e.id), ...model.people.map(p => p.id)];
+    const order = [...model.entities.map(e => e.id), ...model.people.map(p => p.id)];
     if (!order.length) return;
     const i = selected ? order.indexOf(selected) : -1;
     select(order[((i + delta) % order.length + order.length) % order.length], true);
@@ -1665,7 +1689,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {

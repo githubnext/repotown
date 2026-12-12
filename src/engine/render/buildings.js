@@ -124,6 +124,30 @@ const ALWAYS = -1000;
 
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
+  // The central block faces four streets, so the colonnade and clock repeat on every side.
+  hall({ T, solid: g, c }, e, { x, z }, t0) {
+    const stone = c(mix(T.building, T.light ? T.bg : T.fg, 0.78)), trim = c(T.roof);
+    const recess = c(mix(T.building, T.light ? T.fg : T.bg, 0.72)), copper = c(mix(T.accent, T.roof, 0.28));
+    const tier = (r, bottom, top, color) => box(g, x - r, bottom, z - r, x + r, top, z + r, color, t0);
+    tier(0.91, 0.01, 0.08, trim);
+    tier(0.82, 0.08, 0.16, stone);
+    tier(0.55, 0.16, 0.78, recess);
+    tier(0.76, 0.78, 0.88, stone);
+    pyramid(g, x, z, 0.82, 0.88, 1.22, copper, t0);
+    tier(0.25, 1.1, 1.54, trim);
+    pyramid(g, x, z, 0.32, 1.54, heightOf(e), copper, t0);
+    for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      const at = (u, y, depth) => [x + u * dz + depth * dx, y, z - u * dx + depth * dz];
+      const panel = (r, bottom, top, depth, color) => quad(g, at(-r, bottom, depth), at(r, bottom, depth),
+        at(r, top, depth), at(-r, top, depth), color, t0);
+      for (const offset of [-0.67, -0.34, 0.34]) beam(g, at(offset, 0.16, 0.67), at(offset, 0.78, 0.67), 0.11, stone, t0);
+      panel(0.22, 0.16, 0.64, 0.56, stone);
+      panel(0.16, 0.16, 0.58, 0.57, copper);
+      panel(0.15, 1.17, 1.47, 0.26, stone);
+      beam(g, at(0, 1.43, 0.27), at(0, 1.32, 0.27), 0.03, recess, t0);
+      beam(g, at(0, 1.32, 0.27), at(0.09, 1.32, 0.27), 0.03, recess, t0);
+    }
+  },
   // An issue is a zoned plot: planned work, nothing built yet. Seen from above, the plot is its Octicon laid out on the
   // ground (a ring around a dot, a check mark or a slash for not planned). Survey stakes mark an open
   // plot's corners; once assigned, cones and a site trailer show someone is on it.
