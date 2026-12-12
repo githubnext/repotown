@@ -60,6 +60,39 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
     added: ["5.8k Starred", "true", 5802], removed: ["5.8k Stars", "false", 5801], failed: ["5.8k Stars", "GitHub said no: Star refused"] });
 });
 
+cityTest("the repository tile updates stars and default-branch CI in the fallback list", async ({ evaluate }) => {
+  const states = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
+    const tile = v.el.querySelector(".ccity-sr .ccity-repo-tile");
+    const states = ["pending", "running", "failure", "success"].map((status, stars) => {
+      v.update({ name: "octo/repo", stars, branch: { name: "Release", status } });
+      return [tile.querySelector(".ccity-stars").textContent, tile.querySelector(".ccity-ci").getAttribute("aria-label")];
+    });
+    v.destroy(); box.remove();
+    return states;
+  })()`);
+  assert.deepEqual(states, [["0 Stars", "CI pending on Release"], ["1 Star", "CI running on Release"],
+    ["2 Stars", "CI failing on Release"], ["3 Stars", "CI passing on Release"]]);
+});
+
+cityTest("repository status stays on the plaza, not in the top HUD", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, tile = v.el.querySelector(".ccity-map > .ccity-repo-tile");
+    const anchored = () => {
+      const plaza = v.locate("branch"), rect = tile.getBoundingClientRect(), map = v.el.querySelector(".ccity-map").getBoundingClientRect();
+      return Math.abs(rect.left + rect.width / 2 - map.left - plaza.x) < 1 && Math.abs(rect.bottom - map.top - plaza.y) < 1;
+    };
+    const before = anchored();
+    v.rotate(); v.zoom(1.2); await frames2();
+    const star = tile.querySelector(".ccity-stars");
+    star.click();
+    return [before, anchored(), !!v.el.querySelector(".ccity-hud :is(.ccity-title,.ccity-stars,.ccity-ci)"),
+      tile.querySelector("strong").textContent, star.getAttribute("aria-pressed"), tile.querySelector(".ccity-ci").textContent];
+  })()`);
+  assert.deepEqual(result, [true, true, false, "octo-org/hello-city", "true", "CI passing"]);
+});
+
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
   const budget = await evaluate(`(() => {
     const box = document.createElement("div"); document.body.append(box);
@@ -87,7 +120,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
     const counts = [0, 1, 999, 5801, 1200000, undefined].map(stars => {
       v.update({ name: "octo/repo", stars });
-      const badge = v.el.querySelector(".ccity-title .ccity-stars");
+      const badge = v.el.querySelector(".ccity-repo-tile .ccity-stars");
       return badge && badge.textContent;
     });
     v.update({ name: "octo/repo", stars: 0 });
@@ -101,12 +134,6 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     return counts;
   })()`);
   assert.deepEqual(stars, ["0 Stars", "1 Star", "999 Stars", "5.8k Stars", "1.2M Stars", null, "1 Starred", "0 Stars"]);
-
-  const [starStyle, pullStyle] = await evaluate(`[".ccity-stars", "[data-pick=pulls]"].map(selector => {
-    const chip = town.viewer.el.querySelector(selector), style = getComputedStyle(chip);
-    return [style.height, style.borderRadius, style.padding, style.font, style.textTransform, style.color, getComputedStyle(chip.querySelector("b")).font];
-  })`);
-  assert.deepEqual(starStyle, pullStyle, "the star count matches the other HUD labels");
 
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,

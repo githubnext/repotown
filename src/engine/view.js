@@ -66,7 +66,7 @@ function view(container, input, options = {}) {
   // Keep native Shift-click, middle-click and context menus; plain clicks select and Ctrl/Cmd-click inspects.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
-  const title = h("div", { class: "ccity-title" });
+  const repoTile = h("div", { class: "ccity-repo-tile", role: "group", "aria-label": "Repository" });
   const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar", "aria-label": "City camera" });
   // Links back to GitHub: the selected building's issue, pull request or run, else the repository.
@@ -186,7 +186,7 @@ function view(container, input, options = {}) {
     onClose: () => schedule(),
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
-  const liveChip = live ? h("span", { class: "ccity-pill ccity-live" }) : null;
+  const liveChip = live ? h("span", { class: "ccity-pill ccity-live", role: "listitem" }) : null;
   const budgetAlert = live ? h("span", { class: "ccity-pill ccity-budget", role: "alert" }) : null;
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
@@ -247,8 +247,8 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
-  const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
-    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, title, stats), bar),
+  const map = h("div", { class: "ccity-map" }, cover, labels, repoTile, buildMenu, pickMenu,
+    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
     h("div", { class: "ccity-foot" }, legend, ticker), tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = live?.tasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
@@ -737,6 +737,9 @@ function view(container, input, options = {}) {
     buildDynamic(simTime, still);
     const b = basis();
     if (gl) {
+      const plaza = project(b, 0, 0, 0);
+      repoTile.style.transform = `translate(${Math.round(plaza.x)}px,${Math.round(plaza.y)}px) translate(-50%,-100%)`;
+      repoTile.classList.toggle("ccity-compact", camera.k < 22);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
@@ -1051,6 +1054,7 @@ function view(container, input, options = {}) {
     const focused = stats.contains(doc.activeElement) ? doc.activeElement.dataset.pick : null;
     const pools = VITALS.queues.items();
     const items = [
+      ...(liveChip ? [liveChip] : []),
       chip("issue-opened", hex(T.open), s.openIssues, "open issues", "", "issues"),
       chip("git-pull-request", hex(T.open), s.openPulls + s.drafts, `PRs${s.drafts ? ` (${s.drafts} draft)` : ""}`, "", "pulls"),
       chip("git-merge", hex(T.done), s.merged, "merged", "", "merged"),
@@ -1085,7 +1089,7 @@ function view(container, input, options = {}) {
     starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
     starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
     starButton.setAttribute("aria-label", starButton.title);
-    starButton.replaceChildren(octicon("star-fill", "currentColor"), h("b", {}, STAR_COUNT.format(count).replace("K", "k")), starred ? " Starred" : ` ${label}`);
+    starButton.replaceChildren(octicon("star-fill", "currentColor"), h("b", {}, STAR_COUNT.format(count).replace("K", "k")), h("span", {}, starred ? " Starred" : ` ${label}`));
   }
   on(starButton, "click", async () => {
     if (starring || starButton.disabled || model.stars == null) return;
@@ -1104,14 +1108,15 @@ function view(container, input, options = {}) {
   });
   function refreshHud() {
     const T = theme || readTheme(), s = summarize(model), hall = model.branch;
+    const [ciIcon, ciTone] = SIGNS[`run:${hall.state === "pending" ? "queued" : hall.state}`];
+    const ciLabel = `CI ${stateText(hall)} on ${hall.label}`;
     const starFocused = doc.activeElement === starButton;
     refreshStars();
-    title.replaceChildren(h("span", {}, model.name),
-      ...(model.stars != null ? [starButton] : []),
-      ...(liveChip ? [liveChip, budgetAlert] : []),
-      h("span", { class: "ccity-pill", style: `color:var(--city-${hall.state === "success" ? "ok" : hall.state === "failure" ? "fail" : hall.state === "running" ? "run" : "idle"},${hex(stateColor(hall))})` },
-        `${hall.label} ${{ success: "\u2713", failure: "!", running: "\u25CF", pending: "\u25CB" }[hall.state]} ${STATE_TEXT[hall.state]}`));
-    if (starFocused) starButton.focus({ preventScroll: true });
+    const split = model.name.lastIndexOf("/") + 1;
+    const ci = h("span", { class: "ccity-ci", role: "img", title: ciLabel, "aria-label": ciLabel },
+      octicon(ciIcon, hex(T[ciTone])), h("b", {}, "CI", h("span", {}, ` ${stateText(hall)}`)));
+    repoTile.replaceChildren(h("strong", { title: model.name }, h("span", {}, model.name.slice(0, split)), model.name.slice(split)),
+      h("div", {}, ...(model.stars != null ? [starButton] : []), ci));
     refreshStats(T, s);
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
@@ -1134,7 +1139,7 @@ function view(container, input, options = {}) {
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
     const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
-    list.replaceChildren(...groups.flatMap(([kind, heading]) => {
+    list.replaceChildren(...(!gl ? [repoTile] : []), ...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
       return [h("h3", {}, heading), ...items.map(e => {
@@ -1145,6 +1150,7 @@ function view(container, input, options = {}) {
         return b;
       })];
     }));
+    if (starFocused) starButton.focus({ preventScroll: true });
     tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
   }
   function tickTicker(now, still) {

@@ -7,7 +7,7 @@ and a site trailer once assigned), pull requests are distinctive architectural
 constructions, Actions runs are factories, deployments are stadiums,
 releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
-The default branch is metadata, not a building.
+The repository tile in the central plaza shows the repository name, stars and default-branch CI.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
@@ -308,13 +308,19 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 }
 ```
 
-The **Stars** button shows the count before its label, like the other HUD
-counters. Hover over an abbreviated count (for example, `5.8k`) for the exact
-number. The HUD shows `0` for zero stars and hides the button when
+The repository tile moves with the central plaza as you pan and rotate.
+Without WebGL, it appears in the building list. Hover over an abbreviated
+star count (for example, `5.8k`) for the exact number. The tile shows `0` for zero stars and hides the button when
 the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
+
+The **CI** badge shows `branch.status`: passing, failing, running or pending.
+Hover over it for the default branch name. For public and live repositories, it uses the
+newest run of each non-agentic workflow on that branch in the current poll.
+A newer pull request run can appear in the factory without changing the badge.
+If there are no matching runs or all were cancelled, CI shows pending.
 
 #### Deployment stadiums
 
@@ -1721,7 +1727,7 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   newest runs set the town hall.
 - Every issue, pull request, run, agent factory and the branch link to their
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
-  the title shows the mode and the local time of the last poll.
+  the vital signs shows the mode and the local time of the last poll.
 - Nothing is simulated: workflows never fire and assigned issues summon no
   coding agent. Building on lots is off. People still walk.
 - Clicking an agent factory or an Actions run opens its crafting table. With
