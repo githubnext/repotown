@@ -963,9 +963,9 @@ Keyboard, once the map has focus:
 
 | Key | Action |
 | --- | --- |
-| `+` / `-` | Zoom |
+| `+` / `-` | Zoom in / out (plus and minus in the camera toolbar) |
 | `0` | Fit |
-| `R` | Rotate |
+| `Shift+R` / `R` | Rotate left / right (curved arrows in the camera toolbar) |
 | `[` / `]` | Step through buildings |
 | `O` | Open the selection on GitHub |
 | `P` | Pause |

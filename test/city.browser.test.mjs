@@ -88,6 +88,17 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   await new Promise(r => setTimeout(r, 500));
 
   const before = await evaluate(`town.viewer.camera().yaw`);
+  const [rotateLeft, rotateRight, minus, plus] = await evaluate(`["Rotate left", "Rotate right", "Zoom out", "Zoom in"].map(label => {
+    const button = town.viewer.el.querySelector('.ccity-bar button[aria-label^="' + label + '"]');
+    const { width, height } = button.querySelector("path").getBoundingClientRect();
+    button.click();
+    const { yaw, zoom } = town.viewer.camera();
+    return { width, height, yaw, zoom };
+  })`);
+  assert.ok([rotateLeft, rotateRight, minus, plus].every(icon => icon.width >= 14), "camera icons span at least 14px before stroke");
+  assert.ok([rotateLeft, rotateRight, plus].every(icon => icon.height >= 14));
+  assert.deepEqual([rotateLeft.yaw, rotateRight.yaw], [before - 90, before]);
+  assert.ok(minus.zoom < rotateRight.zoom && plus.zoom > minus.zoom);
   await evaluate(`town.viewer.rotate(1)`);
   assert.equal(await evaluate(`town.viewer.camera().yaw`), before + 90);
 
