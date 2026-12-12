@@ -71,11 +71,11 @@ window.citySim = citySim;
   }
   document.querySelector("#open-settings").addEventListener("click", openSettings);
   const revision = RepoTown.commit || RepoTown.release?.tag;
-  if (revision) {
-    const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
-    source.href += `/commit/${revision}`;
-    source.title = `Open RepoTown commit ${revision} on GitHub`;
-  }
+  const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
+  source.href = `https://github.com/githubnext/repotown${revision ? `/commit/${revision}` : ""}`;
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  if (revision) source.title = `Open RepoTown commit ${revision} on GitHub`;
   function failed(error) {
     trace.hidden = false;
     output.setAttribute("role", "alert");
