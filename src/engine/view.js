@@ -222,7 +222,7 @@ function view(container, input, options = {}) {
     h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, title, stats), bar),
     h("div", { class: "ccity-foot" }, legend, ticker), tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = live?.tasks ? taskDialog(h, live, (id, source) => {
-    if (source && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
+    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
@@ -1113,7 +1113,7 @@ function view(container, input, options = {}) {
     return fields;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  const canStartSession = e => chat && (e?.kind === "issue" || e?.kind === "pull");
+  const canStartSession = e => chat && ["issue", "pull", "dependency"].includes(e?.kind);
   // A repo-memory branch's content pane: each file, the first open, its text as written (never parsed or run).
   function memoryFiles(e) {
     if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
@@ -1511,6 +1511,13 @@ function view(container, input, options = {}) {
     // A data center has nothing to edit: clicking it opens its content pane.
     if (e?.kind === "memory") { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
+    if (e?.kind === "dependency") {
+      closePick(false); editor?.close();
+      if (!chat) { showDetails(e); return true; }
+      const lot = nearestLot(plan.lots.get(e.id));
+      if (!lot) { announceText("No empty lot available."); return true; }
+      return chat.open(lot, null, e);
+    }
     if (canStartSession(e)) { closePick(false); editor?.close(); showDetails(e); return true; }
     const crafted = e?.kind === "agent" && agentTable || e?.kind === "run" && actionsTable || e?.kind === "queue" && queueTable;
     if (crafted || e?.kind === "issue" && editingIssues) closePick(false);

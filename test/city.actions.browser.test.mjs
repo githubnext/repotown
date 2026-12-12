@@ -129,7 +129,8 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   const session = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
     const data = { name: "octo/live", issues: [{ id: "i", number: 7, title: "Fix it" }],
-      pulls: [{ id: "p", number: 9, title: "Review it" }] };
+      pulls: [{ id: "p", number: 9, title: "Review it" }],
+      dependencies: [{ id: "lodash", name: "lodash", number: 12, ecosystem: "npm", version: "4.17.20", latest: "4.17.21", severity: "high" }] };
     let refresh;
     const starts = [];
     const live = { mode: "read", repo: data.name, data, version: 1, tasks: [], act() {}, start() {}, stop() {},
@@ -137,14 +138,23 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       async task(action) {
         if (action.type === "conversation") return { messages: [] };
         starts.push(action);
-        live.lots = { lab: action.lot };
-        live.tasks.push({ id: "lab", label: "Queued" });
-        live.data = { ...data, agents: [{ id: "lab", name: "R&D", engine: "copilot", lab: true }] };
+        const id = starts.length === 1 ? "dep-task" : "lab";
+        live.lots = { ...live.lots, [id]: action.lot };
+        live.tasks.push({ id, label: "Queued" });
+        live.data = { ...data, agents: live.tasks.map(task => ({ id: task.id, name: "R&D", engine: "copilot", lab: true })) };
         live.version++; refresh();
-        return { id: "lab" };
+        return { id };
       } };
     const v = RepoTown.view(box, null, { live, sound: false });
     const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    box.querySelector('.ccity-sr [data-id="lodash"]').click();
+    const dependency = { open: chat.open, prompt: prompt.value, context: chat.querySelector(".ccity-task-context").textContent,
+      alertLink: chat.querySelector(".ccity-task-context a")?.href };
+    chat.querySelector("button[type=submit]").click();
+    await frames2();
+    const dependencyStart = starts[0];
+    const dependencyCourier = v.world.npcs.some(n => n.carrying?.output === "session");
+    chat.close();
     const open = id => {
       box.querySelector('.ccity-sr [data-id="' + id + '"]').click();
       box.querySelector("dialog[open] .ccity-session").click();
@@ -165,16 +175,27 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     const lab = v.model.byId.get("lab")?.lab;
     v.destroy(); box.remove();
-    return { issue, pull, before, starts, during, lab };
+    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.equal(session.dependency.open, true);
+  assert.match(session.dependency.prompt, /Fix the Dependabot security alert for lodash in octo\/live\./);
+  assert.match(session.dependency.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
+  assert.match(session.dependency.prompt, /Package ecosystem: npm\nCurrent version: 4\.17\.20\nLatest reported version: 4\.17\.21\nSeverity: high/);
+  assert.match(session.dependency.context, /Dependabot alert: lodash/);
+  assert.match(session.dependency.context, /Current version: 4\.17\.20/);
+  assert.equal(session.dependency.alertLink, "https://github.com/octo/live/security/dependabot/12");
+  assert.equal(session.dependencyStart.type, "start");
+  assert.match(session.dependencyStart.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
+  assert.ok(Number.isInteger(session.dependencyStart.lot.slot));
+  assert.equal(session.dependencyCourier, false, "dependency tasks do not try to deliver a session courier from a dependency");
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
-  assert.equal(session.before, 0);
-  assert.equal(session.starts.length, 1);
-  assert.equal(session.starts[0].type, "start");
-  assert.equal(session.starts[0].prompt, `${session.pull} Check CI.`);
-  assert.ok(Number.isInteger(session.starts[0].lot.slot));
+  assert.equal(session.before, 1);
+  assert.equal(session.starts.length, 2);
+  assert.equal(session.starts[1].type, "start");
+  assert.equal(session.starts[1].prompt, `${session.pull} Check CI.`);
+  assert.ok(Number.isInteger(session.starts[1].lot.slot));
   assert.deepEqual(session.during, { from: "p", to: "lab", visible: false, reserved: true, chat: false, afterPoll: false });
   assert.equal(session.lab, true);
 
