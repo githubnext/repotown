@@ -1264,7 +1264,7 @@ select its item and centre the view on it. Hover a dot to see its tooltip;
 the caption under the map then names it, or names the district under the
 pointer. With nothing hovered, the caption summarizes the layer. The wheel
 zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
-than 720 × 480 px leave the minimap out so it never covers the city.
+than 560 × 420 px leave the minimap out so it never covers the city.
 
 ### Debugging
 

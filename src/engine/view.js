@@ -1935,7 +1935,7 @@ function view(container, input, options = {}) {
     ratio = Math.min(2, win.devicePixelRatio || 1);
     for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
-    if (minimap) minimap.el.hidden = width < 720 || height < 480;
+    if (minimap) minimap.el.hidden = width < 560 || height < 420;
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
