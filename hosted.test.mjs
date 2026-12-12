@@ -59,9 +59,9 @@ test("hosted mode is explicit, fails closed and never exposes local capabilities
   assert.equal(parseCLI(["--hosted", "--hosted-url", origin, "--hosted-host", "127.0.0.1", "--city"]).hosted.host, "127.0.0.1");
   assert.throws(() => parseCLI(["--hosted"]), /requires --hosted-url/);
   assert.throws(() => parseCLI(["--hosted-url", origin]), /requires --hosted/);
-  for (const flags of [["--room"], ["--city-read"], ["--city-write"], ["--city-tasks"]])
+  for (const flags of [["--room"], ["--city-read"], ["--city-write"], ["--city-tasks"], ["--multiplayer"], ["--multiplayer-port", "0"]])
     assert.throws(() => parseCLI(["--hosted", "--hosted-url", origin, ...flags]), /cannot be combined/);
-  for (const extra of [{ city: {} }, { room: {} }])
+  for (const extra of [{ city: {} }, { room: {} }, { multiplayer: {} }])
     await assert.rejects(startPreview({ hosted: { url: origin }, ...extra }), /cannot be combined/);
   for (const url of ["http://town.example", "https://town.example/path", "https://user:pass@town.example", "https://town.example/?q=1", "https://town.example/#x", "https://town.example:0", "invalid"])
     assert.throws(() => createHostedAuth({ url }, env), /must be an HTTPS origin/);

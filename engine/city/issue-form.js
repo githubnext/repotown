@@ -12,7 +12,7 @@ const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copil
 let forms = 0;
 
 /**
- * Creates the permit form. env: { h, octicon, world, links (false hides the GitHub link), onFile(id, issue),
+ * Creates the permit form. env: { h, octicon, world, tableHeader, links (false hides the GitHub link), onFile(id, issue),
  * onEdit(id, issue, changed), onOpen(), onClose(), assignees, labels, submit }. Returns { el, open(target, lot),
  * edit(id), close(), refresh(), isOpen, editing }. Editing needs world.editIssue or submit. assignees ([[id, name]])
  * replaces the assignee chips. labels() returns the label stickers to offer instead of the default ones, as
@@ -26,9 +26,9 @@ function createIssueForm(env) {
   let draft = suggestIssue(null), lot = null, returnFocus = null, error = "", editing = null, busy = false;
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
-  const heading = h("h2", { id: `ccity-is-title-${n}` }, "File an issue");
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
+  const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
   const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(MAX_TITLE), required: "", autocomplete: "off", placeholder: "What needs doing?" });
   const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
   const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
@@ -46,8 +46,7 @@ function createIssueForm(env) {
     stateField,
     status,
     h("div", { class: "ccity-is-actions" }, github, cancel, submit));
-  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": heading.id, hidden: true },
-    h("div", { class: "ccity-wf-head" }, h("div", {}, heading, about), close), form);
+  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
 
   const chip = (text, pressed, color, onClick) => {
     const b = h("button", { type: "button", class: "ccity-is-chip", "aria-pressed": String(pressed) },
@@ -59,9 +58,9 @@ function createIssueForm(env) {
     const model = world.model, target = draft.about ? model.byId.get(draft.about) : null, issue = editing && model.byId.get(editing);
     const where = lot ? "on the lot you picked" : "in the issues district";
     const named = e => `${e.label}${e.ref ? ` (${e.ref})` : ""}`;
-    heading.textContent = issue ? "Edit issue" : "File an issue";
+    header.render(issue, issue ? "Edit issue" : "File an issue");
     close.setAttribute("aria-label", issue ? "Cancel the edit (Escape)" : "Cancel the issue (Escape)");
-    about.textContent = issue ? `${issue.ref || "Zoned plot"}${target ? `, about ${named(target)}` : ""}`
+    about.textContent = issue ? (target ? `About: ${named(target)}` : "Zoned plot")
       : target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     stateField.hidden = !issue;
@@ -75,9 +74,10 @@ function createIssueForm(env) {
     people.replaceChildren(...who.map(([id, text]) => chip(text, draft.assignee === id, "", () => { draft.assignee = id; })));
     status.textContent = busy ? "Saving on GitHub\u2026" : error;
     submit.disabled = busy;
-    const url = env.links === false ? "" : issue ? issue.url : newIssueUrl(model, { ...draft, title: title.value.trim() });
+    const url = env.links === false || issue ? "" : newIssueUrl(model, { ...draft, title: title.value.trim() });
     github.hidden = !url;
     if (url) github.href = url;
+    else github.removeAttribute("href");
     if (focusText) [...el.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === focusText && b.isConnected)?.focus({ preventScroll: true });
   }
 

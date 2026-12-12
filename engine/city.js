@@ -1251,11 +1251,10 @@ const AGENT = {
 
 /**
  * env: { h, octicon(name, color), tone(name) => css colour, world, branch() => name, onChange(entity), onOpen(entity), onDispatch(ok),
- *   onClose(), readOnly, link(entity) => { url, text, hint, exact } or null }. link(entity) is the head's GitHub link, while the
- *   dialog hides the viewer's toolbar. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
+ *   onClose(), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
  *   actions-table.js). A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
- *   locked settings and an inert result slot; its "Read only" note links the real workflow when link(entity) is exact. A
- *   profile that edits a real file (see live-table.js) also has exporter.kept(entity), the parts of the file kept as
+ *   locked settings and an inert result slot. A profile that edits a real file (see live-table.js) also has
+ *   exporter.kept(entity), the parts of the file kept as
  *   written, and save: { label, title, dirty(entity), run(entity) => promise of a status line } for the Propose button.
  * Returns { el, kind, open(id), close(), cancel() => whether a held block was dropped, refresh(), get id() }.
  */
@@ -1275,16 +1274,14 @@ function createEditor(env, profile = AGENT) {
   const item = (oct, tint) => h("span", { class: "ccity-wf-item", style: `background:${tone(tint)}` }, octicon(oct, "#ffffff"));
   const icon = key => { const { block } = blockOf(key); return item(block[1], block[2]); };
 
-  const heading = h("h2", { id: `ccity-wf-title-${n}` });
   const meta = h("p", { class: "ccity-wf-meta" });
   const closeButton = h("button", { type: "button", class: "ccity-wf-x", "data-act": "close", title: "Close (Escape)", "aria-label": "Close the crafting table (Escape)" }, octicon("x", "currentColor"));
-  const github = h("a", { class: "ccity-wf-gh", target: "_blank", rel: "noopener noreferrer", hidden: true });
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Crafting stations" });
   const status = h("span", { class: "ccity-wf-status", role: "status", "aria-live": "polite" });
   const tip = h("div", { class: "ccity-wf-tip", role: "tooltip", id: `ccity-wf-tip-${n}`, hidden: true });
   const cursor = h("div", { class: "ccity-wf-cursor", "aria-hidden": "true", hidden: true });
-  const source = h("a", { class: "ccity-wf-source", target: "_blank", rel: "noopener noreferrer", hidden: true });
-  const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub"), source) : null;
+  const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub")) : null;
+  const header = env.tableHeader(`ccity-wf-title-${n}`, closeButton, meta, lock);
 
   const field = (key, input, about) => h("label", { class: "ccity-wf-field", title: about }, h("span", { class: "ccity-wf-key" }, `${key}:`), input, h("small", {}, about));
   const settle = patch => { note = ""; if (edit(patch)) render(); };
@@ -1328,10 +1325,9 @@ function createEditor(env, profile = AGENT) {
       : st.id === "recipes" ? [h("p", { class: "ccity-wf-hint" }, profile.recipe.hint), recipeList]
       : st.id === "search" ? [search, h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
-  const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": heading.id, "data-table": profile.kind,
+  const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
     ...(readOnly ? { "data-readonly": "true" } : {}), hidden: true },
-    h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta, ...(lock ? [lock] : [])), h("div", { class: "ccity-wf-head-end" }, github, closeButton)),
-    tabs, ...Object.values(panels), h("div", { class: "ccity-wf-foot" }, status, ...(saveButton ? [saveButton] : [])), tip, cursor);
+    header.el, tabs, ...Object.values(panels), h("div", { class: "ccity-wf-foot" }, status, ...(saveButton ? [saveButton] : [])), tip, cursor);
 
   const entity = () => (id && world.model.byId.get(id)?.kind === profile.kind ? world.model.byId.get(id) : null);
   const station = sid => SHOWN.find(st => st.id === sid);
@@ -1510,20 +1506,14 @@ function createEditor(env, profile = AGENT) {
     if (!e) return;
     const spec = profile.spec(e), doc = el.ownerDocument, focusKey = el.contains(doc.activeElement) ? doc.activeElement.dataset?.key : null;
     jobOf(spec);
-    heading.textContent = e.label;
+    header.render(e);
     meta.replaceChildren(...profile.meta(e, keyed));
     meta.title = profile.metaTitle?.(e) || "";
-    const gh = env.link?.(e), url = gh?.exact ? gh.url : "";
-    // A read-only table's note already links the real workflow.
-    github.hidden = !gh || !!(lock && url);
-    if (!github.hidden) { github.href = gh.url; github.title = gh.hint; github.setAttribute("aria-label", gh.hint); github.replaceChildren(octicon("globe", "currentColor"), `${gh.text} \u2197`); }
-    else github.removeAttribute("href");
     const s = profile.status(world, e.id), counts = profile.counts(spec, s, job);
     tabs.replaceChildren(...SHOWN.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
       "aria-selected": String(tab === st.id), "aria-controls": panels[st.id].id, tabindex: tab === st.id ? "0" : "-1", title: st.title },
     octicon(st.icon, "currentColor"), h("span", {}, st.tab || st.title), ...(counts[st.id] ? [h("span", { class: "ccity-wf-badge" }, String(counts[st.id]))] : []))));
     for (const st of SHOWN) panels[st.id].hidden = st.id !== tab;
-    if (lock) { source.hidden = !url; source.textContent = url ? "Open on GitHub \u2197" : ""; if (url) source.href = url; else source.removeAttribute("href"); }
     const st = station(tab);
     if (st.groups) {
       renderGrid(st, spec);
@@ -2006,7 +1996,8 @@ defs["./index.js"] = function (module, exports, require) {
 // RepoTown public API. Pure data and simulation functions (normalize, layout, route, summarize, defineMap,
 // defineGame, createWorld, defineWorkflow, toMarkdown, toState, defineActions, toYaml, defineEconomy, sampleRun, defineSound, composeBar,
 // cueEvents, definePlaylist; createSound plays them through WebAudio, play replays a history playlist into a viewer)
-// and the networked server and client (createServer, connect, worker, and the room bridge hostRoom and roomEndpoint)
+// and the networked server and client (createServer, connect, worker, joinCity for a shared city without a room, and the
+// room bridge hostRoom and roomEndpoint)
 // run in Node; publicRepo() follows a public repository anonymously and read only, openSaved() and listSaved() keep
 // picked cities in IndexedDB. view() and mount() use browser APIs, and spawn() needs Web Workers.
 // Games are chosen by id (games): built in, or registered by a game file (registerGame);
@@ -2035,6 +2026,7 @@ const { createServer, SERVICE, METHODS } = require("./net/server.js");
 const { connect } = require("./net/client.js");
 const net = require("./net/worker.js");
 const { hostRoom, roomEndpoint } = require("./net/room.js");
+const { joinCity } = require("./net/join.js");
 const { live } = require("./real.js");
 const { publicRepo, fromRest, parseRepo } = require("./github.js");
 const { openSaved, listSaved, dbName } = require("./saved.js");
@@ -2053,7 +2045,7 @@ const api = {
   definePlaylist, play, playlist: Object.freeze({ format: PLAYLIST }),
   defineEconomy, sampleRun, economy: Object.freeze({ cost: COST, value: VALUE, defaults: DEFAULTS, dayLength: DAY, days: DAYS }),
   live, publicRepo, fromRest, parseRepo, openSaved, dbName, listSaved, emptyCity, lotsOf,
-  createServer, connect, spawn: net.spawn, hostRoom, roomEndpoint, worker: net.worker,
+  createServer, connect, spawn: net.spawn, joinCity, hostRoom, roomEndpoint, worker: net.worker,
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
   quality: QUALITY,
   diagnostics, query, advanceTime, queries: QUERIES,
@@ -2081,7 +2073,7 @@ const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copil
 let forms = 0;
 
 /**
- * Creates the permit form. env: { h, octicon, world, links (false hides the GitHub link), onFile(id, issue),
+ * Creates the permit form. env: { h, octicon, world, tableHeader, links (false hides the GitHub link), onFile(id, issue),
  * onEdit(id, issue, changed), onOpen(), onClose(), assignees, labels, submit }. Returns { el, open(target, lot),
  * edit(id), close(), refresh(), isOpen, editing }. Editing needs world.editIssue or submit. assignees ([[id, name]])
  * replaces the assignee chips. labels() returns the label stickers to offer instead of the default ones, as
@@ -2095,9 +2087,9 @@ function createIssueForm(env) {
   let draft = suggestIssue(null), lot = null, returnFocus = null, error = "", editing = null, busy = false;
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
-  const heading = h("h2", { id: `ccity-is-title-${n}` }, "File an issue");
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
+  const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
   const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(MAX_TITLE), required: "", autocomplete: "off", placeholder: "What needs doing?" });
   const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
   const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
@@ -2115,8 +2107,7 @@ function createIssueForm(env) {
     stateField,
     status,
     h("div", { class: "ccity-is-actions" }, github, cancel, submit));
-  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": heading.id, hidden: true },
-    h("div", { class: "ccity-wf-head" }, h("div", {}, heading, about), close), form);
+  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
 
   const chip = (text, pressed, color, onClick) => {
     const b = h("button", { type: "button", class: "ccity-is-chip", "aria-pressed": String(pressed) },
@@ -2128,9 +2119,9 @@ function createIssueForm(env) {
     const model = world.model, target = draft.about ? model.byId.get(draft.about) : null, issue = editing && model.byId.get(editing);
     const where = lot ? "on the lot you picked" : "in the issues district";
     const named = e => `${e.label}${e.ref ? ` (${e.ref})` : ""}`;
-    heading.textContent = issue ? "Edit issue" : "File an issue";
+    header.render(issue, issue ? "Edit issue" : "File an issue");
     close.setAttribute("aria-label", issue ? "Cancel the edit (Escape)" : "Cancel the issue (Escape)");
-    about.textContent = issue ? `${issue.ref || "Zoned plot"}${target ? `, about ${named(target)}` : ""}`
+    about.textContent = issue ? (target ? `About: ${named(target)}` : "Zoned plot")
       : target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     stateField.hidden = !issue;
@@ -2144,9 +2135,10 @@ function createIssueForm(env) {
     people.replaceChildren(...who.map(([id, text]) => chip(text, draft.assignee === id, "", () => { draft.assignee = id; })));
     status.textContent = busy ? "Saving on GitHub\u2026" : error;
     submit.disabled = busy;
-    const url = env.links === false ? "" : issue ? issue.url : newIssueUrl(model, { ...draft, title: title.value.trim() });
+    const url = env.links === false || issue ? "" : newIssueUrl(model, { ...draft, title: title.value.trim() });
     github.hidden = !url;
     if (url) github.href = url;
+    else github.removeAttribute("href");
     if (focusText) [...el.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === focusText && b.isConnected)?.focus({ preventScroll: true });
   }
 
@@ -3380,6 +3372,90 @@ function connect(endpoint, options = {}) {
 }
 
 module.exports = { connect };
+};
+
+defs["./net/join.js"] = function (module, exports, require) {
+// Joins a shared city hosted by `node serve.mjs --multiplayer` (city/multiplayer.mjs) without a room: every player is
+// an equal client replica on one WebSocket. The first message is the join token; the server answers
+// {"hello":{"id","players","invite"}}, then carries City RPC frames both ways plus {"players":n} roster updates.
+// The server binds the connection to the id it assigned, so a player can only read and write as itself.
+"use strict";
+
+const { Code, CityError, frame } = require("./rpc.js");
+const { connect } = require("./client.js");
+
+const HELLO_TIMEOUT = 5000;
+const PATH = "/.repotown/multiplayer/socket";
+
+/**
+ * Joins a shared city. options: token (from the join link), url (the server origin or socket URL, default the page's
+ * origin), WebSocket (default the global), delay (interpolation delay for connect()). Resolves once the replica is
+ * ready with { id, client, invite, players, onPlayers(fn) -> off, close() }; pass client to mount() or view() as world.
+ */
+async function joinCity(options = {}) {
+  const Socket = options.WebSocket ?? globalThis.WebSocket;
+  if (typeof options.token !== "string" || !options.token) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: joinCity needs the join token");
+  if (typeof Socket !== "function") throw new CityError(Code.FAILED_PRECONDITION, "RepoTown: joinCity needs WebSocket");
+  const base = options.url ?? globalThis.location?.href;
+  if (!base) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: joinCity needs the server url");
+  const address = new URL(base);
+  if (address.protocol === "http:" || address.protocol === "https:") address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+  if (address.protocol !== "ws:" && address.protocol !== "wss:") throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: joinCity needs an http(s) or ws(s) url");
+  if (address.pathname !== PATH) address.pathname = PATH;
+  address.search = address.hash = "";
+
+  const ws = new Socket(address.href);
+  const listeners = new Set(), rosters = new Set();
+  let players = 0, ended = false, hello = null;
+  const emit = d => { for (const fn of [...listeners]) fn(d); };
+  const roster = n => { players = n; for (const fn of [...rosters]) { try { fn(n); } catch { /* keep notifying */ } } };
+  const session = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { reject(new CityError(Code.DEADLINE_EXCEEDED, "RepoTown: the shared city did not answer")); ws.close(); }, HELLO_TIMEOUT);
+    ws.onopen = () => ws.send(options.token);
+    ws.onclose = ws.onerror = () => {
+      clearTimeout(timer);
+      if (!hello) return reject(new CityError(Code.UNAVAILABLE, "RepoTown: could not join the shared city"));
+      if (ended) return;
+      ended = true;
+      emit(frame({ k: "fatal", s: { code: Code.UNAVAILABLE, message: "RepoTown: the shared city closed the connection" } }));
+    };
+    ws.onmessage = ({ data }) => {
+      if (typeof data !== "string") return;
+      if (data.startsWith('{"cs":1')) return hello && emit(data);
+      if (!data.startsWith("{")) return; // keepalive
+      let msg;
+      try { msg = JSON.parse(data); } catch { return; }
+      if (!hello && typeof msg?.error === "string") {
+        clearTimeout(timer);
+        hello = false;
+        return reject(new CityError(Code.PERMISSION_DENIED, `RepoTown: ${msg.error.slice(0, 200)}`));
+      }
+      if (!hello && typeof msg?.hello?.id === "string") {
+        clearTimeout(timer);
+        hello = msg.hello;
+        players = Number.isSafeInteger(hello.players) ? hello.players : 1;
+        return resolve(hello);
+      }
+      if (hello && Number.isSafeInteger(msg?.players) && msg.players >= 0) roster(msg.players);
+    };
+  });
+  const endpoint = {
+    post(d) { if (!ended && ws.readyState === 1) ws.send(String(d)); },
+    listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    close() { ended = true; ws.close(); },
+  };
+  const client = connect(endpoint, { id: session.id, delay: options.delay });
+  try { await client.ready; } catch (err) { endpoint.close(); throw err; }
+  const invite = typeof session.invite === "string" && /^https?:\/\//.test(session.invite) ? session.invite : null;
+  return {
+    id: session.id, client, invite,
+    get players() { return players; },
+    onPlayers(fn) { rosters.add(fn); return () => rosters.delete(fn); },
+    close() { client.close(); },
+  };
+}
+
+module.exports = { joinCity, MULTIPLAYER_PATH: PATH };
 };
 
 defs["./net/play.js"] = function (module, exports, require) {
@@ -5078,10 +5154,11 @@ module.exports = { PRODUCERS, QUALITY, SHODDY, defineQuality, sampleHealth };
 defs["./queue-table.js"] = function (module, exports, require) {
 "use strict";
 
-function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChange, onDispatch }) {
+function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, onClose, onChange, onDispatch }) {
   let id = null, selected = null, returnFocus = null, previous = [];
-  const heading = h("h2", {}), count = h("p", { class: "ccity-wf-meta" });
+  const count = h("p", { class: "ccity-wf-meta" });
   const close = h("button", { type: "button", class: "ccity-wf-x", "aria-label": "Close work queue (Escape)" }, octicon("x", "currentColor"));
+  const header = tableHeader(null, close, count);
   const inventory = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Waiting work" });
   const detail = h("div", { class: "ccity-wf-table" });
   const agent = h("select", { "aria-label": "Agent factory" });
@@ -5089,7 +5166,7 @@ function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChan
   const cancel = h("button", { type: "button" }, octicon("x-circle", "currentColor"), "Cancel work");
   const status = h("span", { class: "ccity-wf-status", role: "status" });
   const el = h("div", { class: "ccity-wf ccity-queue", role: "dialog", "aria-modal": "true", "data-table": "queue", hidden: true },
-    h("div", { class: "ccity-wf-head" }, h("div", {}, heading, count), close), inventory, detail,
+    header.el, inventory, detail,
     h("div", { class: "ccity-wf-foot" }, ...(readOnly ? ["Read only"] : [agent, dispatch, cancel]), status));
 
   function review() {
@@ -5107,7 +5184,7 @@ function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChan
     if (!id) return;
     const pool = world.model.byId.get(id);
     if (pool?.kind !== "queue") return api.close();
-    heading.textContent = pool.label;
+    header.render(pool);
     el.setAttribute("aria-label", `Work queue: ${pool.label}`);
     count.textContent = `Work queue · ${pool.count} waiting`;
     const choice = agent.value || pool.agent;
@@ -6645,11 +6722,11 @@ const CSS = `
 .ccity-chat form button[type=submit]{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}.ccity-chat button:disabled{opacity:.55;cursor:not-allowed}.ccity-chat button[hidden]{display:none}
 .ccity-details-bar{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--_cc-muted)}
 .ccity-details-bar [role=status]{margin-left:auto;font-size:12px}
-.ccity-details button{display:inline-grid;place-items:center;vertical-align:middle;padding:0;border:0;border-radius:6px;background:transparent;color:var(--_cc-muted)}
-.ccity-details button .ccity-oct{margin:0;width:17px;height:17px}
+.ccity-details button,.ccity-item-ref button{display:inline-grid;place-items:center;vertical-align:middle;padding:0;border:0;border-radius:6px;background:transparent;color:var(--_cc-muted)}
+.ccity-details button .ccity-oct,.ccity-item-ref button .ccity-oct{margin:0;width:17px;height:17px}
 .ccity-details button.ccity-session{margin-top:16px;padding:6px 12px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-details h2{margin:8px 0 16px;font:600 22px/1.35 var(--sans,system-ui,sans-serif);letter-spacing:-.02em;color:inherit}
-.ccity-details h2 a{text-decoration:none}.ccity-details h2 a:hover{text-decoration:underline}
+.ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}.ccity-item-ref a{text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
 .ccity-details p{white-space:pre-wrap;margin:0 0 18px}
 .ccity-details dl{margin:0;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 16px}
 .ccity-details dt{color:var(--_cc-muted)}.ccity-details dd{margin:0;font-weight:500}
@@ -6662,9 +6739,9 @@ const CSS = `
 .ccity-sr button{display:block;width:100%;text-align:left;margin:2px 0}.ccity-sr h3{margin:4px 6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-wf{--_wf-slot:color-mix(in srgb,var(--_cc-bg) 78%,#000);--_wf-well:color-mix(in srgb,var(--_cc-fg) 5%,var(--_cc-bg));--_wf-hi:color-mix(in srgb,var(--_cc-fg) 22%,transparent);--_wf-lo:color-mix(in srgb,#000 55%,transparent);--_wf-s:clamp(40px,7vmin,56px);position:absolute;z-index:6;top:50%;left:50%;transform:translate(-50%,-50%);width:min(780px,calc(100% - 20px));max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:2px solid #000;border-radius:6px;background:var(--_cc-panel);backdrop-filter:blur(16px);color:var(--_cc-fg);box-shadow:inset 2px 2px 0 var(--_wf-hi),inset -2px -2px 0 var(--_wf-lo),0 0 0 100vmax #0007,0 10px 40px #0008;overflow:auto;font-size:12px}
 .ccity-wf[hidden],.ccity-wf-book[hidden],.ccity-wf-panel[hidden],.ccity-wf-fields[hidden],.ccity-wf-tip[hidden],.ccity-wf-cursor[hidden]{display:none}.ccity-wf h2{margin:0;font-size:15px}.ccity-wf h3,.ccity-wf h4,.ccity-wf-book label{display:block;margin:0 0 6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}.ccity-wf h4{margin-top:8px;font-size:10px}
-.ccity-wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.ccity-wf-meta{margin:2px 0 0;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
+.ccity-wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;overflow-wrap:anywhere}.ccity-wf-meta{margin:2px 0 0;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity .ccity-wf .ccity-wf-x{padding:4px 8px}
-.ccity-wf-head-end{display:flex;align-items:center;gap:8px}.ccity-wf-gh{display:inline-flex;align-items:center;gap:6px;max-width:22ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 11px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);text-decoration:none}.ccity-wf-gh:hover,.ccity-wf-gh:focus-visible{text-decoration:underline}.ccity-wf-gh[hidden]{display:none}.ccity-wf-gh .ccity-oct{flex:none;margin:0}
+.ccity-wf-head-end{display:flex;align-items:center;gap:8px;flex:none;color:var(--_cc-muted)}
 .ccity-wf-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:-12px;padding:0 4px}
 .ccity .ccity-wf [role=tab]{display:inline-flex;align-items:center;gap:5px;padding:6px 8px 10px;border:2px solid #000;border-bottom:0;border-radius:6px 6px 0 0;background:var(--_wf-slot);color:var(--_cc-muted);box-shadow:inset 2px 2px 0 var(--_wf-hi);font:600 10.5px var(--mono,ui-monospace,monospace);cursor:pointer}
 .ccity .ccity-wf [role=tab][aria-selected=true]{position:relative;z-index:1;background:var(--_wf-well);color:var(--_cc-fg);padding-bottom:14px;margin-top:-4px}.ccity-wf [role=tab] .ccity-oct{margin:0;width:14px;height:14px}
@@ -6699,7 +6776,7 @@ const CSS = `
 .ccity .ccity-wf .ccity-wf-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;color:var(--_cc-muted);background:var(--_wf-slot);border:0;border-radius:2px;box-shadow:inset -2px -2px 0 var(--_wf-lo),inset 2px 2px 0 var(--_wf-hi);font:600 11px var(--mono,ui-monospace,monospace);cursor:pointer}.ccity-wf-chip .ccity-wf-item{--_wf-s:24px}
 .ccity .ccity-wf .ccity-wf-chip[aria-pressed=true]{color:var(--_cc-fg);outline:2px solid var(--_cc-accent);outline-offset:-2px}
 .ccity-wf-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ccity-wf-status{color:var(--_cc-muted)}.ccity-wf-foot .ccity-wf-save{margin-left:auto;font-weight:600}.ccity-wf-save:disabled{opacity:.55;cursor:default}.ccity-wf-kept{margin:6px 0}
-.ccity-wf-lock{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 0;color:var(--_cc-muted);font-size:11px}.ccity-wf-lock .ccity-oct{margin:0;width:12px;height:12px}.ccity-wf-source{color:var(--_cc-accent);font-weight:600}.ccity-wf-source[hidden]{display:none}
+.ccity-wf-lock{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 0;color:var(--_cc-muted);font-size:11px}.ccity-wf-lock .ccity-oct{margin:0;width:12px;height:12px}
 .ccity .ccity-wf-readonly .ccity-wf-slot{cursor:default}.ccity .ccity-wf-readonly .ccity-wf-slot:hover{background:var(--_wf-slot)}.ccity-wf-readonly input:read-only,.ccity-wf-readonly textarea:read-only,.ccity-wf-readonly select:disabled,.ccity-wf-readonly input:disabled{opacity:.75;cursor:default}
 .ccity-wf-md{margin:0;padding:10px;max-height:300px;overflow:auto;color:var(--_cc-fg);background:var(--_wf-slot);box-shadow:inset 2px 2px 0 var(--_wf-lo);border-radius:2px;font:11px/1.45 var(--mono,ui-monospace,monospace);white-space:pre-wrap}
 .ccity-nogl-msg{position:absolute;inset:40% 10px auto;text-align:center;color:var(--_cc-muted)}
@@ -8083,7 +8160,7 @@ const { summarize } = require("./model.js");
 const { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } = require("./layout.js");
 const { createWorld } = require("./world.js");
 const { track, untrack } = require("./debug.js");
-const { resolveRef, linkOf } = require("./refs.js");
+const { parseRef, resolveRef, refOf, linkOf } = require("./refs.js");
 const { CSS, DARK, LIGHT, mix, hex } = require("./render/style.js");
 const { STRIDE, buffer, tri, box, flat, dot } = require("./render/mesh.js");
 const { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } = require("./render/atlas.js");
@@ -8172,7 +8249,7 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
-    link: e => itemLink(e),
+    tableHeader,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
@@ -8226,7 +8303,7 @@ function view(container, input, options = {}) {
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null;
   const permit = filing ? createIssueForm({
-    h, octicon, world, links: options.links,
+    h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
@@ -9199,23 +9276,52 @@ function view(container, input, options = {}) {
     return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
       ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 }, h("summary", {}, octicon("file-code", "currentColor"), f.path), h("pre", {}, f.content || "(empty)"))));
   }
+  function itemRef(e) {
+    if (e.kind === "memory") return e.branch;
+    if (e.ref) return e.ref;
+    // A workflow may have its latest run's URL but no run number in the feed.
+    const parsed = e.url && parseRef(e.url);
+    if (parsed?.kinds?.includes(e.kind) && Number.isSafeInteger(parsed.number) && parsed.number > 0) {
+      return refOf({ kind: e.kind, number: parsed.number, repo: parsed.repo }, model.repo.toLowerCase());
+    }
+    return e.id;
+  }
+  function itemTitle(id) {
+    const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
+    let previous;
+    function render(e, label = e.label) {
+      const gh = e && itemLink(e), ref = e && itemRef(e);
+      status.textContent = "";
+      // Preserve keyboard focus when the model refreshes under an open editor.
+      if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
+      previous = { label, ref, url: gh?.url };
+      if (!e) { heading.textContent = label; return; }
+      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
+      const action = gh ? "Copy GitHub link" : "Copy item ID";
+      const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
+      copy.addEventListener("click", () => {
+        const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
+        if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
+        else done(false);
+      });
+      heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: "ccity-item-ref" }, link, copy));
+    }
+    return { heading, status, render };
+  }
+  function tableHeader(id, close, ...meta) {
+    const { heading, status, render } = itemTitle(id);
+    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, close));
+    return { el, id, render };
+  }
   function showDetails(e) {
     hideTooltip();
-    const gh = itemLink(e), ref = e.ref || e.id;
-    const id = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
-    const action = gh ? "Copy GitHub link" : "Copy item ID";
-    const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
-    const status = h("span", { role: "status" });
-    copy.addEventListener("click", () => {
-      const done = ok => { status.textContent = ok ? "Copied!" : "Could not copy"; };
-      if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
-      else done(false);
-    });
+    const title = itemTitle(`${tooltip.id}-title`);
+    title.render(e);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), KIND_NAMES[e.kind], status, close),
-      h("h2", { id: `${tooltip.id}-title` }, e.label === ref ? "" : `${e.label} `, id, copy),
+      h("div", { class: "ccity-details-bar" }, pickIcon(e), KIND_NAMES[e.kind], title.status, close),
+      title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
       ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
@@ -9224,7 +9330,7 @@ function view(container, input, options = {}) {
       const start = h("button", { type: "button", class: "ccity-session" }, "New session");
       start.addEventListener("click", () => {
         const lot = nearestLot(plan.lots.get(e.id));
-        if (!lot) { status.textContent = "No empty lot available."; return; }
+        if (!lot) { title.status.textContent = "No empty lot available."; return; }
         details.close();
         closePick(false);
         chat.open(lot, null, e);

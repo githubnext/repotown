@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { ghLookup } from "./room/github.mjs";
 import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "./room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./city/real.mjs";
+import { MULTIPLAYER_META, startMultiplayer } from "./city/multiplayer.mjs";
 import { resolveRepo } from "./city/repo.mjs";
 import createDebug from "./debug.mjs";
 import { createHostedAuth } from "./hosted.mjs";
@@ -21,7 +22,7 @@ export const HELP = `Usage: node serve.mjs [options]
   --help               Show help without starting a server
   --city               Play the local simulation (default; optional ?config= JSON; see city.md)
 
-Hosted simulation (GitHub App sign-in; cannot use local live/room capabilities):
+Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or live city modes):
   --hosted             Require GitHub authentication; bind to 0.0.0.0
   --hosted-url <origin> Public HTTPS origin (HTTP loopback allowed for development)
   --hosted-host <addr>  Listener address (default: 0.0.0.0; use 127.0.0.1 behind a local proxy)
@@ -37,6 +38,15 @@ Live room: phones join from the LAN or a tunnel; the game stays on loopback.
   --room-key <file>    TLS private key (PEM) for the participant listener
   --room-max <number>  Participant cap (default: 500)
   --city-tasks         With --room, let only the presenter start Copilot cloud tasks and open draft PRs
+
+Shared multiplayer (no room): this process hosts one simulation; every browser with the join link plays it.
+  --multiplayer               Host a shared city on a second listener; prints the join link
+  --multiplayer-host <addr>   Listener address (default: 0.0.0.0)
+  --multiplayer-port <number> Listener port 0-65535 (default: 4331)
+  --multiplayer-url <origin>  Public origin players open, e.g. an https tunnel (default: LAN address)
+  --multiplayer-max <number>  Player cap 1-256 (default: 16)
+  --multiplayer-data <file>   Repository data JSON to start from (default: a small synthetic town)
+  --multiplayer-game <id>     Built-in game id (default: town)
 
 For real mode (single player, not with --room): poll GitHub with gh.
   --city-read          Follow the repository read only; detects GH_HOST or GITHUB_SERVER_URL
@@ -70,6 +80,8 @@ export function parseCLI(args) {
       hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
+      multiplayer: { type: "boolean" }, "multiplayer-host": { type: "string" }, "multiplayer-port": { type: "string" }, "multiplayer-url": { type: "string" },
+      "multiplayer-max": { type: "string" }, "multiplayer-data": { type: "string" }, "multiplayer-game": { type: "string" },
       city: { type: "boolean" }, "city-tasks": { type: "boolean" }, "city-read": { type: "boolean" }, "city-write": { type: "boolean" }, "city-repo": { type: "string" }, "city-interval": { type: "string" },
     },
   });
@@ -77,8 +89,23 @@ export function parseCLI(args) {
   const hostedFlags = Object.keys(values).filter(k => k.startsWith("hosted-"));
   if (hostedFlags.length && !values.hosted) throw new Error(`--${hostedFlags[0]} requires --hosted`);
   if (values.hosted && !values["hosted-url"]) throw new Error("--hosted requires --hosted-url");
-  if (values.hosted && Object.keys(values).some(k => k === "room" || k.startsWith("room-") || k.startsWith("city-")))
-    throw new Error("--hosted cannot be combined with room or live city flags");
+  if (values.hosted && Object.keys(values).some(k => k === "room" || k === "multiplayer" ||
+    k.startsWith("room-") || k.startsWith("multiplayer-") || k.startsWith("city-")))
+    throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
+  const sharedFlags = Object.keys(values).filter(k => k.startsWith("multiplayer-"));
+  if (sharedFlags.length && !values.multiplayer) throw new Error(`--${sharedFlags[0]} requires --multiplayer`);
+  if (values.multiplayer) {
+    const other = Object.keys(values).find(k => k === "room" || k === "city" || k.startsWith("room-") || k.startsWith("city-"));
+    if (other) throw new Error(`--multiplayer cannot be combined with --${other}`);
+    const multiplayer = {
+      host: values["multiplayer-host"] ?? "0.0.0.0",
+      port: values["multiplayer-port"] === undefined ? 4331 : Number(values["multiplayer-port"]),
+      url: values["multiplayer-url"],
+      max: values["multiplayer-max"] === undefined ? 16 : Number(values["multiplayer-max"]),
+      data: values["multiplayer-data"], game: values["multiplayer-game"] ?? "town",
+    };
+    return { port: values.port === undefined ? 4329 : Number(values.port), multiplayer };
+  }
   const roomFlags = Object.keys(values).filter(k => k.startsWith("room-"));
   if (roomFlags.length && !values.room) throw new Error(`--${roomFlags[0]} requires --room`);
   if ((values["room-cert"] === undefined) !== (values["room-key"] === undefined)) throw new Error("--room-cert and --room-key must be used together");
@@ -110,9 +137,13 @@ export function parseCLI(args) {
 // (default: the one checked out in cwd) with gh and serves the for-real city API under /.repotown/city/api/; the result
 // then includes `city` and `cityUrl`, the preview URL carrying the city token. Only the separate presenter task mode
 // combines a read-only repository view with `room`, using the presenter URL instead.
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, hosted: hostedOptions, env: environment = process.env } = {}) {
+// With `multiplayer` (options for city/multiplayer.mjs startMultiplayer, with `data` as a JSON file path read here once),
+// also hosts one shared simulation on a second listener; the result then includes `multiplayer` and `play`, the loopback
+// URL carrying the join token. It cannot be combined with `room` or `city`.
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, env: environment = process.env } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
-  if (hostedOptions && (roomOptions || cityOptions)) throw new Error("--hosted cannot be combined with room or live city flags");
+  if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
+  if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
   if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
   if (cityOptions && roomOptions && !cityOptions.tasks) throw new Error(`--city-${cityOptions.mode === "write" ? "write" : "read"} is single player only; drop --room`);
   let live = null;
@@ -140,7 +171,55 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   let real = cityOptions && !roomOptions ? connectCity() : null;
   const root = await realpath(fileURLToPath(new URL(".", import.meta.url)));
 
-  let hosts = new Set();
+  // Serves an allowlisted file; throws a failure for anything else. `meta` is injected into the page's <head>.
+  async function files(req, res, meta, account) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.setHeader("Allow", "GET, HEAD");
+      throw failure(405, "Only GET and HEAD are supported");
+    }
+    // Parse the raw target before URL normalization can erase traversal segments.
+    const target = req.url || "";
+    let pathname;
+    try {
+      pathname = decodeURIComponent(target.split("?")[0]);
+    } catch {
+      throw failure(400, "Malformed URL encoding");
+    }
+    if (!pathname.startsWith("/") || pathname.startsWith("//") || /[\\:\x00-\x1f\x7f#]/.test(pathname)) {
+      throw failure(400, "Invalid request path");
+    }
+    if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
+    if (pathname === "/") pathname = "/index.html";
+    if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
+    const path = await realpath(resolve(root, `.${pathname}`));
+    if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
+    let body = await readFile(path);
+    if (pathname === "/index.html" && (meta || account)) {
+      let html = body.toString("utf8");
+      if (meta) html = html.replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + meta);
+      if (account) html = html.replace("</body>", `${account}</body>`);
+      body = Buffer.from(html);
+    }
+    log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
+    res.writeHead(200, {
+      "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
+      "Content-Length": body.length,
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
+  }
+  function failed(req, res, error) {
+    const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
+    hosted?.auditFailure(status);
+    const target = hosted ? (req.url || "").split("?")[0] : req.url;
+    log("%s %s: %d %s%s", req.method, target, status, error.code ? `${error.code}: ` : "", error.message);
+    if (status === 500) console.error(`serve: ${req.method} ${target}: ${error.message}`);
+    if (!res.headersSent) {
+      res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`${status}: ${status === 500 ? "Could not read preview file; see server output" : error.status ? error.message : status === 404 ? "Preview file not found" : "Preview file is not accessible"}\n`);
+    } else if (!res.writableEnded) res.destroy(error);
+  }
+
+  let hosts = new Set(), shared = null;
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     hosted?.securityHeaders(res);
@@ -155,51 +234,14 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       }
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        res.setHeader("Allow", "GET, HEAD");
-        throw failure(405, "Only GET and HEAD are supported");
-      }
-      // Parse the raw target before URL normalization can erase traversal segments.
-      const target = req.url || "";
-      let pathname;
-      try {
-        pathname = decodeURIComponent(target.split("?")[0]);
-      } catch {
-        throw failure(400, "Malformed URL encoding");
-      }
-      if (!pathname.startsWith("/") || pathname.startsWith("//") || /[\\:\x00-\x1f\x7f#]/.test(pathname)) {
-        throw failure(400, "Invalid request path");
-      }
-      if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
-      if (pathname === "/") pathname = "/index.html";
-      if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
-      const path = await realpath(resolve(root, `.${pathname}`));
-      if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
-      let body = await readFile(path);
-      if (pathname === "/index.html") {
-        const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
-          (live ? '<script src="engine/room.js"></script>' : "") +
-          (real ? '<meta name="repotown-live" content="true">' : "") +
-          (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "");
-        body = Buffer.from(body.toString("utf8").replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + cityMeta));
-        if (hosted) body = Buffer.from(body.toString("utf8").replace("</body>", `${hosted.accountHTML(user)}</body>`));
-      }
-      log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
-      res.writeHead(200, {
-        "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
-        "Content-Length": body.length,
-      });
-      res.end(req.method === "HEAD" ? undefined : body);
+      const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (live ? '<script src="engine/room.js"></script>' : "") +
+        (real ? '<meta name="repotown-live" content="true">' : "") +
+        (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
+        (sharedOptions ? MULTIPLAYER_META : "");
+      await files(req, res, cityMeta, user && hosted.accountHTML(user));
     } catch (error) {
-      const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
-      hosted?.auditFailure(status);
-      const target = hosted ? (req.url || "").split("?")[0] : req.url;
-      log("%s %s: %d %s%s", req.method, target, status, error.code ? `${error.code}: ` : "", error.message);
-      if (status === 500) console.error(`serve: ${req.method} ${target}: ${error.message}`);
-      if (!res.headersSent) {
-        res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
-        res.end(`${status}: ${status === 500 ? "Could not read preview file; see server output" : error.status ? error.message : status === 404 ? "Preview file not found" : "Preview file is not accessible"}\n`);
-      } else if (!res.writableEnded) res.destroy(error);
+      failed(req, res, error);
     }
   });
   if (hosted) {
@@ -233,6 +275,31 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
     // Like the presenter token, the city token rides in the fragment; engine/city/real.js removes it on load.
     return { server, url, root, city: real, cityUrl: `${url}#city=${real.token}` };
+  }
+  if (sharedOptions) {
+    try {
+      const { data: file, ...rest } = sharedOptions;
+      let data;
+      if (file !== undefined) {
+        try { data = JSON.parse(await readFile(resolve(cwd, file), "utf8")); } catch (error) { throw new Error(`--multiplayer-data: ${error.message}`); }
+      }
+      shared = await startMultiplayer({ ...rest, ...(data === undefined ? {} : { data }), files: (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        files(req, res, MULTIPLAYER_META).catch(error => failed(req, res, error));
+      } });
+    } catch (error) {
+      server.close();
+      throw error;
+    }
+    server.on("upgrade", (req, socket, head) => {
+      if (!hosts.has((req.headers.host || "").toLowerCase())) return socket.destroy();
+      shared.upgrade(req, socket, head);
+    });
+    const close = server.close.bind(server);
+    server.close = callback => { shared.close(); server.closeAllConnections(); return close(callback); };
+    log("multiplayer: %d-player city on %s", sharedOptions.max ?? 16, shared.hosts.join(" "));
+    // The join token rides in the fragment; play.js moves it to session storage.
+    return { server, url, root, multiplayer: shared, play: `${url}#join=${shared.token}` };
   }
   if (!roomOptions) return { server, url, root };
   try {
@@ -273,8 +340,18 @@ if (isMain(import.meta.url)) {
     const options = parseCLI(process.argv.slice(2));
     if (options.help) console.log(HELP);
     else {
-      const { server, url, root, room, presenter, city, cityUrl } = await startPreview(options);
+      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play } = await startPreview(options);
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
+      if (multiplayer) {
+        console.log(`play: ${play}\n  Open this URL to play the shared city yourself.`);
+        console.log(`join: ${multiplayer.join}\n  Share this link with other players (up to ${options.multiplayer.max}); it carries the join token.`);
+        if (multiplayer.plaintext) console.warn("multiplayer: warning: player traffic is unencrypted on the network; use an https --multiplayer-url tunnel");
+        multiplayer.server.on("error", error => {
+          console.error(`multiplayer: ${error.message}`);
+          process.exitCode = 1;
+          server.close();
+        });
+      }
       if (city) {
         console.log(`city: ${cityUrl}\n  Open this URL for the for-real city of ${city.repo} (${city.mode === "write" ? "read and write" : "read only"}); it carries the city token, so do not share it.`);
         if (city.mode === "write") console.warn("city: warning: write mode files and edits issues, runs workflows and merges pull requests on GitHub for real, as your gh account");

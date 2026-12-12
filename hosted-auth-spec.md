@@ -78,9 +78,10 @@ private repository data.
 (`--hosted`, or a trusted programmatic `hosted` option). Without it, existing
 local loopback behavior MUST remain unchanged.
 
-**CFG-2.** Hosted mode MUST reject room mode and every live-city capability,
-including read, write and presenter tasks. It MUST NOT start GitHub CLI
-polling, workflow compilation, cloud tasks or presenter listeners.
+**CFG-2.** Hosted mode MUST reject shared multiplayer, room mode and every
+live-city capability, including read, write and presenter tasks. It MUST NOT
+start GitHub CLI polling, workflow compilation, cloud tasks, multiplayer
+listeners or presenter listeners.
 
 **CFG-3.** The operator MUST provide a public origin through `--hosted-url`.
 It MUST be an HTTPS origin with no credentials, non-root path, query,

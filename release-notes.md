@@ -15,11 +15,19 @@ protected by GitHub App OAuth, numeric user ID authorization, expiring
 server-side sessions, PKCE, throttling, browser security headers and audit
 events. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
 `REPOTOWN_ALLOWED_USER_IDS`; deploy one process behind an HTTPS proxy.
-Hosted mode deliberately rejects local live/room capabilities.
+Hosted mode deliberately rejects shared multiplayer, room and live city modes.
 See the [setup guide](city.md#hosted-github-app-sign-in) and
 [project specification](hosted-auth-spec.md). Existing local commands need
 no migration. Restart after changing secrets or the allowlist to invalidate
 sessions; distributed revocation and SSO/MFA assurance are not provided.
+
+### Shared multiplayer without a room
+
+`node serve.mjs --multiplayer` hosts one simulation in Node and prints a join
+link. Every desktop browser that opens it plays the same city as an equal
+client replica. No room, presenter or phone page is involved. Custom pages
+join with `RepoTown.joinCity({ token, url })`. This change is additive and
+needs no migration.
 
 ## v0.0.1
 
