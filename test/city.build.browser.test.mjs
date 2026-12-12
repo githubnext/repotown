@@ -1,6 +1,81 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the issue editor shows activity below the body and closes or reopens with edits", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:304px;height:340px"; document.body.append(box);
+    const v = RepoTown.view(box, {
+      issues: [{ id: "i", title: "Repair the clock", body: "Original description" }, { id: "other", title: "Unrelated" }]
+    }, { renderer: "none" });
+    try {
+      v.editIssue("i");
+      const dialog = box.querySelector(".ccity-is"), body = dialog.querySelector("textarea");
+      const timeline = dialog.querySelector(".ccity-is-timeline"), save = dialog.querySelector(".ccity-is-file");
+      const toggle = dialog.querySelector("[aria-haspopup=menu]"), menu = dialog.querySelector("[role=menu]");
+      const action = dialog.querySelector(".ccity-is-state");
+      const key = value => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true }));
+      const prefilled = body.value;
+      const inline = !dialog.querySelector("[role=tab]") && timeline.offsetHeight > 0 &&
+        timeline.getBoundingClientRect().top >= body.getBoundingClientRect().bottom;
+      const empty = timeline.textContent;
+      body.value = "## Steps\\n\\n- Check the gears";
+      toggle.focus(); key("ArrowDown");
+      const bounds = dialog.getBoundingClientRect(), list = menu.getBoundingClientRect();
+      const fits = !menu.hidden && list.left >= bounds.left && list.right <= bounds.right && dialog.clientWidth === dialog.scrollWidth;
+      key("Escape");
+      const dismissed = !dialog.hidden && menu.hidden && document.activeElement === toggle;
+      toggle.click(); key("ArrowDown"); document.activeElement.click();
+      const selected = menu.hidden && action.textContent === "Close as not planned" && v.model.byId.get("i").state === "open";
+      action.click();
+      v.editIssue("i");
+      const saved = body.value;
+      const activity = [...timeline.querySelectorAll("li > span")].map(el => el.textContent);
+      const closed = v.model.byId.get("i").state === "closed" && toggle.hidden && action.textContent === "Reopen issue";
+      action.click();
+      const reopened = v.model.byId.get("i").state === "open";
+      v.editIssue("other");
+      const unrelated = timeline.textContent;
+      v.newIssue();
+      const filingUnchanged = timeline.hidden && body.parentElement.hidden && action.parentElement.hidden && !save.hidden;
+      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, unrelated, filingUnchanged };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { prefilled: "Original description", inline: true, empty: "No activity recorded yet.",
+    fits: true, dismissed: true, selected: true, closed: true, reopened: true, saved: "## Steps\n\n- Check the gears",
+    activity: ["You closed this issue as not planned (description)"],
+    unrelated: "No activity recorded yet.", filingUnchanged: true });
+});
+
+cityTest("a live description edit only submits the changed field", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [], edits = [];
+    let resolveIssue;
+    const live = {
+      mode: "write", confirmed: true, data: { name: "example/town", issues: [{ id: "issue-1", number: 1, title: "Shortened snapshot title" }] },
+      on() { return () => {}; }, start() {}, stop() {},
+      issue() { return new Promise(resolve => { resolveIssue = resolve; }); },
+      async act(action) { sent.push(action); return { id: action.id, changed: true }; }
+    };
+    const v = RepoTown.view(box, null, { live, renderer: "none", onIssueEdit: (_, keys) => edits.push(keys) });
+    try {
+      v.editIssue("issue-1");
+      const dialog = box.querySelector(".ccity-is"), body = dialog.querySelector("textarea"), save = dialog.querySelector(".ccity-is-file");
+      const loading = body.readOnly && save.disabled;
+      await Promise.resolve();
+      resolveIssue({ body: "Original", timeline: [{ text: "Issue opened" }] });
+      await frames2();
+      const loaded = body.value;
+      body.value = "Changed"; save.click();
+      await frames2();
+      return { loading, loaded, sent, edits, closed: dialog.hidden };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { loading: true, loaded: "Original", sent: [{ type: "issue.edit", id: "issue-1", body: "Changed" }],
+    edits: [["body"]], closed: true });
+});
+
 cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {
   // Building on empty lots (the demo has no host, so no GitHub link): with a run selected, hovering a free issues lot
   // highlights it, clicking it opens the build menu, Issue opens the permit about the run, and filing stakes the plot on that lot.
@@ -103,20 +178,19 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   })()`), { onScreen: true, covered: false, zoomed: true, glowing: plot.id });
   const edited = await evaluate(`(() => {
     const permit = town.viewer.el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name"), id = ${JSON.stringify(plot.id)};
-    const issue = town.viewer.model.byId.get(id), chip = text => [...permit.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === text);
+    const issue = town.viewer.model.byId.get(id), action = permit.querySelector(".ccity-is-state");
     const out = { editing: town.viewer.editingIssue() === id, heading: permit.querySelector("h2").textContent, prefilled: title.value === issue.label,
-      open: chip("Open")?.getAttribute("aria-pressed"), save: permit.querySelector(".ccity-is-file").textContent };
+      open: action.textContent, save: permit.querySelector(".ccity-is-file").textContent };
     title.value = "Renamed plot"; title.dispatchEvent(new Event("input"));
-    chip("Closed").click();
-    permit.querySelector(".ccity-is-file").click();
+    action.click();
     const now = town.viewer.model.byId.get(id);
     Object.assign(out, { closed: permit.hidden, label: now.label, state: now.state });
-    out.api = town.viewer.editIssue(id) && town.viewer.editingIssue() === id && chip("Closed").getAttribute("aria-pressed") === "true";
+    out.api = town.viewer.editIssue(id) && town.viewer.editingIssue() === id && action.textContent === "Reopen issue";
     town.viewer.closeIssue();
     out.notRun = town.viewer.editIssue(town.viewer.model.entities.find(e => e.kind === "run").id);
     return out;
   })()`);
-  assert.deepEqual(edited, { editing: true, heading: `Edit issue ${plot.ref}`, prefilled: true, open: "true", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
+  assert.deepEqual(edited, { editing: true, heading: `Edit issue ${plot.ref}`, prefilled: true, open: "Close issue", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
   // A host that touches body classes on every focus change, even for absent classes, must not
   // retrigger the theme refresh, which re-renders the open picker and refocuses it: that loop froze the page.
   const churn = await evaluate(`new Promise(done => {

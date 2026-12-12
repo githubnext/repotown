@@ -880,6 +880,22 @@ test("people edit issues: title, labels, assignee, about and state change in pla
   assert.throws(() => world.editIssue(id, { about: id }), /about itself/);
 });
 
+test("issue descriptions preserve Markdown and the timeline follows the issue through saved state", () => {
+  const world = C.createWorld({ issues: [{ id: "other", body: "Unrelated" }] }, { seed: 1 });
+  const id = world.fileIssue({ title: "Repair the clock", body: "Start here" }, "You");
+  const body = "## Steps\r\n\r\n    check the gears\r\n";
+  assert.deepEqual(world.editIssue(id, { body }, "Ducky"), ["body"]);
+  assert.deepEqual(world.editIssue(id, { body }), [], "resaving the same description does not record another edit");
+  assert.throws(() => world.editIssue(id, { body: "x".repeat(4001) }), /body must be text of at most 4000/);
+  const reopened = C.createWorld(C.toState(world.model), { seed: 1 });
+  const issue = reopened.model.byId.get(id);
+  assert.equal(issue.body, "## Steps\n\n    check the gears\n");
+  assert.deepEqual(issue.timeline.map(e => e.text), ["You opened this issue", "Ducky edited this issue (description)"]);
+  assert.deepEqual(reopened.model.byId.get("other").timeline, []);
+  assert.deepEqual(reopened.editIssue(id, { body: "" }), ["body"]);
+  assert.equal(reopened.model.byId.get(id).body, "");
+});
+
 test("players build on free lots in any district: lotAt finds them, and new issues and factories take the chosen lot", () => {
   const world = C.createWorld(state(), { seed: 1, economy: false }), plan = world.plan;
   const issues = [...plan.blocks.values()].find(b => b.kind === "issue");

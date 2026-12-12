@@ -155,6 +155,7 @@ function view(container, input, options = {}) {
   const permit = filing ? createIssueForm({
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
+    ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
@@ -204,16 +205,21 @@ function view(container, input, options = {}) {
   }
   function submitLive(kind, id, issue) {
     const before = id && model.byId.get(id);
-    const about = issue.about && model.byId.get(issue.about);
+    const { about, ...fields } = issue;
+    const target = about && model.byId.get(about);
+    if (kind === "edit" && !Object.keys(fields).length) return Promise.resolve({ id, changed: [] });
     const action = kind === "file"
-      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: about ? `About ${about.ref || about.label}${about.url ? `: ${about.url}` : ""}` : "" }
-      : { type: "issue.edit", id, title: issue.title, labels: issue.labels, assignee: issue.assignee || "", state: issue.state };
+      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
+      : { type: "issue.edit", id, ...fields };
     return writeLive(kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",` : `edit ${before?.ref || id}`, action).then(result => {
       if (!result) return null;
       if (kind === "file") return { id: result.id };
       const after = model.byId.get(id);
       const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
-      return { id, changed: after && before ? [["title", "label"], ["labels", "labels"], ["assignee", "assignee"], ["state", "state"]].filter(([, k]) => !same(before[k], after[k])).map(([n]) => n) : [] };
+      const changed = after && before ? [["title", "label"], ["labels", "labels"], ["assignee", "assignee"], ["state", "state"]]
+        .filter(([name, key]) => Object.hasOwn(fields, name) && !same(before[key], after[key])).map(([name]) => name) : [];
+      if (result.changed && issue.body !== undefined) changed.push("body");
+      return { id, changed };
     });
   }
   const buildHead = h("p", { class: "ccity-build-head" });
@@ -1735,7 +1741,7 @@ function view(container, input, options = {}) {
       // Inside the permit, keys type into the form; Escape cancels and Tab stays in the dialog.
       if (e.key === "Escape") { e.preventDefault(); permit.close(); }
       else if (e.key === "Tab") {
-        const all = [...permit.el.querySelectorAll("a[href],button,input")].filter(el => el.offsetParent !== null && !el.hidden);
+        const all = [...permit.el.querySelectorAll("a[href],button,input,textarea,[tabindex]")].filter(el => el.offsetParent !== null && el.tabIndex >= 0 && !el.disabled);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
