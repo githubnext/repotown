@@ -57,10 +57,10 @@ test("parseSource reads the repo-memory branch-name and keeps it as written", ()
 
 test("parseSource reads gh-aw blocks and lists what stays as written; an unchanged spec gives the file back", () => {
   const p = parseSource(AGENTIC, "agent");
-  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", reaction: "eyes", stopAfter: null, engine: "copilot", network: ["defaults"], permissions: ["contents", "issues"],
+  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", reaction: "eyes", stopAfter: null, engine: "copilot", model: "gpt-5", network: ["defaults"], permissions: ["contents", "issues"],
     tools: ["github"], outputs: ["add-labels", "add-comment"], memoryBranch: "", timeoutMinutes: 15, imports: [], maxAic: null, maxDailyAic: null, prompt: undefined });
   assert.equal(p.spec.prompt, "\n# Issue triage\n\nLabel the issue.\n");
-  assert.deepEqual(p.kept, ["mcp-servers:", "on: workflow_dispatch", "on: roles", "engine: model", "network: allowed: *.example.com", "network: firewall",
+  assert.deepEqual(p.kept, ["mcp-servers:", "on: workflow_dispatch", "on: roles", "network: allowed: *.example.com", "network: firewall",
     "permissions: actions", "tools: serena", "safe-outputs: staged"]);
   assert.equal(renderSource(p, p.spec), AGENTIC);
   const crlf = AGENTIC.replace(/\n/g, "\r\n");
@@ -166,6 +166,30 @@ function edit(text, patch, expected) {
   assert.deepEqual(again.spec, spec);
   assert.equal(renderSource(again, again.spec), expected);
 }
+
+test("model editing round-trips top-level and legacy nested selections without changing other settings", () => {
+  const top = '---\nengine: copilot\nmodel: "router/economy" # cost\n---\nPrompt\n';
+  edit(top, { model: "router/robust" }, top.replace("router/economy", "router/robust"));
+  edit(top, { model: "" }, '---\nengine: copilot\n---\nPrompt\n');
+  edit("---\nmodel: agent\n---\n", { model: "null" }, '---\nmodel: "null"\n---\n');
+  const nested = "---\nengine:\n    id: copilot\n    model: 'gpt-5' # pinned\n    version: latest\n---\nPrompt\n";
+  edit(nested, { model: "router/balanced" }, nested.replace("gpt-5", "router/balanced"));
+  edit(nested, { model: "" }, nested.replace("    model: 'gpt-5' # pinned\n", ""));
+  const draft = createDrafts();
+  draft.load("a", { kind: "agent", path: ".github/workflows/test.md", content: top, sha: "a" });
+  draft.set("a", { ...draft.spec("a"), model: "copilot/gpt-5" });
+  assert.equal(draft.dirty("a"), true);
+  draft.saved("a");
+  assert.equal(draft.spec("a").model, "copilot/gpt-5");
+  assert.equal(draft.dirty("a"), false);
+  for (const yaml of ["model: [a, b]", "model: ${{ inputs.model }}", "model: router\nmodel: router/economy",
+    "engine:\n  id: copilot\n  model: gpt-5\nmodel: router", "engine:\n  id: copilot\n  model: gpt-5\n  model: gpt-6"]) {
+    const text = `---\n${yaml}\n---\nBefore`;
+    const parsed = parseSource(text, "agent");
+    assert.throws(() => renderSource(parsed, { ...parsed.spec, model: "router/robust" }), /kept as written/);
+    assert.equal(renderSource(parsed, { ...parsed.spec, prompt: "After" }), text.replace("Before", "After"));
+  }
+});
 
 test("simulation queue deliveries do not add unsupported gh-aw keys", () => {
   const text = toMarkdown({ name: "Triage", workflow: { outputs: ["enqueue", "create-issue"] } });

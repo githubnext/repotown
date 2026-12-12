@@ -4,6 +4,40 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
+import { modelInventory } from "../src/server/models.mjs";
+
+test("model discovery deduplicates local inventory and aliases, caches calls and retries failures", async () => {
+  const calls = [];
+  let broken = true;
+  const load = modelInventory({ run: async args => {
+    calls.push(args);
+    if (broken) throw new Error("gh-aw unavailable");
+    return JSON.stringify({ catalog: [{ provider: "copilot", model: "gpt-5" }], observed: [{ provider: "copilot", model: "gpt-5", sources: "/private/path" }],
+      aliases: [{ alias: "agent" }, { alias: "bad\nmodel" }, { alias: "router/fast" }] });
+  } });
+  await assert.rejects(load(), /gh-aw unavailable/);
+  broken = false;
+  const [a, b] = await Promise.all([load(), load()]);
+  assert.deepEqual(a, { models: ["agent", "copilot/gpt-5"] });
+  assert.equal(a, b);
+  assert.equal(await load(), a);
+  assert.deepEqual(calls, Array(2).fill(["aw", "models", "--json", "--refresh-observed=false"]));
+});
+
+test("model discovery is advertised only on the local preview and refuses cross-origin requests", async t => {
+  const { url } = await preview(t, { cwd: tmpdir() });
+  assert.match(await (await fetch(url)).text(), /<meta name="repotown-models" content="\/.repotown\/models">/);
+  assert.equal((await get(url, "/.repotown/models", { method: "POST" })).status, 405);
+  assert.equal((await get(url, "/.repotown/models", { headers: { origin: "https://evil.example" } })).status, 403);
+  assert.equal((await get(url, "/.repotown/models", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
+  const room = await preview(t, { cwd: tmpdir(), room: { host: "127.0.0.1", port: 0 } });
+  assert.doesNotMatch(await (await fetch(room.url)).text(), /repotown-models/);
+  assert.equal((await fetch(new URL("/.repotown/models", room.url))).status, 404);
+  const missing = await preview(t, { cwd: tmpdir(), env: { PATH: "" } });
+  const response = await fetch(new URL("/.repotown/models", missing.url));
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /use a router block/);
+});
 
 test("--city serves a standalone simulation from any working directory", async t => {
   const { url } = await preview(t, { ...parseCLI(["--city"]), cwd: tmpdir() });

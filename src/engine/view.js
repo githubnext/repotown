@@ -77,11 +77,13 @@ function view(container, input, options = {}) {
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
   const SVG = "http://www.w3.org/2000/svg";
-  // An inline Octicon in the given colour; decorative, so the adjacent text always carries the meaning.
+  // An inline Octicon or engine mark; decorative, so the adjacent text always carries the meaning.
   const octicon = (name, color) => {
     const svg = doc.createElementNS(SVG, "svg");
     for (const [k, v] of [["class", "ccity-oct"], ["viewBox", "0 0 24 24"], ["width", "14"], ["height", "14"], ["fill", color], ["aria-hidden", "true"], ["focusable", "false"]]) svg.setAttribute(k, v);
-    for (const d of OCTICONS[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
+    const oct = OCTICONS[name];
+    if (!oct) svg.setAttribute("fill-rule", "evenodd");
+    for (const d of oct ?? icons[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
     return svg;
   };
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
@@ -96,6 +98,13 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
+    models: doc.querySelector('meta[name="repotown-models"]') ? async () => {
+      const res = await win.fetch("/.repotown/models", { credentials: "same-origin", cache: "no-store" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || `Model discovery failed: HTTP ${res.status}`);
+      if (!Array.isArray(body.models) || !body.models.every(m => typeof m === "string")) throw new Error("The server sent an invalid model list");
+      return body.models;
+    } : null,
     tableHeader,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
