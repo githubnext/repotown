@@ -588,6 +588,30 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.deepEqual(sound, { muted: true, button: true, playing: true, cue: true, stored: "on", after: false, off: true });
 });
 
+cityTest("the minimap starts collapsed and can be opened by players or options", async ({ send, evaluate }) => {
+  assert.equal(await evaluate(`town.viewer.minimap()`), false);
+  await evaluate(`town.viewer.el.querySelector(".ccity-minimap summary").click(); frames2()`);
+  assert.equal(await evaluate(`town.viewer.minimap()`), true, "Map expands the collapsed panel");
+  await evaluate(`town.viewer.el.querySelector(".ccity-gl").focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
+  assert.equal(await evaluate(`town.viewer.minimap()`), false, "N collapses the panel");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
+  assert.equal(await evaluate(`town.viewer.minimap()`), true, "N expands the panel");
+
+  const configured = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    try {
+      return [{}, { open: false }, { open: true }].map(minimap => {
+        const v = RepoTown.view(box, { name: "octo/minimap" }, { renderer: "none", sound: false, minimap });
+        const open = v.minimap();
+        v.destroy();
+        return open;
+      });
+    } finally { box.remove(); }
+  })()`);
+  assert.deepEqual(configured, [false, false, true]);
+});
+
 cityTest("the minimap switches data layers, recentres the camera and selects buildings", async ({ send, evaluate }) => {
   await evaluate(`town.viewer.minimap(true); town.viewer.minimapLayer("status"); frames2()`);
   const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();

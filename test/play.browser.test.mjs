@@ -361,7 +361,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
-        v.model.entities.length, v.newIssue(), v.createSession, v.minimap(), !!v.el.querySelector(".ccity-island-nav")];
+        v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
     })()`), ["light", n === 1 ? 2 : 3, 1, false, null, false, false]);
     const result = await evaluate(`(() => {
       const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission");
@@ -403,14 +403,16 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
       lit: d.querySelector("[name=music]").closest("label").querySelectorAll(".on").length,
       button: document.querySelector("[aria-label^='Sound']").getAttribute("aria-pressed"), muted: s.muted, volume: s.volume };
   })()`;
-  await evaluate(`town.viewer.setSound(false); const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  await evaluate(`town.viewer.setSound(false); document.querySelector('.ccity-bar button[aria-label="Settings"]').click()`);
+  assert.equal(await evaluate(`document.querySelector("#menu").open`), false, "toolbar opens settings directly");
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "100%", effects: "100%", lit: 10, button: "false", muted: true, volume: { music: 1, effects: 1 } });
   await evaluate(`(() => { const i = document.querySelector("[name=music]"); i.value = 30; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   assert.deepEqual(await evaluate(state), { open: true, toggle: "true", music: "30%", effects: "100%", lit: 3, button: "true", muted: false, volume: { music: 0.3, effects: 1 } }, "raising a level turns sound on");
   await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
   await navigate("?creative");
-  await evaluate(`const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  await evaluate(`document.querySelector("main footer .version").click()`);
+  await evaluate(`document.querySelector("#menu[open] #open-settings").click()`);
   assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
   assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
 });
@@ -503,25 +505,26 @@ test("the full-screen story advances from filing to merge and resets on a narrow
       const next = buttons.find(b => b.textContent === "Next step");
       const { width, height } = document.querySelector(".ccity-gl").getBoundingClientRect();
       const compact = document.querySelector(".ccity-hud").getBoundingClientRect().bottom < height / 4;
-      const link = document.querySelector("main footer a");
-      const version = link && [link.textContent, link.href, link.target, document.elementFromPoint(width - 20, height - 16) === link];
+      const version = document.elementFromPoint(width - 20, height - 16);
       const states = Array.from({ length: 5 }, () => {
         next.click();
         const entities = town.viewer.model.byId;
         return [entities.get("issue-34")?.state, entities.get("pull-35")?.state];
       });
-      buttons.find(b => b.textContent === "RepoTown").click();
+      version.click();
       const menu = document.querySelector("#menu");
+      const source = menu.querySelector("#source");
       const open = menu.open;
       menu.querySelector("button").click();
-      return { width, height, compact, version, states, open, resumed: !menu.open };
+      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, resumed: !menu.open };
     })()`,
   });
   assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
   const root = new URL("../", import.meta.url);
   const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
   assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, resumed: true,
-    version: sha && [`RepoTown ${sha.slice(0, 7)}`, `https://github.com/githubnext/repotown/commit/${sha}`, "_blank", true],
+    version: sha ? `RepoTown ${sha.slice(0, 7)}` : "RepoTown",
+    source: [`https://github.com/githubnext/repotown${sha ? `/commit/${sha}` : ""}`, "_blank"],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });
 });
 
@@ -608,8 +611,8 @@ test("standalone City traces the configured game and reports invalid games", {
     await loaded;
     const { root } = await send("DOM.getDocument", { depth: -1 });
     const select = async selector => (await send("DOM.querySelector", { nodeId: root.nodeId, selector })).nodeId;
-    if (!await select("footer button:disabled")) {
-      const { model: { content } } = await send("DOM.getBoxModel", { nodeId: await select("footer button") });
+    if (!await select("#trace button:disabled")) {
+      const { model: { content } } = await send("DOM.getBoxModel", { nodeId: await select("#trace button") });
       for (const type of ["mousePressed", "mouseReleased"]) {
         await send("Input.dispatchMouseEvent", { type, x: content[0] + 3, y: content[1] + 3, button: "left", clickCount: 1 });
       }

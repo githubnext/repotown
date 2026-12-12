@@ -23,11 +23,12 @@ runtime release. Before using direct Node commands from source, build once
 with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
-full screen. Reload to reset the local simulation, or use **RepoTown** to
-switch levels, change themes or enter Creative mode. Use `?picker` for saved cities.
-The RepoTown link in the bottom-right corner of the footer opens the game's commit on GitHub.
-It shows the version for a runtime release or the short commit SHA for a
-build from a Git checkout.
+full screen. Reload to reset the local simulation. The **Settings** gear in
+the toolbar opens the music and sound controls directly.
+Click **RepoTown** at the bottom right to switch levels, change themes
+or enter Creative mode. The button shows the release version or short
+commit SHA when available. **Source** in that menu opens the game's commit
+on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
@@ -1295,7 +1296,7 @@ and `setVolume({ music, effects })` changes either or both. These scale the
 music and the cues separately under the spec's master `volume`, and a level of 0
 silences that part. Levels persist in `localStorage` under
 `repotown-city-volume`; `createSound`'s `volume` option overrides them. The
-page's RepoTown menu opens a Settings dialog that sets them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
+page's **Settings** gear opens a dialog to adjust them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
 `cueEvents(spec, type, detail)` are pure and run in Node, and
 `RepoTown.sound` lists the scales, voices and validated defaults.
 `createSound(spec, options)` plays a spec for a world or client of your own:
@@ -1451,6 +1452,9 @@ icons and counts. Their labels remain available on hover and to screen readers.
 On compact screens, the standalone page lets the vital signs scroll horizontally.
 
 ### Minimap
+
+The minimap starts collapsed when entering a world. Click **Map** or press
+**N** to expand it; pass `minimap: { open: true }` to start expanded.
 
 The **Map** panel in the HUD's bottom-right corner draws the whole city as a
 flat 2D plan, north up with the river along the top. Its height follows the

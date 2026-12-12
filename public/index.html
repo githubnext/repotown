@@ -12,8 +12,8 @@
   main .ccity > .ccity-info { position:absolute }
   main footer { position:absolute; bottom:0; width:100%; display:flex; align-items:center; background:var(--_cc-panel); border-top:1px solid var(--_cc-line); pointer-events:none }
   main .ccity-info { flex:1; min-height:0; border:0 }
-  main footer a { padding:8px 12px; color:var(--_cc-muted); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; text-decoration:none; pointer-events:auto }
-  main footer a:hover, main footer a:focus-visible { text-decoration:underline }
+  main footer .version { padding:8px 12px; border:0; color:color-mix(in srgb,var(--_cc-muted) 75%,var(--_cc-fg)); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; pointer-events:auto }
+  main footer .version:hover, main footer .version:focus-visible { text-decoration:underline }
   main .ccity-foot { bottom:42px }
   main .clover-toggle { display:flex; align-items:center; gap:6px; pointer-events:auto; margin:4px 0 4px 6px; padding:2px 8px }
   .clover-toggle img { width:19px; height:19px; border-radius:50% }
@@ -67,6 +67,8 @@
   #levels [aria-current], #levels .complete, main .ccity-bar .level { border-color:var(--ui-accent) }
   #levels small { grid-column:2; font:12px var(--mono,monospace) }
   main .ccity-bar .level { background:var(--_cc-bg) }
+  main .ccity-bar .settings { padding:5px }
+  main .ccity-bar .settings svg { display:block; margin:auto; width:20px; height:20px }
   #menu a, #menu button, #menu select, #mission button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
   #menu a:hover, #menu button:hover, #mission button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
   #menu select { margin-left:8px; background:var(--ui-bg,#0d1117) }
@@ -84,6 +86,7 @@
   #menu.admission #levels strong { grid-column:2 / -1; font-size:16px }
   #menu.admission #levels [aria-disabled] small { grid-column:2 / -1 }
   #menu .menu-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+  #menu .menu-foot a { border:0; padding:8px 4px; text-decoration:underline; text-underline-offset:3px }
   #menu #creative { display:grid; gap:4px; margin-top:6px; padding:12px 14px }
   #creative small { font-weight:400; font-size:14px }
   #mission { font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
@@ -132,6 +135,9 @@
   @media(max-width:600px) {
     main[inert] .ccity-gl { transform:scale(2) }
   }
+  @media(max-width:440px) {
+    #menu .menu-foot label { flex-basis:100%; display:flex; align-items:center; justify-content:space-between }
+  }
   @media(max-height:360px) {
     #menu.admission { padding:12px; max-height:calc(100dvh - 40px) }
     #menu.admission nav { margin:8px 0 }
@@ -160,6 +166,7 @@
   </nav>
   <div class="menu-foot">
     <label>Theme <select id="theme"></select></label>
+    <a id="source">Source</a>
     <button type="button" id="open-settings" aria-haspopup="dialog">Settings</button>
   </div>
 </dialog>
