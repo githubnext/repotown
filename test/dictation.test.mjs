@@ -230,7 +230,12 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
     worker.reply({ choice: id });
     await frames2();
     const picked = [document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
-    await say("and the PR about baking bread");
+    document.querySelector(".clover-toggle").click();
+    [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "find").click();
+    if (input.value !== "find ") throw Error("Follow-up should not repeat the skill prefix");
+    input.value += "the PR about baking bread";
+    input.form.requestSubmit();
+    await frames2();
     worker.reply({ choice: "none" });
     await frames2();
     const none = log.lastElementChild.textContent;

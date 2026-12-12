@@ -6,6 +6,7 @@ import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
+const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
@@ -128,11 +129,12 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
-  function choose(command) {
-    input.value = `${command} `;
+  function choose({ word, value }, cycling = false) {
+    input.value = `${value} `;
     updateSend();
     input.focus();
-    suggestions.replaceChildren();
+    if (word === GUIDE && (!cycling || matches.length === 1)) suggest();
+    else suggestions.replaceChildren();
   }
   function updateSend() {
     send.disabled = busy && !builtins.has(input.value.trim());
@@ -140,8 +142,14 @@ export async function cloverConsole(viewer, key, footer) {
   function suggest() {
     updateSend();
     completion = -1;
-    matches = input.value.startsWith("/") ? commands.filter(name => name.startsWith(input.value)) : [];
-    suggestions.replaceChildren(...matches.map(name => h("button", { type: "button", onclick: () => choose(name) }, name)));
+    const explicit = input.value.startsWith(`${GUIDE} `);
+    const slash = !explicit && input.value.startsWith("/");
+    const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
+    const words = slash ? commands : (explicit || guiding || !key) ? SEARCH_STARTERS : [];
+    const addGuide = !slash && (explicit || !guiding);
+    matches = words.filter(word => word.startsWith(prefix))
+      .map(word => ({ word, value: addGuide ? `${GUIDE} ${word}` : word }));
+    suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
   function open(prefix = "") {
     form.hidden = false;
@@ -203,7 +211,7 @@ export async function cloverConsole(viewer, key, footer) {
     else if (event.key === "Tab" && matches.length && event.target === input) {
       if (event.shiftKey && completion < 0) completion = 0;
       completion = (completion + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;
-      choose(matches[completion]);
+      choose(matches[completion], true);
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       if (cursor === history.length) draft = input.value;
       cursor = Math.max(0, Math.min(history.length, cursor + (event.key === "ArrowUp" ? -1 : 1)));

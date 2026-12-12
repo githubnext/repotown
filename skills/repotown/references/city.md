@@ -108,6 +108,12 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
+After `/clover ` or at the start of a follow-up, click a suggested first
+word such as `find`, `list` or `failing`, or cycle with **Tab** and
+**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
+request is free text. Without the Copilot SDK, choosing a starter in a
+fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
+
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
 same storage check and **Download** dialog as
 [dictation cleanup](#push-to-talk-dictation). Nothing downloads until you
