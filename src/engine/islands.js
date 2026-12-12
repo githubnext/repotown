@@ -34,10 +34,11 @@ function islandLayout(viewers, current, slots) {
     if (!viewer) return { slot, dx, dz, viewer, w: 7, h: 7, cx: 0, cz: 0 };
     const { river, bounds } = viewer.layout;
     // Count the quay and docked hulls, not the open water beyond them.
-    const top = river.z1 - (river.docks.length || viewer.model.entities.some(e => e.kind === "dependency") ? 1.7 : 0);
+    const top = river ? river.z1 - (river.docks.length || viewer.model.entities.some(e => e.kind === "dependency") ? 1.7 : 0) : roadAt(bounds.minBz) - 1;
     const bottom = roadAt(bounds.maxBz + 1) + 1;
-    return { slot, dx, dz, viewer, w: (river.x1 - river.x0) / 2, h: (bottom - top) / 2,
-      cx: (river.x1 + river.x0) / 2, cz: (bottom + top) / 2 };
+    const x0 = river?.x0 ?? roadAt(bounds.minBx) - 1, x1 = river?.x1 ?? roadAt(bounds.maxBx + 1) + 1;
+    return { slot, dx, dz, viewer, w: (x1 - x0) / 2, h: (bottom - top) / 2,
+      cx: (x1 + x0) / 2, cz: (bottom + top) / 2 };
   });
   const here = tiles[current], columns = tracks(tiles, "dx", "w"), rows = tracks(tiles, "dz", "h");
   return tiles.map(t => {

@@ -63,7 +63,7 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
   assert.ok(empty.river.z0 < empty.river.z1 && empty.river.z1 < roadAt(0));
   const releases = Array.from({ length: 12 }, (_, i) => ({ id: `ship-${i}`, tag: `v${i}` }));
   const small = C.layout({ releases }, empty);
-  const grown = C.layout(state({ releases }), small);
+  const grown = C.layout(state({ releases, issues: [...state().issues, ...Array.from({ length: 40 }, (_, i) => ({ id: `i-${i}` }))] }), small);
   for (const plan of [small, grown]) {
     const { river, bounds } = plan;
     assert.ok(river.z1 < roadAt(bounds.minBz));

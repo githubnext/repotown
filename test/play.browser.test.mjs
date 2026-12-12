@@ -11,6 +11,62 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
+  await navigate("?creative");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const toggles = [...document.querySelectorAll("#feature-settings [data-feature]")];
+    return {
+      visible: !document.querySelector("#feature-settings").hidden,
+      complete: toggles.length === Object.keys(RepoTown.features).length && toggles.length > 0,
+      allOn: toggles.every(toggle => toggle.getAttribute("aria-pressed") === "true"),
+    };
+  })()`), { visible: true, complete: true, allOn: true });
+  assert.equal(await evaluate(`(() => {
+    const toggle = document.querySelector('[data-feature="dependencies"]');
+    toggle.click();
+    return toggle.getAttribute("aria-pressed");
+  })()`), "false");
+  const applied = waitForNavigation();
+  await evaluate(`document.querySelector('[data-feature="releases"]').click();
+    document.querySelector("#feature-settings form").requestSubmit()`);
+  await applied;
+  assert.deepEqual(await evaluate(`[
+    new URLSearchParams(location.search).has("creative"),
+    town.viewer.layout.river,
+    town.viewer.world.game.features.dependencies,
+    town.viewer.world.game.features.releases,
+    town.viewer.world.game.cast.get("mona")
+  ]`), [true, null, false, false, "reviewer"]);
+  await navigate("?level=poem-generator");
+  assert.deepEqual(await evaluate(`(() => {
+    const legend = document.querySelector(".ccity-legend").textContent;
+    document.querySelector("button.settings").click();
+    const b = town.viewer.layout.bounds;
+    return [
+      document.querySelector("#feature-settings").hidden,
+      town.viewer.layout.river,
+      b.minBx <= -1 && b.maxBx >= 1 && b.minBz <= -1 && b.maxBz >= 1,
+      legend.includes("Issue plot:"), legend.includes("PR:"),
+      ["Docked boat:", "Shipyard:", "Agent factory:", "Factory:", "Feature:", "Data center:"].some(text => legend.includes(text))
+    ];
+  })()`), [true, null, true, true, true, false]);
+  const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
+  await navigate(`?creative&config=${config}`);
+  assert.deepEqual(await evaluate(`(() => {
+    town.viewer.minimap(true);
+    document.querySelector("button.settings").click();
+    return [
+      town.viewer.layout.river,
+      document.querySelector('[data-feature="dependencies"]').getAttribute("aria-pressed"),
+      document.querySelector('[data-feature="releases"]').getAttribute("aria-pressed"),
+      town.viewer.model.entities.some(e => ["release", "dependency"].includes(e.kind)),
+      document.querySelector(".ccity-legend").textContent.includes("Mona and Ducky:")
+    ];
+  })()`), [null, "false", "false", false, false]);
+  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+});
+
 cityTest("repository islands accept drops, follow cargo and cycle occupied towns without losing edits", async ({ evaluate, navigate }) => {
   await navigate("?islands");
   assert.deepEqual(await evaluate(`(async () => {
@@ -362,7 +418,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
         v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
-    })()`), ["light", n === 1 ? 2 : 3, 1, false, null, false, false]);
+    })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
     const result = await evaluate(`(() => {
       const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission");
       if (${n} === 1) v.buildMenu();

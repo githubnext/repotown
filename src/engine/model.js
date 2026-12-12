@@ -5,6 +5,7 @@ import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, define
 import { defineActions } from "./actions.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
+import { KIND_FEATURE } from "./features.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
@@ -290,6 +291,30 @@ function normalize(input) {
   return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
 }
 
+/** Project a validated model without disabled kinds or dangling relationships. */
+function withFeatures(model, features) {
+  if (!features || Object.values(KIND_FEATURE).every(key => features[key] !== false)) return model;
+  const enabled = e => features[KIND_FEATURE[e.kind]] !== false;
+  const entities = model.entities.filter(enabled).map(e => ({ ...e }));
+  const people = model.people.filter(enabled).map(p => ({ ...p }));
+  const byId = new Map([...entities, ...people].map(e => [e.id, e]));
+  const ref = id => byId.has(id) ? id : "";
+  for (const e of entities) {
+    if (e.kind === "pull") { e.closes = ref(e.closes); e.feature = ref(e.feature); }
+    if (e.kind === "agent" || e.kind === "run") e.for = ref(e.for);
+    if (e.kind === "queue") {
+      e.agent = ref(e.agent);
+      e.items = e.items.map(item => ({ ...item, target: ref(item.target) }));
+    }
+    if (e.kind === "memory") e.agents = e.agents.filter(id => byId.has(id));
+  }
+  for (const p of people) p.visits = p.visits.filter(id => byId.has(id));
+  stack(entities, byId);
+  linkDependencies(entities);
+  return { ...model, entities, people, byId, branch: byId.get(HALL),
+    flows: model.flows.filter(f => byId.has(f.from) && byId.has(f.to)) };
+}
+
 /** Counts for the HUD and the screen-reader summary. */
 function summarize(model) {
   const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0, people: model.people.length };
@@ -308,4 +333,4 @@ function summarize(model) {
 }
 
 
-export { normalize, summarize, LOBBY };
+export { normalize, summarize, withFeatures, LOBBY };

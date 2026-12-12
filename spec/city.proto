@@ -88,4 +88,5 @@ message Delta {
   uint64 dropped = 14;                  // events lost to the server's 256-event ring
   string game = 15;                     // full only: the predefined game id (see RepoTown.games)
   google.protobuf.Value economy = 16;   // full or changed only: whole AI Credits state, null when disabled
+  google.protobuf.Struct features = 17; // full only: game.features boolean switches; omitted means all enabled
 }

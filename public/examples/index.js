@@ -1,5 +1,3 @@
-import RepoTown from "../engine/city.js";
-
 export default (() => {
   // A seeded simulation of one repository's day. Every issue, pull request, run and agent below is SYNTHETIC.
   const random = (seed => () => {
@@ -212,7 +210,7 @@ export default (() => {
   };
   // The city as a small game: the predefined town game on a hand-drawn map (one character per block) with pinned
   // items and a reviewer NPC.
-  const game = RepoTown.defineGame({
+  const game = {
     game: "town",
     seed: "hello-city",
     map: {
@@ -230,7 +228,7 @@ export default (() => {
     // Behaviour binds to people here, so the repository data stays portable. Games and scripts are picked by name
     // (RepoTown.games, RepoTown.scripts).
     cast: { mona: "reviewer", "ducky-1": "wander" },
-  });
+  };
   // A second, deliberately small city: one pull request reviewed by two developers (Mona and Ducky) and the Copilot
   // code reviewer, one step per press. SYNTHETIC like the rest of the demo.
   const REVIEW = [

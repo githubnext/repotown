@@ -76,6 +76,23 @@ test("repository stars survive snapshots and updates, including zero", async () 
   } finally { close(); }
 });
 
+test("world feature switches reach replicas with matching models and riverless layouts", async () => {
+  const { server, clients: [client], sync, close } = await setup({
+    clients: ["a"], game: { features: { dependencies: false, releases: false, issues: false, editor: false } },
+    data: state({ dependencies: [{ id: "dep" }], releases: [{ id: "rel", tag: "v1" }] }),
+  });
+  try {
+    assert.deepEqual(client.plan.features, server.world.game.features);
+    assert.equal(client.plan.river, null);
+    assert.equal(client.model.byId.has("i1"), false);
+    await client.transact([{ op: "put", key: "issues/new", value: { title: "Hidden" } }]);
+    await sync();
+    assert.equal(client.model.byId.has("new"), false);
+    assert.equal(server.world.model.byId.has("new"), false);
+    assert.equal(client.plan.river, null);
+  } finally { close(); }
+});
+
 test("queue rows and server dispatches reach replicas", async () => {
   const data = state({ queues: [{ id: "q", items: [{ id: "work", target: "i1" }] }] });
   const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });
