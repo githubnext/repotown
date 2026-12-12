@@ -394,7 +394,10 @@ test("room labs launch only cloud work on free lots, show session logs and hand 
   const run = async (args, input) => {
     if (args[0] === "agent-task") {
       assert.deepEqual(args, ["agent-task", "view", `session-${writes.length}`, "--repo=octo/city", "--log", "--follow=false"]);
-      return writes.length === 1 ? "Parsed the input" : "Added tests";
+      return writes.length === 1 ? [
+        "Checking the parser.", "View parser.js\nparse(input)", "Thought", "An empty input needs a test.",
+        "Bash: Run tests\n$ npm test\nPassed", "Call to verify", "Input:", '{"file":"parser.js"}', "Parsed the input",
+      ].join("\n\n") : "Added tests";
     }
     if (!input && args[1] === `agents/repos/octo/city/tasks/task-${writes.length}`) return JSON.stringify({
       id: `task-${writes.length}`, state, sessions: [{ id: `session-${writes.length}`, head_ref: "copilot/parser", base_ref: "main" }],
@@ -427,9 +430,11 @@ test("room labs launch only cloud work on free lots, show session logs and hand 
   await assert.rejects(client.task({ type: "conversation", id: "other" }), /Unknown/);
   state = "in_progress";
   const chat = await client.task({ type: "conversation", id });
-  assert.deepEqual(chat.messages, [{ prompt: start.prompt, output: "Parsed the input" }]);
+  assert.deepEqual(chat.messages, [{ prompt: start.prompt, output: "Parsed the input",
+    reasoning: "Checking the parser.\n\nAn empty input needs a test.",
+    toolCalls: ["View parser.js\nparse(input)", "Bash: Run tests\n$ npm test\nPassed", 'Call to verify\nInput:\n{"file":"parser.js"}'] }]);
   assert.match(world.model.byId.get(id).label, /reasoning/);
-  assert.doesNotMatch(JSON.stringify(city.state()), /Parsed the input|Fix parser/);
+  assert.doesNotMatch(JSON.stringify(city.state()), /Parsed the input|Fix parser|Checking the parser|Run tests/);
   await assert.rejects(client.task({ type: "pull", id }), /Wait/);
   state = "idle";
   await city.poll(); await client.refresh();

@@ -1,28 +1,86 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 
+function conversation(h, octicon, cloud) {
+  const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
+  const status = h("span", { role: "status" });
+  const heading = h("h2");
+  const log = h("div", { class: "ccity-chat-log", role: "log", "aria-label": cloud ? "Cloud conversation" : "Simulated conversation" });
+  const prompt = h("textarea", { rows: "2", maxlength: String(SESSION_PROMPT_LIMIT), required: true, "aria-label": "Message Copilot" });
+  const error = h("div", { role: "alert", class: "ccity-is-status" });
+  const label = h("span");
+  const send = h("button", { type: "submit" }, label, octicon("arrow-right", "currentColor"));
+  const hint = h("span", { class: "ccity-chat-hint" });
+  const form = h("form", { class: "ccity-is-form" }, error,
+    h("div", { class: "ccity-chat-composer" }, prompt, h("div", { class: "ccity-chat-controls" }, hint, send)),
+    h("small", {}, cloud ? "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."
+      : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
+  const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
+    h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
+    heading, log, form);
+  function mode(existing, waiting = false) {
+    log.hidden = hint.hidden = !existing;
+    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : "Shift+Enter for a new line";
+    prompt.placeholder = existing ? (cloud ? "Follow up on the same branch\u2026" : "Message Copilot\u2026") : "What should Copilot work on?";
+    label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
+  }
+  // Keep unchanged turns in place when a cloud log grows or the simulation ticks.
+  function message(index, you, text) {
+    let row = log.children[index];
+    if (!row) {
+      row = h("div", { class: you ? "ccity-chat-you" : "ccity-chat-copilot" },
+        h("strong", {}, you ? "You" : [octicon("copilot", "currentColor"), "Copilot"]), h("div"));
+      log.append(row);
+    }
+    if (row.lastChild.textContent !== text) row.lastChild.textContent = text;
+    return row;
+  }
+  function activity(row, kind, label, text) {
+    let section = row.querySelector(`.ccity-chat-${kind}`);
+    if (!text) { section?.remove(); return; }
+    if (!section) {
+      section = h("details", { class: `ccity-chat-${kind}` }, h("summary"), h(kind === "tools" ? "pre" : "div"));
+      row.insertBefore(section, kind === "reasoning" ? row.children[1] : row.lastChild);
+    }
+    if (section.firstChild.textContent !== label) section.firstChild.textContent = label;
+    if (section.lastChild.textContent !== text) section.lastChild.textContent = text;
+  }
+  function show(messages) {
+    const bottom = log.scrollHeight - log.scrollTop <= log.clientHeight + 20;
+    let index = 0;
+    for (const { prompt, output, reasoning, toolCalls } of messages) {
+      message(index++, true, prompt);
+      const row = message(index++, false, output);
+      activity(row, "reasoning", "Reasoning", reasoning);
+      activity(row, "tools", `Tool calls (${toolCalls?.length || 0})`, toolCalls?.join("\n\n"));
+    }
+    while (log.children.length > index) log.lastChild.remove();
+    if (bottom) log.scrollTop = log.scrollHeight;
+  }
+  prompt.addEventListener("keydown", event => {
+    if (log.hidden || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat && !send.disabled) form.requestSubmit();
+  });
+  close.addEventListener("click", () => el.close());
+  return { el, status, heading, log, prompt, error, send, form, mode, show };
+}
+
 function workflowPrompt(item, source) {
   return `/agentic-workflows edit the ${JSON.stringify(item.label)} agentic workflow in ${item.repo}${source ? ` at ${source}` : ""}.`;
 }
 
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
-function taskDialog(h, live, selected) {
-  const close = h("button", { type: "button", "aria-label": "Close conversation" }, "\u00d7");
-  const status = h("span", { role: "status" });
-  const log = h("div", { class: "ccity-chat-log", role: "log", "aria-label": "Cloud conversation" });
-  const prompt = h("textarea", { class: "ccity-is-name", rows: "3", maxlength: String(SESSION_PROMPT_LIMIT), required: "", "aria-label": "Message Copilot" });
-  const error = h("div", { role: "alert", class: "ccity-is-status" });
-  const send = h("button", { type: "submit" });
+function taskDialog(h, octicon, live, selected) {
+  const { el, status, heading, log, prompt, error, send, form, mode, show } = conversation(h, octicon, true);
   const pull = h("button", { type: "button" }, "Create draft PR");
   const link = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer" }, "Open on GitHub \u2197");
+  const actions = h("div", { class: "ccity-is-actions" }, link, pull);
   const context = h("div", { class: "ccity-task-context", hidden: true });
-  const form = h("form", { class: "ccity-is-form" }, prompt,
-    h("small", {}, "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."),
-    error, h("div", { class: "ccity-is-actions" }, link, pull, send));
-  const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": "Copilot cloud task" },
-    h("div", { class: "ccity-details-bar" }, "R&D / Copilot cloud", status, close),
-    h("h2", {}, live.repo), context, log, form);
-  let id, lot, source, timer, generation = 0, busy, last;
+  heading.textContent = live.repo;
+  heading.after(context);
+  form.append(actions);
+  let id, lot, source, timer, generation = 0, busy;
 
   function showContext(item) {
     if (item?.kind !== "dependency") {
@@ -69,12 +127,11 @@ function taskDialog(h, live, selected) {
   function render() {
     const lab = live.tasks.find(t => t.id === id);
     status.textContent = busy ? "Sending\u2026" : lab?.label || (id ? "Converted to PR" : "New task");
-    prompt.placeholder = id ? "Follow up on the same branch\u2026" : "What should Copilot work on?";
-    send.textContent = id ? "Send follow-up" : "Start cloud task";
-    send.disabled = prompt.disabled = busy || (!!id && !lab?.ready);
-    pull.hidden = !lab;
+    mode(!!id, lab && !lab.ready);
+    prompt.disabled = busy || (!!id && !lab);
+    send.disabled = busy || (!!id && !lab?.ready);
+    actions.hidden = !lab;
     pull.disabled = busy || !lab?.ready;
-    link.hidden = !lab;
     if (lab) link.href = lab.url;
     if (lab?.error) error.textContent = lab.error;
   }
@@ -87,16 +144,7 @@ function taskDialog(h, live, selected) {
       const { messages, logError } = await live.task({ type: "conversation", id });
       if (n !== generation || !el.open) return;
       error.textContent = logError || "";
-      const key = JSON.stringify(messages);
-      if (key !== last) {
-        const bottom = log.scrollHeight - log.scrollTop <= log.clientHeight + 20;
-        log.replaceChildren(...messages.flatMap(m => [
-          h("div", { class: "ccity-chat-you" }, h("strong", {}, "You"), h("div", {}, m.prompt)),
-          h("div", {}, h("strong", {}, "Copilot"), h("div", {}, m.output || "Waiting for cloud output\u2026")),
-        ]));
-        if (bottom) log.scrollTop = log.scrollHeight;
-        last = key;
-      }
+      show(messages.map(m => m.output || m.reasoning || m.toolCalls?.length ? m : { ...m, output: "Waiting for cloud output\u2026" }));
     } catch (e) {
       if (n === generation) error.textContent = e.message;
     }
@@ -107,6 +155,7 @@ function taskDialog(h, live, selected) {
 
   async function submit(type) {
     if (busy || send.disabled) return;
+    if (type !== "pull" && !prompt.value.trim()) { error.textContent = "Enter a message."; return; }
     clearTimeout(timer);
     const n = ++generation;
     busy = true; error.textContent = ""; render();
@@ -116,6 +165,7 @@ function taskDialog(h, live, selected) {
       if (out.number) { el.close(); selected(`pull-${out.number}`); return; }
       id = out.id;
       prompt.value = "";
+      log.scrollTop = log.scrollHeight;
       if (type === "start" && source) el.close();
       selected(id, type === "start" ? source : null);
     } catch (e) {
@@ -123,69 +173,79 @@ function taskDialog(h, live, selected) {
     }
     if (n !== generation || !el.open) return;
     busy = false; render();
+    if (!prompt.disabled) prompt.focus();
     if (id && !error.textContent) read(n);
     else if (id) timer = setTimeout(() => read(n), 5000);
   }
   form.addEventListener("submit", event => { event.preventDefault(); submit(id ? "reply" : "start"); });
   pull.addEventListener("click", () => submit("pull"));
-  close.addEventListener("click", () => el.close());
   el.addEventListener("close", () => {
     if (el.open) return;
     generation++; clearTimeout(timer);
-    log.replaceChildren(); last = prompt.value = "";
+    log.replaceChildren(); prompt.value = "";
   });
   return { el, open(at, existing, item) {
     lot = at; id = existing; busy = false;
     source = item?.id;
-    error.textContent = last = "";
+    error.textContent = "";
     showContext(item);
     prompt.value = item ? initialPrompt(item) : "";
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
-    else prompt.focus();
+    if (!prompt.disabled) prompt.focus();
     return true;
   } };
 }
 
-function simulatedTaskDialog({ h, start, get, selected }) {
-  const close = h("button", { type: "button", "aria-label": "Close session" }, "\u00d7");
-  const status = h("span", { role: "status" });
-  const heading = h("h2", {});
-  const log = h("div", { class: "ccity-chat-log", hidden: true });
-  const prompt = h("textarea", { rows: "3", maxlength: String(SESSION_PROMPT_LIMIT), required: "", "aria-label": "Message Copilot", placeholder: "What should Copilot work on?" });
-  const error = h("div", { role: "alert", class: "ccity-is-status" });
-  const form = h("form", { class: "ccity-is-form" }, prompt,
-    h("small", {}, "This session is simulated. No real agent runs and nothing is sent to GitHub."),
-    error, h("div", { class: "ccity-is-actions" }, h("button", { type: "submit" }, "Start session")));
-  const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": "Simulated Copilot session" },
-    h("div", { class: "ccity-details-bar" }, "Copilot / Simulation", status, close), heading, log, form);
+function simulatedTaskDialog({ h, octicon, world, sync, selected }) {
+  const { el, status, heading, log, prompt, error, form, mode, show } = conversation(h, octicon, false);
   let lot, id;
+  const responses = { running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
+    idle: "Ready for your next message.", failure: "The simulation failed. Send a message to try again." };
   function refresh() {
     if (!el.open || !id) return;
-    const session = get(id);
+    const session = world.model.byId.get(id);
     if (!session?.sessionPrompt) { el.close(); return; }
     if (heading.textContent !== session.label) heading.textContent = session.label;
     const text = session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
     if (status.textContent !== text) status.textContent = text;
-    if (log.textContent !== session.sessionPrompt) log.textContent = session.sessionPrompt;
+    const turns = [...session.sessionHistory, { prompt: session.sessionPrompt, status: session.state }];
+    show(turns.map((turn, i) => ({
+      prompt: turn.prompt,
+      output: turn.status === "running" && i < turns.length - 1 ? "Received your request." : responses[turn.status],
+      reasoning: !i ? "The first request starts a simulated task on this lot."
+        : turns[i - 1].status === "running" ? "The task is still running, so this message updates it on the same lot."
+          : "This follow-up starts another simulated run in the existing lab.",
+      toolCalls: [i ? `Simulation: world.replySession(${JSON.stringify(id)}, ${JSON.stringify(turn.prompt)})`
+        : `Simulation: world.startSession(${JSON.stringify(turn.prompt)}, lot)`],
+    })));
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
     let started;
-    try { started = start(prompt.value, lot); }
-    catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
+    try {
+      if (id) world.replySession(id, prompt.value);
+      else started = world.startSession(prompt.value, lot);
+    } catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
+    if (id) {
+      prompt.value = error.textContent = "";
+      sync();
+      log.scrollTop = log.scrollHeight;
+      prompt.focus();
+      return;
+    }
     el.close();
     selected(started);
   });
-  close.addEventListener("click", () => el.close());
   return { el, refresh, open(at, existing, item) {
     lot = at; id = existing;
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
     prompt.value = item ? workflowPrompt(item) : "";
-    log.hidden = !id; form.hidden = !!id;
+    log.replaceChildren(); mode(!!id);
     el.showModal();
-    if (id) refresh(); else prompt.focus();
+    if (id) refresh();
+    prompt.focus();
     return true;
   } };
 }

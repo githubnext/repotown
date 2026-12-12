@@ -889,9 +889,18 @@ clicking a plot there only selects it.
 
 Choose **Agent session** on any free lot in a local simulation to start
 Copilot work without filing an issue. Enter a prompt and select **Start
-session** to place a lab on that lot. Select the lab to review the prompt
-and status. It completes after a few seconds of simulation time, without
-contacting GitHub, running an agent or opening a PR. For real work, use a
+session** to place a lab on that lot. Click the lab to open its chat.
+Choose **Send** or press **Enter** to follow up, or **Shift+Enter** to
+start a new line. You can send a message while work is running or after
+it finishes. Each message restarts the lab's simulated work for a few
+seconds of game time. The city saves the current turn and up to 100 prior
+turns with the lab. From code, use `world.startSession(prompt, lot)` to
+get the lab id and `world.replySession(id, prompt)` to follow up.
+
+Expand **Reasoning** to see why the simulation started or updated a task,
+or **Tool calls** to inspect the simulated action. Both start collapsed.
+Replies reflect simulation status only. No agent runs, nothing is sent to
+GitHub and no PR opens. For real work, use a
 [presenter-only cloud session](#presenter-only-copilot-cloud-tasks).
 
 Assigning an open issue to an [engine](#crafting-table) summons that
@@ -1561,9 +1570,12 @@ it never runs an agent or checks out the task branch locally.
    Referencing a PR does not check out its branch.
 2. The lab shows the task state, including **reasoning** while GitHub reports
    `in_progress`. Click it to reopen the conversation. The dialog shows your
-   prompts and cloud session logs, refreshing every five seconds. Once a
-   branch is available and work pauses or finishes, a follow-up starts
-   another cloud task on that branch, shown in the same conversation.
+   prompts and cloud session logs, refreshing every five seconds. When the
+   log provides them, **Reasoning** and **Tool calls** group published
+   progress notes and tool output in collapsed sections above the reply. Once a
+   branch is available and work pauses or finishes, choose **Send follow-up**
+   or press **Enter** (**Shift+Enter** adds a line). This starts another
+   cloud task on that branch, shown in the same conversation.
 3. **Create draft PR** opens a real PR from that branch. When it appears in
    the live repository snapshot, the PR building replaces the lab on its lot.
    City also recognizes a matching PR opened on GitHub.
