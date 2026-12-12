@@ -7,6 +7,10 @@ RepoTown's UX must feel like the GitHub Copilot app as a game. Keep Copilot's
 terminology and workflows familiar, but let players assign work, follow
 progress, and review results through interactions with the town.
 
+RepoTown uses GitHub's brand. Follow the
+[GitHub branding skill](.github/skills/github-branding/SKILL.md)
+for all visual design work.
+
 ## Pull request screenshots
 
 Always try to embed an **After** screenshot in the PR description. When
