@@ -143,26 +143,83 @@ cityTest("the release label appears only while hovering over its boat", async ({
   assert.deepEqual(await labels(), [], "the boat sailing out from under the cursor hides its label");
 });
 
-cityTest("selecting a deployment stadium opens the published site link", async ({ send, evaluate }) => {
+cityTest("hovering a deployment stadium previews its site without changing the published site link", async ({ send, evaluate }) => {
   const at = await evaluate(`(async () => {
     const v = town.viewer;
-    v.update({ name: "octo/city", deployments: [{ id: "pages", environment: "github-pages", status: "success", url: "https://docs.example.org/" }] });
+    const data = { name: "octo/city", deployments: [
+      { id: "pages", environment: "github-pages", status: "success", url: new URL("/engine/fictional.html", location.href.replace("http:", "https:")).href },
+      { id: "staging", environment: "staging" },
+    ] };
+    v.update(data);
     v.fit();
     v.el.querySelector('[data-pick="deployments"]').click();
     v.el.querySelector('.ccity-pick [data-id="pages"]').click();
     await frames2();
-    const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect(), p = v.locate("pages");
-    return { x: r.x + p.x, y: r.y + p.y, hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href };
+    const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect();
+    window.pointFor = id => { const p = v.locate(id); return { x: r.x + p.x, y: r.y + p.y }; };
+    window.preview = () => v.el.querySelector(".ccity-tip iframe");
+    window.updateSite = url => v.update({ ...data, deployments: [{ ...data.deployments[0], url }, data.deployments[1]] });
+    const p = v.locate("pages");
+    return { ...pointFor("pages"), hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href, url: data.deployments[0].url };
   })()`);
   assert.equal(at.hit, "pages");
-  assert.equal(at.href, "https://docs.example.org/");
+  assert.equal(at.href, at.url);
+  const move = ({ x, y }) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await move(at);
+  const shown = await evaluate(`(() => {
+    const frame = window.firstPreview = preview(), tip = frame.closest(".ccity-tip"), map = tip.closest(".ccity-map");
+    const r = tip.getBoundingClientRect(), bounds = map.getBoundingClientRect();
+    return { src: frame.src, title: frame.title, sandbox: frame.getAttribute("sandbox"), referrer: frame.referrerPolicy,
+      credentialless: frame.credentialless, inert: frame.inert, cameraDenied: frame.allow.includes("camera 'none'"),
+      tab: frame.tabIndex, pointer: getComputedStyle(frame).pointerEvents, fits: !tip.hidden &&
+        r.left >= bounds.left && r.right <= bounds.right && r.top >= bounds.top && r.bottom <= bounds.bottom };
+  })()`);
+  assert.deepEqual(shown, { src: at.href, title: "GitHub Pages site preview", sandbox: "", referrer: "no-referrer",
+    credentialless: true, inert: true, cameraDenied: true, tab: -1, pointer: "none", fits: true });
+  await move({ x: at.x + 1, y: at.y });
+  assert.equal(await evaluate("preview() === firstPreview"), true, "pointer movement does not reload the frame");
+  await move(await evaluate('pointFor("staging")'));
+  assert.deepEqual(await evaluate(`[!!preview(), town.viewer.el.querySelector(".ccity-tip:not([hidden]) strong").textContent]`), [false, "staging"]);
+  await move(at);
+  assert.equal(await evaluate(`updateSite(${JSON.stringify(`${at.url}?updated`)}); preview().src`), `${at.url}?updated`);
+  const insecureUrl = at.url.replace("https:", "http:");
+  assert.deepEqual(await evaluate(`updateSite(${JSON.stringify(insecureUrl)}); [!!preview(), town.viewer.el.querySelector(".ccity-gh").href]`),
+    [false, insecureUrl], "HTTP deployments keep their link but are never loaded on hover");
+  assert.equal(await evaluate(`updateSite(${JSON.stringify(at.url)}); preview().src`), at.url);
+
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   const details = await evaluate(`(() => {
     const dialog = town.viewer.el.querySelector(".ccity-details[open]"), a = dialog.querySelector("a");
-    return [dialog.textContent, a.href, a.target, a.rel];
+    return [dialog.textContent, a.href, a.target, a.rel, !!preview()];
   })()`);
   assert.match(details[0], /GitHub Pages.*View site.*success/);
-  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer"]);
+  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer", false]);
+});
+
+cityTest("deployment previews fail closed without credentialless support", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;width:900px;height:600px;z-index:10";
+    document.body.append(box);
+    const url = "https://127.0.0.1:1/";
+    const proto = HTMLIFrameElement.prototype, descriptor = Object.getOwnPropertyDescriptor(proto, "credentialless");
+    let v;
+    delete proto.credentialless;
+    try {
+      v = RepoTown.view(box, { name: "octo/city", deployments: [{ id: "site", url }] }, { paused: true, sound: false });
+    } finally {
+      if (descriptor) Object.defineProperty(proto, "credentialless", descriptor);
+    }
+    try {
+      await frames2();
+      v.select("site");
+      const canvas = box.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect(), p = v.locate("site");
+      canvas.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: r.left + p.x, clientY: r.top + p.y }));
+      return { preview: !!box.querySelector(".ccity-tip iframe"), site: box.querySelector(".ccity-tip:not([hidden]) strong").textContent,
+        href: box.querySelector(".ccity-gh").href };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { preview: false, site: "site", href: "https://127.0.0.1:1/" });
 });
 
 cityTest("the issue editor shows activity below the body and closes or reopens with edits", async ({ evaluate }) => {

@@ -33,6 +33,8 @@ import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js
 const GITHUB = "https://github.com";
 const STAR_COUNT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const RELEASE_BOAT_HEIGHT = 0.8, RELEASE_BOAT_RX = 0.68, RELEASE_BOAT_RZ = 0.31;
+const PREVIEW_PERMISSIONS = ["autoplay", "camera", "microphone", "geolocation", "payment", "usb", "fullscreen", "display-capture", "clipboard-read", "clipboard-write"]
+  .map(feature => `${feature} 'none'`).join("; ");
 
 const root = globalThis;
 
@@ -74,9 +76,12 @@ function view(container, input, options = {}) {
   // Links back to GitHub: the selected building's issue, pull request or run, else the repository.
   const ghLink = h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer", hidden: true });
   const links = options.links !== false;
+  // An automatic preview must never fall back to a request with the user's cookies.
+  const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
   const legend = h("details", { class: "ccity-legend" });
   const ticker = h("div", { class: "ccity-ticker", hidden: true });
-  const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true });
+  const tooltipContent = h("div");
+  const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
@@ -302,6 +307,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
+  let tooltipPreview = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -1178,7 +1184,7 @@ function view(container, input, options = {}) {
     const T = theme || readTheme(), s = summarize(model);
     refreshStars();
     if (details.open) refreshHallDetails?.();
-    if (hovered === HALL && tooltipTarget === canvas) showTooltip(HALL, tooltipPoint);
+    if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     refreshStats(T, s);
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
@@ -1227,7 +1233,10 @@ function view(container, input, options = {}) {
     ticker.replaceChildren(h("b", {}, "Advisor"), e.time ? `${e.time} \u00B7 ${e.text}` : e.text);
   }
   function announceText(text) { info.textContent = text; }
-  function hideTooltip() { tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null; }
+  function hideTooltip() {
+    tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
+    tooltipPreview?.remove(); tooltipPreview = null;
+  }
   function itemFields(e) {
     const fields = [];
     if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
@@ -1400,9 +1409,22 @@ function view(container, input, options = {}) {
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
     const kind = e.kind === "hall" ? "Town Hall" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const hint = e.kind === "hall" ? "Click" : `${MOD}-click`;
-    tooltip.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
+    tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
       h("small", { class: "ccity-tip-gh" }, `${hint} for details${gh ? ` \u00B7 ${selected === e.id ? "O" : "Select then O"} \u2197 ${short(where, 48)}` : ""}`));
+    const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
+    const previewUrl = site?.protocol === "https:" ? site.href : "";
+    // Keep the live frame attached while the pointer moves over the same site.
+    if ((tooltipPreview?.getAttribute("src") || "") !== previewUrl) {
+      tooltipPreview?.remove();
+      tooltipPreview = previewUrl ? h("iframe", { class: "ccity-tip-preview", title: `${e.label} site preview`,
+        tabIndex: -1, inert: true, "aria-hidden": "true", credentialless: true, referrerPolicy: "no-referrer", allow: PREVIEW_PERMISSIONS }) : null;
+      if (tooltipPreview) {
+        tooltipPreview.setAttribute("sandbox", "");
+        tooltipPreview.src = previewUrl;
+        tooltip.append(tooltipPreview);
+      }
+    } else if (tooltipPreview) tooltipPreview.title = `${e.label} site preview`;
     tooltip.hidden = false;
     const rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const x = (point.x - rect.left) * sx, y = (point.y - rect.top) * sy;
