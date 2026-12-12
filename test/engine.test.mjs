@@ -932,6 +932,24 @@ test("issue descriptions preserve Markdown and the timeline follows the issue th
   assert.equal(reopened.model.byId.get(id).body, "");
 });
 
+test("issue comments keep Markdown in saved activity and fire issue_comment without editing the issue", () => {
+  const world = C.createWorld({ issues: [{ id: "i", state: "closed", body: "Unchanged" }],
+    agents: [{ id: "a", engine: "copilot", workflow: { on: "issue_comment", outputs: ["noop"] } }] }, { seed: 1 });
+  const comments = [];
+  world.on("comment:added", e => comments.push([e.target, e.by, e.text]));
+  assert.equal(world.comment("i", " \n "), false);
+  assert.throws(() => world.comment("i", "x".repeat(4001)), /at most 4000/);
+  const message = `## Notes\n\n    ${"x".repeat(240)}`;
+  assert.equal(world.comment("i", message, "Mona"), true);
+  world.step();
+  assert.deepEqual(comments, [["i", "Mona", message]]);
+  assert.equal(world.workflowStatus("a").target, "i");
+  const issue = C.createWorld(C.toState(world.model)).model.byId.get("i");
+  assert.equal(issue.body, "Unchanged");
+  assert.equal(issue.state, "closed");
+  assert.deepEqual(issue.timeline, [{ text: "Mona commented", time: "0:00", body: message }]);
+});
+
 test("players build on free lots in any district: lotAt finds them, and new issues and factories take the chosen lot", () => {
   const world = C.createWorld(state(), { seed: 1, economy: false }), plan = world.plan;
   const issues = [...plan.blocks.values()].find(b => b.kind === "issue");

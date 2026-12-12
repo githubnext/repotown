@@ -163,6 +163,12 @@ function view(container, input, options = {}) {
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
+    postComment(id, body) {
+      if (live) return writeLive(`comment on ${model.byId.get(id)?.ref || id}`, { type: "issue.comment", id, body });
+      if (!world.comment(id, body, "You")) fail("could not post the comment");
+      sync();
+      return true;
+    },
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });

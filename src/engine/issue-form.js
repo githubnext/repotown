@@ -2,9 +2,9 @@
 // prefilled from what the issue is about (see suggestIssue), takes a title, label stickers and an assignee, files the
 // issue in the world (a zoned plot is staked out on the chosen lot, or in the issues district) and offers the same
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
-// details or see its timeline.
+// details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
+import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
 const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copilot", "Copilot"]];
 let forms = 0;
@@ -17,7 +17,7 @@ let forms = 0;
  * [{ name, color }], such as a real repository's labels; a new permit drops suggested labels that are not among them. submit(kind, id, issue) ("file" or "edit") saves somewhere else than the world, such as GitHub
  * in a live city (see real.js): it returns a promise of { id, changed } once the world shows the result, null when
  * the player called it off, or rejects with the reason to show. loadIssue(id) reads the body and timeline when they
- * are not part of the city snapshot.
+ * are not part of the city snapshot. postComment(id, body) posts independently of any edits.
  */
 function createIssueForm(env) {
   const { h, octicon, world } = env;
@@ -26,6 +26,7 @@ function createIssueForm(env) {
   let initial = draft;
   let lot = null, returnFocus = null, error = "", editing = null, busy = false, opening = 0;
   let loading = false, loadError = "", originalBody = "";
+  let posting = false, timeline = [];
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
   const about = h("p", { class: "ccity-is-about" });
@@ -37,6 +38,11 @@ function createIssueForm(env) {
   const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
   const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
   const activity = h("section", { class: "ccity-is-timeline", "aria-label": "Timeline", hidden: true });
+  const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(MAX_BODY), placeholder: "Write a comment (Markdown supported)" });
+  const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
+  const feedback = h("span", { role: "status" });
+  const composer = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: comment.id }, "Add a comment"), comment,
+    h("div", { class: "ccity-is-comment-actions" }, feedback, post));
   const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
@@ -51,7 +57,7 @@ function createIssueForm(env) {
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
   const form = h("form", { class: "ccity-is-form", novalidate: "" },
     h("label", { for: title.id }, "Title"), title,
-    bodyField, activity,
+    bodyField, activity, composer,
     h("h3", {}, "Labels"), stickers,
     h("h3", {}, "Assignee"), people,
     status, h("div", { class: "ccity-is-actions" }, github, cancel, split, submit));
@@ -64,7 +70,7 @@ function createIssueForm(env) {
     if (toggle.hidden) hideReasons();
     changeState.textContent = toggle.hidden ? "Reopen issue" : closeReason === "completed" ? "Close issue" : `Close as ${closeReason}`;
     reasons.forEach((item, i) => item.setAttribute("aria-checked", String(CLOSE_REASONS[i] === closeReason)));
-    changeState.disabled = toggle.disabled = busy || loading;
+    changeState.disabled = toggle.disabled = busy || loading || posting;
   }
   function hideReasons() {
     menu.hidden = true;
@@ -94,11 +100,45 @@ function createIssueForm(env) {
   }));
 
   function renderTimeline(entries) {
+    timeline = entries || [];
     activity.replaceChildren(entries?.length
       ? h("ol", { role: "list" }, ...entries.map(entry =>
-        h("li", {}, h("span", {}, entry.text), ...(entry.time ? [h("small", {}, entry.time)] : []))))
+        h("li", {}, h("span", {}, entry.text), ...(entry.time ? [h("small", {}, entry.time)] : []),
+          ...(entry.body ? [h("p", {}, entry.body)] : []))))
       : h("p", { class: "ccity-wf-hint" }, loading ? "Loading activity\u2026" : loadError ? "Activity unavailable." : "No activity recorded yet."));
   }
+
+  function renderComment() {
+    comment.readOnly = busy || loading || posting;
+    post.disabled = comment.readOnly || !comment.value.trim();
+    post.textContent = posting ? "Posting\u2026" : "Comment";
+  }
+  comment.addEventListener("input", () => { feedback.textContent = ""; renderComment(); });
+  comment.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); post.click(); }
+  });
+  post.addEventListener("click", async () => {
+    if (!editing || busy || loading || posting || !comment.value.trim()) return;
+    const request = opening, message = comment.value;
+    posting = true; feedback.textContent = ""; render();
+    let result;
+    try {
+      result = await env.postComment(editing, message);
+    } catch (err) {
+      if (request !== opening) return;
+      feedback.classList.add("ccity-is-error");
+      feedback.textContent = reason(err);
+    }
+    if (request !== opening) return;
+    if (result) {
+      comment.value = "";
+      // Live snapshots omit the timeline. Show the confirmed comment without reloading the description draft.
+      if (env.submit) renderTimeline([...timeline, { text: "You commented", body: message }].slice(-MAX_TIMELINE));
+      feedback.classList.remove("ccity-is-error");
+      feedback.textContent = "Comment posted.";
+    }
+    posting = false; render(); comment.focus();
+  });
 
   const chip = (text, pressed, color, onClick) => {
     const b = h("button", { type: "button", class: "ccity-is-chip", "aria-pressed": String(pressed) },
@@ -125,7 +165,8 @@ function createIssueForm(env) {
     people.replaceChildren(...who.map(([id, text]) => chip(text, draft.assignee === id, "", () => { draft.assignee = id; })));
     status.textContent = busy ? "Saving on GitHub\u2026" : error || (loading ? "Loading issue from GitHub\u2026" : loadError);
     status.classList.toggle("ccity-is-pending", busy || loading);
-    submit.disabled = busy || loading;
+    submit.disabled = busy || loading || posting;
+    renderComment();
     body.readOnly = loading || !!loadError;
     const url = env.links === false || issue ? "" : newIssueUrl(model, { ...draft, title: title.value.trim() });
     github.hidden = !url;
@@ -151,8 +192,13 @@ function createIssueForm(env) {
   form.addEventListener("submit", e => { e.preventDefault(); save(false); });
   changeState.addEventListener("click", () => save(true));
   function save(transition) {
-    if (busy || loading) return;
+    if (busy || loading || posting) return;
     hideReasons();
+    if (editing && comment.value.trim()) {
+      feedback.classList.add("ccity-is-error");
+      feedback.textContent = "Post or clear your comment before saving.";
+      comment.focus(); return;
+    }
     const issue = { title: title.value, labels: draft.labels, assignee: draft.assignee, about: draft.about };
     const changes = Object.fromEntries(Object.entries(issue)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
@@ -217,7 +263,7 @@ function createIssueForm(env) {
       if (editing && world.model.byId.get(editing)?.kind !== "issue") { api.close(false); return; }
       if (draft.about && !world.model.byId.has(draft.about)) draft.about = "";
       render();
-      if (editing && !env.loadIssue) renderTimeline(world.model.byId.get(editing).timeline);
+      if (editing && !env.submit) renderTimeline(world.model.byId.get(editing).timeline);
     },
   };
   function show(next, at, target) {
@@ -229,7 +275,8 @@ function createIssueForm(env) {
     body.value = id && !loading ? target.body : "";
     originalBody = body.value;
     closeReason = CLOSE_REASONS[0]; hideReasons();
-    activity.hidden = bodyField.hidden = !id;
+    posting = false; comment.value = ""; feedback.textContent = "";
+    composer.hidden = activity.hidden = bodyField.hidden = !id;
     if (id) renderTimeline(loading ? [] : target.timeline);
     el.hidden = false;
     el.scrollTop = 0;
