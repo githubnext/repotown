@@ -28,6 +28,7 @@ run checks on the fix.
 
 ## Where to next?
 
+- [Explore repository islands](https://githubnext.github.io/repotown/?islands) · Drop a GitHub URL on an empty tile or add a simulated town. Follow cargo boats between islands, press **Q** / **E** to switch towns, or **G** to see the map.
 - [Build a skyline](https://githubnext.github.io/repotown/?build) · Stack pull requests into feature towers, one floor at a time.
 - [Join Ducky's code review](https://githubnext.github.io/repotown/?review) · Step through Copilot's feedback and Mona's final review.
 - [Bring your own repository](https://githubnext.github.io/repotown/?picker) · Explore a public repo read-only, start an empty town, or reopen a save.

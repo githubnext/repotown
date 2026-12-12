@@ -8,6 +8,105 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("repository islands accept drops, follow cargo and cycle occupied towns without losing edits", async ({ evaluate, navigate }) => {
+  await navigate("?islands");
+  assert.deepEqual(await evaluate(`(async () => {
+    const home = town.viewer;
+    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const slot = i => document.querySelector('[data-island="' + i + '"]');
+    const dialog = document.querySelector(".ccity-island-form");
+    const drop = async (i, text) => {
+      await new Promise(requestAnimationFrame);
+      const r = slot(i).getBoundingClientRect();
+      const clientX = r.left + r.width / 2, clientY = r.top + r.height / 2;
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/uri-list", text);
+      document.elementFromPoint(clientX, clientY).dispatchEvent(new DragEvent("drop", { clientX, clientY, dataTransfer, bubbles: true, cancelable: true }));
+    };
+    const result = { empty: document.querySelectorAll(".ccity-empty-island").length };
+    await drop(3, "https://example.org/not/a-repo");
+    key("e");
+    result.invalid = dialog.open && dialog.querySelector("[role=status]").textContent.includes("owner/name");
+    dialog.close();
+    window.fetch = async url => Response.json(url.endsWith("/org/lib") ? { full_name: "org/lib" } :
+      url.includes("/releases?") ? [{ id: 9, tag_name: "v2" }] : []);
+    await drop(3, "https://github.com/org/lib");
+    for (let i = 0; i < 30 && dialog.open && dialog.querySelector("[role=status]").textContent.startsWith("Loading"); i++)
+      await new Promise(requestAnimationFrame);
+    if (dialog.open) throw new Error(dialog.querySelector("[role=status]").textContent);
+    result.loaded = [town.viewer.model.name, town.viewer.live?.mode, slot(3).textContent];
+    await drop(4, "ORG/LIB");
+    result.duplicate = dialog.querySelector("[role=status]").textContent.includes("already");
+    dialog.querySelector(":scope > button").click();
+    result.added = [town.viewer.model.name, document.querySelectorAll(".ccity-empty-island").length];
+    key("e");
+    result.wrapped = town.viewer === home;
+    key("i");
+    const title = home.el.querySelector(".ccity-is-name");
+    title.focus(); key("q");
+    result.typing = town.viewer === home && home.filingIssue();
+    title.value = "Keep my island"; title.dispatchEvent(new Event("input"));
+    home.el.querySelector(".ccity-is-file").click();
+    home.el.querySelector(".ccity-gl").focus();
+    key("e"); result.forward = [town.viewer.model.name];
+    key("e"); result.forward.push(town.viewer.model.name);
+    key("g");
+    document.querySelector('.ccity-cargo[title*="synthetic/island-4"]').click();
+    result.delivery = [town.viewer === home, town.viewer.glowing(), home.model.entities.some(e => e.label === "Keep my island")];
+    key("q"); result.backward = town.viewer.model.name;
+    town.destroy();
+    result.remaining = [RepoTown.diagnostics().cities.length, document.querySelectorAll(".ccity-gl").length];
+    return result;
+  })()`), {
+    empty: 4, invalid: true, loaded: ["org/lib", "read", "org/lib"], duplicate: true,
+    added: ["synthetic/island-4", 7], wrapped: true, typing: true, forward: ["org/lib", "synthetic/island-4"],
+    delivery: [true, "release-stable", true], backward: "synthetic/island-4", remaining: [0, 0],
+  });
+});
+
+cityTest("empty islands highlight across the tile and open on a direct click", async ({ evaluate, navigate, send }) => {
+  await navigate("?islands");
+  const point = await evaluate(`(async () => {
+    await new Promise(requestAnimationFrame);
+    const r = document.querySelector('.ccity-empty-island').getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const labels = town.viewer.el.querySelector('.ccity-labels'), box = labels.getBoundingClientRect();
+    window.tileAlpha = () => labels.getContext('2d').getImageData(
+      (x - box.left) * labels.width / box.width, (y - box.top) * labels.height / box.height, 1, 1).data[3];
+    return { x: x + 45, y };
+  })()`);
+  assert.equal(await evaluate("tileAlpha()"), 0);
+  await send("Input.dispatchMouseEvent", { ...point, type: "mouseMoved" });
+  assert.ok(await evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(tileAlpha() > 0)))"));
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { ...point, type, button: "left", clickCount: 1 });
+  }
+  assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
+  await evaluate(`document.querySelector('.ccity-island-form').close(); town.viewer.rotate();
+    document.querySelector('.ccity-empty-island').focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
+});
+
+cityTest("simulated towns open shared neighboring slots and grow beyond the starting islands", async ({ evaluate, navigate }) => {
+  await navigate("?islands");
+  assert.deepEqual(await evaluate(`(() => {
+    const counts = [];
+    for (const i of [1, 2, 3, 4, 5]) {
+      document.querySelector('.ccity-empty-island[data-island="' + i + '"]').click();
+      document.querySelector('.ccity-island-form > button').click();
+      counts.push(document.querySelectorAll('.ccity-empty-island').length);
+    }
+    const last = town.viewer;
+    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    key("e");
+    const home = town.viewer.model.name;
+    key("q");
+    return [counts, last.model.name, home, town.viewer === last];
+  })()`), [[6, 7, 8, 8, 10], "synthetic/island-5", "octo-org/hello-city", true]);
+});
+
 cityTest("Level 1 counts a successful issue filing and remembers it in a fresh town", async ({ evaluate, navigate }) => {
   const goal = `document.querySelector(".ccity-bar .level")`;
   assert.equal(await evaluate(`${goal}.textContent`), "Create an issue · 0/1");

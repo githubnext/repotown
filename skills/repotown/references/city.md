@@ -1,6 +1,6 @@
 # Repository city
 
-`engine/city.js` (`RepoTown`) draws one repository's state as an isometric
+`engine/city.js` (`RepoTown`) draws each repository's state as an isometric
 WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
@@ -47,6 +47,35 @@ With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
+
+### Repository islands
+
+Choose **Scenarios → Repository islands** (`?islands`) or press **G** in
+free play, a custom scenario or a town opened from the repo picker. The
+starting repository sits in the middle of four empty tiles. Each town you
+add opens a tile on every free side. Adjacent towns share empty tiles, so
+you can keep building beyond the starting four. Drop a public
+GitHub repository URL or `owner/name` on a dashed tile, or click anywhere
+inside it to type a name or add a simulated town without GitHub access.
+Hover or tab to a tile to highlight it. Public repositories
+use the [repo picker's](#repo-picker) anonymous, read-only GitHub client.
+
+Select a town to enter it. **E** cycles forward from the starting town
+through the initial tiles clockwise at the starting camera angle, then
+through new tiles in the order they appeared. **Q** goes back. Both
+skip empty tiles and wrap around. **G** toggles the map;
+**Escape** returns to the current town. Only the active town runs or polls.
+Switching keeps each town's work, lots and simulation state separate, even
+when two towns use the same issue numbers. The island arrangement and
+additional towns last until reload or a new picker selection. Only the
+starting town uses the picker's saved-city storage.
+
+When a dependency's `upstream` names another island, a boat sails from
+the upstream town to the consumer. It carries the release matching `latest`
+or the installed `version` when available (a leading `v` is optional).
+Select the boat or use **Visit** in the dock details to follow the cargo.
+Without a known dependency, a neighboring town can still share release
+news with the starting town. Boats never install updates or write to GitHub.
 
 ### Levels
 
@@ -1126,6 +1155,11 @@ call `attach(world)` and then `active(true)`.
   [host connection](room.md#shared-presenter) or `players: false` to disable
   phone control. `nativeFullscreen: true` uses browser full screen if supported;
   embedded viewers otherwise expand into a page overlay.
+- For `data` or `picker` mounts, `islands: true` enables the
+  [repository map](#repository-islands); `islands: "map"` starts zoomed out.
+  `onReady` runs for each new viewer and `onIsland(viewer)` runs when
+  switching repositories. `town.viewer` follows the current
+  island; use its `debugId` in `RepoTown.query` when multiple towns are open.
 
 - `inset: { top, bottom }`, or a function of the canvas's client rect that
   returns it, specifies the screen bands (CSS px) that host content covers.
@@ -1209,6 +1243,8 @@ Keyboard, once the map has focus:
 | `P` | Pause |
 | `F` | Full screen (the ⛶ toolbar button) |
 | `M` | Sound on or off |
+| `G` | Toggle the repository map in free play |
+| `Q` / `E` | Previous / next occupied repository island |
 | `I` | File an issue about the selection |
 | `B` | Open the build menu on the free lot nearest the view's centre |
 | `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
@@ -2103,6 +2139,7 @@ fails when a required output is missing or stale.
 | `util.js`, `catalog.js`, `octicons.js` | Helpers, vocabularies, limits and icons |
 | `model.js`, `refs.js`, `architecture.js` | Data validation, ordered PR stacks, architectural identities and heights, summary and GitHub references |
 | `map.js` | Map grids, legend, pins and terrain |
+| `islands.js`, `render/islands.js` | Repository placement, navigation, sea and cargo routes |
 | `layout.js` | Lots, blocks, roads and routing |
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |

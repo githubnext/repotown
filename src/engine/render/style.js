@@ -19,6 +19,30 @@ const CSS = `
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
+.ccity[hidden],.ccity-overview .ccity-head,.ccity-overview .ccity-foot{display:none}
+.ccity-overview .ccity-hud{justify-content:flex-end}
+.ccity-overview .ccity-bar{max-width:100%}
+.ccity-gl.ccity-island-hit{cursor:pointer}
+.ccity .ccity-island-nav{order:-2;max-width:min(48vw,26ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ccity .ccity-island-nav,.ccity .ccity-islands button{background:var(--_cc-bg);color:var(--_cc-fg)}
+.ccity-islands{position:absolute;inset:0;pointer-events:none}
+.ccity .ccity-islands button{pointer-events:auto;position:absolute;left:0;top:0;max-width:min(32vw,26ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:16px}
+.ccity .ccity-islands button:is(:hover,[aria-current]){border-color:var(--_cc-accent);box-shadow:0 0 0 2px var(--_cc-accent)}
+.ccity .ccity-islands .ccity-empty-island{pointer-events:none;opacity:0}
+.ccity-compact-map [data-island] span{display:none}
+.ccity .ccity-compact-map button.ccity-cargo:not(:hover,:focus-visible){padding:0;min-width:24px;min-height:24px}
+.ccity-compact-map .ccity-cargo:not(:hover,:focus-visible) span{display:none}
+.ccity .ccity-distant-map [data-island]:not(.ccity-empty-island,[aria-current],:hover,:focus-visible){width:32px;opacity:0}
+@media(max-width:540px){.ccity-islands [data-island] span{display:none}}
+.ccity .ccity-islands button.ccity-cargo{font:600 11px var(--mono,monospace);padding:0 0 28px;max-width:14ch;background:transparent;border:0;box-shadow:none}
+.ccity-cargo span{display:block;overflow:hidden;text-overflow:ellipsis;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:12px;padding:3px 7px}
+.ccity-cargo:hover span{border-color:var(--_cc-accent)}
+.ccity-island-form form{display:flex;flex-wrap:wrap;gap:6px}
+.ccity-island-form input{flex:1;min-width:0;background:var(--_cc-bg);color:var(--_cc-fg);border:1px solid var(--_cc-line);border-radius:8px;font:inherit;padding:6px 10px}
+.ccity .ccity-island-form button:is([type=submit],.ccity-island-form>button){padding:6px 10px;border:1px solid var(--_cc-line);color:var(--_cc-fg)}
+.ccity .ccity-island-form button[type=submit]{border-color:var(--_cc-accent)}
+.ccity-island-form .ccity-details-bar{justify-content:space-between;color:var(--_cc-fg)}
+.ccity .ccity-island-form h2{letter-spacing:normal;font-weight:700}
 .ccity-bar .ccity-camera-icon{padding:5px}.ccity-camera-icon svg{display:block;margin:auto;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ccity-foot{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none}.ccity-foot>*{pointer-events:auto}
 .ccity-legend{max-width:min(380px,60%);padding:6px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);font-size:12px}
