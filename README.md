@@ -5,6 +5,8 @@ pull requests become buildings, and workflows move work through factories.
 The starting town is a simulation. You can build, file issues and merge pull
 requests without touching GitHub.
 
+![A RepoTown city simulation](screenshots/repotown.png)
+
 ## Play
 
 Use Node.js 22.12+. From a **source checkout**, `npm start` builds the
@@ -72,18 +74,20 @@ and [contributing](CONTRIBUTING.md) for source builds, tests and releases.
 
 ## Agent skill
 
-The [RepoTown skill](https://github.com/githubnext/repotown/blob/main/skills/repotown/SKILL.md)
-guides coding agents through downloading and verifying the latest runtime release,
-embedding the game, and developing from source. The skill contains no game
-code. Install it from the target project:
+The [RepoTown skill](skills/repotown/SKILL.md) gives coding agents instructions
+for using the game. In this repository, read it before making changes and use
+the source checkout. In another project, install the skill there and follow its
+instructions to download and verify the latest runtime before running or
+embedding RepoTown; the skill itself contains no game code:
 
 ```sh
 gh skills install githubnext/repotown repotown
 ```
 
-GitHub CLI prefers the latest release. If it predates the skill, use
-`--pin <commit-sha>` with a commit containing the skill, or install directly
-from a local checkout with `gh skills install /path/to/repotown repotown --from-local`.
+GitHub CLI prefers the latest release. If that release predates the skill, use
+`--pin <commit-sha>` with a commit containing the skill. While developing the
+skill, install it from a local checkout with
+`gh skills install /path/to/repotown repotown --from-local`.
 
 ## Credits
 
