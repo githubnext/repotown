@@ -1,7 +1,7 @@
 // Agentic workflows: an agent factory runs a workflow of one trigger (WHEN), processing tools (DO) and safe outputs
 // (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
 import { fail, isObject, hash, oneOf, text } from "./util.js";
-import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { defineIssue, aboutOf } from "./issues.js";
@@ -84,6 +84,17 @@ const TRIGGER_YAML = {
 // The slash command a workflow answers to: its name as a lowercase slug, such as /issue-triage.
 const command = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "") || "agent";
 
+// Derive the import at export time so swapping engines never accumulates imports or removes a user's pin.
+function engineImports(engine, imports) {
+  if (!Object.hasOwn(DECLARATIVE_ENGINES, engine)) return imports;
+  const source = engine === "pydantic-ai"
+    ? "pydantic/pydantic-ai/src/pydantic_ai_harness/gh-aw/pydantic.md@4f6799896fcb386cc5d0af7e84b4b17c17dd14c3"
+    : `github/gh-aw/.github/workflows/shared/${engine}.md@9644792c564d22c35e7d92c6fb802641592d8fca`;
+  const local = `shared/${engine}.md`;
+  const paths = [source.split("@")[0], local, `.github/workflows/${local}`];
+  return imports.some(entry => paths.includes(entry.split("@")[0])) ? imports : [...imports, source];
+}
+
 /** Exports an agent { label | name, engine, workflow } as a gh-aw workflow markdown file. */
 function toMarkdown(agent, branch = "main") {
   if (!isObject(agent)) fail("toMarkdown: expects an agent");
@@ -99,7 +110,8 @@ function toMarkdown(agent, branch = "main") {
   if (spec.maxAic != null) lines.push(`max-ai-credits: ${spec.maxAic}`);
   if (spec.maxDailyAic != null) lines.push(`max-daily-ai-credits: ${spec.maxDailyAic}`);
   if (spec.network.length) lines.push("network:", "  allowed:", ...spec.network.map(n => `    - ${n}`));
-  if (spec.imports.length) lines.push("imports:", ...spec.imports.map(p => `  - ${p}`));
+  const imports = engineImports(engine, spec.imports);
+  if (imports.length) lines.push("imports:", ...imports.map(p => `  - ${p}`));
   if (spec.tools.length) lines.push("tools:", ...spec.tools.flatMap(t => t === "repo-memory" && spec.memoryBranch ? [`  ${t}:`, `    branch-name: ${spec.memoryBranch}`] : [`  ${t}:`]));
   const outputs = spec.outputs.filter(o => o !== "enqueue");
   if (outputs.length) lines.push("safe-outputs:", ...outputs.map(o => `  ${o}:`));
@@ -728,4 +740,4 @@ function isFarm(workflow, lab) {
   return lab !== true && workflow.on === "schedule" && workflow.outputs.some(out => out === "create-issue" || out === "create-pull-request");
 }
 
-export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME };
+export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports };

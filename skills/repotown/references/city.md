@@ -248,7 +248,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
             health }],                    // optional floor quality, 0 to 100
   runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
            workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
-  agents: [{ id, number, repo, name, engine: "copilot" | "claude" | "codex" | "pi" | "agy",
+  agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
@@ -445,7 +445,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | `prompt` | The markdown body, up to 2,000 characters |
 | `maxAic` | gh-aw `max-ai-credits`: the AI Credits one run may spend (default: the game's) |
 | `maxDailyAic` | gh-aw `max-daily-ai-credits`: the AI Credits one game day of runs may spend (default: the game's) |
-| `engine` | gh-aw `engine:`, one of `copilot`, `claude`, `codex`, `pi`, `agy`; overrides the agent's `engine` (default: the agent's) |
+| `engine` | A built-in or declarative engine ID from the [Engine inventory](#crafting-table); overrides the agent's `engine` (default: the agent's) |
 | `network` | gh-aw `network: allowed:` ecosystems: `defaults`, `github`, `node`, `python`, `go`, `java`, `dotnet`, `ruby`, `rust`, `containers`, `playwright`, `linux-distros` |
 | `permissions` | gh-aw `permissions:` read scopes: `contents`, `issues`, `pull-requests`, `discussions`, `actions`, `checks`, `statuses`, `security-events` |
 | `reaction` | gh-aw `on: reaction:`: `+1`, `-1`, `laugh`, `confused`, `heart`, `hooray`, `rocket`, `eyes` |
@@ -661,8 +661,17 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
 
-Each grid tab shows its grid, a result slot and the inventory below. Octicon
-blocks, groups and the summary line use the gh-aw keys (for example
+The **Engine** inventory uses the same marks as the agent factories. One grid
+shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
+[declarative engines](https://github.com/github/gh-aw/blob/9644792c564d22c35e7d92c6fb802641592d8fca/.github/aw/engines.json)
+(`aider`, `crush`, `cursor`, `deepseek-harness`, `factory`, `goose`, `kiro`,
+`langgraph`, `mini-swe-agent`, `opencode`, `pydantic-ai`). Search for
+`declarative` to see just those blocks. Choosing one adds its pinned definition
+to the exported `imports:` unless you've already supplied a local or pinned
+definition. Switching blocks before export doesn't accumulate imports.
+
+Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
+the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it
 exports. The interactions follow Minecraft:
 
@@ -787,8 +796,8 @@ clicking a plot there only selects it.
 
 ### Coding agents
 
-Assigning an open issue to an engine (`copilot`, `claude`, `codex`, `pi` or
-`agy`) summons that engine's coding agent. The issue can be filed with the
+Assigning an open issue to an [engine](#crafting-table) summons that
+engine's coding agent. The issue can be filed with the
 assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
 the data the world starts from summon no one.
 

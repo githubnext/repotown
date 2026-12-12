@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { DECLARATIVE_ENGINES, ENGINES } from "../src/engine/catalog.js";
+import { icons } from "../src/engine/render/brands.js";
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
 
@@ -42,6 +44,38 @@ cityTest("crafting tables and the issue permit are flat and themed in a narrow e
     }
   })()`);
   assert.deepEqual(styles, { flat: true, tab: true, dark: "dark", keyboard: true, fits: true, tooltip: true, light: "light", issue: true, primary: true });
+});
+
+cityTest("engine blocks show their factory marks from inventory to placement and search", async ({ evaluate }) => {
+  const marks = await evaluate(`(() => {
+    town.viewer.editWorkflow("aw-docs");
+    const ed = town.viewer.el.querySelector('[data-table="agent"]');
+    const paths = el => [...el.querySelectorAll("svg path")].map(p => p.getAttribute("d"));
+    ed.querySelector('[data-tab="engine"]').click();
+    const row = ed.querySelector('[data-inv^="engine:"]').closest(".ccity-wf-row");
+    const inventory = Object.fromEntries([...row.querySelectorAll("[data-inv]")].map(b => [b.dataset.inv, paths(b)]));
+    ed.querySelector('[data-inv="engine:copilot"]').click();
+    const held = paths(ed.querySelector(".ccity-wf-cursor"));
+    ed.querySelector('[data-station="engine"] [data-slot]').click();
+    const placed = paths(ed.querySelector('[data-station="engine"] [data-block="engine:copilot"]'));
+    ed.querySelector('[data-tab="search"]').click();
+    const found = paths(ed.querySelector('[data-key="find:engine:copilot"]'));
+    const search = ed.querySelector('[data-key="search"]');
+    search.value = "declarative";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const matches = [...ed.querySelectorAll('[data-key^="find:"]')].map(b => b.dataset.inv);
+    ed.querySelector('[data-key="find:engine:opencode"]').click();
+    ed.querySelector('[data-tab="engine"]').click();
+    const selected = ed.querySelector('[data-station="engine"] [data-block]').dataset.block;
+    ed.querySelector('[data-tab="md"]').click();
+    return { inventory, held, placed, found, matches, selected, markdown: ed.querySelector(".ccity-wf-md").textContent };
+  })()`);
+  assert.deepEqual(marks.inventory, Object.fromEntries(ENGINES.map(id => [`engine:${id}`, icons[id]])));
+  for (const mark of [marks.held, marks.placed, marks.found]) assert.deepEqual(mark, icons.copilot);
+  assert.deepEqual(marks.matches, Object.keys(DECLARATIVE_ENGINES).map(id => `engine:${id}`));
+  assert.equal(marks.selected, "engine:opencode");
+  assert.match(marks.markdown, /engine: opencode\n/);
+  assert.match(marks.markdown, /imports:\n {2}- github\/gh-aw\/\.github\/workflows\/shared\/opencode\.md@[a-f0-9]{40}\n/);
 });
 
 cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {
