@@ -28,12 +28,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
     const counts = [0, 1, 42, undefined].map(stars => {
       v.update({ name: "octo/repo", stars });
-      return v.el.querySelector(".ccity-title .ccity-stars")?.textContent ?? null;
+      const badge = v.el.querySelector(".ccity-title .ccity-stars");
+      return badge && [badge.textContent, badge.getAttribute("aria-label")];
     });
     v.destroy(); box.remove();
     return counts;
   })()`);
-  assert.deepEqual(stars, ["0 stars", "1 star", "42 stars", null]);
+  assert.deepEqual(stars, [["0", "0 stars"], ["1", "1 star"], ["42", "42 stars"], null]);
 
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,

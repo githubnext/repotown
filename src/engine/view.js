@@ -1002,9 +1002,10 @@ function view(container, input, options = {}) {
   }
   function refreshHud() {
     const T = theme || readTheme(), s = summarize(model), hall = model.branch;
+    const stars = model.stars?.toLocaleString();
     title.replaceChildren(h("span", {}, model.name),
-      ...(model.stars != null ? [h("span", { class: "ccity-pill ccity-stars" }, octicon("star", "currentColor"),
-        `${model.stars.toLocaleString()} ${model.stars === 1 ? "star" : "stars"}`)] : []),
+      ...(stars ? [h("span", { class: "ccity-pill ccity-stars", role: "img", "aria-label": `${stars} ${model.stars === 1 ? "star" : "stars"}`,
+        style: `color:${hex(mix(T.run, T.fg, 0.4))}` }, octicon("star-fill", hex(T.run)), stars)] : []),
       ...(liveChip ? [liveChip, budgetAlert] : []),
       h("span", { class: "ccity-pill", style: `color:var(--city-${hall.state === "success" ? "ok" : hall.state === "failure" ? "fail" : hall.state === "running" ? "run" : "idle"},${hex(stateColor(hall))})` },
         `${hall.label} ${{ success: "\u2713", failure: "!", running: "\u25CF", pending: "\u25CB" }[hall.state]} ${STATE_TEXT[hall.state]}`));
