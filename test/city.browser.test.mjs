@@ -305,6 +305,20 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
     memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 
+  // A synthetic city's repo-memory branch has no GitHub page: it links to the page that says it is fictional.
+  const fictional = await evaluate(`(() => {
+    const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo-org/hello-city", host: false, memories: [{ id: "memory/docs" }] }, { renderer: "none" });
+    try {
+      v.select("memory/docs");
+      v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const dialog = v.el.querySelector("dialog:modal"), a = dialog.querySelector("h2 a"), url = new URL(a.href);
+      return { path: url.pathname.replace(/^.*\\//, ""), repo: url.searchParams.get("repo"), branch: url.searchParams.get("branch"), text: a.textContent,
+        copy: !!dialog.querySelector('h2 button[aria-label="Copy link"]'), toolbar: v.el.querySelector("a.ccity-gh").textContent };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(fictional, { path: "fictional.html", repo: "octo-org/hello-city", branch: "memory/docs", text: "memory/docs", copy: true, toolbar: "memory/docs \u2197" });
+
   // Plain clicks select, Ctrl/Cmd-click inspects, Shift- and middle-click follow the link.
   // Real input goes through CDP; a document listener records whether
   // the viewer let the browser follow the link, then cancels it so no tab opens during the test.

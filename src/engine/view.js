@@ -1140,8 +1140,8 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.textContent = label; return; }
-      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
-      const action = gh ? "Copy GitHub link" : "Copy item ID";
+      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
+      const action = gh ? (gh.fictional ? "Copy link" : "Copy GitHub link") : "Copy item ID";
       const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
       copy.addEventListener("click", () => {
         const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
@@ -1204,10 +1204,16 @@ function view(container, input, options = {}) {
     tooltip.style.left = `${clamp(x + 16, 10, Math.max(10, map.clientWidth - tooltip.offsetWidth - 10))}px`;
     tooltip.style.top = `${clamp(y + 16, 10, Math.max(10, map.clientHeight - tooltip.offsetHeight - 10))}px`;
   }
-  // Every item leads back to GitHub: its own page, else the closest one (see linkOf).
+  // Every item leads back to GitHub: its own page, else the closest one (see linkOf). A synthetic city's repo-memory
+  // branch has no GitHub page, so it leads to a page that says the branch is fictional.
   function itemLink(e) {
     const t = links && linkOf(model, e);
-    return t ? { ...t, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` } : null;
+    if (t) return { ...t, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
+    if (!links || e?.kind !== "memory" || model.host) return null;
+    const url = new URL("fictional.html", assetBase);
+    if (model.repo) url.searchParams.set("repo", model.repo);
+    url.searchParams.set("branch", e.branch);
+    return { url: url.href, text: e.branch, title: `the fictional ${e.branch} branch`, exact: true, fictional: true, hint: `Open the fictional ${e.branch} branch (O)` };
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);

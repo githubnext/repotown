@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fictional branch · RepoTown</title>
+<link rel="icon" href="assets/avatars/mona.jpg">
+<style>
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#0d1117; color:#f0f6fc; font:15px/1.6 system-ui,sans-serif }
+  main { width:min(560px,88vw); padding:28px; border:1px solid #3d444d; border-radius:16px; background:#151b23 }
+  p.kind { margin:0; color:#9198a1; font-weight:600 }
+  h1 { margin:4px 0 12px; font-size:26px; letter-spacing:-0.5px; overflow-wrap:anywhere }
+  code { font:13px ui-monospace,SFMono-Regular,monospace; background:#262c36; border-radius:6px; padding:2px 6px; overflow-wrap:anywhere }
+  a { color:#4493f8 }
+</style>
+</head>
+<body>
+<main>
+  <p class="kind">Fictional branch</p>
+  <h1 id="branch">memory/default</h1>
+  <p>This branch lives in <code id="repo">a synthetic repository</code>, a fictional city made up for RepoTown's demo. It has no page on GitHub.</p>
+  <p>In a city that follows a real repository, this link opens the branch on GitHub instead, at <code id="real">https://github.com/OWNER/REPO/tree/BRANCH</code>.</p>
+  <p><a href="./../">Back to RepoTown</a></p>
+</main>
+<script>
+  // Read the names as text only: they come from the URL.
+  const q = new URLSearchParams(location.search), clip = (s, n) => String(s || "").slice(0, n);
+  const branch = clip(q.get("branch"), 120) || "memory/default", repo = clip(q.get("repo"), 120);
+  document.getElementById("branch").textContent = branch;
+  if (repo) document.getElementById("repo").textContent = repo;
+  document.getElementById("real").textContent = `https://github.com/${repo || "OWNER/REPO"}/tree/${branch}`;
+  document.title = `${branch} (fictional) \u00B7 RepoTown`;
+</script>
+</body>
+</html>
