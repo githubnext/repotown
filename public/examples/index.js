@@ -164,7 +164,7 @@ export default (() => {
     const waiting = demoWorld?.model.byId.get("triage-pool")?.items ?? sim.issues.slice(-4).map(i => ({ id: i.id, title: i.title, target: i.id }));
     return {
       name: "octo-org/hello-city",
-      stars: 12345,
+      stars: 5800,
       // No host: the numbers are synthetic, so the city shows them without linking to github.com.
       host: false,
       branch: { name: "main", status: sim.branch },

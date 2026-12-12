@@ -10,7 +10,7 @@ import { roomActive } from "./net/room.js";
 const PREFIX = "/.repotown/city/api/";
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 const KEY = "repotown.city.real", OK = "repotown.city.real.ok";
-const ACTIONS = ["issue.create", "issue.edit", "workflow.dispatch", "workflow.edit", "pull.merge"];
+const ACTIONS = ["repo.star", "issue.create", "issue.edit", "workflow.dispatch", "workflow.edit", "pull.merge"];
 const root = globalThis;
 // Logging is optional for pages that load the engine without debug.js.
 let logger = null;
@@ -65,7 +65,7 @@ let token = root.document && root.location ? readToken() : null;
  * ready (a promise of the client once the first state or error arrived), labels, on(fn) (fn(client) on every new state; returns an unsubscribe), start(), stop(),
  * refresh(), source(id), act(action), confirmed, confirm() }. source(id) reads the workflow file behind an agent factory
  * or an Actions run ({ id, kind, path, sha, head, branch, content }) for the crafting tables. act() posts a write action
- * ({ type: issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
+ * ({ type: repo.star, issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
  * changed } once the city shows the result (workflow.edit: the id of the pull request it opened); it
  * rejects in read mode and while a room runs (options.room, default: RepoTownRoom says one runs in this window; mode
  * then reads "read"). confirmed says whether the player already accepted, in this tab, that writes change GitHub.
@@ -126,6 +126,7 @@ function live(options = {}) {
     get repo() { return state.repo; },
     get url() { return state.url; },
     get data() { return state.data; },
+    get starred() { return state.starred; },
     get rateLimits() { return state.rateLimits ?? null; },
     get tasks() { return state.tasks; },
     get lots() { return state.lots; },

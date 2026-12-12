@@ -28,6 +28,7 @@ import { hostPlayers } from "./net/play.js";
 import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js";
 // Where a synthetic city's items would live if they were real.
 const GITHUB = "https://github.com";
+const STAR_COUNT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 const root = globalThis;
 
@@ -1000,15 +1001,46 @@ function view(container, input, options = {}) {
     stats.replaceChildren(...items);
     if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
   }
+  const starButton = h("button", { class: "ccity-stars", type: "button" });
+  let simulatedStar = null, starring = false;
+  function refreshStars() {
+    if (model.stars == null) return;
+    const starred = live ? live.starred : simulatedStar === model.name;
+    const count = model.stars + (!live && starred ? 1 : 0);
+    const total = `${count.toLocaleString()} ${count === 1 ? "star" : "stars"}`;
+    const action = starred ? "Unstar" : "Star";
+    starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || world.live);
+    starButton.setAttribute("aria-pressed", String(!!starred));
+    starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
+    starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
+    starButton.setAttribute("aria-label", starButton.title);
+    starButton.replaceChildren(octicon("star-fill", "currentColor"), starred ? "Starred " : "Star ", h("span", {}, STAR_COUNT.format(count).replace("K", "k")));
+  }
+  on(starButton, "click", async () => {
+    if (starring || starButton.disabled || model.stars == null) return;
+    if (!live) {
+      simulatedStar = simulatedStar === model.name ? null : model.name;
+      refreshStars();
+      return;
+    }
+    const starred = !live.starred;
+    starring = true; refreshStars();
+    try {
+      const result = await writeLive(starred ? "add your star" : "remove your star", { type: "repo.star", starred });
+      if (result) announceText(`${starred ? "Starred" : "Unstarred"} ${live.repo} on GitHub.`);
+    } catch (err) { announceText(`GitHub said no: ${err.message}`); }
+    finally { starring = false; refreshStars(); }
+  });
   function refreshHud() {
     const T = theme || readTheme(), s = summarize(model), hall = model.branch;
-    const stars = model.stars?.toLocaleString();
+    const starFocused = doc.activeElement === starButton;
+    refreshStars();
     title.replaceChildren(h("span", {}, model.name),
-      ...(stars ? [h("span", { class: "ccity-pill ccity-stars", role: "img", "aria-label": `${stars} ${model.stars === 1 ? "star" : "stars"}`,
-        style: `color:${hex(mix(T.run, T.fg, 0.4))}` }, octicon("star-fill", hex(T.run)), stars)] : []),
+      ...(model.stars != null ? [starButton] : []),
       ...(liveChip ? [liveChip, budgetAlert] : []),
       h("span", { class: "ccity-pill", style: `color:var(--city-${hall.state === "success" ? "ok" : hall.state === "failure" ? "fail" : hall.state === "running" ? "run" : "idle"},${hex(stateColor(hall))})` },
         `${hall.label} ${{ success: "\u2713", failure: "!", running: "\u25CF", pending: "\u25CB" }[hall.state]} ${STATE_TEXT[hall.state]}`));
+    if (starFocused) starButton.focus({ preventScroll: true });
     refreshStats(T, s);
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
@@ -1821,7 +1853,7 @@ function view(container, input, options = {}) {
     const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString() : "";
     const canWrite = live.mode === "write" && !inRoom();
     liveChip.textContent = `${live.error ? "! " : "\u25CF "}Live \u00B7 ${chat ? "R&D (presenter)" : canWrite ? "read & write" : live.room ? "read only (room)" : live.anonymous ? "public \u00B7 read only" : "read only"}${time ? ` \u00B7 ${time}` : ""}`;
-    liveChip.title = live.error ? `GitHub: ${live.error}` : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${chat ? "; click an empty lot to start a cloud task" : canWrite ? "; Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`;
+    liveChip.title = live.error ? `GitHub: ${live.error}` : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${chat ? "; click an empty lot to start a cloud task" : canWrite ? "; Star, Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`;
     const low = Object.entries(world.rateLimits ?? {}).filter(([, b]) => b.low);
     const names = low.map(([key]) => key === "rest" ? "REST" : "GraphQL").join(" & ");
     const warning = low.length ? `! ${names} low: polling ${low.some(([, b]) => !b.remaining) ? "paused" : "slowed"}` : "";

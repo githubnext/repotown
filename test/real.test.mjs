@@ -113,6 +113,30 @@ test("live stars come from the existing repository metadata request", async () =
   assert.equal(city.state().data.stars, 0);
 });
 
+test("star and unstar use the signed-in account and refresh its state without sharing it", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  Object.assign(raw.repo, { stargazerCount: 7, viewerHasStarred: true });
+  const run = async args => {
+    if (args[0] === "api" && args[2] === `user/starred/${REPO}`) {
+      raw.repo.viewerHasStarred = args[1] === "--method=PUT";
+      raw.repo.stargazerCount += raw.repo.viewerHasStarred ? 1 : -1;
+    }
+    return gh.run(args);
+  };
+  const city = createRealCity({ mode: "write", repo: REPO, run });
+  await city.poll();
+  assert.ok(gh.calls.find(c => c[0] === "repo").at(-1).split(",").includes("viewerHasStarred"));
+  assert.equal(city.state().starred, true);
+  assert.equal("starred" in city.state().data, false);
+  await assert.rejects(city.act({ type: "repo.star", starred: "false" }), { status: 400 });
+  for (const starred of [false, true]) {
+    const { state } = await city.act({ type: "repo.star", starred });
+    assert.equal(state.starred, starred);
+    assert.equal(state.data.stars, starred ? 7 : 6);
+  }
+  assert.deepEqual(gh.writes(), [["api", "--method=DELETE", "user/starred/octo/city"], ["api", "--method=PUT", "user/starred/octo/city"]]);
+});
+
 test("live links use GH_HOST before polling and when gh omits the repository URL", async () => {
   const raw = fixture();
   delete raw.repo.url;
@@ -266,6 +290,9 @@ test("writes refuse while a room runs and re-check their invariants right before
     const ok = { mode: "write", room: false, repo: REPO, snapshot };
     checkWrite({ ...ok, steps: [["issue", "create", R, "--title=t", "--body=two\nlines", "--label=bug", "--assignee=@me"], ["pr", "merge", "4", R, "--squash"]] });
     for (const [bad, message] of [
+      [{ steps: [["api", "--method=DELETE", "user/starred/other/repo"]] }, /POST or PUT/],
+      [{ steps: [["api", "--method=PUT", `user/starred/${REPO}`, "--raw-field=extra=x"]] }, /without fields/],
+      [{ steps: [["api", "--method=POST", `user/starred/${REPO}`]] }, /PUT or DELETE/],
       [{ mode: "read" }, /read mode/],
       [{ room: true }, /room/],
       [{ snapshot: null }, /loaded/],
