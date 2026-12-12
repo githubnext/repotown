@@ -8,6 +8,7 @@ import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
 import { renderPicker, autosave, emptyCity, loadOf } from "./picker.js";
 import { createIslands } from "./islands.js";
+import { sharedRoom } from "./net/room.js";
 
 function mount(container, options = {}) {
   const picker = options.picker === true ? {} : options.picker;
@@ -27,7 +28,9 @@ function mount(container, options = {}) {
         else player?.play();
         options.onPause?.(paused);
       } });
-    if (options.islands && !options.world && !options.playlist && (!client || picker)) {
+    const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
+    const allowIslands = options.islands ?? !sharedRoom(options.room);
+    if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
       islands = createIslands(h, viewer, (slot, state, live) => {
         const neighbor = view(el, state, {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
@@ -38,7 +41,7 @@ function mount(container, options = {}) {
         });
         options.onReady?.(neighbor);
         return neighbor;
-      }, picker || {}, options.islands === "map", options.onIsland);
+      }, picker || {}, { maxRepos, startOnMap: options.islands === "map", onIsland: options.onIsland });
     }
     options.onReady?.(viewer);
   };
