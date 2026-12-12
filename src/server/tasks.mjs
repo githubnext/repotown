@@ -10,6 +10,42 @@ const states = new Map([
   ["completed", "success"], ["failed", "failure"], ["timed_out", "failure"], ["cancelled", "failure"],
 ]);
 
+// `gh agent-task view --log` separates rendered blocks with empty lines.
+// Keep the final reply visible and group the preceding published activity.
+function conversationTurn(prompt, log) {
+  const blocks = log.replaceAll("\r\n", "\n").trim().split(/\n{2,}/);
+  const reasoning = [], tools = [], prose = [];
+  const tool = /^(?:Bash: |Run Bash command$|View \S+$|Edit: |Create: |Progress update: |Call to |Run CodeQL analysis$|(?:Read logs from|Send input to|Stop) Bash session$|.*long-running Bash session$)/;
+  const io = /^(Input|Output):$/;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], title = block.split("\n", 1)[0];
+    if (title === "Thought" || title === "Reasoning") {
+      reasoning.push(...prose.splice(0), block.slice(title.length).trim() || blocks[++i] || "");
+      continue;
+    }
+    if (title.startsWith("Start '") && title.endsWith("' MCP server")) {
+      tools.push(...block.split("\n"));
+    } else if (tool.test(title) || io.test(blocks[i + 1])) {
+      let call = block;
+      // Markdown content is printed in a separate block, unlike code or shell output.
+      const markdown = /^(View |Create: ).*\.md$/.test(title) || title.startsWith("Progress update: ");
+      if (markdown && block === title && blocks[i + 1] && !tool.test(blocks[i + 1].split("\n", 1)[0]))
+        call += `\n${blocks[++i]}`;
+      while (io.test(blocks[i + 1]) && blocks[i + 2]) {
+        call += `\n${blocks[i + 1]}\n${blocks[i + 2]}`;
+        i += 2;
+      }
+      tools.push(call);
+    } else {
+      prose.push(block);
+      continue;
+    }
+    reasoning.push(...prose.splice(0));
+  }
+  if (!tools.length && !reasoning.length) return { prompt, output: log };
+  return { prompt, output: prose.join("\n\n"), reasoning: reasoning.join("\n\n"), toolCalls: tools };
+}
+
 export function cloudTasks(repo, run) {
   const labs = new Map(), endpoint = `agents/repos/${repo}/tasks`;
   let plan;
@@ -87,7 +123,7 @@ export function cloudTasks(repo, run) {
             turn.output = output.length > 64000 ? `[Earlier log output omitted]\n${output.slice(-64000)}` : output;
           } catch (e) { logError = e.message; }
         }
-        messages.push({ prompt: turn.prompt, output: turn.output });
+        messages.push(conversationTurn(turn.prompt, turn.output));
       }
       if (!current) messages.push({ prompt: lab.prompt, output: "" });
       return { id, messages, logError };

@@ -80,12 +80,17 @@ test("the full-screen story advances from filing to merge and resets on a narrow
 test("the presenter can build R&D and reopen its cloud conversation without running an agent locally", {
   skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
 }, async t => {
+  const tasks = [];
   const run = async (args, input) => {
     if (args[0] === "repo") return '{"nameWithOwner":"octo/city"}';
     if (args[1] === "user") return "octocat";
-    if (args[0] === "agent-task") return "Cloud output <b>literal</b>";
-    if (input) return '{"id":"sample","state":"queued"}';
-    if (args[0] === "api") return '{"id":"sample","state":"idle","sessions":[{"id":"one","head_ref":"copilot/test","base_ref":"main"}]}';
+    if (args[0] === "agent-task") return "Checking the parser.\n\nBash: Run tests\n$ npm test\n<b>Passed</b>\n\nCloud output <b>literal</b>";
+    if (input) {
+      tasks.push(JSON.parse(input));
+      return JSON.stringify({ id: `sample-${tasks.length}`, state: "queued" });
+    }
+    if (args[0] === "api") return JSON.stringify({ id: `sample-${tasks.length}`, state: "idle",
+      sessions: [{ id: `session-${tasks.length}`, head_ref: "copilot/test", base_ref: "main" }] });
     return "[]";
   };
   const { server, presenter } = await startPreview({ port: 0, cwd: fileURLToPath(new URL("..", import.meta.url)), room: { host: "127.0.0.1", port: 0 }, city: { mode: "read", tasks: true, repo: "octo/city", run } });
@@ -122,10 +127,18 @@ test("the presenter can build R&D and reopen its cloud conversation without runn
   const output = ".ccity-chat[open] .ccity-chat-log > div:nth-child(2) > div";
   const { node } = await send("DOM.describeNode", { nodeId: await find(output), depth: 1 });
   assert.equal(node.children[0].nodeValue, "Cloud output <b>literal</b>");
+  await find(".ccity-chat-reasoning:not([open])");
+  await key(".ccity-chat-tools:not([open]) summary", "Enter");
+  const tool = await send("DOM.describeNode", { nodeId: await find(".ccity-chat-tools[open] pre"), depth: 1 });
+  assert.equal(tool.node.children[0].nodeValue, "Bash: Run tests\n$ npm test\n<b>Passed</b>");
   await key(".ccity-chat button[aria-label]", "Enter");
-  await key(".ccity button[data-id=lab-sample]", "Enter");
+  await key(".ccity button[data-id=lab-sample-1]", "Enter");
   await find(output);
   await find(".ccity-chat button[type=button]:not([hidden]):not(:disabled):not([aria-label])");
+  await send("Input.insertText", { text: "Add a parser test" });
+  await key(".ccity-chat textarea", "Enter");
+  await find(".ccity-chat[open] .ccity-chat-log > div:nth-child(4)");
+  assert.deepEqual(tasks[1], { prompt: "Add a parser test", head_ref: "copilot/test", base_ref: "main", create_pull_request: false });
 });
 
 test("standalone City traces the configured game and reports invalid games", {

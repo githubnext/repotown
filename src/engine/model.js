@@ -1,7 +1,7 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, resolveRef, urlOf, refOf } from "./refs.js";
-import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt } from "./workflow.js";
+import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
 import { issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -157,7 +157,8 @@ function normalize(input) {
     const sessionPrompt = o.lab === true && o.sessionPrompt != null ? defineSessionPrompt(o.sessionPrompt) : "";
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
       state: oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
-      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}), ...(sessionPrompt ? { sessionPrompt } : {}), ...github(o, where) });
+      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}),
+      ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory) } : {}), ...github(o, where) });
   });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;

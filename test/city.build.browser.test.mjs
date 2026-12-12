@@ -228,13 +228,47 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     out.started = !chat.open && item?.state;
     out.placed = placed && placed.bx === at.bx && placed.bz === at.bz && placed.slot === at.slot;
     out.occupied = !v.buildMenu(at);
-    el.querySelector('.ccity-sr [data-id="' + item.id + '"]').click();
-    out.reopened = chat.open && chat.querySelector(".ccity-chat-log").textContent === item.sessionPrompt;
-    out.readOnly = chat.querySelector("form").hidden;
+    return out;
+  })()`);
+  assert.deepEqual(session, { label: "Agent session", focused: true, simulated: true, cancelled: true, required: true, started: "running", placed: true, occupied: true });
+  const lab = await evaluate(`(async () => {
+    await frames2();
+    const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
+    const p = v.locate(v.model.entities.find(e => e.sessionPrompt).id);
+    return { x: r.x + p.x * scale, y: r.y + p.y * scale };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...lab, button: "left", clickCount: 1 });
+  assert.equal(await evaluate(`document.activeElement.matches(".ccity-chat[open] textarea")`), true);
+  const enter = async modifiers => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", modifiers });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers });
+  };
+  await send("Input.insertText", { text: "Include examples" });
+  await enter(8); // Shift+Enter
+  await send("Input.insertText", { text: "Use <b>literal</b> text" });
+  await enter(0);
+  const conversation = await evaluate(`(() => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const out = { ready: chat.open && !prompt.value && document.activeElement === prompt };
+    const sections = [...chat.querySelectorAll("[role=log] details")];
+    out.collapsed = sections.length === 4 && sections.every(s => !s.open);
+    sections[2].querySelector("summary").click();
+    sections[3].querySelector("summary").click();
+    prompt.value = "Check the links";
+    chat.querySelector("button[type=submit]").click();
+    out.expanded = sections[2].open && sections[2].innerText.includes("same lot") &&
+      sections[3].open && sections[3].innerText.includes("world.replySession") && sections[3].innerText.includes("<b>literal</b>");
+    chat.close();
+    const labs = v.model.entities.filter(e => e.sessionPrompt);
+    v.el.querySelector('.ccity-sr [data-id="' + labs[0].id + '"]').click();
+    out.labs = labs.length;
+    out.messages = [...chat.querySelectorAll("[role=log] .ccity-chat-you > div")].map(e => e.textContent);
+    out.responded = chat.open && chat.querySelectorAll(".ccity-chat-copilot").length === 3;
     chat.close();
     return out;
   })()`);
-  assert.deepEqual(session, { label: "Agent session", focused: true, simulated: true, cancelled: true, required: true, started: "running", placed: true, occupied: true, reopened: true, readOnly: true });
+  assert.deepEqual(conversation, { ready: true, labs: 1, responded: true, collapsed: true, expanded: true,
+    messages: ["Update the station documentation", "Include examples\nUse <b>literal</b> text", "Check the links"] });
 
   // The repo picker: start empty (saved in IndexedDB as the player files an issue), switch, resume the saved city,
   // open a public repository anonymously (a stubbed api.github.com) read only, and report one that is missing.

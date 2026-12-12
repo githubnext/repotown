@@ -766,9 +766,21 @@ test("standalone sessions keep the chosen lot and status across city updates and
   run(restored, 5);
   assert.partialDeepStrictEqual(restored.plan.lots.get(id), { bx: lot.bx, bz: lot.bz, slot: lot.slot });
   assert.partialDeepStrictEqual(restored.model.byId.get(id), { state: "success", sessionPrompt: prompt });
+  assert.throws(() => restored.replySession(id, "  "), /Enter a prompt/);
+  assert.throws(() => restored.replySession("p1", "Hello"), /Unknown simulated session/);
+  restored.replySession(id, " Check the examples ");
+  run(restored, 3);
+  restored.replySession(id, "Check links too");
+  run(restored, 2);
+  assert.partialDeepStrictEqual(restored.model.byId.get(id), { state: "running", label: "Update the docs", sessionPrompt: "Check links too" });
+  run(restored, 3);
+  const reopened = C.createWorld(P.saveOf(restored).data);
+  assert.partialDeepStrictEqual(reopened.model.byId.get(id), { state: "success", sessionPrompt: "Check links too",
+    sessionHistory: [{ prompt, status: "success" }, { prompt: "Check the examples", status: "running" }] });
   assert.deepEqual(restored.model.entities.filter(e => e.kind === "pull").map(e => e.id), ["p1"]);
   const live = C.createWorld(data, {}, { live: true });
   assert.throws(() => live.startSession(prompt, lot), /live city/);
+  assert.throws(() => live.replySession(id, prompt), /live city/);
 });
 
 test("an issue assigned to a coding agent summons its NPC, who opens a draft pull request beside the plot, marks it ready and leaves", () => {
