@@ -518,7 +518,7 @@ function view(container, input, options = {}) {
     const dash = c(mix(T.road, T.fg, 0.35));
     for (let k = minBx; k <= maxBx + 1; k++) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(((z - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, roadAt(k) - 0.025, z, roadAt(k) + 0.025, z + 0.22, 0.004, dash, ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) for (let x = e.x0; x < e.x1; x += 0.5) if (Math.abs(((x - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, x, roadAt(k) - 0.025, x + 0.22, roadAt(k) + 0.025, 0.004, dash, ALWAYS);
-    // Parks: every free lot in the map gets a lawn, trees, a pond, a garden or a parking lot, so the city reads as a
+    // Parks: every free lot in the map gets a lawn, trees, a meadow, a garden or a parking lot, so the city reads as a
     // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
