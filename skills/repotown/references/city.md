@@ -1432,6 +1432,9 @@ On compact screens, the standalone page lets the vital signs scroll horizontally
 
 ### Minimap
 
+The minimap starts collapsed when entering a world. Click **Map** or press
+**N** to expand it; pass `minimap: { open: true }` to start expanded.
+
 The **Map** panel in the HUD's bottom-right corner draws the whole city as a
 flat 2D plan, north up with the river along the top. Its height follows the
 city's proportions. The map is opaque and always dark, in both themes, with the

@@ -75,7 +75,7 @@ function bright(c) {
  * @param {any} host
  * @param {{ layer?: string, open?: boolean, layers?: Record<string, any> }} [options]
  */
-function createMinimap(h, on, host, { layer = "status", open = true, layers: custom } = {}) {
+function createMinimap(h, on, host, { layer = "status", open = false, layers: custom } = {}) {
   const layers = {};
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
