@@ -1,19 +1,30 @@
-// The HUD minimap: a small top-down view of the whole city that turns with the camera, draws one data layer over the
-// street grid and the river, outlines what the main view shows and recentres the camera on a click or drag.
+// The HUD minimap: a flat, north-up plan of the whole city that draws one data layer over the street grid and the
+// river, outlines what the main view shows and recentres the camera on a click or drag.
 import { fail, clamp } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex } from "./render/style.js";
 
 const LAYERS = {
   status: { name: "Status", hint: "Every building in its state colour" },
-  districts: { name: "Districts", hint: "Blocks tinted by district" },
   activity: { name: "Activity", hint: "Running builds, busy agents and people" },
   attention: { name: "Attention", hint: "Failures, blocked pull requests, alerts and poor health" },
 };
-// District tints use the colour of the work each district holds.
-const DISTRICT_TONES = { issue: "open", pull: "done", run: "run", agent: "agent", dependency: "info", queue: "warn", deployment: "info", hall: "accent" };
 const HIT = 7;
-const BASE_FADE = 0.2;
+// The map is always drawn on Primer's darkest canvas, in both themes, with data lifted to high contrast over it.
+const INK = [1 / 255, 4 / 255, 9 / 255], WHITE = [1, 1, 1];
+const luminance = c => {
+  const [r, g, b] = c.map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// Brightens a theme colour to full intensity, keeping its hue and saturation, then lifts it towards white until it
+// reaches at least 7:1 against the map.
+function bright(c) {
+  const top = Math.max(c[0], c[1], c[2], 1e-3), vivid = c.slice(0, 3).map(v => v / top);
+  let t = 0, out = vivid;
+  while (contrast(out, INK) < 7 && t < 1) { t += 0.05; out = mix(vivid, WHITE, t); }
+  return out;
+}
 
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
@@ -55,7 +66,6 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
   // How the active layer shows a building: its colour, opacity and whether it stands out; null to leave it out.
   function mark(e, T) {
     if (layer === "status") return { color: host.color(e), alpha: 1, strong: e.kind === "hall" };
-    if (layer === "districts") return { color: T.fg, alpha: 1, strong: false };
     if (layer === "activity") {
       const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
       return busy ? { color: host.color(e), alpha: 1, strong: true } : { color: T.muted, alpha: 0.25, strong: false };
@@ -82,29 +92,23 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
       const a = toMap(f, x0, z0), b = toMap(f, x1, z0), c = toMap(f, x1, z1), d = toMap(f, x0, z1);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
     };
-    // Ground, the river and the street grid, kept close to the panel colour so the data drawn over them stands out.
+    // Dark ground, river and street grid, so the data drawn over them stands out at high contrast.
     const { minBx, maxBx, minBz, maxBz } = plan.bounds, gx0 = PITCH * minBx - 1.5, gx1 = PITCH * maxBx + 1.5, gz0 = PITCH * minBz - 1.5;
-    const ground = mix(T.bg, T.ground, 0.2), road = mix(T.bg, T.road, 0.4), water = mix(T.bg, T.info, 0.18);
+    const ground = mix(INK, WHITE, 0.02), road = mix(INK, WHITE, 0.07), water = mix(INK, T.info, 0.22);
+    ctx.fillStyle = hex(INK); ctx.fillRect(0, 0, w, hgt);
     ctx.fillStyle = hex(ground); quad(gx0, gz0, gx1, f.z1); ctx.fill();
     ctx.fillStyle = hex(water); quad(plan.river.x0, plan.river.z0, plan.river.x1, plan.river.z1); ctx.fill();
     ctx.fillStyle = hex(road); quad(plan.river.x0, plan.river.z1, plan.river.x1, plan.river.bank + 0.5); ctx.fill();
     for (let k = minBx; k <= maxBx + 1; k++) { quad(roadAt(k) - 0.5, gz0, roadAt(k) + 0.5, f.z1); ctx.fill(); }
     for (let k = minBz; k <= maxBz + 1; k++) { quad(gx0, roadAt(k) - 0.5, gx1, roadAt(k) + 0.5); ctx.fill(); }
-    const tints = { park: mix(ground, T.ok, 0.18), water, plaza: mix(ground, T.fg, 0.08) };
-    const districts = new Set();
+    const tints = { park: mix(INK, T.ok, 0.14), water, plaza: mix(INK, WHITE, 0.06) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const key = keyOf(bx, bz), terrain = plan.terrain.get(key), block = plan.blocks.get(key);
       let tint = terrain ? tints[terrain] : null;
-      if (layer === "districts" && block) {
-        tint = mix(ground, T[DISTRICT_TONES[block.kind]] || T.idle, 0.3);
-        if (block.kind !== "hall") districts.add(block.kind);
-      } else if (block?.kind === "hall") tint = tints.plaza;
+      if (block?.kind === "hall") tint = tints.plaza;
       if (!tint) continue;
       ctx.fillStyle = hex(tint); quad(PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1); ctx.fill();
     }
-    // Fade the terrain evenly so the city shows through; the data drawn next stays opaque.
-    ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = BASE_FADE; ctx.fillRect(0, 0, w, hgt);
-    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     // The layer's buildings, with the ones it calls out drawn last and larger.
     const size = clamp(f.k * 0.95, 3, 7), sel = host.selected();
     const marks = [];
@@ -115,36 +119,34 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     marks.sort((a, b) => Number(a.m.strong) - Number(b.m.strong));
     dots = [];
     let flagged = 0;
+    const faded = hex(mix(INK, WHITE, 0.32));
     for (const { e, m, p } of marks) {
       const dim = m.alpha < 1, s = e.kind === "hall" ? size * 1.6 : m.strong ? size * 1.3 : dim ? size * 0.75 : size;
-      ctx.globalAlpha = m.alpha; ctx.fillStyle = hex(m.color);
+      ctx.fillStyle = dim ? faded : hex(bright(m.color));
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-      // A rim in the panel colour separates each highlighted building from the streets and its neighbours.
-      if (!dim) { ctx.globalAlpha = 1; ctx.strokeStyle = hex(T.bg); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); }
+      // A dark rim separates each highlighted building from the streets and its neighbours.
+      if (!dim) { ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); }
       if (m.strong && layer !== "status") flagged++;
       dots.push({ id: e.id, x: p.x, y: p.y, weight: m.strong ? 2 : dim ? 0 : 1 });
     }
-    ctx.globalAlpha = 1;
     let crowd = 0;
     if (layer === "activity") for (const n of host.people()) {
       const p = toMap(f, n.x, n.z), r = clamp(f.k * 0.35, 1.8, 3);
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = hex(n.error ? T.fail : n.busy ? T.agent : n.avatar === "mona" ? T.info : n.avatar === "ducky" ? T.ok : T.agent); ctx.fill();
-      ctx.strokeStyle = hex(T.bg); ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = hex(bright(n.error ? T.fail : n.busy ? T.agent : n.avatar === "mona" ? T.info : n.avatar === "ducky" ? T.ok : T.agent)); ctx.fill();
+      ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.stroke();
       dots.push({ id: n.id, x: p.x, y: p.y, weight: 1 });
       crowd++;
     }
     // The selected item gets an accent ring.
     const chosen = sel && dots.find(d => d.id === sel);
-    if (chosen) { ctx.beginPath(); ctx.arc(chosen.x, chosen.y, size + 3, 0, Math.PI * 2); ctx.strokeStyle = hex(T.accent); ctx.lineWidth = 2; ctx.stroke(); }
+    if (chosen) { ctx.beginPath(); ctx.arc(chosen.x, chosen.y, size + 3, 0, Math.PI * 2); ctx.strokeStyle = hex(bright(T.accent)); ctx.lineWidth = 2; ctx.stroke(); }
     // What the main view shows.
     const v = host.viewport().map(g => toMap(f, g.x, g.z));
     ctx.beginPath(); v.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
-    ctx.fillStyle = hex(T.fg); ctx.globalAlpha = 0.1; ctx.fill(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = hex(T.fg); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = hex(WHITE); ctx.lineWidth = 1.5; ctx.stroke();
     const buildings = model.entities.length;
     summary = layer === "status" ? `${buildings} building${buildings === 1 ? "" : "s"}`
-      : layer === "districts" ? `${districts.size} district${districts.size === 1 ? "" : "s"}: ${[...districts].map(k => host.district(k)).join(", ")}`
       : layer === "activity" ? `${flagged} active \u00B7 ${crowd} ${crowd === 1 ? "person" : "people"}`
       : flagged ? `${flagged} need${flagged === 1 ? "s" : ""} attention` : "All clear";
     caption.textContent = hoverText || `${LAYERS[layer].name}: ${summary}`;

@@ -2083,7 +2083,7 @@ function view(container, input, options = {}) {
     pickingVital: () => pickKey,
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
     minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
-    /** Reads or switches the minimap's data layer: "status", "districts", "activity" or "attention"; null with options.minimap false. */
+    /** Reads or switches the minimap's data layer: "status", "activity" or "attention"; null with options.minimap false. */
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
     /** Where an item is drawn on the minimap, in CSS pixels from its top-left corner, or null when it is not drawn. */
     minimapLocate: id => { const e = resolveRef(model, id); return (e && minimap?.locate(e.id)) ?? null; },

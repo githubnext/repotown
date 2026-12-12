@@ -593,13 +593,13 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
     return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
   assert.equal(panel.open, true);
-  assert.deepEqual(panel.layers, ["status", "districts", "activity", "attention"]);
+  assert.deepEqual(panel.layers, ["status", "activity", "attention"]);
   assert.ok(panel.width > 0 && panel.rect.w > 0, "the minimap canvas is drawn");
 
   const layer = await evaluate(`(() => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; })()`);
   assert.deepEqual(layer, { out: "attention", pressed: "attention" });
-  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="districts"]').click(); frames2()`);
-  assert.equal(await evaluate(`town.viewer.minimapLayer()`), "districts");
+  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="activity"]').click(); frames2()`);
+  assert.equal(await evaluate(`town.viewer.minimapLayer()`), "activity");
 
   const click = async (x, y) => {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });

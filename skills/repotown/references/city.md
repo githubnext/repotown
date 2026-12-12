@@ -1165,7 +1165,7 @@ call `attach(world)` and then `active(true)`.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
-    (`"status"`, `"districts"`, `"activity"` or `"attention"`) and returns the
+    (`"status"`, `"activity"` or `"attention"`) and returns the
     current one (omit `layer` to read it). `minimapLocate(ref)` returns where
     an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
     top-left corner, or `null`.
@@ -1247,15 +1247,16 @@ label width in a horizontally scrollable row.
 
 The **Map** panel in the HUD's bottom-right corner draws the whole city as a
 flat 2D plan, north up with the river along the top. Its height follows the
-city's proportions. The river, roads, parks and plazas are drawn
-semi-transparent so the city shows through, then an opaque dot for each
-building. An outline marks the part of the city in view and turns as the
-camera rotates. Four layers recolour the dots:
+city's proportions. The map is opaque and always dark, in both themes, with the
+river, roads, parks and plazas as dark tints. Each building is a dot in its
+state colour at full brightness, lifted to at least 7:1 contrast against the
+map and rimmed in black. Dots a layer does not call out
+turn small and gray. An outline marks the part of the city in view and turns
+as the camera rotates. Three layers recolour the dots:
 
 | Layer | Shows |
 | --- | --- |
 | Status | Each item in its state colour, as on its tile |
-| Districts | Each district block tinted, with items as neutral dots |
 | Activity | Running builds and agents, PRs with checks running, and people (red when their script failed); the rest fade |
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
