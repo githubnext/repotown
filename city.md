@@ -383,7 +383,9 @@ for runs and agents). `repo` names another repository (`"owner/name"`) for
 cross-repository items. When `name` looks like `owner/name`, the city derives
 each item's `url` on `host`: `/issues/N`, `/pull/N`, `/actions/runs/N`, and
 `/tree/<branch>` for the branch metadata. An explicit `url` wins, and `host: false`
-turns derived links off.
+turns derived links off: a synthetic city's items (issues, pull requests, runs,
+workflows, branches, alerts and people) then link to `engine/fictional.html`, a
+page that says the item is fictional and where a real repository's link would go.
 
 Wherever the data, a map or a script names a building, it accepts an id or a
 GitHub reference:

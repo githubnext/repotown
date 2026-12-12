@@ -99,7 +99,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     const before = pool().count, second = cards()[1].dataset.item;
     cards()[1].click();
     const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), agent: table.querySelector("select").value,
-      copy: !!table.querySelector('h2 button[aria-label="Copy item ID"] svg') };
+      copy: !!table.querySelector('h2 button[aria-label="Copy link"] svg') };
     cancel.click();
     out.cancelled = !pool().items.some(i => i.id === second) && dispatch.disabled;
     cards()[0].click();
