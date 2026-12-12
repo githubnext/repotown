@@ -20,7 +20,8 @@ without disconnecting people already in the room. Removing a participant
 also rotates the invitation.
 
 Usernames are self-declared, not proof of identity. The phone checks the
-GitHub API; the server can fall back to a rate-limited `gh` lookup. `mona`
+GitHub API; the server can retry through the rate-limited public API
+without using the presenter's `gh` credentials. `mona`
 and `ducky` skip lookup, use local images and may join multiple times.
 Tap **Play City** to control a temporary actor. See [game controls](city.md#through-the-live-room).
 Only the presenter can opt into [cloud tasks](city.md#presenter-only-copilot-cloud-tasks).

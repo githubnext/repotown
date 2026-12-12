@@ -1,5 +1,6 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
+import { cloverConsole } from "./engine/modules/clover.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels } from "./levels.js";
 
@@ -18,11 +19,76 @@ window.citySim = citySim;
     agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }],
     people: [{ id: "m", avatar: "mona", visits: ["triage", "fix"] }, { id: "d", avatar: "ducky", visits: ["bug"] }],
   };
+  // Settings: turn sound on or off and set the music and sound-effect levels of the mounted town's player.
+  const settings = /** @type {HTMLDialogElement} */ (document.querySelector("#settings"));
+  const soundToggle = /** @type {HTMLButtonElement} */ (settings.querySelector("#sound-toggle"));
+  const sliders = [...settings.querySelectorAll(".volume")];
+  for (const slider of sliders) {
+    slider.querySelector(".blocks").append(...Array.from({ length: 10 }, (_, i) => {
+      const block = document.createElement("i");
+      block.style.setProperty("--level", `${40 + i * 6.5}%`);
+      return block;
+    }));
+  }
+  const townSound = () => window.town?.viewer?.sound || null;
+  function showSettings() {
+    const sound = townSound();
+    soundToggle.disabled = !sound;
+    soundToggle.setAttribute("aria-pressed", String(!!sound && !sound.muted));
+    soundToggle.querySelector("span").textContent = !sound ? "Unavailable" : sound.muted ? "Off" : "On";
+    for (const slider of sliders) {
+      const input = slider.querySelector("input"), value = sound ? Math.round(sound.volume[input.name] * 100) : Number(input.value);
+      input.disabled = !sound;
+      input.value = String(value);
+      const text = value ? `${value}%` : "Off";
+      slider.querySelector("output").textContent = text;
+      input.setAttribute("aria-valuetext", text);
+      slider.querySelectorAll(".blocks i").forEach((block, i) => block.classList.toggle("on", value >= (i + 1) * 10));
+    }
+  }
+  soundToggle.addEventListener("click", () => {
+    const sound = townSound();
+    if (sound) window.town.viewer.setSound(sound.muted);
+    showSettings();
+  });
+  for (const slider of sliders) {
+    const input = slider.querySelector("input");
+    input.addEventListener("input", () => {
+      const sound = townSound();
+      if (!sound) return;
+      const value = Number(input.value) / 100;
+      sound.setVolume({ [input.name]: value });
+      // Turning a level up is a request to hear it; otherwise preview the new effects level with a click.
+      if (value > 0 && sound.muted) window.town.viewer.setSound(true);
+      else if (input.name === "effects") sound.ui("select");
+      showSettings();
+    });
+  }
+  document.querySelector("#open-settings").addEventListener("click", () => {
+    showSettings();
+    settings.showModal();
+  });
   function failed(error) {
     trace.hidden = false;
     output.setAttribute("role", "alert");
     output.textContent = `City could not start: ${error.message}`;
     console.error(error);
+  }
+  function localKey(name) {
+    const id = `repotown-${name}`;
+    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
+    if (fresh !== null) {
+      hash.delete(name);
+      history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
+    }
+    if (!document.querySelector(`meta[name="${id}"]`)) return null;
+    try {
+      if (fresh) sessionStorage.setItem(id, fresh);
+      return fresh || sessionStorage.getItem(id);
+    } catch {
+      console.warn(`${name}: tab storage unavailable. Reopen the private link after reloading.`);
+      return fresh;
+    }
   }
   // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
@@ -36,6 +102,7 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
+    const clover = localKey("clover"), modelsKey = localKey("models");
     const params = new URLSearchParams(location.search);
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -160,6 +227,7 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
+      if (clover) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
       const revision = RepoTown.commit || RepoTown.release?.tag;
       if (revision) {
         const link = document.createElement("a");
@@ -214,7 +282,7 @@ window.citySim = citySim;
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
-        id: "town", ...rest, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
+        id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
         onIssue() { if (active?.record("issuesCreated")) showLevels(); },
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });

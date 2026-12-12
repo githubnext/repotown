@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { heightOf } from "../src/engine/layout.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("clicking a sinking boat keeps its Dependabot details open beside the Shipyard", async ({ send, evaluate }) => {
@@ -95,6 +96,50 @@ cityTest("the Releases picker focuses a Shipyard dock and clicking it opens safe
   })()`);
   assert.match(details[0], /Preview.*v2.*prerelease.*Assets3.*Release notes<b>New<\/b>/);
   assert.equal(details[1], at.href);
+});
+
+cityTest("the release label appears only while hovering over its boat", async ({ send, evaluate }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const { boat, dock, left } = await evaluate(`(async () => {
+    history.replaceState(null, "", "?cityTime");
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;width:900px;height:600px;z-index:10";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/harbor", releases: [{ id: "ship", tag: "v1.0.0" }] },
+      { id: "release-hover", paused: true, sound: false });
+    await frames2();
+    const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect();
+    const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), texts = [], fillText = ctx.fillText.bind(ctx);
+    const clearRect = ctx.clearRect.bind(ctx);
+    ctx.clearRect = (...args) => { texts.length = 0; clearRect(...args); };
+    ctx.fillText = (text, ...args) => { if (text === "v1.0.0") texts.push(args[0]); fillText(text, ...args); };
+    window.releaseLabels = () => texts;
+    window.selectRelease = () => v.select("ship");
+    const { launch, z1 } = v.layout.river, lot = v.layout.lots.get("ship"), p = v.locate("ship");
+    const { yaw, pitch, zoom } = v.camera();
+    const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
+    const dx = launch - lot.x, dz = z1 - 0.52 - lot.z, dy = 0.4 - ${heightOf({ kind: "release" })} / 2;
+    return { left: r.left, dock: { x: r.left + p.x, y: r.top + p.y },
+      boat: { x: r.left + p.x + zoom * (dx * Math.cos(a) - dz * Math.sin(a)),
+        y: r.top + p.y + zoom * (Math.sin(b) * (dx * Math.sin(a) + dz * Math.cos(a)) - dy * Math.cos(b)) } };
+  })()`);
+  const move = at => send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+  const labels = () => evaluate("frames2().then(releaseLabels)");
+  assert.deepEqual(await labels(), []);
+  await evaluate("selectRelease()");
+  assert.deepEqual(await labels(), [], "selecting a release does not pin the floating label");
+  await move(dock);
+  assert.deepEqual(await labels(), [], "hovering over the shed is not hovering over the boat");
+  await move(boat);
+  const shown = await labels();
+  assert.equal(shown.length, 1);
+  assert.ok(Math.abs(shown[0] + left - boat.x) < 12, "the label is anchored to the boat");
+  await move(dock);
+  assert.deepEqual(await labels(), [], "moving off the boat hides the label even while selected");
+  await move(boat);
+  assert.equal((await labels()).length, 1);
+  await evaluate('RepoTown.advanceTime("release-hover", { game: 6 })');
+  assert.deepEqual(await labels(), [], "the boat sailing out from under the cursor hides its label");
 });
 
 cityTest("selecting a deployment stadium opens the published site link", async ({ send, evaluate }) => {
@@ -474,7 +519,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   await enter(8); // Shift+Enter
   await send("Input.insertText", { text: "Use <b>literal</b> text" });
   await enter(0);
-  const conversation = await evaluate(`(() => {
+  const conversation = await evaluate(`(async () => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     const out = { ready: chat.open && !prompt.value && document.activeElement === prompt };
     const sections = [...chat.querySelectorAll("[role=log] details")];
@@ -485,6 +530,14 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     chat.querySelector("button[type=submit]").click();
     out.expanded = sections[2].open && sections[2].innerText.includes("same lot") &&
       sections[3].open && sections[3].innerText.includes("world.replySession") && sections[3].innerText.includes("<b>literal</b>");
+    await frames2();
+    const log = chat.querySelector("[role=log]"), top = chat.querySelector(".ccity-chat-title button");
+    prompt.value = "Unsent follow-up";
+    out.canJump = log.scrollTop > 0 && top.offsetWidth > 0;
+    top.click();
+    await frames2();
+    out.atTop = log.scrollTop === 0 && !top.offsetWidth && document.activeElement === log &&
+      prompt.value === "Unsent follow-up" && sections[2].open && sections[3].open;
     chat.close();
     const labs = v.model.entities.filter(e => e.sessionPrompt);
     v.el.querySelector('.ccity-sr [data-id="' + labs[0].id + '"]').click();
@@ -494,7 +547,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     chat.close();
     return out;
   })()`);
-  assert.deepEqual(conversation, { ready: true, labs: 1, responded: true, collapsed: true, expanded: true,
+  assert.deepEqual(conversation, { ready: true, labs: 1, responded: true, collapsed: true, expanded: true, canJump: true, atTop: true,
     messages: ["Update the station documentation", "Include examples\nUse <b>literal</b> text", "Check the links"] });
 
   // The repo picker: start empty (saved in IndexedDB as the player files an issue), switch, resume the saved city,

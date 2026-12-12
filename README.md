@@ -1,4 +1,4 @@
-# RepoTown
+# <img src="public/engine/assets/avatars/clover.jpg" alt="Clover" width="48" height="48" align="top"> RepoTown
 
 **[Play RepoTown now on GitHub Pages](https://githubnext.github.io/repotown/)** · No install or sign-in needed.
 

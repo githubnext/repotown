@@ -9,18 +9,17 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
     const box = document.createElement("div");
     box.style.cssText = "width:304px;height:540px";
     document.body.append(box);
-    const meta = document.createElement("meta");
-    meta.name = "repotown-models"; document.head.append(meta);
     const originalFetch = window.fetch;
     let calls = 0;
     let releaseModels;
     const loading = new Promise(resolve => { releaseModels = resolve; });
-    window.fetch = async () => {
+    window.fetch = async (url, options) => {
+      if (url !== "/.repotown/models" || options.headers.Authorization !== "Bearer fixture") throw new Error("Missing model key");
       calls++;
       await loading;
       return new Response(JSON.stringify({ models: ["agent", "copilot/gpt-5"] }));
     };
-    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot" }] }, { renderer: "none" });
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot" }] }, { renderer: "none", modelsKey: "fixture" });
     const out = [];
     try {
       for (const skin of ["night", "daylight"]) {
@@ -83,7 +82,7 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
           detected, reopened, exported, engineCleared, cleared: wf().model, fits: dialog.scrollWidth === dialog.clientWidth });
       }
       return { out, calls };
-    } finally { v.destroy(); box.remove(); meta.remove(); window.fetch = originalFetch; citySim.skin("night"); }
+    } finally { v.destroy(); box.remove(); window.fetch = originalFetch; citySim.skin("night"); }
   })()`);
   const expected = { original: true, enginePlaced: true, wrongSlot: true, routers: [true, true, true, true],
     routerNames: ["Automatic", "Economy", "Balanced", "Robust"], highlighted: true,
@@ -95,16 +94,15 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
 cityTest("engine and model blocks show their marks without offering the auto alias", async ({ evaluate }) => {
   const models = ["auto", "copilot/auto", "copilot/gpt-5.3-codex?effort=high", "anthropic/claude-sonnet-5", "haiku", "haku", "google/gemini-3-pro", "gptish"];
   const result = await evaluate(`(async () => {
-    const box = document.createElement("div"), meta = document.createElement("meta");
+    const box = document.createElement("div");
     document.body.append(box);
-    meta.name = "repotown-models"; document.head.append(meta);
     const originalFetch = window.fetch;
     let calls = 0;
     window.fetch = async () => {
       if (++calls === 1) throw new Error("Model service unavailable");
       return new Response(JSON.stringify({ models: ${JSON.stringify(models)} }));
     };
-    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot", workflow: { model: "auto" } }] }, { renderer: "none" });
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot", workflow: { model: "auto" } }] }, { renderer: "none", modelsKey: "fixture" });
     try {
       v.editWorkflow("a");
       const dialog = box.querySelector('[data-table="agent"]');
@@ -136,7 +134,7 @@ cityTest("engine and model blocks show their marks without offering the auto ali
       search.value = "model: auto";
       search.dispatchEvent(new Event("input", { bubbles: true }));
       return { legacy, failure, calls, engineMarks, modelMarks, generic, withheld, router, placed, found, autoFound: !!inventory("model:auto") };
-    } finally { v.destroy(); box.remove(); meta.remove(); window.fetch = originalFetch; }
+    } finally { v.destroy(); box.remove(); window.fetch = originalFetch; }
   })()`);
   assert.deepEqual(result, {
     legacy: "model:auto",
@@ -400,6 +398,9 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       } };
     const v = RepoTown.view(box, null, { live, sound: false });
     const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.createSession("Investigate the failing checks");
+    const proposed = { open: chat.open, draft: prompt.value, started: starts.length };
+    chat.close();
     box.querySelector('.ccity-sr [data-id="lodash"]').click();
     const dependency = { open: chat.open, prompt: prompt.value, context: chat.querySelector(".ccity-task-context").textContent,
       alertLink: chat.querySelector(".ccity-task-context a")?.href };
@@ -435,9 +436,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0 });
   assert.equal(session.dependency.open, true);
   assert.match(session.dependency.prompt, /Fix the Dependabot security alert for lodash in octo\/live\./);
   assert.match(session.dependency.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);

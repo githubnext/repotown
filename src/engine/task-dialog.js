@@ -4,7 +4,13 @@ function conversation(h, octicon, cloud) {
   const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
   const status = h("span", { role: "status" });
   const heading = h("h2");
-  const log = h("div", { class: "ccity-chat-log", role: "log", "aria-label": cloud ? "Cloud conversation" : "Simulated conversation" });
+  const log = h("div", { class: "ccity-chat-log", role: "log", tabIndex: 0, "aria-label": cloud ? "Cloud conversation" : "Simulated conversation" });
+  const top = h("button", { type: "button", hidden: true, title: "Jump to the first message" }, octicon("arrow-right", "currentColor"), "Top");
+  log.addEventListener("scroll", () => { top.hidden = log.scrollTop <= 0; });
+  top.addEventListener("click", () => {
+    log.scrollTop = 0;
+    log.focus({ preventScroll: true });
+  });
   const prompt = h("textarea", { rows: "2", maxlength: String(SESSION_PROMPT_LIMIT), required: true, "aria-label": "Message Copilot" });
   const error = h("div", { role: "alert", class: "ccity-is-status" });
   const label = h("span");
@@ -16,9 +22,10 @@ function conversation(h, octicon, cloud) {
       : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
     h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
-    heading, log, form);
+    h("div", { class: "ccity-chat-title" }, heading, top), log, form);
   function mode(existing, waiting = false) {
     log.hidden = hint.hidden = !existing;
+    top.hidden = !existing || log.scrollTop <= 0;
     hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : "Shift+Enter for a new line";
     prompt.placeholder = existing ? (cloud ? "Follow up on the same branch\u2026" : "Message Copilot\u2026") : "What should Copilot work on?";
     label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
@@ -45,7 +52,8 @@ function conversation(h, octicon, cloud) {
     if (section.lastChild.textContent !== text) section.lastChild.textContent = text;
   }
   function show(messages) {
-    const bottom = log.scrollHeight - log.scrollTop <= log.clientHeight + 20;
+    const overflow = log.scrollHeight - log.clientHeight;
+    const bottom = overflow <= 0 || (log.scrollTop > 0 && overflow - log.scrollTop <= 20);
     let index = 0;
     for (const { prompt, output, reasoning, toolCalls } of messages) {
       message(index++, true, prompt);
@@ -78,7 +86,7 @@ function taskDialog(h, octicon, live, selected) {
   const actions = h("div", { class: "ccity-is-actions" }, link, pull);
   const context = h("div", { class: "ccity-task-context", hidden: true });
   heading.textContent = live.repo;
-  heading.after(context);
+  log.before(context);
   form.append(actions);
   let id, lot, source, timer, generation = 0, busy;
 
@@ -184,12 +192,12 @@ function taskDialog(h, octicon, live, selected) {
     generation++; clearTimeout(timer);
     log.replaceChildren(); prompt.value = "";
   });
-  return { el, open(at, existing, item) {
+  return { el, open(at, existing, item, draft = "") {
     lot = at; id = existing; busy = false;
     source = item?.id;
     error.textContent = "";
     showContext(item);
-    prompt.value = item ? initialPrompt(item) : "";
+    prompt.value = item ? initialPrompt(item) : draft;
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);

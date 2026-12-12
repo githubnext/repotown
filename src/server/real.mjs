@@ -1,9 +1,9 @@
-// "For real" city mode: src/runtime/serve.mjs --city-read or --city-write polls a GitHub repository with gh in the background
+// "For real" city mode: src/runtime/serve.mjs --city-read or --city-write refreshes GitHub with gh on authenticated requests
 // and serves its live state as city data to the game on loopback (see city.md, For real mode). With --city-write, the
 // city's permit, Star, Run workflow, Merge and Propose buttons call the API below, which runs the matching gh command for real.
 //
 // The API lives under CITY_PREFIX on the loopback preview server. Every request carries the token printed in the
-// preview URL's #city= fragment as a bearer token; writes must also come from the same origin.
+// preview URL's #city= fragment as a bearer token and must pass the local connection and origin checks.
 //   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data }
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
@@ -18,7 +18,7 @@
 // every write re-checks its invariants (write mode, no room, a loaded snapshot, a known gh command on this repository)
 // right before gh runs. DEBUG=repotown:city:* logs every gh command, poll, write and API request (never the token).
 import { execFile } from "node:child_process";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,6 +26,7 @@ import { join } from "node:path";
 import createDebug from "../debug.mjs";
 import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
+import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { branchStatus, cityReleases, RELEASES_PATH, runState } from "../engine/github.js";
@@ -54,6 +55,14 @@ export const COMPILE_PREFIX = join(tmpdir(), "repotown-city-compile-");
 const COMPILED = /^[A-Za-z0-9_-]+\/lock\.b64$/;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+export async function readBody(req, limit = LIMITS.bytes) {
+  if (!/^application\/json(\s*;|$)/i.test(req.headers["content-type"] || "")) throw fail(415, "Content-Type must be application/json");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > limit) throw fail(413, "Request body is too large"); chunks.push(chunk); }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw fail(400, "Body must be JSON"); }
+}
+
 /** Throws (and reports on stderr) when a condition every write relies on does not hold; the write never reaches gh. */
 export function invariant(condition, message) {
   if (condition) return;
@@ -62,8 +71,6 @@ export function invariant(condition, message) {
   throw error;
 }
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}\u2026` : t; };
-const digest = value => createHash("sha256").update(String(value)).digest();
-const sameSecret = (given, expected) => typeof given === "string" && timingSafeEqual(digest(given), digest(expected));
 const pad = n => String(n).padStart(2, "0");
 /** Real clock time for the ticker: local "YYYY-MM-DD HH:MM". */
 export const stamp = iso => {
@@ -516,8 +523,7 @@ export function checkWrite({ mode, room, repo, snapshot, steps }) {
  * runner, see ghRunner; every call is traced), interval (ms between polls, default 30 s), room (a function that says
  * whether a room is running; writes refuse while it does), compile (compiles an edited gh-aw workflow, see
  * ghAwCompiler), now }. Returns { mode, repo, token, state(),
- * poll(), source(id), act(action), start(), close(), handle(req, res) }. Polling pauses while no client asked for state in the
- * last few intervals.
+ * poll(), source(id), act(action), handle(req, res) }. Only authenticated state requests drive periodic refreshes.
  * @param {{mode?: string, tasks?: boolean, repo?: string, env?: NodeJS.ProcessEnv, host?: string,
  *   run?: ReturnType<typeof ghRunner>, compile?: ReturnType<typeof ghAwCompiler>, interval?: number,
  *   room?: () => boolean, now?: () => number, token?: string}} [options]
@@ -534,7 +540,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   const labs = tasks ? cloudTasks(repo, run) : null;
   debug.poll("city %s in %s mode, polling every %d ms", repo, mode, interval);
   const json = async args => JSON.parse(await run(args));
-  let snapshot = null, version = 0, body = "", error = "", updated = "", timer = null, inflight = null, seen = now(), login = null;
+  let snapshot = null, version = 0, body = "", error = "", updated = "", inflight = null, nextPoll = 0, login = null;
   /** @type {Promise<unknown>} */
   let queue = Promise.resolve();
   const triggerCache = new Map();
@@ -631,6 +637,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       debug.poll("low API budget; skipping poll until %s", new Date(throttleUntil).toISOString());
       return Promise.resolve();
     }
+    if (!inflight) nextPoll = t0 + interval;
     return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(raw => {
       const starred = mode === "write" ? raw.repo.viewerHasStarred : undefined;
       const out = toCityData(raw, { host }), text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
@@ -773,55 +780,31 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     }
     return { ...out, path };
   }
-  function start() {
-    if (timer) return;
-    debug.poll("start polling %s every %d ms", repo, interval);
-    poll();
-    timer = setInterval(() => {
-      if (now() - seen < interval * 4) poll();
-      else debug.poll("idle: no client asked for %d ms; skipping this poll", now() - seen);
-    }, interval);
-    timer.unref?.();
-  }
-  function close() { if (timer) debug.poll("stop polling %s", repo); clearInterval(timer); timer = null; }
-
   const send = (res, status, data) => {
     const text = JSON.stringify(data);
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(text),
       "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'" });
     res.end(text);
   };
-  async function readBody(req) {
-    if (!/^application\/json(\s*;|$)/i.test(req.headers["content-type"] || "")) throw fail(415, "Content-Type must be application/json");
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) { size += chunk.length; if (size > LIMITS.bytes) throw fail(413, "Request body is too large"); chunks.push(chunk); }
-    try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw fail(400, "Body must be JSON"); }
-  }
   /** Serves CITY_PREFIX requests on the loopback preview server (which already checked the Host header). */
   async function handle(req, res) {
     const t0 = now();
     const path = (req.url || "").split("?")[0].slice(CITY_PREFIX.length);
     res.once?.("finish", () => debug.http("%s %s: %d in %d ms", req.method, clip(path, 40), res.statusCode, now() - t0));
     try {
-      const auth = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "")?.[1];
-      if (!sameSecret(auth, token)) throw fail(401, "Missing or wrong city token; open the URL serve printed");
+      const denied = localAccessError(req, token);
+      if (denied) return send(res, denied.status, { error: denied.error });
       if (path === "state" && req.method === "GET") {
-        seen = now();
-        if (!snapshot && !error) await poll();
+        if (now() >= nextPoll || (!snapshot && !error)) await poll();
         return send(res, 200, state());
       }
       if (path === "workflow" && req.method === "GET") {
-        seen = now();
         return send(res, 200, await source(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
       if (path === "issue" && req.method === "GET") {
-        seen = now();
         return send(res, 200, await issueDetails(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
       if ((path === "action" || path === "task") && req.method === "POST") {
-        const site = req.headers["sec-fetch-site"], origin = req.headers.origin;
-        if ((site && site !== "same-origin") || (origin !== undefined && origin !== `http://${req.headers.host}`)) throw fail(403, "Cross-origin request rejected");
         const action = await readBody(req);
         return send(res, 200, await (path === "task" ? task(action) : act(action)));
       }
@@ -834,5 +817,5 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       if (!res.headersSent) send(res, status, { error: status === 500 && !e.invariant ? "Internal error" : e.message });
     }
   }
-  return { mode, repo, token, interval, state, poll, source, act, start, close, handle };
+  return { mode, repo, token, interval, state, poll, source, act, handle };
 }

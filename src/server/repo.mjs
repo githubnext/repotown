@@ -33,12 +33,13 @@ const fromEnv = v => {
   const s = (v || "").trim().replace(/^[^/]+\/([^/]+\/[^/]+)$/, "$1");
   return SLUG.test(s) ? s : "";
 };
+export const repoFromEnv = env => fromEnv(env.REPO) || fromEnv(env.GH_REPO) || fromEnv(env.GITHUB_REPOSITORY);
 
 // `runs` are command runners tried in order (working directory, then beside this file); each tries gh, then origin.
 export const resolveRepo = (env = process.env, runs = [inCwd, inHere]) => {
   const fromCheckout = run =>
     fromEnv(run("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])) || parseRemote(run("git", ["remote", "get-url", "origin"]));
-  let r = fromEnv(env.REPO) || fromEnv(env.GH_REPO) || fromEnv(env.GITHUB_REPOSITORY);
+  let r = repoFromEnv(env);
   for (const run of [runs].flat()) r ||= fromCheckout(run);
   if (!r) throw new Error("repotown: cannot resolve the repository; set REPO=owner/name or run inside a GitHub checkout");
   return r;

@@ -33,7 +33,7 @@ function mount(container, options = {}) {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
           game: live ? undefined : { game: "town", seed: state.name }, links: !!live,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
-          assets: options.assets, webMcp: options.webMcp, paused: islands.viewer.isPaused(), inset: options.inset,
+          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, paused: islands.viewer.isPaused(), inset: options.inset,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect, onPause: options.onPause,
         });
         options.onReady?.(neighbor);

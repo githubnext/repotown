@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- RepoTown's 1280x640 social preview. Serve the repository root, open this page, or run `npm run social-preview`. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RepoTown social preview</title>
+<style>
+  html, body { margin:0; width:1280px; height:640px; overflow:hidden; background:#0d1117 }
+  iframe { position:absolute; inset:-40px; width:calc(100% + 80px); height:calc(100% + 80px); border:0; filter:blur(3px) saturate(1.1) }
+  .scrim { position:absolute; inset:0; background:radial-gradient(ellipse 52% 60% at 50% 50%,#0d1117d9 0%,#0d111799 55%,#0d111726 100%) }
+  .copy { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center }
+  img { width:132px; height:132px; border-radius:50%; box-shadow:0 0 0 4px #0d1117, 0 0 0 7px #3fb950, 0 0 40px #3fb95055 }
+  h1 { margin:0; font:700 104px/1 "Mona Sans", system-ui, sans-serif; color:#f0f6fc; font-variant-ligatures:none }
+  p { margin:0; font:500 36px/1.3 "Mona Sans", system-ui, sans-serif; color:#c9d1d9; font-variant-ligatures:none }
+</style>
+</head>
+<body>
+<iframe src="../public/index.html?demo" title="RepoTown demo town" tabindex="-1"></iframe>
+<div class="scrim"></div>
+<div class="copy">
+  <img src="../public/engine/assets/avatars/clover.jpg" alt="Clover">
+  <h1>RepoTown</h1>
+  <p>Play GitHub</p>
+</div>
+<script type="module">
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const frame = document.querySelector("iframe");
+  await new Promise(r => frame.addEventListener("load", r, { once: true }));
+  const game = frame.contentWindow;
+  // Let the demo populate the town, then freeze it without the game UI.
+  await wait(7000);
+  game.town.viewer.pause(true);
+  const style = game.document.createElement("style");
+  style.textContent = "body > :not(main), main footer, .ccity-hud, .ccity-foot, .ccity-tip, .ccity-build, .ccity dialog { display:none !important }";
+  game.document.head.append(style);
+  game.dispatchEvent(new Event("resize"));
+  await wait(400);
+  game.town.viewer.fit();
+  await wait(1500);
+  game.town.viewer.zoom(1.5);
+  await wait(1500);
+  await document.fonts.ready;
+  await document.querySelector("img").decode();
+  document.body.dataset.ready = document.fonts.check('700 104px "Mona Sans"') ? "mona-sans" : "fallback-font";
+</script>
+</body>
+</html>
