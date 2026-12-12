@@ -199,6 +199,11 @@ public game files and license as a Pages artifact, then deploys it to the
 `node scripts/build.mjs` followed by `node .github/scripts/pages.mjs _site`
 with a new `_site` directory. Server modes still require `node src/runtime/serve.mjs`.
 
+The repository's social preview is `screenshots/social-preview.html`: the
+`?demo` town, blurred, behind Clover, the title and the motto. After editing
+it, run `npm run social-preview` with Chrome and Mona Sans installed, then
+upload `screenshots/social-preview.png` under **Settings → General → Social preview**.
+
 ### Game development factory
 
 The existing **Daily City Playtest** and **Daily City Performance** workflows
