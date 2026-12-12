@@ -13,10 +13,11 @@ const LAYERS = {
 // District tints use the colour of the work each district holds.
 const DISTRICT_TONES = { issue: "open", pull: "done", run: "run", agent: "agent", dependency: "info", queue: "warn", deployment: "info", hall: "accent" };
 const HIT = 7;
+const BASE_FADE = 0.35;
 
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
- * theme(), plan(), model(), yaw(), pitch(), viewport() (the four ground corners the main view shows), at(e) (a building's
+ * theme(), plan(), model(), viewport() (the four ground corners the main view shows), at(e) (a building's
  * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), color(e), failing(e), health(e),
  * district(kind), describe(e), center(x, z, animate), choose(id), hover(id, point) and zoom(factor).
  */
@@ -39,29 +40,16 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
   for (const b of buttons) on(b, "click", () => { setLayer(b.dataset.layer); host.changed(); });
   on(el, "toggle", () => host.changed());
 
-  // World (x, z) to minimap pixels: rotated so the camera's forward points up and squashed by the camera pitch, so
-  // the map is a flat miniature of the main view.
-  const toMap = (f, x, z) => {
-    const u = x * f.cos - z * f.sin, v = (x * f.sin + z * f.cos) * f.squash;
-    return { x: f.ox + (u - f.u0) * f.k, y: f.oy + (v - f.v0) * f.k };
-  };
-  const toWorld = (f, px, py) => {
-    const u = (px - f.ox) / f.k + f.u0, v = ((py - f.oy) / f.k + f.v0) / f.squash;
-    return { x: u * f.cos + v * f.sin, z: -u * f.sin + v * f.cos };
-  };
+  // World (x, z) to minimap pixels: a flat, north-up 2D plan (the river along the top), scaled to fit the canvas.
+  const toMap = (f, x, z) => ({ x: f.ox + (x - f.cx) * f.k, y: f.oy + (z - f.cz) * f.k });
+  const toWorld = (f, px, py) => ({ x: f.cx + (px - f.ox) / f.k, z: f.cz + (py - f.oy) / f.k });
+  const PAD = 6;
   function frame(w, hgt) {
-    const plan = host.plan(), { minBx, maxBx, minBz, maxBz } = plan.bounds, yaw = host.yaw();
+    const plan = host.plan(), { minBx, maxBx, minBz, maxBz } = plan.bounds;
     const x0 = Math.min(PITCH * minBx - 1.5, plan.river.x0), x1 = Math.max(PITCH * maxBx + 1.5, plan.river.x1);
     const z0 = Math.min(PITCH * minBz - 1.5, plan.river.z0), z1 = PITCH * maxBz + 1.5;
-    const f = { cos: Math.cos(yaw), sin: Math.sin(yaw), squash: clamp(Math.sin(host.pitch()), 0.3, 1), k: 1, u0: 0, v0: 0, ox: 0, oy: 0 };
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const x of [x0, x1]) for (const z of [z0, z1]) {
-      const p = toMap(f, x, z); u0 = Math.min(u0, p.x); u1 = Math.max(u1, p.x); v0 = Math.min(v0, p.y); v1 = Math.max(v1, p.y);
-    }
-    const pad = 6;
-    f.k = Math.max(0.01, Math.min((w - 2 * pad) / (u1 - u0 || 1), (hgt - 2 * pad) / (v1 - v0 || 1)));
-    f.u0 = (u0 + u1) / 2; f.v0 = (v0 + v1) / 2; f.ox = w / 2; f.oy = hgt / 2;
-    return { ...f, x0, x1, z0, z1 };
+    const k = Math.max(0.01, Math.min((w - 2 * PAD) / (x1 - x0 || 1), (hgt - 2 * PAD) / (z1 - z0 || 1)));
+    return { k, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ox: w / 2, oy: hgt / 2, x0, x1, z0, z1 };
   }
 
   // How the active layer shows a building: its colour, opacity and whether it stands out; null to leave it out.
@@ -80,8 +68,12 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
 
   function draw() {
     const ctx = canvas.getContext("2d");
+    if (!ctx || !el.open || !canvas.clientWidth) return;
+    // Size the canvas to the city's proportions, so a long or a wide city fills it.
+    const e = frame(1, 1), tall = Math.round(clamp((canvas.clientWidth - 2 * PAD) * (e.z1 - e.z0) / (e.x1 - e.x0 || 1) + 2 * PAD, 110, 220));
+    if (canvas.clientHeight !== tall) canvas.style.height = `${tall}px`;
     const w = canvas.clientWidth, hgt = canvas.clientHeight;
-    if (!ctx || !el.open || !w || !hgt) return;
+    if (!hgt) return;
     const ratio = Math.min(2, canvas.ownerDocument.defaultView?.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(hgt * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(hgt * ratio); }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, w, hgt);
@@ -109,6 +101,9 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
       if (!tint) continue;
       ctx.fillStyle = hex(tint); quad(PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1); ctx.fill();
     }
+    // Fade the terrain evenly so the city shows through; the data drawn next stays opaque.
+    ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = BASE_FADE; ctx.fillRect(0, 0, w, hgt);
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     // The layer's buildings, with the ones it calls out drawn last and larger.
     const size = clamp(f.k * 0.8, 2.5, 6), sel = host.selected();
     const marks = [];

@@ -279,7 +279,7 @@ function view(container, input, options = {}) {
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
-    theme: () => theme || readTheme(), plan: () => plan, model: () => model, yaw: () => camera.yaw, pitch: () => camera.pitch,
+    theme: () => theme || readTheme(), plan: () => plan, model: () => model,
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => world.npcs.flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),

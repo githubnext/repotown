@@ -1245,11 +1245,12 @@ label width in a horizontally scrollable row.
 
 ### Minimap
 
-The **Map** panel in the HUD's bottom-right corner draws the whole city from
-above. It turns with the camera, so up on the minimap is up on screen. The
-river, roads, parks and plazas are drawn first, then a dot for each
-building. A rectangle marks the part of the city in view. Four layers
-recolour the dots:
+The **Map** panel in the HUD's bottom-right corner draws the whole city as a
+flat 2D plan, north up with the river along the top. Its height follows the
+city's proportions. The river, roads, parks and plazas are drawn
+semi-transparent so the city shows through, then an opaque dot for each
+building. An outline marks the part of the city in view and turns as the
+camera rotates. Four layers recolour the dots:
 
 | Layer | Shows |
 | --- | --- |
