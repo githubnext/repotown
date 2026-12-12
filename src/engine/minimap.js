@@ -13,7 +13,7 @@ const LAYERS = {
 // District tints use the colour of the work each district holds.
 const DISTRICT_TONES = { issue: "open", pull: "done", run: "run", agent: "agent", dependency: "info", queue: "warn", deployment: "info", hall: "accent" };
 const HIT = 7;
-const BASE_FADE = 0.35;
+const BASE_FADE = 0.2;
 
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
@@ -55,15 +55,15 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
   // How the active layer shows a building: its colour, opacity and whether it stands out; null to leave it out.
   function mark(e, T) {
     if (layer === "status") return { color: host.color(e), alpha: 1, strong: e.kind === "hall" };
-    if (layer === "districts") return { color: T.fg, alpha: 0.5, strong: false };
+    if (layer === "districts") return { color: T.fg, alpha: 1, strong: false };
     if (layer === "activity") {
       const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
-      return busy ? { color: host.color(e), alpha: 1, strong: true } : { color: T.muted, alpha: 0.3, strong: false };
+      return busy ? { color: host.color(e), alpha: 1, strong: true } : { color: T.muted, alpha: 0.25, strong: false };
     }
     const health = host.health(e);
     if (host.failing(e) || e.stack?.conflict || (e.kind === "dependency" && e.state === "alert") || (health != null && health < 50)) return { color: T.fail, alpha: 1, strong: true };
     if (e.stack?.blocked || (e.kind === "dependency" && e.state === "outdated") || (health != null && health < 75)) return { color: T.warn, alpha: 1, strong: true };
-    return { color: T.muted, alpha: 0.3, strong: false };
+    return { color: T.muted, alpha: 0.25, strong: false };
   }
 
   function draw() {
@@ -82,20 +82,21 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
       const a = toMap(f, x0, z0), b = toMap(f, x1, z0), c = toMap(f, x1, z1), d = toMap(f, x0, z1);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
     };
-    // Ground, the river and the street grid.
+    // Ground, the river and the street grid, kept close to the panel colour so the data drawn over them stands out.
     const { minBx, maxBx, minBz, maxBz } = plan.bounds, gx0 = PITCH * minBx - 1.5, gx1 = PITCH * maxBx + 1.5, gz0 = PITCH * minBz - 1.5;
-    ctx.fillStyle = hex(T.ground); quad(gx0, gz0, gx1, f.z1); ctx.fill();
-    ctx.fillStyle = hex(mix(T.road, T.info, 0.45)); quad(plan.river.x0, plan.river.z0, plan.river.x1, plan.river.z1); ctx.fill();
-    ctx.fillStyle = hex(T.road); quad(plan.river.x0, plan.river.z1, plan.river.x1, plan.river.bank + 0.5); ctx.fill();
+    const ground = mix(T.bg, T.ground, 0.2), road = mix(T.bg, T.road, 0.4), water = mix(T.bg, T.info, 0.18);
+    ctx.fillStyle = hex(ground); quad(gx0, gz0, gx1, f.z1); ctx.fill();
+    ctx.fillStyle = hex(water); quad(plan.river.x0, plan.river.z0, plan.river.x1, plan.river.z1); ctx.fill();
+    ctx.fillStyle = hex(road); quad(plan.river.x0, plan.river.z1, plan.river.x1, plan.river.bank + 0.5); ctx.fill();
     for (let k = minBx; k <= maxBx + 1; k++) { quad(roadAt(k) - 0.5, gz0, roadAt(k) + 0.5, f.z1); ctx.fill(); }
     for (let k = minBz; k <= maxBz + 1; k++) { quad(gx0, roadAt(k) - 0.5, gx1, roadAt(k) + 0.5); ctx.fill(); }
-    const tints = { park: mix(T.ground, T.ok, 0.25), water: mix(T.road, T.info, 0.45), plaza: mix(T.road, T.fg, 0.12) };
+    const tints = { park: mix(ground, T.ok, 0.18), water, plaza: mix(ground, T.fg, 0.08) };
     const districts = new Set();
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const key = keyOf(bx, bz), terrain = plan.terrain.get(key), block = plan.blocks.get(key);
       let tint = terrain ? tints[terrain] : null;
       if (layer === "districts" && block) {
-        tint = mix(T.ground, T[DISTRICT_TONES[block.kind]] || T.idle, 0.55);
+        tint = mix(ground, T[DISTRICT_TONES[block.kind]] || T.idle, 0.3);
         if (block.kind !== "hall") districts.add(block.kind);
       } else if (block?.kind === "hall") tint = tints.plaza;
       if (!tint) continue;
@@ -105,7 +106,7 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = BASE_FADE; ctx.fillRect(0, 0, w, hgt);
     ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     // The layer's buildings, with the ones it calls out drawn last and larger.
-    const size = clamp(f.k * 0.8, 2.5, 6), sel = host.selected();
+    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected();
     const marks = [];
     for (const e of model.entities) {
       const at = host.at(e), m = at && mark(e, T);
@@ -115,11 +116,13 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     dots = [];
     let flagged = 0;
     for (const { e, m, p } of marks) {
-      const s = e.kind === "hall" ? size * 1.6 : m.strong ? size * 1.3 : size;
+      const dim = m.alpha < 1, s = e.kind === "hall" ? size * 1.6 : m.strong ? size * 1.3 : dim ? size * 0.75 : size;
       ctx.globalAlpha = m.alpha; ctx.fillStyle = hex(m.color);
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-      if (m.strong && layer !== "status") { ctx.globalAlpha = 1; ctx.strokeStyle = hex(T.bg); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s); flagged++; }
-      dots.push({ id: e.id, x: p.x, y: p.y, weight: m.strong ? 2 : m.alpha < 1 ? 0 : 1 });
+      // A rim in the panel colour separates each highlighted building from the streets and its neighbours.
+      if (!dim) { ctx.globalAlpha = 1; ctx.strokeStyle = hex(T.bg); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); }
+      if (m.strong && layer !== "status") flagged++;
+      dots.push({ id: e.id, x: p.x, y: p.y, weight: m.strong ? 2 : dim ? 0 : 1 });
     }
     ctx.globalAlpha = 1;
     let crowd = 0;
