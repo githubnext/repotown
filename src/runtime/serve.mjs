@@ -64,7 +64,7 @@ For real mode (single player, not with --room): poll GitHub with gh.
 `;
 
 export const PUBLIC_FILES = Object.freeze([
-  "index.html", "play.js", "levels.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  "index.html", "favicon.ico", "play.js", "levels.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   ...engineFiles.map(file => `engine/modules/${file}`),
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
   "engine/fictional.html", "engine/fictional.js",
@@ -73,7 +73,7 @@ export const PUBLIC_FILES = Object.freeze([
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".ico": "image/vnd.microsoft.icon",
 };
 const inside = (root, path) => {
   const rel = relative(root, path);
