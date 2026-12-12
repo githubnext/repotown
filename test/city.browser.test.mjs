@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
+  const labels = await evaluate(`(() => {
+    const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/releases", releases: [{ id: "release", tag: "v1", name: "v1" }] },
+      { renderer: "none", motion: false, sound: false });
+    const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), texts = [], fillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, ...args) => { texts.push(String(text)); fillText(text, ...args); };
+    try { v.snapshot(); return texts; }
+    finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.equal(labels.includes("Shipyard"), false);
+});
+
 cityTest("the Star button confirms GitHub writes and follows the signed-in account", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const box = document.createElement("div"); document.body.append(box);
