@@ -5,22 +5,23 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
   const header = tableHeader(null, close, count);
   const inventory = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Waiting work" });
   const detail = h("div", { class: "ccity-wf-table" });
-  const agent = h("select", { "aria-label": "Agent factory" });
   const dispatch = h("button", { type: "button" }, octicon("zap", "currentColor"), "Dispatch");
   const cancel = h("button", { type: "button" }, octicon("x-circle", "currentColor"), "Cancel work");
   const status = h("span", { class: "ccity-wf-status", role: "status" });
   const el = h("div", { class: "ccity-wf ccity-queue", role: "dialog", "aria-modal": "true", "data-table": "queue", hidden: true },
     header.el, inventory, detail,
-    h("div", { class: "ccity-wf-foot" }, ...(readOnly ? ["Read only"] : [agent, dispatch, cancel]), status));
+    h("div", { class: "ccity-wf-foot" }, ...(readOnly ? ["Read only"] : [dispatch, cancel]), status));
 
   function review() {
     const pool = world.model.byId.get(id), item = pool.items.find(i => i.id === selected);
     for (const card of inventory.children) card.setAttribute("aria-pressed", String(card.dataset.item === selected));
-    const factory = world.model.byId.get(agent.value);
+    const agent = world.model.byId.get(pool.agent);
+    const factory = agent?.kind === "agent" && !agent.lab ? agent : null;
     const target = world.model.byId.get(item?.target || factory?.for);
     detail.replaceChildren(h("h3", {}, item ? item.title : pool.count ? "Select a crate" : "Queue empty"));
     if (item) detail.append(h("span", {}, target ? `Target: ${target.ref || target.id} · ${target.label}` : "No target"));
-    if (!readOnly && !factory) detail.append(h("p", {}, agent.disabled ? "Build an agent factory to dispatch work." : "Select an agent factory."));
+    if (item && factory) detail.append(h("p", {}, `Workflow: ${factory.label}`));
+    if (item && !readOnly && !factory) detail.append(h("p", {}, "This queue has no workflow configured for dispatch."));
     dispatch.disabled = !item || !factory;
     cancel.disabled = !item;
   }
@@ -31,13 +32,6 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
     header.render(pool);
     el.setAttribute("aria-label", `Work queue: ${pool.label}`);
     count.textContent = `Work queue · ${pool.count} waiting`;
-    const choice = agent.value || pool.agent;
-    const agents = world.model.entities.filter(e => e.kind === "agent" && !e.lab);
-    if (agent.options.length !== agents.length || agents.some((e, i) => agent.options[i].value !== e.id || agent.options[i].textContent !== e.label)) {
-      agent.replaceChildren(...agents.map(e => h("option", { value: e.id }, e.label)));
-      if (choice) agent.value = choice;
-    }
-    agent.disabled = !agents.length;
     if (previous.length === pool.count && previous.every((item, i) => item.id === pool.items[i].id && item.title === pool.items[i].title)) return review();
     previous = pool.items;
     if (!pool.items.some(i => i.id === selected)) selected = null;
@@ -58,7 +52,7 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
   function act(send) {
     if (readOnly || !selected) return;
     const item = selected;
-    const ok = send ? world.dispatchWork(id, item, agent.value) : world.cancelWork(id, item);
+    const ok = send ? world.dispatchWork(id, item) : world.cancelWork(id, item);
     if (send) onDispatch(ok);
     status.textContent = ok ? `${send ? "Dispatched" : "Cancelled"} ${item}` :
       send ? "Dispatch declined. Check the factory queue and city budget." : "Work no longer waiting.";
@@ -72,7 +66,7 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
       if (pool?.kind !== "queue") return false;
       if (!id) { returnFocus = el.ownerDocument.activeElement; onOpen(pool); }
       id = next; selected = pool.items[0]?.id ?? null;
-      agent.replaceChildren(); status.textContent = ""; el.hidden = false;
+      status.textContent = ""; el.hidden = false;
       refresh(); focusCard();
       return true;
     },
@@ -83,7 +77,6 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
       returnFocus = null; onClose();
     },
   };
-  agent.addEventListener("change", review);
   close.addEventListener("click", api.close);
   dispatch.addEventListener("click", () => act(true));
   cancel.addEventListener("click", () => act(false));

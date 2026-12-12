@@ -171,7 +171,7 @@ const CSS = `
 .ccity-wf-fields{display:flex;flex-wrap:wrap;gap:10px 16px}.ccity-wf-field{display:inline-flex;flex-direction:column;gap:4px}.ccity-wf-field input:not([type=checkbox]),.ccity-wf-field select{width:10em}.ccity-wf-field input[type=checkbox]{align-self:flex-start;accent-color:var(--_wf-focus)}.ccity-wf-field small,.ccity-wf-hint{color:var(--_cc-muted);font-size:12px;margin:0}.ccity-wf-search{width:100%}
 .ccity-wf-recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px}
 .ccity-queue{overflow-wrap:anywhere}.ccity-queue .ccity-wf-recipes{max-height:35vh;overflow:auto;flex:none;padding:4px}
-.ccity-queue .ccity-wf-item{--_wf-item-tone:var(--city-attention,var(--city-run,light-dark(#9a6700,#d29922)))}.ccity-queue select{max-width:100%}
+.ccity-queue .ccity-wf-item{--_wf-item-tone:var(--city-attention,var(--city-run,light-dark(#9a6700,#d29922)))}
 .ccity .ccity-wf .ccity-wf-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 10px;padding:8px;text-align:left;overflow-wrap:anywhere}.ccity-wf-card>.ccity-wf-item{--_wf-s:40px;grid-row:span 2}.ccity-wf-card-text{display:flex;flex-direction:column}.ccity-wf-card-ings{display:flex;flex-wrap:wrap;gap:2px}.ccity-wf-card-ings .ccity-wf-item{--_wf-s:24px}
 .ccity-wf-jobs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .ccity .ccity-wf .ccity-wf-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 3px}.ccity-wf-chip .ccity-wf-item{--_wf-s:24px}

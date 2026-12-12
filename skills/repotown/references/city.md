@@ -677,11 +677,12 @@ City demo.
 ```
 
 Items appear in input order; their ids must be unique within the pool.
-Select any crate to review its target (an issue, pull request or feature),
-then choose an agent factory and **Dispatch** or **Cancel work**. Dispatch
-queues a manual run of the factory's existing workflow, not the item's title
-as a prompt. Without a target it uses the factory's `for`. Cancellation
-removes only waiting work; it never closes the target or stops a run.
+Select any crate to review its target (an issue, pull request or feature) and
+the queue's configured workflow. **Dispatch** queues a manual run of that
+workflow, not the item's title as a prompt. Without a target it uses the
+factory's `for`. Without a configured workflow, dispatch is unavailable.
+**Cancel work** removes only waiting work; it never closes the target or stops
+a run.
 
 On the simulation world, `dispatchWork(poolId, itemId, agentId)` defaults
 to the pool's `agent` if the caller omits the factory. It leaves the item

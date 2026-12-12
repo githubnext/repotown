@@ -252,6 +252,24 @@ cityTest("engine blocks show their factory marks from inventory to placement and
   assert.match(marks.markdown, /imports:\n {2}- github\/gh-aw\/\.github\/workflows\/shared\/opencode\.md@[a-f0-9]{40}\n/);
 });
 
+cityTest("a queue without a configured workflow can cancel work but not dispatch it", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { agents: [{ id: "unrelated", engine: "copilot" }],
+      queues: [{ id: "q", items: [{ id: "work" }] }] }, { renderer: "none" });
+    try {
+      box.querySelector('.ccity-sr [data-id="q"]').click();
+      const table = box.querySelector('[data-table="queue"]');
+      const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
+      const disabled = dispatch.disabled;
+      cancel.click();
+      return { disabled, remaining: v.model.byId.get("q").count };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { disabled: true, remaining: 0 });
+});
+
 cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {
   // A server in a Web Worker: one client's replica drives a viewer, another client's transaction reaches it.
   const networked = await evaluate(`(async () => {
@@ -306,7 +324,8 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
     const before = pool().count, second = cards()[1].dataset.item;
     cards()[1].click();
-    const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), agent: table.querySelector("select").value,
+    const out = { open: v.editing(), selected: cards()[1].getAttribute("aria-pressed"), picker: !!table.querySelector("select"),
+      workflow: table.querySelector(".ccity-wf-table").textContent.includes("Workflow: " + v.model.byId.get(pool().agent).label),
       copy: !!table.querySelector('h2 button[aria-label="Copy link"] svg') };
     cancel.click();
     out.cancelled = !pool().items.some(i => i.id === second) && dispatch.disabled;
@@ -320,7 +339,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     v.fit();
     return out;
   })()`);
-  assert.deepEqual(queue, { open: "triage-pool", selected: "true", agent: "aw-triage", copy: true, cancelled: true, sent: true, removed: 2 });
+  assert.deepEqual(queue, { open: "triage-pool", selected: "true", picker: false, workflow: true, copy: true, cancelled: true, sent: true, removed: 2 });
 
   // The crafting table: a workflow always has its prompt block, and a trigger dropped on a tool puts the tool on the cursor.
   const crafted = await evaluate(`(() => {
