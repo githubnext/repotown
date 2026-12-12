@@ -19,6 +19,7 @@ const walk = dir => readdirSync(dir, { withFileTypes: true, recursive: true })
 
 const designReferences = [
   "references/branding.md",
+  "references/city-server-spec.md",
   "references/city.md",
   "references/design.md",
   "references/hosted-auth-spec.md",
