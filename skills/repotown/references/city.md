@@ -241,7 +241,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
   issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
-             timeline: [{ time, text }] }],
+             timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
             checks: "success" | "failure" | "running" | "pending",
@@ -565,6 +565,10 @@ The world adds:
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
+- `comment(id, body, by)` posts to an open or closed issue (up to 4,000
+  characters) or an open or draft pull request (one line, up to 80 characters).
+  It returns `false` for a blank message or unavailable target. A successful
+  post emits `comment:added` and can trigger `issue_comment` workflows.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
@@ -794,8 +798,13 @@ to its district as usual.
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
 to open its **Edit issue** crafting table. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
-The timeline below the description shows when the issue was filed and its
-recent edits. **Close issue** saves your edits and closes the issue as
+The timeline below the description shows recent edits and comments. Under
+**Add a comment**, write up to 4,000 characters of Markdown, then select
+**Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
+comment without saving other edits or closing the table. Post or clear a
+draft comment before saving edits or changing the issue state.
+
+**Close issue** saves your edits and closes the issue as
 completed. Use its dropdown to choose **Close as not planned** instead,
 then press the button to confirm. Closed issues offer **Reopen issue**.
 From code, `closeReason` is `"completed"` or `"not planned"` with `state: "closed"`.
@@ -1587,7 +1596,8 @@ With `--city-write`, and only then:
   issue's plot (or `Enter` on it) opens **Edit issue** for its title, description,
   labels, assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
   The timeline below the description shows recent GitHub activity: opening, closing,
-  comments and the latest update. Use the issue link for its full GitHub history.
+  comments and the latest update. **Comment** posts directly to the GitHub
+  issue as the signed-in account. Use the issue link for its full GitHub history.
   Assigning Copilot hands the issue to the Copilot coding agent
   (`--assignee @copilot`).
 - A selected open, ready pull request shows **Merge #N**, which squash-merges
@@ -1625,7 +1635,7 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
 `src/server/real.mjs`):
 
 - write mode with no room, and a loaded snapshot, and at most four commands
-- a known write command (`issue create`, `edit`, `close` or `reopen`,
+- a known write command (`issue create`, `edit`, `comment`, `close` or `reopen`,
   `workflow run`, `pr merge` or `pr create`) with a numeric target where one
   is needed
 - exactly one `--repo=` for the followed repository

@@ -4,7 +4,7 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
-import { CLOSE_REASONS, defineIssue, aboutOf, MAX_TIMELINE } from "./issues.js";
+import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { lotAt } from "./layout.js";
 
@@ -609,10 +609,15 @@ function createRunner(host) {
     return true;
   }
   function comment(id, body, by = "") {
-    const pull = host.model.byId.get(id), line = text(body, "comment", 80);
-    if (!line || pull?.kind !== "pull" || !["open", "draft"].includes(pull.state)) return false;
-    edit(state => say(state, `${by} on ${id}: ${line}`));
-    host.emit("comment:added", { target: id, by, text: line, depth: 0 });
+    const target = host.model.byId.get(id), issue = target?.kind === "issue";
+    if (!issue && (target?.kind !== "pull" || !["open", "draft"].includes(target.state))) return false;
+    const message = issue ? issueBody(body, "comment") : text(body, "comment", 80);
+    if (!message.trim()) return false;
+    edit(state => {
+      if (issue) recordIssue(state.issues.find(x => x.id === id), `${by || "Someone"} commented`, message);
+      say(state, `${by} on ${id}: ${text(message, "comment", 80)}`);
+    });
+    host.emit("comment:added", { target: id, by, text: message, depth: 0 });
     return true;
   }
   function steer(id, body, by = "") {
@@ -720,10 +725,10 @@ function createRunner(host) {
     return true;
   }
   // ----- people file issues -----
-  function recordIssue(row, summary) {
+  function recordIssue(row, summary, body = "") {
     const seconds = Math.floor(host.time);
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    row.timeline = [...(row.timeline || []), { time, text: summary }].slice(-MAX_TIMELINE);
+    row.timeline = [...(row.timeline || []), { time, text: summary, ...(body ? { body } : {}) }].slice(-MAX_TIMELINE);
   }
   /**
    * Files a new open issue (see issues.js): a zoned plot is staked out in the issues district, linked to the building it is about
