@@ -41,7 +41,7 @@ const CSS = `
 .ccity-details button .ccity-oct,.ccity-item-ref button .ccity-oct{margin:0;width:17px;height:17px}
 .ccity-details button.ccity-session{margin-top:16px;padding:6px 12px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-details h2{margin:8px 0 16px;font:600 22px/1.35 var(--sans,system-ui,sans-serif);letter-spacing:-.02em;color:inherit}
-.ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}.ccity-item-ref a{text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
+.ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}.ccity-item-ref a{color:var(--_cc-item-link);text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
 .ccity-details p{white-space:pre-wrap;margin:0 0 18px}
 .ccity-details dl{margin:0;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 16px}
 .ccity-details dt{color:var(--_cc-muted)}.ccity-details dd{margin:0;font-weight:500}
@@ -97,6 +97,7 @@ const CSS = `
 .ccity-nogl-msg{position:absolute;inset:40% 10px auto;text-align:center;color:var(--_cc-muted)}
 .ccity button.ccity-full{font-size:17px;line-height:1;padding:0 6px}
 .ccity-is{width:min(440px,calc(100% - 20px))}.ccity-is-about{margin:2px 0 0;color:var(--_cc-muted);overflow-wrap:anywhere}
+.ccity-is .ccity-item-ref{color:var(--_cc-muted)}.ccity-is .ccity-item-ref a{color:inherit;text-decoration:underline}
 .ccity-is-form{display:flex;flex-direction:column;gap:6px}.ccity-is-form label,.ccity-is-form h3{margin:4px 0 0;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-is-name{font:14px var(--sans,system-ui,sans-serif);color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:8px;padding:7px 9px;min-height:36px}.ccity-is-name:focus{outline:2px solid var(--_cc-accent);outline-offset:1px}
 .ccity-is-chips{display:flex;flex-wrap:wrap;gap:6px}.ccity .ccity-is .ccity-is-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;min-height:28px}.ccity .ccity-is .ccity-is-chip[aria-pressed=true]{background:color-mix(in srgb,var(--_cc-accent) 18%,var(--_cc-bg))}

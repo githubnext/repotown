@@ -770,9 +770,11 @@ to its district as usual.
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
 to reopen the permit as **Edit issue**, prefilled with its title, labels,
 assignee and state. Change them, mark it **Open** or **Closed**, and press
-**Save issue**. In the title, click the issue number (for example, **#12**)
-to open it on GitHub or use the adjacent copy icon to copy its URL. If links
-are disabled, the number is plain text and the icon copies the reference.
+**Save issue**. The gray issue number in the title (for example, **#12**) is
+underlined when it links to GitHub. Click it to open the issue in a new tab,
+or use the adjacent copy icon to copy the URL. Without a link, as for
+simulated issues or when links are disabled, the number is plain text and
+the icon copies the reference.
 `world.editIssue(id, patch, by)` does the same from code, with the same rules,
 for any issue. Edits to a filed issue survive later updates; an update that
 mentions an issue replaces its edits. A replica has no `editIssue`, so

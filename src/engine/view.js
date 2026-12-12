@@ -1140,7 +1140,7 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.textContent = label; return; }
-      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
+      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional ? "Copy link" : "Copy GitHub link") : "Copy item ID";
       const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
       copy.addEventListener("click", () => {

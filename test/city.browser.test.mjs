@@ -281,9 +281,14 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       v.el.querySelector('.ccity-sr button[data-id="i"]').click();
       const permit = v.el.querySelector(".ccity-is"), heading = permit.querySelector("h2");
       const a = heading.querySelector("a"), copy = heading.querySelector('button[aria-label="Copy GitHub link"]');
+      let follows;
+      permit.addEventListener("click", e => { follows = !e.defaultPrevented; e.preventDefault(); }, { once: true });
+      a.click();
       copy.click();
       await Promise.resolve();
       const out = { heading: heading.textContent, ref: a.textContent, href: a.href, target: a.target, rel: a.rel,
+        follows, muted: getComputedStyle(a).color === getComputedStyle(permit.querySelector(".ccity-is-about")).color,
+        underlined: getComputedStyle(a).textDecorationLine === "underline",
         icon: !!copy.querySelector("svg") && copy.offsetWidth > 0, copied, status: permit.querySelector(".ccity-wf-head [role=status]").textContent,
         editing: v.editingIssue(), links: permit.querySelectorAll("a[href]").length };
       v.closeIssue(); v.newIssue();
@@ -302,7 +307,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   const issueUrl = "https://github.com/octo-org/linked/issues/12";
   const branchUrl = "https://github.com/octo-org/linked/tree/memory/notes";
   assert.deepEqual(titles, { heading: "Edit issue #12", ref: "#12", href: issueUrl, target: "_blank", rel: "noopener noreferrer",
-    icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
+    follows: true, muted: true, underlined: true, icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
     memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 
   // A synthetic city's repo-memory branch has no GitHub page: it links to the page that says it is fictional.
@@ -386,13 +391,14 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       dialog.querySelector('button[aria-label="Close"]').click();
       const out = { hint, copied, linked: !!dialog.querySelector("a"), open: dialog.open };
       v.editIssue("i");
-      const heading = v.el.querySelector(".ccity-is h2");
-      heading.querySelector('button[aria-label="Copy item ID"]').click();
-      return { ...out, ref: copied, linkedIssue: !!heading.querySelector("a") };
+      const permit = v.el.querySelector(".ccity-is"), ref = permit.querySelector("h2 .ccity-item-ref span");
+      permit.querySelector('h2 button[aria-label="Copy item ID"]').click();
+      return { ...out, ref: copied, linkedIssue: !!permit.querySelector("h2 a"),
+        muted: getComputedStyle(ref).color === getComputedStyle(permit.querySelector(".ccity-is-about")).color };
     } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
   })()`);
   await send("Emulation.setUserAgentOverride", { userAgent: "" });
-  assert.deepEqual(local, { hint: "Ctrl-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false });
+  assert.deepEqual(local, { hint: "Ctrl-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
 
   const sound = await evaluate(`(() => {
     localStorage.removeItem("repotown-city-sound");
