@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Fictional branch · RepoTown</title>
+<title>Fictional item · RepoTown</title>
 <link rel="icon" href="assets/avatars/mona.jpg">
 <style>
   body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#0d1117; color:#f0f6fc; font:15px/1.6 system-ui,sans-serif }
@@ -17,20 +17,22 @@
 </head>
 <body>
 <main>
-  <p class="kind">Fictional branch</p>
-  <h1 id="branch">memory/default</h1>
-  <p>This branch lives in <code id="repo">a synthetic repository</code>, a fictional city made up for RepoTown's demo. It has no page on GitHub.</p>
-  <p>In a city that follows a real repository, this link opens the branch on GitHub instead, at <code id="real">https://github.com/OWNER/REPO/tree/BRANCH</code>.</p>
+  <p class="kind" id="kind">Fictional item</p>
+  <h1 id="name">Synthetic</h1>
+  <p>This belongs to <code id="repo">a synthetic repository</code>, a fictional city made up for RepoTown. It has no page on GitHub.</p>
+  <p id="where">In a city that follows a real repository, this link opens the item on GitHub instead.</p>
   <p><a href="./../">Back to RepoTown</a></p>
 </main>
 <script>
-  // Read the names as text only: they come from the URL.
-  const q = new URLSearchParams(location.search), clip = (s, n) => String(s || "").slice(0, n);
-  const branch = clip(q.get("branch"), 120) || "memory/default", repo = clip(q.get("repo"), 120);
-  document.getElementById("branch").textContent = branch;
-  if (repo) document.getElementById("repo").textContent = repo;
-  document.getElementById("real").textContent = `https://github.com/${repo || "OWNER/REPO"}/tree/${branch}`;
-  document.title = `${branch} (fictional) \u00B7 RepoTown`;
+  // Read the values as text only: they come from the URL.
+  const q = new URLSearchParams(location.search), get = (key, n) => String(q.get(key) || "").slice(0, n);
+  const kind = get("kind", 40), name = get("name", 200) || "Synthetic item", repo = get("repo", 120), real = get("real", 500);
+  const $ = id => document.getElementById(id);
+  if (kind) $("kind").textContent = `Fictional ${kind.toLowerCase()}`;
+  $("name").textContent = name;
+  if (repo) $("repo").textContent = repo;
+  if (/^https:\/\/github\.com\//.test(real)) $("where").replaceChildren("In a city that follows a real repository, this link opens it on GitHub instead, at ", Object.assign(document.createElement("code"), { textContent: real }), ".");
+  document.title = `${name} (fictional) \u00B7 RepoTown`;
 </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ import { summarize } from "./model.js";
 import { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
-import { parseRef, resolveRef, refOf, linkOf } from "./refs.js";
+import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
 import { STRIDE, buffer, tri, box, flat, dot } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
@@ -26,6 +26,8 @@ import { brands, icons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
 import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js";
+// Where a synthetic city's items would live if they were real.
+const GITHUB = "https://github.com";
 
 const root = globalThis;
 
@@ -1190,10 +1192,11 @@ function view(container, input, options = {}) {
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; target.setAttribute("aria-describedby", tooltip.id);
     const fields = itemFields(e);
-    const gh = links ? linkOf(model, e) : null;
-    if (e.ref || gh) fields.push(["GitHub", e.ref || (e.kind === "hall" && model.repo ? `${model.repo} @ ${e.label}` : gh.exact ? "linked" : gh.text)]);
+    const gh = itemLink(e);
+    if (gh?.fictional) fields.push(["GitHub", "fictional"]);
+    else if (e.ref || gh) fields.push(["GitHub", e.ref || (e.kind === "hall" && model.repo ? `${model.repo} @ ${e.label}` : gh.exact ? "linked" : gh.text)]);
     // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
-    const where = gh && gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "");
+    const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
     tooltip.replaceChildren(h("p", {}, e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`), h("strong", {}, e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
@@ -1204,16 +1207,24 @@ function view(container, input, options = {}) {
     tooltip.style.left = `${clamp(x + 16, 10, Math.max(10, map.clientWidth - tooltip.offsetWidth - 10))}px`;
     tooltip.style.top = `${clamp(y + 16, 10, Math.max(10, map.clientHeight - tooltip.offsetHeight - 10))}px`;
   }
-  // Every item leads back to GitHub: its own page, else the closest one (see linkOf). A synthetic city's repo-memory
-  // branch has no GitHub page, so it leads to a page that says the branch is fictional.
+  // Every item leads back to GitHub: its own page, else the closest one (see linkOf). A synthetic city (host: false)
+  // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    const t = links && linkOf(model, e);
+    if (!links || !e) return null;
+    const t = linkOf(model, e);
     if (t) return { ...t, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
-    if (!links || e?.kind !== "memory" || model.host) return null;
+    if (model.host) return null;
+    const name = e.ref || (e.kind === "person" ? who(e.avatar) : e.label), kind = KIND_NAMES[e.kind], repo = e.repo || model.repo;
     const url = new URL("fictional.html", assetBase);
-    if (model.repo) url.searchParams.set("repo", model.repo);
-    url.searchParams.set("branch", e.branch);
-    return { url: url.href, text: e.branch, title: `the fictional ${e.branch} branch`, exact: true, fictional: true, hint: `Open the fictional ${e.branch} branch (O)` };
+    url.searchParams.set("kind", kind);
+    url.searchParams.set("name", name);
+    if (repo) {
+      url.searchParams.set("repo", repo);
+      const real = urlOf(e, GITHUB, repo) || linkOf({ ...model, host: GITHUB }, e)?.url;
+      if (real) url.searchParams.set("real", real);
+    }
+    const title = `the fictional ${kind.toLowerCase()} ${name}`;
+    return { url: url.href, text: name, title, exact: true, fictional: true, hint: `Open ${title} (O)` };
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
