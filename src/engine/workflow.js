@@ -4,7 +4,7 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
-import { defineIssue, aboutOf } from "./issues.js";
+import { defineIssue, aboutOf, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 
 const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
@@ -128,7 +128,8 @@ function toState(model) {
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory"]);
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee"]), ...base });
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body"]),
+      ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature"]), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory"]), ...base });
@@ -671,6 +672,11 @@ function createRunner(host) {
     return true;
   }
   // ----- people file issues -----
+  function recordIssue(row, summary) {
+    const seconds = Math.floor(host.time);
+    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    row.timeline = [...(row.timeline || []), { time, text: summary }].slice(-MAX_TIMELINE);
+  }
   /**
    * Files a new open issue (see issues.js): a zoned plot is staked out in the issues district, linked to the building it is about
    * by a flow, and every agent factory on: issues fires. options.lot ({ bx, bz, slot }, see lotAt) stakes it on that
@@ -682,7 +688,9 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = uid(state, "issue");
-      state.issues.push({ id, title: issue.title, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) });
+      const row = { id, title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
+      recordIssue(row, by ? `${by} opened this issue` : "Issue opened");
+      state.issues.push(row);
       if (issue.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: id, to: issue.about, label: "about", active: true });
       own(id, "issue", state);
       host.want?.(id, options?.lot);
@@ -692,7 +700,7 @@ function createRunner(host) {
     return id;
   }
   /**
-   * Edits an issue: patch { title, labels, assignee, about, state } (see issues.js; state is open or closed, and keys
+   * Edits an issue: patch { title, body, labels, assignee, about, state } (see issues.js; state is open or closed, and keys
    * left out keep their value). A new about replaces the issue's about flow. Returns the changed keys ([] when nothing
    * changed); throws on an unknown issue or invalid input.
    */
@@ -700,22 +708,26 @@ function createRunner(host) {
     const issue = host.model.byId.get(String(ref));
     if (issue?.kind !== "issue") fail(`editIssue: unknown issue ${ref}`);
     if (!isObject(patch)) fail("editIssue: the patch must be an object");
-    const was = { title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id), state: issue.state };
+    const was = { title: issue.label, body: issue.body, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id), state: issue.state };
     const next = { ...defineIssue({ ...was, ...patch }, host.model, "editIssue"), state: patch.state == null ? was.state : oneOf(patch.state, STATES.issue, "editIssue: state") };
     if (next.about === issue.id) fail("editIssue: an issue cannot be about itself");
     const changed = Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(was[k]));
     if (!changed.length) return [];
     edit(state => {
       const o = state.issues.find(x => x.id === issue.id);
-      Object.assign(o, { title: next.title, state: next.state, labels: next.labels });
+      Object.assign(o, { title: next.title, body: next.body, state: next.state, labels: next.labels });
       if (next.assignee) o.assignee = next.assignee; else delete o.assignee;
       if (changed.includes("about")) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
         if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
       }
-      say(state, `${by ? `${by} ${changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited"}` : "Edited"}: ${next.title}`);
+      const fields = changed.filter(k => k !== "state").map(k => k === "body" ? "description" : k);
+      const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
+      recordIssue(o, `${by || "Someone"} ${action} this issue${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      say(state, `${by ? `${by} ${action}` : "Edited"}: ${next.title}`);
     });
-    host.emit("issue:edited", { id: issue.id, changed, ...next, by });
+    const { title, labels, assignee, about, state } = next;
+    host.emit("issue:edited", { id: issue.id, changed, title, labels, assignee, about, state, by });
     return changed;
   }
   if (live) {

@@ -239,7 +239,8 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   name: "octo-org/repo",
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
-  issues: [{ id, number, repo, title, state: "open" | "closed", assignee, labels, url, commentMemory }],
+  issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
+             timeline: [{ time, text }] }],
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
             checks: "success" | "failure" | "running" | "pending",
@@ -549,9 +550,9 @@ The world adds:
   `dispatch(id, target)` (queues a manual run; `false` when the queue is full
   or the city is broken) and `workflowStatus(id)` (`{ running, queued, until,
   target, stalled, broken, today, maxAic, maxDailyAic }`).
-- `fileIssue({ title, labels, assignee, about }, by, { lot })`: files a new open issue
+- `fileIssue({ title, body, labels, assignee, about }, by, { lot })`: files a new open issue
   (on `lot` when given) and returns its id (see [Filing issues](#filing-issues)).
-- `editIssue(id, { title, labels, assignee, about, state }, by)`: edits an
+- `editIssue(id, { title, body, labels, assignee, about, state }, by)`: edits an
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
@@ -782,9 +783,11 @@ A lot that is taken by the time it is built is ignored, and the building goes
 to its district as usual.
 
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
-to reopen the permit as **Edit issue**, prefilled with its title, labels,
-assignee and state. Change them, mark it **Open** or **Closed**, and press
-**Save issue**. The gray issue number in the title (for example, **#12**) is
+to open its **Edit issue** crafting table. In **Details**, edit the title,
+Markdown description (up to 4,000 characters), labels, assignee or state,
+then press **Save issue**. **Timeline** shows when the issue was filed and
+its recent edits in the simulation. Switching tabs keeps unsaved changes.
+The gray issue number in the title (for example, **#12**) is
 underlined when it links to GitHub. Click it to open the issue in a new tab,
 or use the adjacent copy icon to copy the URL. Without a link, as for
 simulated issues or when links are disabled, the number is plain text and
@@ -1559,8 +1562,10 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 With `--city-write`, and only then:
 
 - `I` opens the permit to file an issue in the issues district. Clicking an
-  issue's plot (or `Enter` on it) opens **Edit issue** for its title, labels,
-  assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  issue's plot (or `Enter` on it) opens **Edit issue** for its title, description,
+  labels, assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  The **Timeline** tab shows recent issue activity from GitHub: opening, closing,
+  comments and the latest update. Use the issue link for its full GitHub history.
   Assigning Copilot hands the issue to the Copilot coding agent
   (`--assignee @copilot`).
 - A selected open, ready pull request shows **Merge #N**, which squash-merges

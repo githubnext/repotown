@@ -9,12 +9,29 @@ const LABELS = {
   bug: "#d73a4a", enhancement: "#a2eeef", documentation: "#0075ca", question: "#d876e3",
   "good first issue": "#7057ff", "help wanted": "#008672",
 };
-const MAX_LABELS = 8, MAX_TITLE = 160;
+const MAX_LABELS = 8, MAX_TITLE = 160, MAX_BODY = 4000, MAX_TIMELINE = 12;
+
+function issueBody(value, where) {
+  const body = typeof value === "string" ? value.replace(/\r\n?/g, "\n") : value ?? "";
+  if (typeof body !== "string" || body.length > MAX_BODY)
+    fail(`${where} must be text of at most ${MAX_BODY} characters`);
+  return body;
+}
+
+function issueTimeline(value, where) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) fail(`${where} must be an array`);
+  return value.slice(-MAX_TIMELINE).map((entry, i) => {
+    if (!isObject(entry)) fail(`${where}[${i}] must be an object`);
+    const summary = text(entry.text, `${where}[${i}].text`, 200);
+    if (!summary) fail(`${where}[${i}].text is required`);
+    return { time: text(entry.time, `${where}[${i}].time`, 40), text: summary };
+  });
+}
 
 /**
- * Validates a new or edited issue: { title, labels, assignee, about }. about is an id or GitHub reference of the
- * building it is about (resolved against model). where prefixes errors. Returns { title, labels, assignee, about } with
- * about as an entity id or "".
+ * Validates a new or edited issue: { title, body, labels, assignee, about }. about is an id or GitHub reference of
+ * the building it is about (resolved against model). where prefixes errors.
  */
 function defineIssue(input, model, where = "fileIssue") {
   if (!isObject(input)) fail(`${where}: the issue must be an object`);
@@ -31,7 +48,7 @@ function defineIssue(input, model, where = "fileIssue") {
     if (!e || e.kind === "person") fail(`${where}: about references unknown building ${input.about}`);
     about = e.id;
   }
-  return { title, labels, assignee, about };
+  return { title, body: issueBody(input.body, `${where}: body`), labels, assignee, about };
 }
 
 /** The id of the building an issue is about (its first "about" flow), or "". */
@@ -68,4 +85,4 @@ function newIssueUrl(model, issue) {
   return `${model.url}/issues/new?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
-export { LABELS, MAX_TITLE, defineIssue, aboutOf, suggestIssue, newIssueUrl };
+export { LABELS, MAX_TITLE, MAX_BODY, MAX_TIMELINE, defineIssue, issueBody, issueTimeline, aboutOf, suggestIssue, newIssueUrl };

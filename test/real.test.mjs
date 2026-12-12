@@ -289,6 +289,33 @@ async function serve(city) {
   return { base, close: () => new Promise(r => server.close(r)) };
 }
 
+test("the live issue editor reads details on demand and can replace or clear the description", async t => {
+  const raw = fixture(), gh = fakeGh(raw), token = "s".repeat(32);
+  const original = "## Steps\n\n    check the gears\n";
+  const details = { ...raw.issues[0], body: original, comments: [{ createdAt: "2026-01-02T10:00:00Z", body: "A comment" }] };
+  let room = false;
+  const city = createRealCity({ mode: "write", repo: REPO, token, room: () => room,
+    run: args => args[0] === "issue" && args[1] === "view" ? Promise.resolve(JSON.stringify(details)) : gh.run(args) });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const client = live({ token, base: new URL(base).origin, room: () => room });
+  await client.refresh();
+  assert.equal(client.data.issues[0].body, undefined, "descriptions are not part of the polling snapshot");
+  assert.equal((await fetch(`${base}issue?id=issue-1`)).status, 401);
+  const issue = await client.issue("issue-1");
+  assert.equal(issue.body, original);
+  assert.deepEqual(issue.timeline.map(e => e.text), ["Issue opened", "Comment: A comment"]);
+  await assert.rejects(client.issue("issue-99"), /not in the city/);
+  for (const body of ["A new description\n\n- Step one", ""]) {
+    assert.equal((await client.act({ type: "issue.edit", id: "issue-1", body })).changed, true);
+    assert.deepEqual(gh.writes().at(-1), ["issue", "edit", "1", `--repo=${REPO}`, `--body=${body}`]);
+  }
+  await assert.rejects(client.act({ type: "issue.edit", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }), /body must be text/);
+  room = true;
+  const refused = await fetch(`${base}issue?id=issue-1`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(refused.status, 403);
+});
+
 test("room labs launch only cloud work on free lots, show session logs and hand the lot to a draft PR", async t => {
   const raw = fixture(), gh = fakeGh(raw), writes = [];
   let state = "queued", room = true;

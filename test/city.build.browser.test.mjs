@@ -1,6 +1,75 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the issue crafting table preserves description edits across tabs and shows issue-specific activity", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:304px;height:340px"; document.body.append(box);
+    const v = RepoTown.view(box, {
+      issues: [{ id: "i", title: "Repair the clock", body: "Original description" }, { id: "other", title: "Unrelated" }]
+    }, { renderer: "none" });
+    try {
+      v.editIssue("i");
+      const dialog = box.querySelector(".ccity-is"), body = dialog.querySelector("textarea");
+      const [details, timeline] = dialog.querySelectorAll("[role=tab]");
+      const panel = tab => document.getElementById(tab.getAttribute("aria-controls"));
+      const save = dialog.querySelector(".ccity-is-file");
+      const key = value => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true }));
+      const prefilled = body.value;
+      body.value = "## Steps\\n\\n- Check the gears";
+      details.focus(); key("End");
+      const timelineActive = document.activeElement === timeline && timeline.tabIndex === 0 && details.tabIndex === -1
+        && panel(details).hidden && !panel(timeline).hidden && save.hidden;
+      const empty = panel(timeline).textContent;
+      const fits = dialog.clientWidth === dialog.scrollWidth;
+      key("ArrowLeft");
+      const returned = document.activeElement === details && !panel(details).hidden && panel(timeline).hidden;
+      save.click();
+      v.editIssue("i");
+      const saved = body.value;
+      timeline.click();
+      const activity = [...panel(timeline).querySelectorAll("li > span")].map(el => el.textContent);
+      v.editIssue("other"); timeline.click();
+      const unrelated = panel(timeline).textContent;
+      v.newIssue();
+      const filingUnchanged = timeline.closest("[role=tablist]").hidden && body.parentElement.hidden && !save.hidden;
+      return { prefilled, timelineActive, empty, fits, returned, saved, activity, unrelated, filingUnchanged };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { prefilled: "Original description", timelineActive: true, empty: "No activity recorded yet.",
+    fits: true, returned: true, saved: "## Steps\n\n- Check the gears", activity: ["You edited this issue (description)"],
+    unrelated: "No activity recorded yet.", filingUnchanged: true });
+});
+
+cityTest("a live description edit only submits the changed field", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [], edits = [];
+    let resolveIssue;
+    const live = {
+      mode: "write", confirmed: true, data: { name: "example/town", issues: [{ id: "issue-1", number: 1, title: "Shortened snapshot title" }] },
+      on() { return () => {}; }, start() {}, stop() {},
+      issue() { return new Promise(resolve => { resolveIssue = resolve; }); },
+      async act(action) { sent.push(action); return { id: action.id, changed: true }; }
+    };
+    const v = RepoTown.view(box, null, { live, renderer: "none", onIssueEdit: (_, keys) => edits.push(keys) });
+    try {
+      v.editIssue("issue-1");
+      const dialog = box.querySelector(".ccity-is"), body = dialog.querySelector("textarea"), save = dialog.querySelector(".ccity-is-file");
+      const loading = body.readOnly && save.disabled;
+      await Promise.resolve();
+      resolveIssue({ body: "Original", timeline: [{ text: "Issue opened" }] });
+      await frames2();
+      const loaded = body.value;
+      body.value = "Changed"; save.click();
+      await frames2();
+      return { loading, loaded, sent, edits, closed: dialog.hidden };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { loading: true, loaded: "Original", sent: [{ type: "issue.edit", id: "issue-1", body: "Changed" }],
+    edits: [["body"]], closed: true });
+});
+
 cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {
   // Building on empty lots (the demo has no host, so no GitHub link): with a run selected, hovering a free issues lot
   // highlights it, clicking it opens the build menu, Issue opens the permit about the run, and filing stakes the plot on that lot.
