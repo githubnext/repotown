@@ -1,9 +1,10 @@
 "use strict";
 
-function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChange, onDispatch }) {
+function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, onClose, onChange, onDispatch }) {
   let id = null, selected = null, returnFocus = null, previous = [];
-  const heading = h("h2", {}), count = h("p", { class: "ccity-wf-meta" });
+  const count = h("p", { class: "ccity-wf-meta" });
   const close = h("button", { type: "button", class: "ccity-wf-x", "aria-label": "Close work queue (Escape)" }, octicon("x", "currentColor"));
+  const header = tableHeader(null, close, count);
   const inventory = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Waiting work" });
   const detail = h("div", { class: "ccity-wf-table" });
   const agent = h("select", { "aria-label": "Agent factory" });
@@ -11,7 +12,7 @@ function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChan
   const cancel = h("button", { type: "button" }, octicon("x-circle", "currentColor"), "Cancel work");
   const status = h("span", { class: "ccity-wf-status", role: "status" });
   const el = h("div", { class: "ccity-wf ccity-queue", role: "dialog", "aria-modal": "true", "data-table": "queue", hidden: true },
-    h("div", { class: "ccity-wf-head" }, h("div", {}, heading, count), close), inventory, detail,
+    header.el, inventory, detail,
     h("div", { class: "ccity-wf-foot" }, ...(readOnly ? ["Read only"] : [agent, dispatch, cancel]), status));
 
   function review() {
@@ -29,7 +30,7 @@ function createQueueTable({ h, octicon, world, readOnly, onOpen, onClose, onChan
     if (!id) return;
     const pool = world.model.byId.get(id);
     if (pool?.kind !== "queue") return api.close();
-    heading.textContent = pool.label;
+    header.render(pool);
     el.setAttribute("aria-label", `Work queue: ${pool.label}`);
     count.textContent = `Work queue · ${pool.count} waiting`;
     const choice = agent.value || pool.agent;

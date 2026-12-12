@@ -9,7 +9,7 @@ const { summarize } = require("./model.js");
 const { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } = require("./layout.js");
 const { createWorld } = require("./world.js");
 const { track, untrack } = require("./debug.js");
-const { resolveRef, linkOf } = require("./refs.js");
+const { parseRef, resolveRef, refOf, linkOf } = require("./refs.js");
 const { CSS, DARK, LIGHT, mix, hex } = require("./render/style.js");
 const { STRIDE, buffer, tri, box, flat, dot } = require("./render/mesh.js");
 const { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } = require("./render/atlas.js");
@@ -98,7 +98,7 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
-    link: e => itemLink(e),
+    tableHeader,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
@@ -152,7 +152,7 @@ function view(container, input, options = {}) {
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null;
   const permit = filing ? createIssueForm({
-    h, octicon, world, links: options.links,
+    h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
@@ -1125,23 +1125,52 @@ function view(container, input, options = {}) {
     return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
       ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 }, h("summary", {}, octicon("file-code", "currentColor"), f.path), h("pre", {}, f.content || "(empty)"))));
   }
+  function itemRef(e) {
+    if (e.kind === "memory") return e.branch;
+    if (e.ref) return e.ref;
+    // A workflow may have its latest run's URL but no run number in the feed.
+    const parsed = e.url && parseRef(e.url);
+    if (parsed?.kinds?.includes(e.kind) && Number.isSafeInteger(parsed.number) && parsed.number > 0) {
+      return refOf({ kind: e.kind, number: parsed.number, repo: parsed.repo }, model.repo.toLowerCase());
+    }
+    return e.id;
+  }
+  function itemTitle(id) {
+    const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
+    let previous;
+    function render(e, label = e.label) {
+      const gh = e && itemLink(e), ref = e && itemRef(e);
+      status.textContent = "";
+      // Preserve keyboard focus when the model refreshes under an open editor.
+      if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
+      previous = { label, ref, url: gh?.url };
+      if (!e) { heading.textContent = label; return; }
+      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
+      const action = gh ? "Copy GitHub link" : "Copy item ID";
+      const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
+      copy.addEventListener("click", () => {
+        const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
+        if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
+        else done(false);
+      });
+      heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: "ccity-item-ref" }, link, copy));
+    }
+    return { heading, status, render };
+  }
+  function tableHeader(id, close, ...meta) {
+    const { heading, status, render } = itemTitle(id);
+    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, close));
+    return { el, id, render };
+  }
   function showDetails(e) {
     hideTooltip();
-    const gh = itemLink(e), ref = e.ref || e.id;
-    const id = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: `Open ${gh.title} on GitHub`, style: { color: hex((theme || readTheme()).info) } }, ref) : h("span", {}, ref);
-    const action = gh ? "Copy GitHub link" : "Copy item ID";
-    const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
-    const status = h("span", { role: "status" });
-    copy.addEventListener("click", () => {
-      const done = ok => { status.textContent = ok ? "Copied!" : "Could not copy"; };
-      if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
-      else done(false);
-    });
+    const title = itemTitle(`${tooltip.id}-title`);
+    title.render(e);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), KIND_NAMES[e.kind], status, close),
-      h("h2", { id: `${tooltip.id}-title` }, e.label === ref ? "" : `${e.label} `, id, copy),
+      h("div", { class: "ccity-details-bar" }, pickIcon(e), KIND_NAMES[e.kind], title.status, close),
+      title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
       ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
@@ -1150,7 +1179,7 @@ function view(container, input, options = {}) {
       const start = h("button", { type: "button", class: "ccity-session" }, "New session");
       start.addEventListener("click", () => {
         const lot = nearestLot(plan.lots.get(e.id));
-        if (!lot) { status.textContent = "No empty lot available."; return; }
+        if (!lot) { title.status.textContent = "No empty lot available."; return; }
         details.close();
         closePick(false);
         chat.open(lot, null, e);
