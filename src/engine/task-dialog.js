@@ -1,5 +1,9 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 
+function workflowPrompt(item, source) {
+  return `/agentic-workflows edit the ${JSON.stringify(item.label)} agentic workflow in ${item.repo}${source ? ` at ${source}` : ""}.`;
+}
+
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
 function taskDialog(h, live, selected) {
@@ -41,6 +45,7 @@ function taskDialog(h, live, selected) {
   }
 
   function initialPrompt(item) {
+    if (item.kind === "agent") return workflowPrompt(item, live.data.agents?.find(a => a.id === item.id)?.source);
     if (item.kind === "dependency") {
       const request = item.state === "alert" ? "Fix the Dependabot security alert"
         : item.state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
@@ -174,9 +179,10 @@ function simulatedTaskDialog({ h, start, get, selected }) {
     selected(started);
   });
   close.addEventListener("click", () => el.close());
-  return { el, refresh, open(at, existing) {
+  return { el, refresh, open(at, existing, item) {
     lot = at; id = existing;
-    heading.textContent = "New agent session"; status.textContent = error.textContent = prompt.value = "";
+    heading.textContent = "New agent session"; status.textContent = error.textContent = "";
+    prompt.value = item ? workflowPrompt(item) : "";
     log.hidden = !id; form.hidden = !!id;
     el.showModal();
     if (id) refresh(); else prompt.focus();

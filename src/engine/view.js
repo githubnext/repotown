@@ -95,6 +95,7 @@ function view(container, input, options = {}) {
   const writing = live?.mode === "write" && !inRoom();
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
+  const simulateTasks = !live && !world.live && typeof world.startSession === "function";
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
@@ -107,6 +108,7 @@ function view(container, input, options = {}) {
       return body.models;
     } : null,
     tableHeader,
+    onEditWithAgent: live?.tasks || simulateTasks ? editWithAgent : null,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
@@ -251,7 +253,7 @@ function view(container, input, options = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }) : null;
-  const simChat = !live && !world.live && typeof world.startSession === "function" ? simulatedTaskDialog({
+  const simChat = simulateTasks ? simulatedTaskDialog({
     h, start: (prompt, lot) => world.startSession(prompt, lot), get: id => model.byId.get(id),
     selected(id) { sync(); select(id, true); sound?.ui("build", { id }); },
   }) : null;
@@ -1228,9 +1230,9 @@ function view(container, input, options = {}) {
     }
     return { heading, status, render };
   }
-  function tableHeader(id, close, ...meta) {
+  function tableHeader(id, controls, ...meta) {
     const { heading, status, render } = itemTitle(id);
-    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, close));
+    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
   function showDetails(e) {
@@ -1497,6 +1499,12 @@ function view(container, input, options = {}) {
       if (lot && kindsHere(lot).length) best = { d, lot };
     }
     return best?.lot || null;
+  }
+  function editWithAgent(e) {
+    const lot = nearestLot(plan.lots.get(e.id));
+    if (!lot) { announceText("No empty lot available."); return; }
+    editor.close();
+    (chat || simChat).open(lot, null, { ...e, repo: e.repo || model.name });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {

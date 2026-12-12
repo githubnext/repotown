@@ -296,8 +296,9 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
   const cityAgents = agentic.map(w => {
     const id = `agent-${w.id}`, r = latest.get(w.id), s = r ? runState(r) : "";
     const source = String(w.path || "").replace(/\.lock\.ya?ml$/i, ".md");
-    dispatch.set(id, { workflow: w.id, name: w.name, ...(SOURCE.test(source) ? { source } : {}) });
-    return { id, name: clip(w.name, 80) || id, engine: "copilot", status: s === "running" || s === "queued" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "idle",
+    const file = SOURCE.test(source) ? { source } : {};
+    dispatch.set(id, { workflow: w.id, name: w.name, ...file });
+    return { id, name: clip(w.name, 80) || id, ...file, engine: "copilot", status: s === "running" || s === "queued" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "idle",
       url: r?.url || workflowUrl(base, w.path) };
   });
   // A run whose workflow's triggers are known carries them, so the city knows whether Run workflow can dispatch it.
