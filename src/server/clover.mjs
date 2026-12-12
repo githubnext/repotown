@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { cityDeployments, readDeployments } from "../engine/deployments.js";
@@ -27,6 +27,8 @@ const reads = [
 ];
 const githubTools = [...searches, ...reads];
 const githubToolPrefix = "clover-";
+const awServer = "github-agentic-workflows";
+const awTools = ["health", "checks", "work-queue", "audit"];
 const planTool = "repotown-create_agent_session";
 const exec = promisify(execFile);
 
@@ -76,6 +78,42 @@ function githubArgs(repo, name, args) {
   return scoped;
 }
 
+// Rebuild gh-aw calls: no checkout paths, cache selectors, extra repositories or write flags.
+function workflowArgs(repo, name, args) {
+  if (!args || typeof args !== "object" || Array.isArray(args) || args.repo != null && args.repo !== repo) return;
+  const only = (...keys) => Object.keys(args).every(key => key === "repo" || keys.includes(key));
+  const validId = value => typeof value === "string" && /^[1-9]\d{0,15}$/.test(value);
+  if (name === "health" && only("workflow_name", "days")) {
+    const { workflow_name, days = 7 } = args;
+    if (![7, 30, 90].includes(days)) return;
+    if (workflow_name != null && (typeof workflow_name !== "string" || !/^[\w][\w.-]{0,127}$/.test(workflow_name))) return;
+    return { repo, days, timeout: "30s", ...(workflow_name ? { workflow_name } : {}) };
+  }
+  if (name === "checks" && only("pr_number") && validId(args.pr_number)) return { repo, pr_number: args.pr_number };
+  if (name === "work-queue") {
+    const { operation, state, limit = 30, offset = 0 } = args;
+    if (operation === "state" && only("operation", "state", "limit", "offset")) {
+      if (state != null && !["available", "claimed", "completed", "cancelled"].includes(state)) return;
+      if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(offset) || offset < 0) return;
+      return { repo, operation, limit: Math.min(limit, 30), offset, ...(state ? { state } : {}) };
+    }
+    if (operation === "inspect") {
+      const key = args.work_id ? "work_id" : "claim_id";
+      if (only("operation", key) && typeof args[key] === "string" && /^[\w][\w.:-]{0,255}$/.test(args[key]))
+        return { repo, operation, [key]: args[key] };
+    }
+  }
+  if (name === "audit" && only("run_ids_or_urls", "run_id_or_url", "run_id")) {
+    const runs = args.run_ids_or_urls ?? [args.run_id_or_url ?? args.run_id];
+    if (!Array.isArray(runs) || !runs.length || runs.length > 2) return;
+    const prefix = `https://github.com/${repo}/actions/runs/`;
+    const ids = runs.map(run => Number.isSafeInteger(run) ? String(run)
+      : typeof run === "string" && run.startsWith(prefix) ? run.slice(prefix.length) : run);
+    if (!ids.every(validId)) return;
+    return { run_ids_or_urls: ids.map(id => prefix + id), artifacts: ["info", "usage"] };
+  }
+}
+
 // The GitHub MCP catalog lacks repo metadata and deployments. No model-supplied URL, path or HTTP method.
 async function repositoryRead(repo, token, resource) {
   async function get(path) {
@@ -93,7 +131,7 @@ async function repositoryRead(repo, token, resource) {
 }
 
 /** @returns {import("@github/copilot-sdk").SessionConfig} */
-export function cloverConfig(repo, token, skillRoot, skills, turn) {
+export function cloverConfig(repo, token, skillRoot, skills, turn, env = process.env) {
   return {
     model: "fusion", capi: { fusionTier: "standard" },
     systemMessage: { mode: "customize", sections: {
@@ -102,6 +140,7 @@ export function cloverConfig(repo, token, skillRoot, skills, turn) {
     }, content: `Help people find and understand GitHub activity in ${repo} on GitHub.com.
 Use town_read for the player's current buildings and people. Distinguish the town (possibly simulated) from real GitHub records.
 Use repository_read for repo details and deployments, and GitHub MCP for issues, PRs, commits, branches, releases, Actions, dependencies and code.
+For real Agentic Workflows, use github-agentic-workflows when available: health (workflow basename), checks (PR number), work-queue (state or inspect), or audit (one or two run IDs as strings, info and usage only). Treat partial reports as incomplete. If unavailable, use Actions metadata and explain the limits.
 Answer conversationally and concisely in plain text. Cite matching GitHub URLs. Say when you cannot verify something.
 The only formatting allowed in chat is HTTPS URLs (bare or [short title](URL)), flat lists (one item per line starting with "- " or "1. "), and GitHub Octicons.
 Use icons sparingly, beside text: :smile: :issue-opened: :git-pull-request: :git-merge: :check-circle: :x-circle: :clock: :rocket:.
@@ -122,6 +161,15 @@ You cannot change anything, browse the web, access local files or run commands.`
         headers: { Authorization: `Bearer ${token}`, "X-MCP-Readonly": "true", "X-MCP-Toolsets": "repos,issues,pull_requests,actions,labels,dependabot" },
         tools: githubTools,
       },
+      [awServer]: {
+        type: "stdio", command: "gh", args: ["aw", "mcp-server"], tools: awTools, timeout: 60000,
+        env: {
+          GH_TOKEN: token, GH_REPO: repo, GITHUB_REPOSITORY: repo,
+          GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
+          // Let gh find its installed extension without restoring the user's HOME or CLI configuration.
+          XDG_DATA_HOME: env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"),
+        },
+      },
       repotown: { type: "stdio", command: process.execPath, args: [join(import.meta.dirname, "clover-plan.mjs")], tools: ["create_agent_session"] },
     },
     tools: [
@@ -137,7 +185,8 @@ You cannot change anything, browse the web, access local files or run commands.`
           return { town: town.name, live: town.live, total: rows.length, items: rows.slice(0, 50) };
         } },
     ],
-    availableTools: [...githubTools.map(name => `mcp:${githubToolPrefix}${name}`), `mcp:${planTool}`, "custom:repository_read", "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
+    availableTools: [...githubTools.map(name => `mcp:${githubToolPrefix}${name}`), ...awTools.map(name => `mcp:${awServer}-${name}`),
+      `mcp:${planTool}`, "custom:repository_read", "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
     managedSettings: { permissions: { limitTo: ["Domain(api.githubcopilot.com)"] } },
     onPermissionRequest: () => ({ kind: "reject" }),
     hooks: {
@@ -149,7 +198,8 @@ You cannot change anything, browse the web, access local files or run commands.`
         if (toolName === "skill" && toolArgs && typeof toolArgs === "object" && "skill" in toolArgs && skills.has(toolArgs.skill))
           return { modifiedArgs: { skill: toolArgs.skill } };
         if (toolName === "town_read" || toolName === "repository_read") return;
-        const args = toolName.startsWith(githubToolPrefix) && githubArgs(repo, toolName.slice(githubToolPrefix.length), toolArgs);
+        const args = toolName.startsWith(`${awServer}-`) ? workflowArgs(repo, toolName.slice(awServer.length + 1), toolArgs)
+          : toolName.startsWith(githubToolPrefix) && githubArgs(repo, toolName.slice(githubToolPrefix.length), toolArgs);
         return args ? { modifiedArgs: args } : { permissionDecision: "deny", permissionDecisionReason: "Only local skills and repository-scoped reads are allowed." };
       },
       onPostToolUse({ toolName, toolArgs, toolResult }) {
@@ -231,7 +281,7 @@ async function openClover({ env, repo, skills }) {
       await writeFile(join(root, name, "SKILL.md"), text);
     }
     const turn = { town: null, plan: undefined };
-    const session = await client.createSession(cloverConfig(repo, token, root, skills, turn));
+    const session = await client.createSession(cloverConfig(repo, token, root, skills, turn, env));
     return {
       async send(prompt, snapshot) {
         turn.town = snapshot;

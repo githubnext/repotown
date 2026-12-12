@@ -111,6 +111,17 @@ or switch modes or tasks.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
+With the `github/gh-aw` CLI extension installed, Clover also starts
+`gh aw mcp-server` in the isolated chat workspace. Try `/aw How healthy
+are our workflows?` or `/aw Check PR #42`. Clover can read workflow
+`health`, PR `checks`, and `work-queue` state or individual entries. An
+`audit` can inspect or compare up to two runs in this repository, requesting
+only the info and usage artifacts. `gh-aw` caches audit data in its own
+temporary logs directory outside the chat workspace. These reads use the preview's GitHub
+credentials and require the corresponding repository permissions. Clover
+cannot compile, edit or dispatch workflows, or change the queue. If the
+extension is unavailable, Clover can still use GitHub Actions metadata.
+
 Ask Clover to suggest a task. Her **Create Agent Session** tool shows a
 plan with the exact prompt, without starting any work. **Dismiss** skips
 it. **Create session** places a simulated R&D lab on the free lot nearest

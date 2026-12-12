@@ -132,14 +132,14 @@ test("Clover reads repository and deployment data only from fixed GitHub endpoin
     .map(path => `https://api.github.com/repos/octo/demo${path}`));
 });
 
-test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", { timeout: 30000 }, async t => {
+test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP reads", { timeout: 30000 }, async t => {
   // The dependency-free test shards run without npm ci. The checks job runs this with the pinned SDK.
   try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
     if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Run npm ci to test the optional Copilot SDK");
     throw error;
   }
   const { CopilotClient } = await import("@github/copilot-sdk");
-  const calls = [], prompts = [];
+  const calls = [], workflowCalls = [], prompts = [];
   const plan = "Fix the station clock\n1. Reproduce the time drift.\n2. Fix it and test the clock.";
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") return res.writeHead(405).end();
@@ -158,11 +158,14 @@ test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", {
     }
     const { method, id, params } = JSON.parse(body);
     if (id == null) return res.writeHead(202).end();
-    const tools = ["search_issues", "issue_read", "actions_get", "create_issue"].map(name => ({
+    const workflows = req.url === "/aw";
+    const names = workflows ? ["health", "checks", "work-queue", "audit", "compile", "fix", "logs"]
+      : ["search_issues", "issue_read", "actions_get", "create_issue"];
+    const tools = names.map(name => ({
       name, description: name, inputSchema: { type: "object", properties: { query: { type: "string" } } },
       annotations: { readOnlyHint: name !== "create_issue" },
     }));
-    if (method === "tools/call") calls.push(params.arguments);
+    if (method === "tools/call") (workflows ? workflowCalls : calls).push(params.arguments);
     const result = method === "initialize" ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }
       : method === "tools/list" ? { tools } : { content: [{ type: "text", text: "sample" }] };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
@@ -191,6 +194,11 @@ test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", {
   assert.equal(config.mcpServers.clover.type, "http");
   assert.equal(config.mcpServers.clover.headers["X-MCP-Readonly"], "true");
   config.mcpServers.clover.url = baseUrl;
+  const aw = config.mcpServers["github-agentic-workflows"];
+  assert.equal(aw.type, "stdio");
+  assert.deepEqual([aw.command, ...aw.args], ["gh", "aw", "mcp-server"]);
+  assert.equal(aw.env.GH_REPO, "octo/demo");
+  config.mcpServers["github-agentic-workflows"] = { type: "http", url: `${baseUrl}/aw`, tools: aw.tools };
   config.managedSettings.permissions.limitTo = ["Domain(127.0.0.1)"];
   const session = await client.createSession({ ...config, capi: undefined,
     model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } });
@@ -201,7 +209,7 @@ test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", {
   };
   for (let i = 0; i < 100; i++) {
     const { servers } = await session.rpc.mcp.list();
-    if (["clover", "repotown"].every(name => servers.some(s => s.name === name && s.status === "connected"))) break;
+    if (Object.keys(config.mcpServers).every(name => servers.some(s => s.name === name && s.status === "connected"))) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
@@ -226,7 +234,32 @@ test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", {
   const planning = JSON.stringify(prompts.at(-1).messages.at(-1));
   assert.match(planning, /repotown-create_agent_session.*Fix the station clock/);
   assert.doesNotMatch(planning, /save it to the plan file/);
-  assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues", "repository_read", "repotown-create_agent_session", "skill", "town_read"].sort());
+  assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
+    "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
+    "repository_read", "repotown-create_agent_session", "skill", "town_read"].sort());
+  const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
+  await workflow("health", { workflow_name: "triage" });
+  await workflow("checks", { pr_number: "42" });
+  await workflow("work-queue", { operation: "state", limit: 100 });
+  await workflow("work-queue", { operation: "inspect", work_id: "work-12" });
+  await workflow("audit", { run_id: 11 });
+  await workflow("audit", { run_ids_or_urls: ["12", "https://github.com/octo/demo/actions/runs/13"] });
+  await workflow("health", { repo: "other/project" });
+  await workflow("health", { logs_dir: "/tmp" });
+  await workflow("health", { workflow_name: "../other" });
+  await workflow("checks", { pr_number: "42", repo: "other/project" });
+  await workflow("work-queue", { operation: "claim", work_id: "work-12" });
+  await workflow("audit", { run_id: "https://github.com/other/project/actions/runs/12" });
+  await workflow("audit", { run_ids_or_urls: ["11", "12", "13"] });
+  await workflow("audit", { run_id: "12", artifacts: ["all"] });
+  assert.deepEqual(workflowCalls, [
+    { repo: "octo/demo", workflow_name: "triage", days: 7, timeout: "30s" },
+    { repo: "octo/demo", pr_number: "42" },
+    { repo: "octo/demo", operation: "state", limit: 30, offset: 0 },
+    { repo: "octo/demo", operation: "inspect", work_id: "work-12" },
+    { run_ids_or_urls: ["https://github.com/octo/demo/actions/runs/11"], artifacts: ["info", "usage"] },
+    { run_ids_or_urls: ["https://github.com/octo/demo/actions/runs/12", "https://github.com/octo/demo/actions/runs/13"], artifacts: ["info", "usage"] },
+  ]);
   assert.match((await execute("town_read", { kind: "queue" })).textResultForLlm, /triage/);
   const skill = await execute("skill", { skill: "research" });
   assert.equal(skill.resultType, "success", skill.textResultForLlm);
