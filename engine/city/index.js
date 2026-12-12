@@ -1,7 +1,8 @@
 // RepoTown public API. Pure data and simulation functions (normalize, layout, route, summarize, defineMap,
 // defineGame, createWorld, defineWorkflow, toMarkdown, toState, defineActions, toYaml, defineEconomy, sampleRun, defineSound, composeBar,
 // cueEvents, definePlaylist; createSound plays them through WebAudio, play replays a history playlist into a viewer)
-// and the networked server and client (createServer, connect, worker, and the room bridge hostRoom and roomEndpoint)
+// and the networked server and client (createServer, connect, worker, joinCity for a shared city without a room, and the
+// room bridge hostRoom and roomEndpoint)
 // run in Node; publicRepo() follows a public repository anonymously and read only, openSaved() and listSaved() keep
 // picked cities in IndexedDB. view() and mount() use browser APIs, and spawn() needs Web Workers.
 // Games are chosen by id (games): built in, or registered by a game file (registerGame);
@@ -30,6 +31,7 @@ const { createServer, SERVICE, METHODS } = require("./net/server.js");
 const { connect } = require("./net/client.js");
 const net = require("./net/worker.js");
 const { hostRoom, roomEndpoint } = require("./net/room.js");
+const { joinCity } = require("./net/join.js");
 const { live } = require("./real.js");
 const { publicRepo, fromRest, parseRepo } = require("./github.js");
 const { openSaved, listSaved, dbName } = require("./saved.js");
@@ -48,7 +50,7 @@ const api = {
   definePlaylist, play, playlist: Object.freeze({ format: PLAYLIST }),
   defineEconomy, sampleRun, economy: Object.freeze({ cost: COST, value: VALUE, defaults: DEFAULTS, dayLength: DAY, days: DAYS }),
   live, publicRepo, fromRest, parseRepo, openSaved, dbName, listSaved, emptyCity, lotsOf,
-  createServer, connect, spawn: net.spawn, hostRoom, roomEndpoint, worker: net.worker,
+  createServer, connect, spawn: net.spawn, joinCity, hostRoom, roomEndpoint, worker: net.worker,
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
   quality: QUALITY,
   diagnostics, query, advanceTime, queries: QUERIES,

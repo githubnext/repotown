@@ -133,3 +133,53 @@ test("standalone City traces the configured game and reports invalid games", {
   assert.match(await play({ game: null }), /Expected a game id/);
   assert.match(await play({ data: null }), /mount requires data/);
 });
+
+test("two browsers play one shared city without a room", {
+  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
+}, async t => {
+  const { server, play, multiplayer } = await startPreview({ port: 0, multiplayer: { host: "127.0.0.1", port: 0 } });
+  t.after(() => server.close());
+  const browser = launch(chrome, []);
+  t.after(() => browser.close());
+  async function open(url) {
+    const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+    const send = (method, params) => browser.send(method, params, sessionId);
+    await send("Page.enable");
+    const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
+    await send("Page.navigate", { url });
+    await loaded;
+    return async expression => {
+      const { result, exceptionDetails } = await send("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression });
+      assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
+      return result.value;
+    };
+  }
+  const ready = `new Promise((done, fail) => {
+    const end = Date.now() + 10000;
+    (function poll() {
+      const roster = [...document.querySelectorAll(".ccity-bar button")].find(b => / players?$/.test(b.textContent));
+      if (window.town?.viewer && roster?.textContent === "2 players") return done({ hash: location.hash, stored: !!sessionStorage.getItem("repotown-join"),
+        nav: document.querySelector("#menu nav").hidden, name: town.viewer.model.name });
+      if (Date.now() > end) return fail(new Error("not joined: " + document.querySelector("footer pre").textContent));
+      setTimeout(poll, 50);
+    })();
+  })`;
+  const a = await open(play), b = await open(multiplayer.join);
+  const joined = { hash: "", stored: true, nav: true, name: "repotown/shared" };
+  assert.deepEqual(await a(ready), joined);
+  assert.deepEqual(await b(ready), joined);
+  await a(`(() => {
+    const data = town.viewer.world.data();
+    town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });
+  })()`);
+  assert.equal(await b(`new Promise((done, fail) => {
+    const end = Date.now() + 5000;
+    (function poll() {
+      const issue = town.viewer.model.byId.get("from-a");
+      if (issue) return done(issue.label);
+      if (Date.now() > end) return fail(new Error("B never saw A's issue"));
+      setTimeout(poll, 50);
+    })();
+  })`), "Filed in browser A");
+});
