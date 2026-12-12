@@ -8,7 +8,7 @@ constructions, Actions runs are factories, deployments are stadiums, and
 agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-Human and agent hand-offs glide along the roads as packets.
+Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
 See [GitHub branding](branding.md) before changing how the game looks.
