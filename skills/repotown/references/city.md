@@ -739,6 +739,13 @@ hidden when the economy is off, and invalid settings show a note instead of
 changing the workflow. The status shows today's spend and whether the factory
 is stalled or broken. The result slot runs the workflow.
 
+Choose **Edit with an Agent** to open a session with `/agentic-workflows edit the …`
+and the workflow name and repository already filled in. Add your instructions
+and choose **Start session** to place a simulated R&D lab on the nearest empty
+lot. In a [presenter city with cloud tasks](#presenter-only-copilot-cloud-tasks),
+the prompt also includes the workflow's Markdown path when available. Only
+**Start cloud task** sends it to GitHub. Other live cities hide the button.
+
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
 only. It uses the viewer's theme tokens. New blocks join the
