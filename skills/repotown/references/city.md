@@ -1165,8 +1165,13 @@ call `attach(world)` and then `active(true)`.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
-    (`"status"`, `"activity"` or `"attention"`) and returns the
-    current one (omit `layer` to read it). `minimapLocate(ref)` returns where
+    (`"status"`, `"activity"`, `"attention"` or a custom layer's id) and
+    returns the current one (omit `layer` to read it).
+    `minimapLayers(defs)` adds, replaces or (with `false`) removes
+    [layers](#minimap-layers) by id and returns every layer as
+    `{ id, name, hint, query, graphql }` (omit `defs` to read them).
+    `minimapQuery(sql)` runs a query on the city's database and returns its
+    rows. `minimapLocate(ref)` returns where
     an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
     top-left corner, or `null`.
   - `glowing()` returns the id of the item whose locator glow is playing
@@ -1182,7 +1187,7 @@ call `attach(world)` and then `active(true)`.
   `issues: false` (no issue permit), `onIssue(issue)`,
   `onIssueEdit(issue, changed)`,
   `sound` (a [sound spec](#sound), or `false`), `minimap` (`false` hides
-  it, or `{ layer, open }`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
+  it, or `{ layer, open, layers }`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
   client, see [Server and clients](#server-and-clients)) with `data: null`
   instead of `game` or `map` to draw a replica; the viewer redraws on every
   `model:changed`.
@@ -1252,7 +1257,7 @@ river, roads, parks and plazas as dark tints. Each building is a dot in its
 state colour at full brightness, lifted to at least 7:1 contrast against the
 map and rimmed in black. Dots a layer does not call out
 turn small and gray. An outline marks the part of the city in view and turns
-as the camera rotates. Three layers recolour the dots:
+as the camera rotates. Three built-in layers recolour the dots:
 
 | Layer | Shows |
 | --- | --- |
@@ -1266,6 +1271,79 @@ the caption under the map then names it, or names the district under the
 pointer. With nothing hovered, the caption summarizes the layer. The wheel
 zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
+
+#### Minimap layers
+
+Every layer, built in or custom, is declarative: a query in RepoTown's tiny
+SQL dialect whose rows project to `(title, url, status)` tuples. The minimap
+compiles the query to GraphQL, runs it on the city's database, matches each row
+to a building or a person by `id` (always selected) or else by `url`, and draws
+it in its status's tone. Rows that match nothing count as "off the map".
+A game designer adds layers with the viewer option
+`minimap: { layers: { id: layer } }` or with `viewer.minimapLayers(...)`:
+
+```js
+viewer.minimapLayers({
+  reviews: {
+    name: "Reviews",                       // button label, at most 24 characters
+    hint: "Open and draft pull requests",  // tooltip
+    query: `SELECT title, url, state AS status FROM pulls
+            WHERE state IN ('open', 'draft') ORDER BY number DESC`,
+    tones: { draft: "warn" },              // optional status → tone overrides
+    empty: "No reviews waiting",           // caption when the query returns nothing
+  },
+  attention: false,                        // removes a built-in layer
+});
+```
+
+Layer ids are lowercase letters, digits and dashes. Every select must have a
+`status` column. A status resolves to a tone through the layer's `tones`, then
+as a tone name itself (`ok`, `open`, `done`, `run`, `fail`, `warn`, `info`,
+`agent` or `idle`), then through common GitHub statuses in any case (`success`
+and `passing` are ok; `merged`, `completed` and `closed` are done; `failure`,
+`error`, `alert` and `conflict` are fail; `in_progress`, `pending` and `running`
+are run; `blocked` and `outdated` are warn; `draft`, `queued` and `cancelled`
+are idle), and otherwise idle. A query that fails at run time leaves the map
+empty and shows the error in the caption.
+
+The dialect:
+
+```
+query     := select (UNION select)*
+select    := SELECT column, ... FROM table [WHERE condition]
+             [ORDER BY field [ASC|DESC], ...] [LIMIT n]
+column    := field [AS name]
+condition := field (= | != | <> | < | <= | > | >=) value
+           | field [NOT] IN (value, ...) | field IS [NOT] NULL
+           | field [NOT] LIKE 'pattern' | field
+           | NOT condition | condition AND condition | condition OR condition | (condition)
+value     := 'string' | number | TRUE | FALSE | NULL
+```
+
+Keywords ignore case and `--` starts a comment. `LIKE` ignores case, with `%`
+for any text and `_` for one character. A bare field means `field = TRUE`, and
+`WHERE` and `ORDER BY` reach nested fields with dots (`stack.blocked`).
+Selected columns must be plain values; selecting an object such as `workflow`
+is an error. Queries are at most 2000 characters and `LIMIT` at most 10000.
+Each select compiles to one GraphQL root field with Hasura-style arguments:
+
+```graphql
+{
+  pulls(where: {state: {_in: ["open", "draft"]}}, order_by: [{number: desc}]) { title url status: state id }
+}
+```
+
+| Table | Rows |
+| --- | --- |
+| `entities` | Every building |
+| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind |
+| `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone` |
+
+Building rows hold the item's own fields (`id`, `kind`, `label`, `state`,
+`url`, `number`, `checks`, `stack` and so on) plus `title` (its label), `tone`
+(its state colour's name), `busy` (running, building or writing, or a PR with
+checks running), `attention` (`"fail"`, `"warn"` or `null`, as the Attention
+layer draws) and `health` (0–100 or `null`).
 
 ### Debugging
 
@@ -2151,7 +2229,9 @@ fails when a required output is missing or stale.
 | `net/join.js` | Joining a [shared city](#shared-multiplayer) over one WebSocket (`joinCity`) |
 | `net/play.js` | Participant-owned actors and validated phone commands for the presenter's simulation |
 | `playlist.js` | History playlists: validation, replayed states and the timed player |
-| `minimap.js` | The HUD minimap: data layers, viewport rectangle and click or drag navigation |
+| `minimap.js` | The HUD minimap: declarative data layers, viewport rectangle and click or drag navigation |
+| `query.js` | The minimap's SQL dialect, compiled to GraphQL, and its table resolver |
+| `graphql.js` | A minimal GraphQL parser and executor for read-only queries |
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |

@@ -276,14 +276,14 @@ function view(container, input, options = {}) {
 
   const listeners = [dictation(host)];
   const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
-  if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open }");
+  if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => world.npcs.flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
-    selected: () => selected, color: e => stateColor(e), failing: e => failing(e), health: e => healthOf(e),
+    selected: () => selected, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
     district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
     center(x, z, animate) {
       hideTooltip();
@@ -292,7 +292,7 @@ function view(container, input, options = {}) {
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
     zoom: f => zoom(f), changed: () => schedule(),
-  }, { layer: options.minimap?.layer, open: options.minimap?.open });
+  }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
   if (minimap) foot.append(minimap.el);
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
@@ -360,15 +360,17 @@ function view(container, input, options = {}) {
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
   }
-  const stateColor = (e) => {
+  // The tone (a theme colour's name) a building's state is drawn in.
+  const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return theme[SIGNS[signOf(e)][1]];
-    if (s === "closed") return theme.fail;
-    if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
-    if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
-    if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
-    return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return SIGNS[signOf(e)][1];
+    if (s === "closed") return "fail";
+    if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
+    if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
+    if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
+    return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
   };
+  const stateColor = e => theme[toneOf(e)];
   const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
 
   // ----- WebGL -----
@@ -2083,8 +2085,15 @@ function view(container, input, options = {}) {
     pickingVital: () => pickKey,
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
     minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
-    /** Reads or switches the minimap's data layer: "status", "activity" or "attention"; null with options.minimap false. */
+    /** Reads or switches the minimap's data layer by id ("status", "activity", "attention" or a custom one); null with options.minimap false. */
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
+    /**
+     * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
+     * then lists every layer as { id, name, hint, query, graphql }; [] with options.minimap false.
+     */
+    minimapLayers: defs => minimap?.layers(defs) ?? [],
+    /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */
+    minimapQuery: sql => minimap?.query(sql) ?? [],
     /** Where an item is drawn on the minimap, in CSS pixels from its top-left corner, or null when it is not drawn. */
     minimapLocate: id => { const e = resolveRef(model, id); return (e && minimap?.locate(e.id)) ?? null; },
     /** The id of the item glowing after the view centred on it, or null once the glow has faded. */

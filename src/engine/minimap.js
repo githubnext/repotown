@@ -1,14 +1,52 @@
 // The HUD minimap: a flat, north-up plan of the whole city that draws one data layer over the street grid and the
-// river, outlines what the main view shows and recentres the camera on a click or drag.
-import { fail, clamp } from "./util.js";
+// river, outlines what the main view shows and recentres the camera on a click or drag. A layer is declarative: a
+// query in RepoTown's SQL dialect (query.js) over the city's database, whose rows project to (title, url, status)
+// tuples. The minimap matches each row to a building or a person by id or url and draws it in its status's colour.
+import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
-import { mix, hex } from "./render/style.js";
+import { mix, hex, DARK } from "./render/style.js";
+import { compile, table, rows } from "./query.js";
 
 const LAYERS = {
-  status: { name: "Status", hint: "Every building in its state colour" },
-  activity: { name: "Activity", hint: "Running builds, busy agents and people" },
-  attention: { name: "Attention", hint: "Failures, blocked pull requests, alerts and poor health" },
+  status: { name: "Status", hint: "Every building in its state colour", query: "SELECT title, url, tone AS status FROM entities", empty: "No buildings" },
+  activity: { name: "Activity", hint: "Running builds, busy agents and people", query: "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", empty: "Nothing running" },
+  attention: { name: "Attention", hint: "Failures, blocked pull requests, alerts and poor health", query: "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", empty: "All clear" },
 };
+// The database's tables: every building, every person, and the buildings of one kind.
+const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
+const TABLES = ["entities", "people", ...Object.keys(KIND_TABLES)];
+const TONES = Object.keys(DARK);
+// Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
+const STATUS_TONES = {
+  success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
+  failure: "fail", failed: "fail", error: "fail", alert: "fail", conflict: "fail",
+  running: "run", in_progress: "run", pending: "run", building: "run", writing: "run",
+  open: "open", draft: "idle", queued: "idle", cancelled: "idle", planned: "idle",
+  outdated: "warn", blocked: "warn", stored: "info",
+};
+const toneOf = (status, tones) => {
+  if (status == null) return "idle";
+  const s = String(status);
+  return tones?.[s] ?? (TONES.includes(s) ? s : STATUS_TONES[s.toLowerCase()] ?? "idle");
+};
+const REFRESH = 300;
+
+/** Validates and compiles a layer definition { name, hint, query, tones, empty }; where names it in errors. */
+function defineLayer(def, where) {
+  if (!isObject(def)) fail(`${where} must be { name, query } or false`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k)) fail(`${where}: unknown field ${k}`);
+  if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
+  for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
+  if (def.tones != null) {
+    if (!isObject(def.tones)) fail(`${where}.tones must map statuses to tones`);
+    for (const [k, v] of Object.entries(def.tones)) if (!TONES.includes(v)) fail(`${where}.tones.${k} must be one of ${TONES.join(", ")}`);
+  }
+  let compiled;
+  try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
+  for (const s of compiled.selects) if (!s.columns.includes("status")) fail(`${where}.query: select a status column from ${s.table} (for example tone AS status)`);
+  return { name: def.name.trim(), hint: def.hint ?? "", query: def.query, tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show", compiled };
+}
+
 const HIT = 7;
 // The map is always drawn on Primer's darkest canvas, in both themes, with data lifted to high contrast over it.
 const INK = [1 / 255, 4 / 255, 9 / 255], WHITE = [1, 1, 1];
@@ -29,27 +67,88 @@ function bright(c) {
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
  * theme(), plan(), model(), viewport() (the four ground corners the main view shows), at(e) (a building's
- * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), color(e), failing(e), health(e),
- * district(kind), describe(e), center(x, z, animate), choose(id), hover(id, point) and zoom(factor).
+ * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
+ * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id), hover(id, point), zoom(factor)
+ * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
+ * @param {any} h
+ * @param {any} on
+ * @param {any} host
+ * @param {{ layer?: string, open?: boolean, layers?: Record<string, any> }} [options]
  */
-function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
-  if (!LAYERS[layer]) fail(`minimap: unknown layer ${JSON.stringify(layer)}; expected one of ${Object.keys(LAYERS).join(", ")}`);
+function createMinimap(h, on, host, { layer = "status", open = true, layers: custom } = {}) {
+  const layers = {};
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
-  const buttons = Object.entries(LAYERS).map(([key, l]) => h("button", { type: "button", "data-layer": key, title: l.hint, "aria-pressed": String(key === layer) }, l.name));
-  const el = h("details", { class: "ccity-minimap", open },
-    h("summary", { title: "Minimap (N)" }, "Map"),
-    h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" }, ...buttons), canvas, caption);
-  let fit = null, dots = [], drag = null, hoverText = "", summary = "";
+  const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
+  const el = h("details", { class: "ccity-minimap", open }, h("summary", { title: "Minimap (N)" }, "Map"), group, canvas, caption);
+  let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
+
+  // The city's database: each building as a row of its own fields plus title, tone, busy, attention and health, and
+  // each person with title, avatar, busy, error and tone. A table is a function of its where, order_by and limit.
+  function database() {
+    const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
+    const entities = model.entities.map(e => {
+      const health = host.health(e) ?? null;
+      const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
+      const attention = host.failing(e) || e.stack?.conflict || (e.kind === "dependency" && e.state === "alert") || (health != null && health < 50) ? "fail"
+        : e.stack?.blocked || (e.kind === "dependency" && e.state === "outdated") || (health != null && health < 75) ? "warn" : null;
+      return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health };
+    });
+    const people = model.people.map(p => {
+      const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
+      return { id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
+    });
+    const root = { entities: args => table(entities, args), people: args => table(people, args) };
+    for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
+    return root;
+  }
+  const query = compiled => rows(compiled, database());
+
+  // Defines layers; run (false while the viewer is still being built) also tries each new query on the city now.
+  function define(defs, where, run = true) {
+    if (!isObject(defs)) fail(`${where} must map layer ids to { name, query } or false`);
+    const next = { ...layers };
+    for (const [id, def] of Object.entries(defs)) {
+      if (!/^[a-z][a-z0-9-]{0,23}$/.test(id)) fail(`${where}: layer id ${JSON.stringify(id)} must be lowercase letters, digits and dashes`);
+      if (def === false) { delete next[id]; continue; }
+      next[id] = defineLayer(def, `${where}.${id}`);
+      if (run) try { query(next[id].compiled); } catch (error) { fail(`${where}.${id}.query: ${error.message}`); }
+    }
+    if (!Object.keys(next).length) fail(`${where} must leave at least one layer`);
+    for (const k of Object.keys(layers)) delete layers[k];
+    Object.assign(layers, next);
+    if (!layers[layer]) layer = Object.keys(layers)[0];
+    group.replaceChildren(...Object.entries(layers).map(([key, l]) => {
+      const b = h("button", { type: "button", "data-layer": key, title: l.hint || l.query, "aria-pressed": String(key === layer) }, l.name);
+      on(b, "click", () => { setLayer(key); host.changed(); });
+      return b;
+    }));
+    result = null;
+  }
+  const wanted = layer;
+  define(LAYERS, "minimap layers", false);
+  if (custom != null) define(custom, "options.minimap.layers", false);
+  if (!layers[wanted]) fail(`minimap: unknown layer ${JSON.stringify(wanted)}; expected one of ${Object.keys(layers).join(", ")}`);
+  setLayer(wanted);
 
   function setLayer(next) {
-    if (!LAYERS[next]) fail(`minimapLayer: unknown layer ${JSON.stringify(next)}; expected one of ${Object.keys(LAYERS).join(", ")}`);
+    if (!layers[next]) fail(`minimapLayer: unknown layer ${JSON.stringify(next)}; expected one of ${Object.keys(layers).join(", ")}`);
+    if (next !== layer) result = null;
     layer = next;
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.layer === layer));
+    for (const b of group.children) b.setAttribute("aria-pressed", String(b.dataset.layer === layer));
     return layer;
   }
-  for (const b of buttons) on(b, "click", () => { setLayer(b.dataset.layer); host.changed(); });
   on(el, "toggle", () => host.changed());
+
+  // The active layer's rows, run again when the layer or the model changes and at most every REFRESH ms otherwise.
+  function current() {
+    const now = Date.now(), model = host.model();
+    if (result && result.layer === layer && result.model === model && now - result.at < REFRESH) return result;
+    const l = layers[layer];
+    try { result = { layer, model, at: now, rows: query(l.compiled), error: null }; }
+    catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
+    return result;
+  }
 
   // World (x, z) to minimap pixels: a flat, north-up 2D plan (the river along the top), scaled to fit the canvas.
   const toMap = (f, x, z) => ({ x: f.ox + (x - f.cx) * f.k, y: f.oy + (z - f.cz) * f.k });
@@ -61,19 +160,6 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     const z0 = Math.min(PITCH * minBz - 1.5, plan.river.z0), z1 = PITCH * maxBz + 1.5;
     const k = Math.max(0.01, Math.min((w - 2 * PAD) / (x1 - x0 || 1), (hgt - 2 * PAD) / (z1 - z0 || 1)));
     return { k, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ox: w / 2, oy: hgt / 2, x0, x1, z0, z1 };
-  }
-
-  // How the active layer shows a building: its colour, opacity and whether it stands out; null to leave it out.
-  function mark(e, T) {
-    if (layer === "status") return { color: host.color(e), alpha: 1, strong: e.kind === "hall" };
-    if (layer === "activity") {
-      const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
-      return busy ? { color: host.color(e), alpha: 1, strong: true } : { color: T.muted, alpha: 0.25, strong: false };
-    }
-    const health = host.health(e);
-    if (host.failing(e) || e.stack?.conflict || (e.kind === "dependency" && e.state === "alert") || (health != null && health < 50)) return { color: T.fail, alpha: 1, strong: true };
-    if (e.stack?.blocked || (e.kind === "dependency" && e.state === "outdated") || (health != null && health < 75)) return { color: T.warn, alpha: 1, strong: true };
-    return { color: T.muted, alpha: 0.25, strong: false };
   }
 
   function draw() {
@@ -109,33 +195,43 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
       if (!tint) continue;
       ctx.fillStyle = hex(tint); quad(PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1); ctx.fill();
     }
-    // The layer's buildings, with the ones it calls out drawn last and larger.
-    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected();
+    // The layer's rows, matched to buildings and people by id or else url. Matched buildings are drawn bright in their
+    // status's tone, larger when the layer picks out only some of them; the others stay small and dim.
+    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers[layer], { rows: found, error } = current();
+    const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
+    const hits = new Map();
+    let elsewhere = 0;
+    for (const row of found) {
+      const item = model.byId.get(row.id) ?? (typeof row.url === "string" ? byUrl.get(row.url.replace(/\/+$/, "")) : undefined);
+      if (!item) { elsewhere++; continue; }
+      if (!hits.has(item.id)) hits.set(item.id, row);
+    }
+    const subset = model.entities.some(e => !hits.has(e.id));
     const marks = [];
     for (const e of model.entities) {
-      const at = host.at(e), m = at && mark(e, T);
-      if (m) marks.push({ e, m, p: toMap(f, at.x, at.z) });
+      const at = host.at(e), row = hits.get(e.id);
+      if (at) marks.push({ e, row, strong: !!row && (subset || e.kind === "hall"), p: toMap(f, at.x, at.z) });
     }
-    marks.sort((a, b) => Number(a.m.strong) - Number(b.m.strong));
+    marks.sort((x, y) => Number(!!x.row) - Number(!!y.row) || Number(x.strong) - Number(y.strong));
     dots = [];
-    let flagged = 0;
+    let buildings = 0, crowd = 0;
     const faded = hex(mix(INK, WHITE, 0.32));
-    for (const { e, m, p } of marks) {
-      const dim = m.alpha < 1, s = e.kind === "hall" ? size * 1.6 : m.strong ? size * 1.3 : dim ? size * 0.75 : size;
-      ctx.fillStyle = dim ? faded : hex(bright(m.color));
+    for (const { e, row, strong, p } of marks) {
+      const s = e.kind === "hall" && row ? size * 1.6 : strong ? size * 1.3 : row ? size : size * 0.75;
+      ctx.fillStyle = row ? hex(bright(T[toneOf(row.status, l.tones)])) : faded;
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       // A dark rim separates each highlighted building from the streets and its neighbours.
-      if (!dim) { ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); }
-      if (m.strong && layer !== "status") flagged++;
-      dots.push({ id: e.id, x: p.x, y: p.y, weight: m.strong ? 2 : dim ? 0 : 1 });
+      if (row) { ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); buildings++; }
+      dots.push({ id: e.id, row, x: p.x, y: p.y, weight: strong ? 2 : row ? 1 : 0 });
     }
-    let crowd = 0;
-    if (layer === "activity") for (const n of host.people()) {
+    for (const n of host.people()) {
+      const row = hits.get(n.id);
+      if (!row) continue;
       const p = toMap(f, n.x, n.z), r = clamp(f.k * 0.35, 1.8, 3);
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = hex(bright(n.error ? T.fail : n.busy ? T.agent : n.avatar === "mona" ? T.info : n.avatar === "ducky" ? T.ok : T.agent)); ctx.fill();
+      ctx.fillStyle = hex(bright(T[toneOf(row.status, l.tones)])); ctx.fill();
       ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.stroke();
-      dots.push({ id: n.id, x: p.x, y: p.y, weight: 1 });
+      dots.push({ id: n.id, row, x: p.x, y: p.y, weight: 1 });
       crowd++;
     }
     // The selected item gets an accent ring.
@@ -145,12 +241,11 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     const v = host.viewport().map(g => toMap(f, g.x, g.z));
     ctx.beginPath(); v.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
     ctx.strokeStyle = hex(WHITE); ctx.lineWidth = 1.5; ctx.stroke();
-    const buildings = model.entities.length;
-    summary = layer === "status" ? `${buildings} building${buildings === 1 ? "" : "s"}`
-      : layer === "activity" ? `${flagged} active \u00B7 ${crowd} ${crowd === 1 ? "person" : "people"}`
-      : flagged ? `${flagged} need${flagged === 1 ? "s" : ""} attention` : "All clear";
-    caption.textContent = hoverText || `${LAYERS[layer].name}: ${summary}`;
-    canvas.setAttribute("aria-label", `City minimap, ${LAYERS[layer].name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, N to hide.`);
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const parts = [buildings && plural(buildings, "building", "buildings"), crowd && plural(crowd, "person", "people"), elsewhere && `${elsewhere} off the map`].filter(Boolean);
+    summary = error ? `query failed: ${error}` : parts.length ? parts.join(" \u00B7 ") : l.empty;
+    caption.textContent = hoverText || `${l.name}: ${summary}`;
+    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, N to hide.`);
   }
 
   function dotAt(px, py) {
@@ -170,7 +265,8 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     let text = "";
     if (d) {
       const item = host.model().byId.get(d.id);
-      text = item ? host.describe(item) : "";
+      // A row shows its own title and status; a building the layer leaves out shows what it is.
+      text = d.row ? [d.row.title ?? item?.label, d.row.status].filter(v => v != null && v !== "").join(" \u00B7 ") : item ? host.describe(item) : "";
       const r = canvas.getBoundingClientRect();
       host.hover(d.id, { x: r.left - 300, y: e.clientY - 40 });
     } else {
@@ -178,9 +274,9 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
       const g = toWorld(fit, p.x, p.y), block = host.plan().blocks.get(keyOf(Math.round(g.x / PITCH), Math.round(g.z / PITCH)));
       if (block && block.kind !== "hall") text = `${host.district(block.kind)} district`;
     }
-    if (text !== hoverText) { hoverText = text; caption.textContent = text || `${LAYERS[layer].name}: ${summary}`; }
+    if (text !== hoverText) { hoverText = text; caption.textContent = text || `${layers[layer].name}: ${summary}`; }
   }
-  function leave() { host.hover(null); if (hoverText) { hoverText = ""; caption.textContent = `${LAYERS[layer].name}: ${summary}`; } }
+  function leave() { host.hover(null); if (hoverText) { hoverText = ""; caption.textContent = `${layers[layer].name}: ${summary}`; } }
   on(canvas, "pointerdown", e => {
     if (e.button !== 0 || !fit) return;
     e.preventDefault(); canvas.focus({ preventScroll: true });
@@ -214,9 +310,16 @@ function createMinimap(h, on, host, { layer = "status", open = true } = {}) {
     setLayer,
     get open() { return el.open; },
     set open(value) { el.open = !!value; },
+    /** Adds, replaces or (with false) removes layers by id, then lists them all: [{ id, name, hint, query, graphql }]. */
+    layers(defs) {
+      if (defs !== undefined) { define(defs, "minimapLayers"); host.changed(); }
+      return Object.entries(layers).map(([id, l]) => ({ id, name: l.name, hint: l.hint, query: l.query, graphql: l.compiled.graphql }));
+    },
+    /** Runs a query on the city's database and returns its rows. */
+    query: sql => { try { return query(compile(sql, { tables: TABLES })); } catch (error) { return fail(`minimapQuery: ${error.message}`); } },
     /** Where an item is drawn on the minimap, in CSS pixels from its top-left corner, or null when it is not drawn. */
     locate(id) { const d = dots.find(dot => dot.id === id); return d ? { x: d.x, y: d.y } : null; },
   };
 }
 
-export { createMinimap, LAYERS };
+export { createMinimap, LAYERS, TABLES };

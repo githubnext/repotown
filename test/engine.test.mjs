@@ -7,6 +7,7 @@ import * as D from "../src/engine/debug.js";
 import * as I from "../src/engine/issues.js";
 import * as L from "../src/engine/layout.js";
 import * as P from "../src/engine/picker.js";
+import * as Q from "../src/engine/query.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
@@ -1361,4 +1362,34 @@ test("debug queries read a tracked world's game state as plain data and never ch
     D.untrack(id);
   }
   assert.throws(() => D.query(null, "state"), /no city is live/);
+});
+
+test("the minimap's SQL dialect compiles to GraphQL and filters, sorts and limits rows", () => {
+  const compiled = Q.compile("select title, tone as status from pulls where state in ('open', 'draft') and not busy or stack.blocked order by number desc limit 2 union select title, tone as status from people where busy");
+  assert.equal(compiled.graphql, `{
+  pulls(where: {_or: [{_and: [{state: {_in: ["open", "draft"]}}, {_not: {busy: {_eq: true}}}]}, {stack: {blocked: {_eq: true}}}]}, order_by: [{number: desc}], limit: 2) { title status: tone id }
+  people(where: {busy: {_eq: true}}) { title status: tone id }
+}`);
+  const pulls = [
+    { id: "a", title: "A", tone: "open", state: "open", busy: false, number: 1 },
+    { id: "b", title: "B", tone: "run", state: "open", busy: true, number: 2, stack: { blocked: true } },
+    { id: "c", title: "C", tone: "idle", state: "draft", busy: false, number: 3 },
+    { id: "d", title: "D", tone: "done", state: "merged", busy: false, number: 4 },
+  ];
+  const people = [{ id: "p", title: "P", tone: "agent", busy: true }, { id: "q", title: "Q", tone: "info", busy: false }];
+  const root = { pulls: args => Q.table(pulls, args), people: args => Q.table(people, args) };
+  assert.deepEqual(Q.rows(compiled, root).map(r => r.id), ["c", "b", "p"]);
+  const ids = sql => Q.rows(Q.compile(sql), root).map(r => r.id);
+  assert.deepEqual(ids("SELECT id FROM pulls WHERE title LIKE 'a%' OR number >= 4"), ["a", "d"]);
+  assert.deepEqual(ids("SELECT id FROM pulls WHERE stack IS NULL AND state NOT IN ('merged') AND number <> 3"), ["a"]);
+  assert.deepEqual(ids("SELECT id FROM pulls WHERE title = 'it''s'"), []);
+  assert.throws(() => Q.rows(Q.compile("SELECT stack AS status FROM pulls WHERE busy"), root), /pulls\[0\]\.status \(stack\) is an object/);
+  for (const [sql, error] of /** @type {[string, RegExp][]} */ ([
+    ["SELECT FROM pulls", /at 7: expected a column, found FROM/],
+    ["SELECT id FROM pulls WHERE", /expected a field, found the end/],
+    ["SELECT id FROM pulls LIMIT -1", /LIMIT must be a whole number/],
+    ["SELECT id, id FROM pulls", /column id is selected twice/],
+    ["SELECT id FROM issues", /unknown table issues; expected one of pulls, people/],
+    ["SELECT id FROM pulls; DROP TABLE pulls", /unexpected ";"/],
+  ])) assert.throws(() => Q.compile(sql, { tables: ["pulls", "people"] }), error, sql);
 });

@@ -601,6 +601,32 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="activity"]').click(); frames2()`);
   assert.equal(await evaluate(`town.viewer.minimapLayer()`), "activity");
 
+  // A game designer's layer: a query whose rows project to title, url and status, drawn like the built-in ones.
+  const custom = await evaluate(`(async () => {
+    const pulls = town.viewer.minimapQuery("SELECT title, url, state AS status FROM pulls");
+    const listed = town.viewer.minimapLayers({ reviews: { name: "Reviews", query: "SELECT title, url, state AS status FROM pulls WHERE state IN ('open', 'draft')", tones: { draft: "warn" }, empty: "No reviews" } });
+    town.viewer.minimapLayer("reviews"); await frames2();
+    const m = town.viewer.el.querySelector(".ccity-minimap"), open = town.viewer.model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft"));
+    const out = { pulls: pulls.length, ids: listed.map(l => l.id), graphql: listed.at(-1).graphql, caption: m.querySelector(".ccity-minimap-caption").textContent, open: open.length,
+      pressed: m.querySelector("[aria-pressed=true]").dataset.layer };
+    try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT title FROM pulls" } }); } catch (error) { out.missing = error.message; }
+    try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT workflow AS status FROM agents" } }); } catch (error) { out.object = error.message; }
+    out.after = town.viewer.minimapLayers({ reviews: false, attention: false }).map(l => l.id);
+    out.fallback = town.viewer.minimapLayer();
+    town.viewer.minimapLayers({ attention: { name: "Attention", query: "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL" } });
+    town.viewer.minimapLayer("activity");
+    return out;
+  })()`);
+  assert.ok(custom.pulls > 0 && custom.open > 0, "the city has pull requests to query");
+  assert.deepEqual(custom.ids, ["status", "activity", "attention", "reviews"]);
+  assert.match(custom.graphql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
+  assert.equal(custom.caption, `Reviews: ${custom.open} building${custom.open === 1 ? "" : "s"}`);
+  assert.equal(custom.pressed, "reviews");
+  assert.match(custom.missing, /select a status column from pulls/);
+  assert.match(custom.object, /status \(workflow\) is an object/);
+  assert.deepEqual(custom.after, ["status", "activity"]);
+  assert.equal(custom.fallback, "status", "removing the active layer falls back to the first one");
+
   const click = async (x, y) => {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   };
