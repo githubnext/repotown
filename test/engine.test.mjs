@@ -140,6 +140,19 @@ test("world feature switches filter kinds and relationships across updates witho
   }
 });
 
+test("automatic halls scale with enabled world features and explicit map sizes round-trip", () => {
+  const hall = count => {
+    const features = Object.fromEntries(Object.keys(C.features).map((key, i) => [key, i < count]));
+    return C.createWorld({}, { features }).plan.lots.get(C.HALL).hall.name;
+  };
+  assert.deepEqual([5, 6, 10, 11].map(hall), ["Village Hall", "City Hall", "City Hall", "Capital"]);
+  const map = C.mapInput(C.defineMap({ townHall: "village" }));
+  const world = C.createWorld({}, { map });
+  world.update({ issues: [{ id: "new" }] });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "Village Hall");
+  assert.throws(() => C.defineMap({ townHall: "castle" }), /map.townHall/);
+});
+
 test("towns keep a tile on every side of Town Hall and only enabled waterfronts get a river", () => {
   for (const map of [{ grid: "H", ring: 0 }, { grid: "Hii", ring: 0 }]) {
     const world = C.createWorld({}, { map, features: { dependencies: false, releases: false } });

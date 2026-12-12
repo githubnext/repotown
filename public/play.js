@@ -218,7 +218,9 @@ window.citySim = citySim;
     featureSettings.hidden = !creative || !!live || !!shared;
     if (!featureSettings.hidden) {
       const switches = featureSettings.querySelector(".setting-list");
-      const enabled = RepoTown.defineGame(options.game).features;
+      const { features: enabled, map } = RepoTown.defineGame(options.game);
+      const hall = featureSettings.querySelector("select");
+      hall.value = map?.townHall ?? "";
       for (const [key, title] of Object.entries(RepoTown.features)) {
         const row = document.createElement("div");
         row.className = "setting";
@@ -245,7 +247,8 @@ window.citySim = citySim;
         const features = Object.fromEntries([...switches.querySelectorAll("button")].map(toggle => [toggle.dataset.feature, toggle.getAttribute("aria-pressed") === "true"]));
         const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
         const query = new URLSearchParams(location.search);
-        query.set("config", JSON.stringify({ ...config, game: { ...game, features } }));
+        const map = { ...game.map, townHall: hall.value || undefined };
+        query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
         location.search = query.toString();
       };
     }

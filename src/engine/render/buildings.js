@@ -8,6 +8,7 @@ import { architecture, PREFABS } from "./architecture.js";
 import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
 import { mix } from "./style.js";
 import { BERTH, heightOf } from "../layout.js";
+import { HALLS } from "../map.js";
 import { ATLAS_SLOTS, signOf } from "./atlas.js";
 
 // Output docks share the east edge: dock i of n spans this z range.
@@ -124,28 +125,47 @@ const ALWAYS = -1000;
 
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
-  // The central block faces four streets, so the colonnade and clock repeat on every side.
-  hall({ T, solid: g, c }, e, { x, z }, t0) {
+  hall({ T, solid: g, c }, _e, lot, t0) {
+    const { x, z, hall = HALLS.capital } = lot;
     const stone = c(mix(T.building, T.light ? T.bg : T.fg, 0.78)), trim = c(T.roof);
     const recess = c(mix(T.building, T.light ? T.fg : T.bg, 0.72)), copper = c(mix(T.accent, T.roof, 0.28));
-    const tier = (r, bottom, top, color) => box(g, x - r, bottom, z - r, x + r, top, z + r, color, t0);
-    tier(0.91, 0.01, 0.08, trim);
-    tier(0.82, 0.08, 0.16, stone);
-    tier(0.55, 0.16, 0.78, recess);
-    tier(0.76, 0.78, 0.88, stone);
-    pyramid(g, x, z, 0.82, 0.88, 1.22, copper, t0);
-    tier(0.25, 1.1, 1.54, trim);
-    pyramid(g, x, z, 0.32, 1.54, heightOf(e), copper, t0);
+    const { width, depth, height, eaves, tower } = hall, scale = tower / HALLS.capital.tower;
+    const tier = (r, bottom, top, color, d = r) => box(g, x - r, bottom, z - d, x + r, top, z + d, color, t0);
+    tier(width * 0.455, 0.01, 0.08 * scale, trim, depth * 0.455);
+    tier(width * 0.41, 0.08 * scale, 0.16 * scale, stone, depth * 0.41);
+    if (depth === 2) {
+      tier(0.55, 0.16, 0.78, recess);
+      tier(0.76, 0.78, eaves, stone);
+      pyramid(g, x, z, 0.82, eaves, 1.22, copper, t0);
+    } else {
+      const r = width * 0.41;
+      tier(r - 0.06, 0.16 * scale, eaves, stone, 0.32);
+      tier(r, eaves - 0.04, eaves, trim, 0.4);
+      gable(g, x - r, z - 0.4, x + r, z + 0.4, eaves, eaves + 0.4 * scale, copper, t0);
+    }
+    // Keep the clock square even on the long, shallow City Hall.
+    const clock = height - 0.53 * scale, cap = height - 0.31 * scale;
+    tier(0.25 * scale, height - 0.75 * scale, cap, trim);
+    pyramid(g, x, z, tower, cap, height, copper, t0);
     for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
       const at = (u, y, depth) => [x + u * dz + depth * dx, y, z - u * dx + depth * dz];
-      const panel = (r, bottom, top, depth, color) => quad(g, at(-r, bottom, depth), at(r, bottom, depth),
-        at(r, top, depth), at(-r, top, depth), color, t0);
-      for (const offset of [-0.67, -0.34, 0.34]) beam(g, at(offset, 0.16, 0.67), at(offset, 0.78, 0.67), 0.11, stone, t0);
-      panel(0.22, 0.16, 0.64, 0.56, stone);
-      panel(0.16, 0.16, 0.58, 0.57, copper);
-      panel(0.15, 1.17, 1.47, 0.26, stone);
-      beam(g, at(0, 1.43, 0.27), at(0, 1.32, 0.27), 0.03, recess, t0);
-      beam(g, at(0, 1.32, 0.27), at(0.09, 1.32, 0.27), 0.03, recess, t0);
+      const panel = (r, bottom, top, depth, color, u = 0) => quad(g, at(u - r, bottom, depth), at(u + r, bottom, depth),
+        at(u + r, top, depth), at(u - r, top, depth), color, t0);
+      if (depth === 2) {
+        for (const offset of [-0.67, -0.34, 0.34]) beam(g, at(offset, 0.16, 0.67), at(offset, 0.78, 0.67), 0.11, stone, t0);
+        panel(0.22, 0.16, 0.64, 0.56, stone);
+        panel(0.16, 0.16, 0.58, 0.57, copper);
+      } else if (dz) {
+        panel(0.13, 0.16 * scale, eaves - 0.08, 0.33, trim);
+        panel(0.09, 0.16 * scale, eaves - 0.12, 0.34, copper);
+        for (const side of [-1, 1]) for (const u of width === 1 ? [0.24] : [0.24, 0.44, 0.64]) {
+          panel(0.055, 0.2, eaves - 0.12, 0.33, recess, side * u);
+        }
+      } else panel(0.14, 0.2, eaves - 0.12, width * 0.41 - 0.05, recess);
+      panel(0.15 * scale, clock - 0.15 * scale, clock + 0.15 * scale, 0.26 * scale, stone);
+      const hand = (u, v) => at(u * scale, clock + v * scale, 0.27 * scale);
+      beam(g, hand(0, 0.11), hand(0, 0), 0.03 * scale, recess, t0);
+      beam(g, hand(0, 0), hand(0.09, 0), 0.03 * scale, recess, t0);
     }
   },
   // An issue is a zoned plot: planned work, nothing built yet. Seen from above, the plot is its Octicon laid out on the

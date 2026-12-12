@@ -102,7 +102,7 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
   const mouse = type => send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   await mouse("mouseMoved");
   const tip = await evaluate(`town.viewer.el.querySelector(".ccity-tip:not([hidden])").textContent`);
-  assert.match(tip, /Town Hallocto-org\/hello-cityDefault branchmainCIpassing/);
+  assert.match(tip, /Capitalocto-org\/hello-cityDefault branchmainCIpassing/);
   assert.ok(tip.includes(await evaluate(`"Stars" + (5800).toLocaleString()`)));
   await mouse("mousePressed"); await mouse("mouseReleased");
   assert.deepEqual(await evaluate(`(() => {

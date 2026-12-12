@@ -29,6 +29,7 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), "false");
   const applied = waitForNavigation();
   await evaluate(`document.querySelector('[data-feature="releases"]').click();
+    document.querySelector("#town-hall").value = "city";
     document.querySelector("#feature-settings form").requestSubmit()`);
   await applied;
   assert.deepEqual(await evaluate(`[
@@ -36,8 +37,15 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     town.viewer.layout.river,
     town.viewer.world.game.features.dependencies,
     town.viewer.world.game.features.releases,
-    town.viewer.world.game.cast.get("mona")
-  ]`), [true, null, false, false, "reviewer"]);
+    town.viewer.world.game.cast.get("mona"),
+    document.querySelector("#town-hall").value,
+    town.viewer.layout.lots.get("branch").hall.name
+  ]`), [true, null, false, false, "reviewer", "city", "City Hall"]);
+  const automatic = waitForNavigation();
+  await evaluate(`document.querySelector("#town-hall").value = "";
+    document.querySelector("#feature-settings form").requestSubmit()`);
+  await automatic;
+  assert.equal(await evaluate(`town.viewer.layout.lots.get("branch").hall.name`), "Capital");
   await navigate("?level=poem-generator");
   assert.deepEqual(await evaluate(`(() => {
     const legend = document.querySelector(".ccity-legend").textContent;
@@ -45,12 +53,13 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     const b = town.viewer.layout.bounds;
     return [
       document.querySelector("#feature-settings").hidden,
+      legend.includes("Village Hall:"),
       town.viewer.layout.river,
       b.minBx <= -1 && b.maxBx >= 1 && b.minBz <= -1 && b.maxBz >= 1,
       legend.includes("Issue plot:"), legend.includes("PR:"),
       ["Docked boat:", "Shipyard:", "Agent factory:", "Factory:", "Feature:", "Data center:"].some(text => legend.includes(text))
     ];
-  })()`), [true, null, true, true, true, false]);
+  })()`), [true, true, null, true, true, true, false]);
   const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
   await navigate(`?creative&config=${config}`);
   assert.deepEqual(await evaluate(`(() => {
