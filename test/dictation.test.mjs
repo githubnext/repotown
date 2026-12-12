@@ -155,6 +155,12 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.setSelectionRange(4, 11);
     const rect = document.querySelector(".ccity-cleanup").getBoundingClientRect();
+    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
+    if (!document.activeElement.matches(".ccity-cleanup") || commands.length || document.querySelector(".ccity-download[open]")) {
+      throw Error("Focusing the wand must not start cleanup setup");
+    }
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (document.activeElement !== field) throw Error("Escape must return to the field");
     return { x: rect.x + 14, y: rect.y + 14 };
   })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });

@@ -7,6 +7,7 @@ const CSS = `
 .ccity-mic:popover-open{display:flex;gap:2px}.ccity-mic[popover] button[hidden]{display:none}
 .ccity-mic[popover] button{display:grid;place-items:center;min-width:28px;min-height:28px;padding:0;border:0;border-radius:6px;touch-action:none;user-select:none;cursor:pointer;color:inherit;background:transparent}
 .ccity-mic[popover] button:is(:hover,[aria-pressed=true]){background:color-mix(in srgb,var(--city-accent,var(--ui-accent,#3fb950)) 20%,transparent)}
+.ccity-mic[popover] button:focus-visible{outline:2px solid var(--city-accent,var(--ui-accent,#3fb950))}
 .ccity-mic [role=status]:not(:empty){position:absolute;right:0;bottom:calc(100% + 8px);width:max-content;max-width:min(280px,80vw);padding:6px 10px;line-height:1.4;background:var(--city-bg,var(--ui-bg,#0d1117));border:1px solid var(--city-line,var(--ui-line,#3d444d));border-radius:8px;pointer-events:none}
 .ccity-download{width:min(400px,90vw);box-sizing:border-box;padding:20px;border-radius:12px;border:1px solid var(--city-line,var(--ui-line,#3d444d));background:var(--city-bg,var(--ui-bg,#0d1117));color:var(--city-fg,var(--ui-hi,#f0f6fc));font:14px/1.5 var(--sans,system-ui,sans-serif)}
 .ccity-download::backdrop{background:#01040999}.ccity-download h2{font-size:18px;margin:0}.ccity-download div{display:flex;gap:8px;justify-content:flex-end}
@@ -43,7 +44,7 @@ export function dictation(host) {
   if (!doc.getElementById("ccity-dictation-css")) doc.head.append(h("style", { id: "ccity-dictation-css", textContent: CSS }));
   const button = h("button", { type: "button", tabIndex: -1, title: hint, "aria-label": hint, "aria-keyshortcuts": "Control+Shift+Space" },
     icon(doc, "M6 4a3 3 0 0 1 6 0v4a3 3 0 0 1-6 0ZM3 8a6 6 0 0 0 12 0M9 14v3M6 17h6"));
-  const cleanHint = `Clean up the selection or entire field (${modifiers} + Period)`;
+  const cleanHint = `Clean up the selection or entire field (${modifiers} + Period, then Enter)`;
   const wand = h("button", { type: "button", class: "ccity-cleanup", tabIndex: -1, title: cleanHint,
     "aria-label": cleanHint, "aria-keyshortcuts": "Control+Shift+." },
     icon(doc, "M1 15 10 6l2 2-9 9zM7 9l2 2M5 1v5M2.5 3.5h5M14 0v5M11.5 2.5h5M15 10v6M12 13h6"));
@@ -242,7 +243,10 @@ export function dictation(host) {
     observer.observe(field);
     observer.observe(field.closest(".ccity-wf,dialog,.ccity-pick") || host);
   });
-  on(host, "focusout", e => { if (e.target === field) unfocus(); });
+  on(host, "focusout", e => {
+    if (e.target === field && e.relatedTarget !== wand) unfocus();
+    if (e.target === wand && e.relatedTarget !== field) unfocus();
+  });
   on(host, "input", e => {
     if (e.target !== field) return;
     if (take) abort();
@@ -255,7 +259,10 @@ export function dictation(host) {
   on(win, "pagehide", abort);
   on(doc, "visibilitychange", () => { if (doc.hidden) abort(); });
   on(wand, "pointerdown", e => e.preventDefault());
-  on(wand, "click", () => start("cleanup"));
+  on(wand, "click", () => {
+    field?.focus({ preventScroll: true });
+    start("cleanup");
+  });
   on(button, "pointerdown", e => {
     if (e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
@@ -268,13 +275,21 @@ export function dictation(host) {
   });
   on(host, "keydown", e => {
     if (!field || e.isComposing) return;
+    if (e.target === wand) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        field.focus({ preventScroll: true });
+      }
+      e.stopPropagation();
+      return;
+    }
     if (take && e.key === "Escape") {
       e.preventDefault(); e.stopPropagation(); abort();
     } else if (["Space", "Period"].includes(e.code) && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey) {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) {
         if (e.code === "Space") start("speech", null);
-        else start("cleanup");
+        else if (!wand.hidden && !take) wand.focus({ preventScroll: true });
       }
     }
   });

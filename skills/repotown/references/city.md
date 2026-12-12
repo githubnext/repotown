@@ -59,13 +59,15 @@ the field or typing cancels the take. Dictation inserts the raw transcript
 without cleaning it up or submitting the form.
 
 To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
-microphone or press **Ctrl + Shift + Period** (Control on Mac). This edits the
-selected text, or the whole field when nothing is selected. It works on typed
-text too and never starts the microphone.
+microphone. With a keyboard, **Ctrl + Shift + Period** (Control on Mac) only
+focuses the wand. Press **Enter** to activate it or **Esc** to return to the
+field. Cleanup edits the selection or, if nothing is selected, the whole field.
+It works on typed text too and never starts the microphone.
 
 Each tool checks IndexedDB and asks before downloading its model from Hugging
 Face. Dictation uses Whisper Base (about 80 to 210 MB); optional cleanup uses
-Qwen2.5-0.5B Instruct (about 490 to 800 MB). **Cancel** leaves the text
+Qwen2.5-0.5B Instruct (about 490 to 800 MB). Qwen downloads only after you
+activate the wand and confirm **Download**. **Cancel** leaves the text
 unchanged. Hold again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
