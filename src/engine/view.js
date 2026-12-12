@@ -226,7 +226,9 @@ function view(container, input, options = {}) {
     const action = kind === "file"
       ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
       : { type: "issue.edit", id, ...fields };
-    return writeLive(kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",` : `edit ${before?.ref || id}`, action).then(result => {
+    const what = kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",`
+      : issue.state === "closed" ? `close ${before?.ref || id} as ${issue.closeReason}` : `edit ${before?.ref || id}`;
+    return writeLive(what, action).then(result => {
       if (!result) return null;
       if (kind === "file") return { id: result.id };
       const after = model.byId.get(id);
@@ -330,9 +332,9 @@ function view(container, input, options = {}) {
   }
   const stateColor = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (s === "closed") return e.kind === "issue" ? theme.done : theme.fail;
+    if (e.kind === "issue" || e.kind === "deployment") return theme[SIGNS[signOf(e)][1]];
+    if (s === "closed") return theme.fail;
     if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
-    if (e.kind === "deployment") return theme[SIGNS[signOf(e)][1]];
     if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
     if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
     return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
@@ -934,13 +936,14 @@ function view(container, input, options = {}) {
   // A mascot (Mona, Ducky) or a coding agent's engine (Copilot, Claude, ...) by name.
   const who = name => ENGINE_NAMES[name] || (name === "mona" ? "Mona" : "Ducky");
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
+  const stateText = e => e.kind === "hall" ? STATE_TEXT[e.state] : e.closeReason ? `closed as ${e.closeReason}` : e.state;
   function describe(e) {
     const ref = e.ref ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
-    if (e.kind === "hall") return `Default branch ${e.label}: ${STATE_TEXT[e.state]}`;
+    if (e.kind === "hall") return `Default branch ${e.label}: ${stateText(e)}`;
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
-    let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${e.state}`;
+    let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
     if (e.kind === "pull") s += `, ${architectureOf(e).label}`;
     if (e.kind === "pull" && e.stack?.conflict) s += ", merge conflict: merge the constructions below first";
@@ -1079,7 +1082,7 @@ function view(container, input, options = {}) {
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["issue-opened", T.open], ["issue-closed", T.done]], `Zoned plot: issue, open or closed${editingIssues ? " (click to edit)" : ""}`),
+      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`),
       row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order"),
       row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"),
       row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building"),
@@ -1126,7 +1129,7 @@ function view(container, input, options = {}) {
   function itemFields(e) {
     const fields = [];
     if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", e.kind === "hall" ? STATE_TEXT[e.state] : e.state]);
+    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", stateText(e)]);
     if (e.kind === "deployment") {
       fields.push(["Environment", e.environment]);
       if (links && e.url) fields.push(["Site", new URL(e.url).host]);

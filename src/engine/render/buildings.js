@@ -125,14 +125,15 @@ const ALWAYS = -1000;
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
   // An issue is a zoned plot: planned work, nothing built yet. Seen from above, the plot is its Octicon laid out on the
-  // ground (issue-opened: a ring around a dot; issue-closed: a ring around a check mark). Survey stakes mark an open
+  // ground (a ring around a dot, a check mark or a slash for not planned). Survey stakes mark an open
   // plot's corners; once assigned, cones and a site trailer show someone is on it.
   issue(ctx, e, lot, t0) {
     const { T, solid: g, c } = ctx, x = lot.x, z = lot.z, open = e.state === "open";
-    const mark = open ? T.open : T.done;
-    box(g, x - 0.42, 0, z - 0.42, x + 0.42, 0.02, z + 0.42, c(open ? mix(T.road, T.fg, 0.05) : mix(T.park, T.done, 0.12)), t0);
+    const notPlanned = e.closeReason === "not planned", mark = open ? T.open : notPlanned ? T.idle : T.done;
+    box(g, x - 0.42, 0, z - 0.42, x + 0.42, 0.02, z + 0.42, c(open ? mix(T.road, T.fg, 0.05) : mix(T.park, mark, 0.12)), t0);
     ring(g, x, z, 0.27, 0.35, 0.02, 0.05, c(mark, 1, open ? 0.45 : 0.2), t0);
     if (open) ring(g, x, z, 0, 0.08, 0.02, 0.05, c(mark, 1, 0.45), t0);
+    else if (notPlanned) bar(g, x, z + 0.28, x, z - 0.28, 0.065, 0.02, 0.05, c(mark, 1, 0.2), t0);
     else {
       // The check mark, drawn in screen terms (u right, v down) for the default view, where right is (+x, -z).
       const at = (u, v) => [x + (u + v) * Math.SQRT1_2, z + (v - u) * Math.SQRT1_2];

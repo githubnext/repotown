@@ -152,7 +152,7 @@ function toState(model) {
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory"]);
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body"]),
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
       ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature"]), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
@@ -415,7 +415,11 @@ function createRunner(host) {
         const pull = p.output === "create-pull-request" && state.pulls.find(o => o.id === p.target && o.state === "open");
         if (pull) { pull.state = p.adopted ? "merged" : "closed"; say(state, `${pull.title}: ${p.adopted ? `merged (+${p.value} value)` : "closed unmerged"}`); }
         const issue = p.output === "create-issue" && state.issues.find(o => o.id === p.target && o.state === "open");
-        if (issue) { issue.state = "closed"; say(state, `${issue.title}: ${p.adopted ? `completed (+${p.value} value)` : "closed as not planned"}`); }
+        if (issue) {
+          issue.state = "closed";
+          issue.closeReason = p.adopted ? "completed" : "not planned";
+          say(state, `${issue.title}: ${p.adopted ? `completed (+${p.value} value)` : "closed as not planned"}`);
+        }
       }
     });
   }
@@ -793,7 +797,7 @@ function createRunner(host) {
     return id;
   }
   /**
-   * Edits an issue: patch { title, body, labels, assignee, about, state } (see issues.js; state is open or closed, and keys
+   * Edits an issue: patch { title, body, labels, assignee, about, state, closeReason } (see issues.js; state is open or closed, and keys
    * left out keep their value). A new about replaces the issue's about flow. Returns the changed keys ([] when nothing
    * changed); throws on an unknown issue or invalid input.
    */
@@ -811,6 +815,10 @@ function createRunner(host) {
     edit(state => {
       const o = state.issues.find(x => x.id === issue.id);
       Object.assign(o, { title: next.title, body: next.body, state: next.state, labels: next.labels });
+      if (changed.includes("state")) {
+        if (patch.closeReason) o.closeReason = patch.closeReason;
+        else delete o.closeReason;
+      }
       if (next.assignee) o.assignee = next.assignee; else delete o.assignee;
       if (changed.includes("about")) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
@@ -820,7 +828,7 @@ function createRunner(host) {
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
       const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
       recordIssue(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
-      say(state, `${by ? `${by} ${action}` : "Edited"}: ${next.title}`);
+      say(state, `${by ? `${by} ${action}${reason}` : "Edited"}: ${next.title}`);
     });
     const { title, labels, assignee, about, state } = next;
     host.emit("issue:edited", { id: issue.id, changed, title, labels, assignee, about, state, by });

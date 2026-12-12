@@ -56,6 +56,22 @@ test("summarize counts what the HUD shows", () => {
   });
 });
 
+test("an issue closed as not planned keeps its distinct sign until reopened", () => {
+  const world = C.createWorld(state());
+  world.editIssue("i1", { state: "closed", closeReason: "not planned" });
+  world.editIssue("i1", { title: "New title" });
+  const saved = C.createWorld(C.toState(world.model));
+  const issue = () => saved.model.byId.get("i1");
+  assert.equal(issue().closeReason, "not planned");
+  assert.equal(signOf(issue()), "issue:not-planned");
+  assert.equal(signOf(saved.model.byId.get("i2")), "issue:closed");
+  saved.editIssue("i1", { state: "open" });
+  assert.equal(issue().closeReason, undefined);
+  assert.equal(signOf(issue()), "issue:open");
+  saved.editIssue("i1", { state: "closed", closeReason: "completed" });
+  assert.equal(signOf(issue()), "issue:closed");
+});
+
 test("deployment stadiums keep their lots, status and site links through world edits", () => {
   const deployments = [{ id: "pages", environment: "github-pages", status: "success" }, { id: "test", environment: "staging", status: "in_progress" }];
   const model = C.normalize(state({ deployments, flows: [{ from: "r1", to: "pages" }] }));

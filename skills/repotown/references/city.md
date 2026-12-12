@@ -241,7 +241,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   stars: 5800,                            // optional non-negative count shown beside the repository name
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
-  issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
+  issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory,
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
@@ -874,6 +874,8 @@ draft comment before saving edits or changing the issue state.
 **Close issue** saves your edits and closes the issue as
 completed. Use its dropdown to choose **Close as not planned** instead,
 then press the button to confirm. Closed issues offer **Reopen issue**.
+The plot and its sign show a gray slashed circle for **not planned**
+instead of the purple checkmark for completed issues. Reopening clears the reason.
 From code, `closeReason` is `"completed"` or `"not planned"` with `state: "closed"`.
 The gray issue number in the title (for example, **#12**) is
 underlined when it links to GitHub. Click it to open the issue in a new tab,
