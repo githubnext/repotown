@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS } from "./octicons.js";
 import { summarize } from "./model.js";
-import { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } from "./layout.js";
+import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -21,7 +21,8 @@ import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
-import { elements } from "./dom.js";
+import { appleKeyboard, elements } from "./dom.js";
+import { dictation } from "./dictation/control.js";
 import { brands, icons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
@@ -41,7 +42,7 @@ function view(container, input, options = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
-  const MOD = /mac|iphone|ipad|ipod/i.test(win.navigator?.userAgentData?.platform || win.navigator?.platform || "") ? "\u2318" : "Ctrl";
+  const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
   const inspecting = e => e.ctrlKey || (MOD === "\u2318" && e.metaKey);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
@@ -226,7 +227,9 @@ function view(container, input, options = {}) {
     const action = kind === "file"
       ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
       : { type: "issue.edit", id, ...fields };
-    return writeLive(kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",` : `edit ${before?.ref || id}`, action).then(result => {
+    const what = kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",`
+      : issue.state === "closed" ? `close ${before?.ref || id} as ${issue.closeReason}` : `edit ${before?.ref || id}`;
+    return writeLive(what, action).then(result => {
       if (!result) return null;
       if (kind === "file") return { id: result.id };
       const after = model.byId.get(id);
@@ -262,7 +265,7 @@ function view(container, input, options = {}) {
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
   container.append(host, themeProbe);
 
-  const listeners = [];
+  const listeners = [dictation(host)];
   const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
@@ -273,7 +276,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null;
-  let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), routes = [], npcAt = new Map(), districts = [];
+  let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
   const voyages = new Map();
@@ -325,16 +328,16 @@ function view(container, input, options = {}) {
     t.road = rgb(token("--city-road"), hex(mix(bg, fg, light ? 0.16 : 0.12)));
     t.building = rgb(token("--city-building"), hex(mix(bg, fg, light ? 0.3 : 0.22)));
     t.roof = rgb(token("--city-roof"), hex(mix(t.building, light ? [0, 0, 0] : fg, 0.18)));
-    t.park = rgb(token("--city-park"), hex(mix(t.ground, t.ok, light ? 0.22 : 0.16)));
+    t.park = rgb(token("--city-park"), hex(mix(t.ground, t.ok, light ? 0.1 : 0.075)));
     t.mono = token("--mono") || "ui-monospace, SFMono-Regular, Menlo, monospace";
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
   }
   const stateColor = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (s === "closed") return e.kind === "issue" ? theme.done : theme.fail;
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return theme[SIGNS[signOf(e)][1]];
+    if (s === "closed") return theme.fail;
     if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
-    if (e.kind === "deployment" || e.kind === "release") return theme[SIGNS[signOf(e)][1]];
     if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
     if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
     return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
@@ -515,18 +518,7 @@ function view(container, input, options = {}) {
 
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
-  function rebuildRoutes() {
-    routes = model.flows.map((f, i) => {
-      const a = model.byId.get(f.from), b = model.byId.get(f.to);
-      const from = a.kind === "person" ? HALL : a.id, to = b.kind === "person" ? HALL : b.id;
-      if (from === to) return null;
-      const path = route(plan, from, to), offset = ((i % 3) - 1) * 0.11;
-      const shifted = path.map((p, j) => {
-        if (j === 0 || j === path.length - 1) return p;
-        return { x: p.x + offset, z: p.z + offset };
-      });
-      return { flow: f, path: shifted, length: lengthOf(shifted), seed: hash(`${f.from}>${f.to}`) };
-    }).filter(Boolean);
+  function rebuildDistricts() {
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
@@ -544,7 +536,7 @@ function view(container, input, options = {}) {
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) flat(staticSolid, e.x0, roadAt(k) - 0.5, e.x1, roadAt(k) + 0.5, 0.001, c(T.road), ALWAYS);
-    const dash = c(mix(T.road, T.fg, 0.35));
+    const dash = c(mix(T.road, T.fg, 0.2));
     for (let k = minBx; k <= maxBx + 1; k++) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(((z - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, roadAt(k) - 0.025, z, roadAt(k) + 0.025, z + 0.22, 0.004, dash, ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) for (let x = e.x0; x < e.x1; x += 0.5) if (Math.abs(((x - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, x, roadAt(k) - 0.025, x + 0.22, roadAt(k) + 0.025, 0.004, dash, ALWAYS);
     // Parks: every free lot in the map gets a lawn, trees, a meadow, a garden or a parking lot, so the city reads as a
@@ -555,7 +547,7 @@ function view(container, input, options = {}) {
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    const ground = { water: c(mix(T.info, T.ground, 0.6)), plaza: c(mix(T.road, T.fg, 0.12)) };
+    const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
       if (block?.kind === "hall") { flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS); continue; }
@@ -580,14 +572,6 @@ function view(container, input, options = {}) {
       const x0 = lot.x - r, x1 = lot.x + r, z0 = lot.z - r, z1 = lot.z + r, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
-    }
-    for (const r of routes) {
-      const col = c(T.accent, r.flow.active ? 0.38 : 0.18, 0.6), w = 0.05;
-      for (let i = 1; i < r.path.length; i++) {
-        const a = r.path[i - 1], b = r.path[i], y = 0.02;
-        const x0 = Math.min(a.x, b.x) - w, x1 = Math.max(a.x, b.x) + w, z0 = Math.min(a.z, b.z) - w, z1 = Math.max(a.z, b.z) + w;
-        flat(staticAlpha, x0, z0, x1, z1, y, col, ALWAYS);
-      }
     }
   }
   function addBuilding(e, lot, t0, c) {
@@ -645,14 +629,6 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x - r, lot.z - r, lot.x - r + w, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
-    }
-    for (const r of routes) {
-      if (!r.flow.active) continue;
-      const count = Math.max(1, Math.round(r.length / 4));
-      for (let i = 0; i < count; i++) {
-        const p = pointAt(r.path, r.length, (still ? 0.5 : (time * 1.4 + r.seed * r.length)) + i * r.length / count), s = 0.07;
-        box(dynSolid, p.x - s, 0.03, p.z - s, p.x + s, 0.03 + s * 1.6, p.z + s, c(T.accent, 1, 0.9), ALWAYS);
-      }
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
@@ -996,13 +972,14 @@ function view(container, input, options = {}) {
   // A mascot (Mona, Ducky) or a coding agent's engine (Copilot, Claude, ...) by name.
   const who = name => ENGINE_NAMES[name] || (name === "mona" ? "Mona" : "Ducky");
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
+  const stateText = e => e.kind === "hall" ? STATE_TEXT[e.state] : e.closeReason ? `closed as ${e.closeReason}` : e.state;
   function describe(e) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
-    if (e.kind === "hall") return `Default branch ${e.label}: ${STATE_TEXT[e.state]}`;
+    if (e.kind === "hall") return `Default branch ${e.label}: ${stateText(e)}`;
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
-    let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${e.state}`;
+    let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
     if (e.kind === "pull") s += `, ${architectureOf(e).label}`;
     if (e.kind === "pull" && e.stack?.conflict) s += ", merge conflict: merge the constructions below first";
@@ -1143,7 +1120,7 @@ function view(container, input, options = {}) {
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text) => h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["issue-opened", T.open], ["issue-closed", T.done]], `Zoned plot: issue, open or closed${editingIssues ? " (click to edit)" : ""}`),
+      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`),
       row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order"),
       row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"),
       row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building"),
@@ -1159,7 +1136,6 @@ function view(container, input, options = {}) {
       ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      row([[null, T.accent]], "Packets: process flows between lots"),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
     const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
@@ -1191,7 +1167,7 @@ function view(container, input, options = {}) {
   function itemFields(e) {
     const fields = [];
     if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", e.kind === "hall" ? STATE_TEXT[e.state] : e.state]);
+    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", stateText(e)]);
     if (e.kind === "deployment") {
       fields.push(["Environment", e.environment]);
       if (links && e.url) fields.push(["Site", new URL(e.url).host]);
@@ -1948,7 +1924,7 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildRoutes(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
   resize(); Object.assign(camera, fitCamera()); pause(paused);
 
   function update(state) {
@@ -1988,7 +1964,7 @@ function view(container, input, options = {}) {
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
-    rebuildRoutes(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
+    rebuildDistricts(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));

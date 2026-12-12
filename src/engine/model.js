@@ -3,7 +3,7 @@ import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
-import { issueBody, issueTimeline } from "./issues.js";
+import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
@@ -128,6 +128,7 @@ function normalize(input) {
     const id = idOf(o, `issues[${i}]`), where = `issue ${id}`;
     const labels = o.labels == null ? [] : Array.isArray(o.labels) ? o.labels.slice(0, 8).map((l, j) => text(l, `${where} labels[${j}]`, 40)) : fail(`${where}: labels must be an array`);
     add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels,
+      ...(o.state === "closed" && o.closeReason != null ? { closeReason: oneOf(o.closeReason, CLOSE_REASONS, `${where} closeReason`) } : {}),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
       assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...github(o, where) });
   });

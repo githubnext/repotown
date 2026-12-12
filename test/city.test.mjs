@@ -110,6 +110,22 @@ test("release tags, notes and asset counts survive edits and link to the reposit
   assert.throws(() => C.normalize({ releases: [{ id: "v", tag: "v1", assets: -1 }] }), /assets/);
 });
 
+test("an issue closed as not planned keeps its distinct sign until reopened", () => {
+  const world = C.createWorld(state());
+  world.editIssue("i1", { state: "closed", closeReason: "not planned" });
+  world.editIssue("i1", { title: "New title" });
+  const saved = C.createWorld(C.toState(world.model));
+  const issue = () => saved.model.byId.get("i1");
+  assert.equal(issue().closeReason, "not planned");
+  assert.equal(signOf(issue()), "issue:not-planned");
+  assert.equal(signOf(saved.model.byId.get("i2")), "issue:closed");
+  saved.editIssue("i1", { state: "open" });
+  assert.equal(issue().closeReason, undefined);
+  assert.equal(signOf(issue()), "issue:open");
+  saved.editIssue("i1", { state: "closed", closeReason: "completed" });
+  assert.equal(signOf(issue()), "issue:closed");
+});
+
 test("deployment stadiums keep their lots, status and site links through world edits", () => {
   const deployments = [{ id: "pages", environment: "github-pages", status: "success" }, { id: "test", environment: "staging", status: "in_progress" }];
   const model = C.normalize(state({ deployments, flows: [{ from: "r1", to: "pages" }] }));
@@ -364,6 +380,20 @@ test("free lots vary between a lawn, trees, a meadow, a garden and a parking lot
     meshes.add(solid.count);
   }
   assert.equal(meshes.size, LOT_SCENES.length, "each scene draws something different");
+});
+
+test("empty-lot decorations keep a hint of colour without competing with status signs", () => {
+  const grey = [0.5, 0.5, 0.5], accent = [1, 0, 0];
+  const T = { park: grey, ground: grey, road: grey, building: grey, bg: grey, fg: grey,
+    ok: accent, run: accent, done: accent, warn: accent, fail: accent, info: accent, idle: accent };
+  for (const scene of ["trees", "meadow", "garden", "parking"]) {
+    const solid = buffer();
+    drawFreeLot({ T, solid, c: rgb => rgb, born: -1000 }, 0, 0, 0.9, scene);
+    const v = solid.view();
+    let peak = 0;
+    for (let j = 6; j < v.length; j += STRIDE) peak = Math.max(peak, v[j] - v[j + 1]);
+    assert.ok(peak > 0 && peak < 0.5, `${scene}: less than half the status colour's channel spread (${peak})`);
+  }
 });
 
 test("a meadow keeps its wildflowers in place across redraws", () => {

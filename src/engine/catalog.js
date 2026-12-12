@@ -43,7 +43,7 @@ const BUILDINGS = { hall: "routing anchor", issue: "zoned plot", pull: "construc
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
-  "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"],
+  "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"], "issue:not-planned": ["circle-slash", "idle"],
   "pull:open": ["git-pull-request", "open"], "pull:draft": ["git-pull-request-draft", "idle"],
   "pull:merged": ["git-merge", "done"], "pull:closed": ["git-pull-request-closed", "fail"],
   // An open pull request without an approving review blocks its building until a developer approves it.

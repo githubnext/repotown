@@ -9,7 +9,7 @@ releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-Human and agent hand-offs glide along the roads as packets.
+Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
 See [GitHub branding](branding.md) before changing how the game looks.
@@ -45,6 +45,41 @@ With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
+
+### Push-to-talk dictation
+
+Focus an editable text field in the town or repository picker. Hold the
+microphone button or use your keyboard:
+
+- **Mac:** Hold **Control (⌃) + Shift (⇧) + Space**. Use Control, not Command.
+- **Windows:** Hold **Ctrl + Shift + Space**.
+
+Wait for **Listening**, speak in English, then release to replace the selection
+or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
+the field or typing cancels the take. Dictation inserts the raw transcript
+without cleaning it up or submitting the form.
+
+To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
+microphone. With a keyboard, **Ctrl + Shift + Period** (Control on Mac) only
+focuses the wand. Press **Enter** to activate it or **Esc** to return to the
+field. Cleanup edits the selection or, if nothing is selected, the whole field.
+It works on typed text too and never starts the microphone.
+
+Each tool checks IndexedDB and asks before downloading its model from Hugging
+Face. Dictation uses Whisper Base (about 80 to 210 MB); optional cleanup uses
+Qwen2.5-0.5B Instruct (about 490 to 800 MB). Qwen downloads only after you
+activate the wand and confirm **Download**. **Cancel** leaves the text
+unchanged. Hold again after speech setup and allow microphone access.
+Clearing site data removes the cached models.
+The optional inference runtime (Transformers.js and ONNX Runtime) loads
+from jsDelivr. Audio and text are processed in a browser worker using
+WebGPU or WebAssembly, not sent to a transcription service.
+
+Dictation needs HTTPS or loopback, microphone permission and browser support
+for recording, popovers and IndexedDB. Hosts that forbid microphones, including
+the hosted sign-in server, do not enable it. The correction pass combines a
+base GitHub vocabulary with this checkout's `DICTATION.md`, embedded by
+`npm run build`. It never fetches instructions from the repository being viewed.
 
 ## Hosted GitHub App sign-in
 
@@ -242,7 +277,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   stars: 5800,                            // optional non-negative count shown beside the repository name
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
-  issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
+  issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory,
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
@@ -907,6 +942,8 @@ draft comment before saving edits or changing the issue state.
 **Close issue** saves your edits and closes the issue as
 completed. Use its dropdown to choose **Close as not planned** instead,
 then press the button to confirm. Closed issues offer **Reopen issue**.
+The plot and its sign show a gray slashed circle for **not planned**
+instead of the purple checkmark for completed issues. Reopening clears the reason.
 From code, `closeReason` is `"completed"` or `"not planned"` with `state: "closed"`.
 The gray issue number in the title (for example, **#12**) is
 underlined when it links to GitHub. Click it to open the issue in a new tab,
@@ -2019,7 +2056,8 @@ Override per game or skin with these variables:
 
 The defaults are GitHub Primer state colours: green open, purple merged or
 closed, red failing, amber running and gray draft. Buildings carry the matching
-Octicon.
+Octicon. Terrain and empty lots use muted tints so buildings and their status
+icons stand out in both light and dark themes.
 
 ## Source layout
 

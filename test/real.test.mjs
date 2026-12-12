@@ -296,6 +296,19 @@ function snapshotOf(raw) {
     pulls: new Map(raw.pulls.map(p => [p.number, { state: p.state, isDraft: p.isDraft }])) };
 }
 
+test("closing as not planned keeps GitHub's reason in the refreshed city", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  const writer = createRealCity({ mode: "write", repo: REPO, run: async args => {
+    if (args[0] === "issue" && args[1] === "close" && args.includes("--reason=not planned"))
+      Object.assign(raw.issues[0], { state: "CLOSED", stateReason: "NOT_PLANNED" });
+    return gh.run(args);
+  } });
+  const out = await writer.act({ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "not planned" });
+  const list = gh.calls.findLast(args => args[0] === "issue" && args[1] === "list");
+  assert.ok(list.some(arg => arg.startsWith("--json=") && arg.includes("stateReason")));
+  assert.equal(C.normalize(out.state.data).byId.get("issue-1").closeReason, "not planned");
+});
+
 test("act runs writes through gh in write mode only and returns fresh state", async () => {
   const gh = fakeGh();
   const reader = createRealCity({ mode: "read", repo: REPO, run: gh.run });

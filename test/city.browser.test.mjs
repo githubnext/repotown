@@ -120,6 +120,20 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.ok(night.done > 500, `merged towers and signs are Primer purple (${night.done})`);
   assert.ok(night.open > 200, `open signs are Primer green (${night.open})`);
 
+  const flows = await evaluate(`(() => {
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:0;width:600px;height:400px"; document.body.append(box);
+    const data = { name: "octo/roads", issues: [{ id: "i", title: "Fix clock" }], pulls: [{ id: "p", title: "Repair" }] };
+    const v = RepoTown.view(box, data, { motion: false, sound: false });
+    const before = v.snapshot();
+    v.update({ ...data, flows: [{ from: "i", to: "p" }, { from: "p", to: "branch", active: false }] });
+    const out = { count: v.stats().flows, unchanged: v.snapshot() === before, legend: v.el.querySelector(".ccity-legend").textContent };
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  assert.equal(flows.count, 2);
+  assert.ok(flows.unchanged, "active and inactive flows leave the map clear");
+  assert.doesNotMatch(flows.legend, /Packets/);
+
   // Buildings that report a health carry a HUD progress bar coloured by it; floors of a feature do not.
   const bars = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);

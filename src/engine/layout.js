@@ -186,12 +186,6 @@ function routeBetween(a, b) {
   return out;
 }
 const lengthOf = path => path.reduce((n, p, i) => i ? n + Math.abs(p.x - path[i - 1].x) + Math.abs(p.z - path[i - 1].z) : 0, 0);
-/** A point d along a looping path (flows circulate). */
-const pointAt = (path, length, d) => {
-  if (path.length < 2 || length <= 0) return path[0] || { x: 0, z: 0 };
-  d = ((d % length) + length) % length;
-  return sample(path, d);
-};
 /** A point d along a path, clamped to its ends (walkers stop at their destination). */
 const pathAt = (path, d) => path.length < 2 ? { ...(path[0] || { x: 0, z: 0 }), dx: 0, dz: 0 } : sample(path, Math.max(0, d));
 function sample(path, d) {
@@ -227,4 +221,4 @@ function spansOf(e) {
 }
 const baseOf = e => (e.kind === "pull" && e.stack?.feature && e.stack.floor >= 0 ? e.stack.base : 0);
 
-export { PITCH, BERTH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pointAt, pathAt, heightOf, baseOf, spansOf };
+export { PITCH, BERTH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pathAt, heightOf, baseOf, spansOf };
