@@ -18,7 +18,7 @@ with `npm run build` and rebuild after engine edits. Open
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation, or use **RepoTown** to
 switch scenarios, change themes or open the saved-city picker.
-The link beside **RepoTown** in the HUD opens the game's commit on GitHub.
+The RepoTown link in the bottom-right corner of the footer opens the game's commit on GitHub.
 It shows the version for a runtime release or the short commit SHA for a
 build from a Git checkout.
 

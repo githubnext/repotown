@@ -8,11 +8,13 @@
 <style>
   body { margin:0; background:var(--ui-bg,#0d1117); color:var(--ui-hi,#f0f6fc); font:14px system-ui,sans-serif }
   main { position:fixed; inset:0 }
-  main .ccity-info { position:absolute; bottom:0; width:100%; min-height:0; background:var(--_cc-panel); pointer-events:none }
+  main footer { position:absolute; bottom:0; width:100%; display:flex; align-items:center; background:var(--_cc-panel); border-top:1px solid var(--_cc-line); pointer-events:none }
+  main .ccity-info { flex:1; min-height:0; border:0 }
+  main footer a { padding:8px 12px; color:var(--_cc-muted); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; text-decoration:none; pointer-events:auto }
+  main footer a:hover, main footer a:focus-visible { text-decoration:underline }
   main .ccity-foot { bottom:42px }
-  .repotown-brand { display:flex; gap:inherit }
   body:has(.crr-pill) .ccity-hud { right:140px }
-  footer:not([hidden]) { position:fixed; bottom:0; left:0; max-width:100%; background:var(--ui-bg,#0d1117); z-index:6 }
+  #trace:not([hidden]) { position:fixed; bottom:0; left:0; max-width:100%; background:var(--ui-bg,#0d1117); z-index:6 }
   pre { margin:0; max-height:35dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
   pre:not(:empty) { padding:12px }
   dialog { color:inherit; background:var(--ui-bg,#0d1117); border:1px solid var(--ui-line,#3d444d); border-radius:16px; padding:20px; width:min(360px,80vw) }
@@ -30,7 +32,7 @@
     main .ccity-title { flex-wrap:nowrap; padding:4px 8px }
     main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start }
     main .ccity-stats>*, main .ccity-bar>* { flex:none }
-    main .repotown-brand { order:-1 }
+    main .ccity-bar [aria-haspopup=dialog] { order:-1 }
     body:has(.crr-pill) .ccity-hud { right:10px }
     body:has(.crr-pill) .ccity-title { margin-right:134px; min-height:28px }
   }
@@ -52,7 +54,7 @@
   </nav>
   <label>Theme <select id="theme"></select></label>
 </dialog>
-<footer hidden>
+<footer id="trace" hidden>
   <button disabled>Capture City trace</button>
   <pre></pre>
 </footer>
