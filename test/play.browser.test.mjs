@@ -5,8 +5,35 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("HUD labels keep their content width on compact screens", async ({ send, evaluate }) => {
+  for (const [width, height] of [[320, 844], [390, 844], [800, 844], [1200, 500], [1200, 800]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const layout = await evaluate(`(async () => {
+      await frames2();
+      const stats = document.querySelector(".ccity-stats");
+      const chips = [...stats.querySelectorAll(".ccity-chip")];
+      const clipped = chips.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent);
+      const overlapping = chips.slice(1).some((el, i) => {
+        const a = chips[i].getBoundingClientRect(), b = el.getBoundingClientRect();
+        return Math.abs(a.top - b.top) < 1 && a.right > b.left;
+      });
+      stats.scrollLeft = stats.scrollWidth;
+      const last = chips.at(-1).getBoundingClientRect(), row = stats.getBoundingClientRect();
+      return { clipped, overlapping, lastVisible: last.right <= row.right + 1,
+        contained: row.left >= 0 && row.right <= innerWidth,
+        buttons: chips.filter(el => el.tagName === "BUTTON").length };
+    })()`);
+    assert.deepEqual(layout.clipped, [], `${width}x${height}: labels fit their chips`);
+    assert.equal(layout.overlapping, false, `${width}x${height}: chips do not overlap`);
+    assert.equal(layout.lastVisible, true, `${width}x${height}: the last chip is reachable`);
+    assert.equal(layout.contained, true, `${width}x${height}: the stats row fits the viewport`);
+    assert.ok(layout.buttons > 0, "pickable chips are covered");
+  }
+});
+
 test("the full-screen story advances from filing to merge and resets on a narrow screen", {
   skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
 }, async t => {

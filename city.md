@@ -383,7 +383,9 @@ for runs and agents). `repo` names another repository (`"owner/name"`) for
 cross-repository items. When `name` looks like `owner/name`, the city derives
 each item's `url` on `host`: `/issues/N`, `/pull/N`, `/actions/runs/N`, and
 `/tree/<branch>` for the branch metadata. An explicit `url` wins, and `host: false`
-turns derived links off.
+turns derived links off: a synthetic city's items (issues, pull requests, runs,
+workflows, branches, alerts and people) then link to `engine/fictional.html`, a
+page that says the item is fictional and where a real repository's link would go.
 
 Wherever the data, a map or a script names a building, it accepts an id or a
 GitHub reference:
@@ -1007,6 +1009,8 @@ those items, with a filter when there are more than eight. Choosing one
 selects it and centres the view on its tile. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
+On compact screens, the standalone page keeps the vital signs at their full
+label width in a horizontally scrollable row.
 
 ### Debugging
 

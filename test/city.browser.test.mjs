@@ -310,6 +310,34 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     follows: true, muted: true, underlined: true, icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
     memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 
+  // A synthetic city's items have no GitHub pages: they link to the page that says they are fictional.
+  const fictional = await evaluate(`(() => {
+    const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo-org/hello-city", host: false, issues: [{ id: "i", number: 12, title: "Fix it" }], pulls: [{ id: "p", title: "Faster" }],
+      memories: [{ id: "memory/docs" }] }, { renderer: "none" });
+    const open = id => {
+      v.select(id);
+      const item = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`);
+      if (item) item.dispatchEvent(new MouseEvent("click", { ctrlKey: true, metaKey: true }));
+      else v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const dialog = v.el.querySelector("dialog:modal"), a = dialog.querySelector("h2 a"), url = new URL(a.href), q = Object.fromEntries(url.searchParams);
+      const out = { path: url.pathname.replace(/^.*\\//, ""), ...q, text: a.textContent, copy: !!dialog.querySelector('h2 button[aria-label="Copy link"]'),
+        toolbar: v.el.querySelector("a.ccity-gh").textContent };
+      dialog.close();
+      return out;
+    };
+    try {
+      v.select("i");
+      const a = v.el.querySelector("a.ccity-gh"), issue = [a.textContent, new URL(a.href).searchParams.get("real")];
+      return { memory: open("memory/docs"), pull: open("p"), issue };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(fictional.memory, { path: "fictional.html", kind: "Repo memory", name: "memory/docs", repo: "octo-org/hello-city",
+    real: "https://github.com/octo-org/hello-city/tree/memory/docs", text: "memory/docs", copy: true, toolbar: "memory/docs \u2197" });
+  assert.deepEqual(fictional.pull, { path: "fictional.html", kind: "Pull request", name: "Faster", repo: "octo-org/hello-city",
+    real: `https://github.com/search?type=issues&q=${encodeURIComponent('repo:octo-org/hello-city is:pr "Faster"')}`, text: "p", copy: true, toolbar: "Faster \u2197" });
+  assert.deepEqual(fictional.issue, ["#12 \u2197", "https://github.com/octo-org/hello-city/issues/12"]);
+
   // Plain clicks select, Ctrl/Cmd-click inspects, Shift- and middle-click follow the link.
   // Real input goes through CDP; a document listener records whether
   // the viewer let the browser follow the link, then cancels it so no tab opens during the test.
