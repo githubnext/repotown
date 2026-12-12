@@ -64,6 +64,18 @@ test("clients predict their own transactions and converge on the server state", 
   } finally { close(); }
 });
 
+test("repository stars survive snapshots and updates, including zero", async () => {
+  const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data: state({ stars: 7 }) });
+  try {
+    assert.equal(a.model.stars, 7);
+    await a.transact([{ op: "merge", key: "repo", value: { stars: 0 } }]);
+    await sync();
+    assert.equal(C.toState(server.world.model).stars, 0);
+    assert.equal(a.model.stars, 0);
+    await assert.rejects(a.transact([{ op: "merge", key: "repo", value: { stars: -1 } }]), /stars/);
+  } finally { close(); }
+});
+
 test("queue rows and server dispatches reach replicas", async () => {
   const data = state({ queues: [{ id: "q", items: [{ id: "work", target: "i1" }] }] });
   const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });

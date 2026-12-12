@@ -1035,7 +1035,7 @@ test("a synthetic city round-trips through its save: state, lots and the player'
 });
 
 const restRepo = {
-  full_name: "octo/pub", html_url: "https://github.com/octo/pub", default_branch: "main", owner: { login: "octo" },
+  full_name: "octo/pub", html_url: "https://github.com/octo/pub", default_branch: "main", owner: { login: "octo" }, stargazers_count: 42,
 };
 const restPoll = () => ({
   repo: restRepo,
@@ -1146,6 +1146,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   await again.ready;
   await again.refresh();
   assert.equal(again.data.name, "octo/pub");
+  assert.equal(again.data.stars, 42);
   assert.equal(calls.length, 0, "a fresh snapshot costs no request");
 
   // Once the anonymous rate limit is used up, the city keeps the snapshot and says why.

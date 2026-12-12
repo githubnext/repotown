@@ -237,6 +237,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 ```js
 {
   name: "octo-org/repo",
+  stars: 5800,                            // optional non-negative count shown beside the repository name
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
   issues: [{ id, number, repo, title, state: "open" | "closed", assignee, labels, url, commentMemory }],
@@ -265,6 +266,13 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   events: [{ text, time }],               // the advisor ticker, oldest first
 }
 ```
+
+The **Star** button abbreviates large counts (for example, `5.8k`). Hover for
+the exact count. The HUD shows `0` for zero stars and hides the button when
+the count is unknown. In a simulation, click **Star** to add a star for this
+view and **Starred** to remove it. Public and read-only repositories show the
+count without allowing changes. GitHub supplies it with the regular snapshot,
+without a separate request or timer.
 
 #### Features and floors
 
@@ -1485,7 +1493,7 @@ real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
-node src/runtime/serve.mjs --city-write             # also file, edit, run, merge and propose workflow edits
+node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose workflow edits
 node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
@@ -1558,6 +1566,9 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 
 With `--city-write`, and only then:
 
+- **Star** and **Starred** add or remove the signed-in `gh` account's star
+  on GitHub. The button uses that account's star status from the repository
+  query, separate from the shared count.
 - `I` opens the permit to file an issue in the issues district. Clicking an
   issue's plot (or `Enter` on it) opens **Edit issue** for its title, labels,
   assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
@@ -1604,7 +1615,8 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
 - exactly one `--repo=` for the followed repository
 - only `--flag` or `--flag=value` options, with no newline outside `--body`
 - `pr create` only from a `city/` branch
-- `gh api` only to create a `city/` branch (`POST repos/<repo>/git/refs` with
+- `gh api` only to add or remove a star (`PUT` or `DELETE` on
+  `user/starred/<repo>` with no fields), create a `city/` branch (`POST repos/<repo>/git/refs` with
   `ref` and `sha`) or to commit a file under `.github/workflows/` to it
   (`PUT repos/<repo>/contents/<path>` with `message`, base64 `content`, the
   file's `sha` and the `branch`), each field once and on one line. A new file
