@@ -25,7 +25,7 @@ cityTest("first push checks local storage only; cancelling preserves the draft a
     let microphones = 0;
     navigator.mediaDevices.getUserMedia = async () => { microphones++; throw new Error("Unexpected microphone"); };
     const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (command) { commands.push(command); if (command === "check") post.call(this, command); };
+    Worker.prototype.postMessage = function (command) { commands.push(command); if (command.action === "check") post.call(this, command); };
     town.viewer.newIssue();
     const field = document.activeElement;
     field.value = "Fix clock";
@@ -36,13 +36,14 @@ cityTest("first push checks local storage only; cancelling preserves the draft a
       field.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " ", bubbles: true }));
       for (let n = 0; n < 200 && !document.querySelector(".ccity-download[open]"); n++) await new Promise(r => setTimeout(r, 20));
       const dialog = document.querySelector(".ccity-download[open]");
-      if (!dialog?.textContent.includes("1 GB")) throw Error("Missing download size");
+      if (!dialog?.textContent.includes("Whisper") || dialog.textContent.includes("Qwen")) throw Error("Expected speech-only setup");
       dialog.querySelector("button").click();
       await frames2();
     }
     return { initial, commands, microphones, focused: document.activeElement === field, value: field.value };
   })()`);
-  assert.deepEqual(result, { initial: 0, commands: ["check", "check"], microphones: 0, focused: true, value: "Fix clock" });
+  const check = { action: "check", model: "speech" };
+  assert.deepEqual(result, { initial: 0, commands: [check, check], microphones: 0, focused: true, value: "Fix clock" });
 });
 
 cityTest("model files survive a new cache connection and preserve chunk boundaries", async ({ evaluate }) => {
@@ -75,9 +76,9 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
     window.Worker = class {
       constructor() { window.worker = this; }
       postMessage(data) {
-        commands.push(typeof data === "string" ? data : data.length);
-        if (data === "check") this.reply({ cached: false });
-        if (data === "download") this.reply({ ready: true });
+        commands.push(data.audio?.length ?? data.model + ":" + data.action);
+        if (data.action === "check") this.reply({ cached: false });
+        if (data.action === "download") this.reply({ ready: true });
       }
       reply(data) { this.onmessage({ data }); }
       terminate() { this.terminated = true; }
@@ -94,9 +95,9 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
     document.querySelector(".ccity-download button:last-child").click();
   ` });
   assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
-  assert.deepEqual(await evaluate(`frames2().then(() => [commands, streams.length, document.activeElement === field])`), [["check", "download"], 0, true]);
+  assert.deepEqual(await evaluate(`frames2().then(() => [commands, streams.length, document.activeElement === field])`), [["speech:check", "speech:download"], 0, true]);
   const point = await evaluate(`(() => {
-    const rect = document.querySelector(".ccity-mic button").getBoundingClientRect();
+    const rect = document.querySelector(".ccity-mic [aria-keyshortcuts='Control+Shift+Space']").getBoundingClientRect();
     return { x: rect.x + 14, y: rect.y + 14 };
   })()`);
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
@@ -105,9 +106,9 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
   assert.deepEqual(await evaluate(`(async () => {
     for (let i = 0; i < 100 && commands.length < 3; i++) await new Promise(r => setTimeout(r, 20));
     if (commands.length !== 3 || !(commands[2] > 0)) throw Error("No recorded samples: " + document.querySelector(".ccity-mic").textContent);
-    worker.reply({ text: "GitHub" });
-    return [field.value, field.selectionStart, field.selectionEnd, events, streams[0].active];
-  })()`), ["Fix GitHub now", 10, 10, ["input", "change"], false]);
+    worker.reply({ text: "git hub" });
+    return [field.value, field.selectionStart, field.selectionEnd, events, streams[0].active, commands.length];
+  })()`), ["Fix git hub now", 11, 11, ["input", "change"], false, 3]);
   assert.deepEqual(await evaluate(`(async () => {
     const area = document.createElement("textarea");
     town.viewer.el.append(area);
@@ -131,4 +132,52 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
     await context.close();
     return [cancelled, late.active, !!document.querySelector(".ccity-mic")];
   })()`), [[2, false, "", 3], false, false]);
+});
+
+cityTest("the cleanup wand requests only Qwen, then edits just the selection or the full field without recording", async ({ evaluate, send }) => {
+  const point = await evaluate(`(() => {
+    window.commands = [];
+    window.microphones = 0;
+    navigator.mediaDevices.getUserMedia = async () => { microphones++; throw Error("Unexpected microphone"); };
+    window.Worker = class {
+      constructor() { window.worker = this; }
+      postMessage(data) {
+        commands.push(data);
+        if (data.action === "check") this.reply({ cached: false });
+        if (data.action === "download") this.reply({ ready: true });
+      }
+      reply(data) { this.onmessage({ data }); }
+      terminate() {}
+    };
+    town.viewer.newIssue();
+    window.field = document.activeElement;
+    field.value = "Fix git hub in repo town";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.setSelectionRange(4, 11);
+    const rect = document.querySelector(".ccity-cleanup").getBoundingClientRect();
+    return { x: rect.x + 14, y: rect.y + 14 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  assert.deepEqual(await evaluate(`(async () => {
+    const dialog = document.querySelector(".ccity-download[open]");
+    if (!dialog?.textContent.includes("Qwen") || dialog.textContent.includes("Whisper")) throw Error("Expected cleanup-only setup");
+    if (commands.length !== 1) throw Error("Download before confirmation");
+    dialog.querySelector("button:last-child").click();
+    await frames2();
+    worker.reply({ text: "GitHub" });
+    const selected = field.value;
+    document.querySelector(".ccity-cleanup").click();
+    worker.reply({ text: "Fix GitHub in RepoTown" });
+    const whole = field.value;
+    document.querySelector(".ccity-cleanup").click();
+    field.setSelectionRange(0, 3);
+    worker.reply({ text: "Stale result" });
+    return { selected, whole, current: field.value, microphones, commands };
+  })()`), {
+    selected: "Fix GitHub in repo town", whole: "Fix GitHub in RepoTown", current: "Fix GitHub in RepoTown", microphones: 0,
+    commands: [
+      { action: "check", model: "cleanup" }, { action: "download", model: "cleanup" },
+      ...["git hub", "Fix GitHub in repo town", "Fix GitHub in RepoTown"].map(text => ({ action: "run", model: "cleanup", text })),
+    ],
+  });
 });

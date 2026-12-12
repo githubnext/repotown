@@ -55,13 +55,19 @@ microphone button or use your keyboard:
 
 Wait for **Listening**, speak in English, then release to replace the selection
 or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
-the field or typing cancels the take. Dictation never submits the form.
+the field or typing cancels the take. Dictation inserts the raw transcript
+without cleaning it up or submitting the form.
 
-The first press checks this browser's IndexedDB. If models are missing,
-choose **Download** to get Whisper Base and Qwen2.5-0.5B Instruct from
-Hugging Face (about 700 MB to 1 GB depending on the device). **Cancel**
-leaves the microphone off and downloads nothing. Hold again after setup
-and allow microphone access. Clearing site data removes the cached models.
+To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
+microphone or press **Ctrl + Shift + Period** (Control on Mac). This edits the
+selected text, or the whole field when nothing is selected. It works on typed
+text too and never starts the microphone.
+
+Each tool checks IndexedDB and asks before downloading its model from Hugging
+Face. Dictation uses Whisper Base (about 80 to 210 MB); optional cleanup uses
+Qwen2.5-0.5B Instruct (about 490 to 800 MB). **Cancel** leaves the text
+unchanged. Hold again after speech setup and allow microphone access.
+Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
 from jsDelivr. Audio and text are processed in a browser worker using
 WebGPU or WebAssembly, not sent to a transcription service.

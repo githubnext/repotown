@@ -12,17 +12,17 @@ function status(message) {
 }
 let transcriber, generator, cache, device, precision;
 
-async function cachedModels() {
+async function cachedModel(model) {
   const keys = await cache.keys();
-  const cached = (model, revision, files) => files.every(file => keys.has(`https://huggingface.co/${model}/resolve/${revision}/${file}`));
+  const cached = (name, revision, files) => files.every(file => keys.has(`https://huggingface.co/${name}/resolve/${revision}/${file}`));
   const common = ["config.json", "tokenizer.json", "tokenizer_config.json", "generation_config.json"];
+  if (model === "cleanup") return cached(vocabularyModel, qwen, [...common, `onnx/model_${precision}.onnx`]);
   const encoder = device === "webgpu" ? "encoder_model" : "encoder_model_quantized";
   const decoder = device === "webgpu" ? "decoder_model_merged_q4" : "decoder_model_merged_quantized";
-  return cached(speech, whisper, [...common, "preprocessor_config.json", `onnx/${encoder}.onnx`, `onnx/${decoder}.onnx`])
-    && cached(vocabularyModel, qwen, [...common, `onnx/model_${precision}.onnx`]);
+  return cached(speech, whisper, [...common, "preprocessor_config.json", `onnx/${encoder}.onnx`, `onnx/${decoder}.onnx`]);
 }
 
-async function load(download) {
+async function load(model, download) {
   const { pipeline, env } = await import(runtime);
   // Only the explicit Download action may fetch model files, even if the
   // browser evicts the cache between the initial check and transcription.
@@ -35,43 +35,56 @@ async function load(download) {
   const progress = label => ({ status: phase, loaded, total }) => {
     if (phase === "progress" && total > 1024 * 1024) status(`Loading ${label} model · ${Math.round(100 * loaded / total)}%`);
   };
-  status("Loading speech model…");
-  const dtype = device === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8";
-  transcriber = await pipeline("automatic-speech-recognition", speech, {
-    device, dtype, revision: whisper, progress_callback: progress("speech"),
-  });
-  status("Loading vocabulary model…");
-  generator = await pipeline("text-generation", vocabularyModel, {
-    device, dtype: precision, revision: qwen, progress_callback: progress("vocabulary"),
-  });
+  if (model === "cleanup") {
+    status("Loading cleanup model…");
+    generator = await pipeline("text-generation", vocabularyModel, {
+      device, dtype: precision, revision: qwen, progress_callback: progress("cleanup"),
+    });
+  } else {
+    status("Loading speech model…");
+    const dtype = device === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8";
+    transcriber = await pipeline("automatic-speech-recognition", speech, {
+      device, dtype, revision: whisper, progress_callback: progress("speech"),
+    });
+  }
 }
 
 self.onmessage = async ({ data }) => {
-  let raw = "";
+  const { action, model } = data;
   try {
-    if (data === "check") {
-      const adapter = await navigator["gpu"]?.requestAdapter();
-      device = adapter ? "webgpu" : "wasm";
-      precision = adapter?.features.has("shader-f16") ? "q4f16" : "q4";
-      cache = await modelCache();
-      return self.postMessage({ cached: await cachedModels() });
+    if (action === "check") {
+      if (!cache) {
+        const adapter = await navigator["gpu"]?.requestAdapter();
+        device = adapter ? "webgpu" : "wasm";
+        precision = adapter?.features.has("shader-f16") ? "q4f16" : "q4";
+        cache = await modelCache();
+      }
+      return self.postMessage({ cached: await cachedModel(model) });
     }
-    if (!generator) await load(data === "download");
-    if (data === "download") {
-      if (!await cachedModels()) return self.postMessage({ error: "Could not save all models. Free up browser storage and try again." });
+    if (!(model === "cleanup" ? generator : transcriber)) await load(model, action === "download");
+    if (action === "download") {
+      if (!await cachedModel(model)) return self.postMessage({ error: "Could not save the model. Free up browser storage and try again." });
       return self.postMessage({ ready: true });
     }
+    if (model === "cleanup") {
+      status("Cleaning up text…");
+      const lines = data.text.split("\n");
+      for (const [i, line] of lines.entries()) {
+        const raw = line.trim();
+        if (!raw) continue;
+        const [out] = await generator(messages(raw, vocabulary), { do_sample: false, max_new_tokens: Math.max(192, raw.length) });
+        const text = correction(raw, out.generated_text.at(-1).content);
+        lines[i] = line.replace(raw, () => text);
+      }
+      return self.postMessage({ text: lines.join("\n") });
+    }
     status("Transcribing…");
-    raw = (await transcriber(data, { language: "english", task: "transcribe" })).text.trim();
-    if (!raw) throw new Error("No speech detected. Hold to try again.");
-    status("Checking vocabulary…");
-    const [out] = await generator(messages(raw, vocabulary), { do_sample: false, max_new_tokens: 192 });
-    self.postMessage({ text: correction(raw, out.generated_text.at(-1).content) });
+    const text = (await transcriber(data.audio, { language: "english", task: "transcribe" })).text.trim();
+    self.postMessage(text ? { text } : { error: "No speech recognized. Try again." });
   } catch (error) {
     console.warn("RepoTown: local dictation failed", error);
-    if (raw) self.postMessage({ text: raw, warning: "Vocabulary unavailable. Inserted original speech." });
-    else if (data === "check") self.postMessage({ error: "Cannot open dictation storage. Allow site data and retry." });
-    else if (!generator) self.postMessage({ error: "Could not load dictation models. Check your connection and available storage, then retry." });
-    else self.postMessage({ error: "No speech recognized. Try again." });
+    if (action === "check") self.postMessage({ error: "Cannot open dictation storage. Allow site data and retry." });
+    else if (!(model === "cleanup" ? generator : transcriber)) self.postMessage({ error: `Could not load the ${model} model. Check your connection and storage, then retry.` });
+    else self.postMessage({ error: model === "cleanup" ? "Cleanup failed. Your text is unchanged." : "Transcription failed. Try again." });
   }
 };
