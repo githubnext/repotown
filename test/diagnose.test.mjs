@@ -9,12 +9,17 @@ const chrome = findChrome();
 
 test("diagnose CLI parses commands, arity and options without a browser", () => {
   assert.deepEqual(parseCLI(["--help"]), { help: true });
-  assert.deepEqual(parseCLI(["http://x/", "city"]).args, []);
-  const timed = parseCLI(["http://x/", "city", "town", "screenshot", "--game", "1.25"]);
+  const city = (...args) => {
+    const parsed = parseCLI(["http://x/", "city", ...args]);
+    assert.ok("args" in parsed);
+    return parsed;
+  };
+  assert.deepEqual(city().args, []);
+  const timed = city("town", "screenshot", "--game", "1.25");
   assert.deepEqual(timed.advance, { game: 1.25 });
   assert.ok(new URL(timed.url).searchParams.has("cityTime"));
   assert.ok(!new URL(timed.url).searchParams.has("diagnose"));
-  assert.deepEqual(parseCLI(["http://x/", "city", "town", "state", "--wall", "0"]).advance, { wall: 0 });
+  assert.deepEqual(city("town", "state", "--wall", "0").advance, { wall: 0 });
   assert.throws(() => parseCLI(["http://x/", "city", "town", "state", "--wall", "1", "--game", "1"]), /either/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "state", "--game", "Infinity"]), /seconds/);
   assert.deepEqual(cityQuery(["town"], 40), { target: "town", query: null });

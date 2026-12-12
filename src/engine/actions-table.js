@@ -3,9 +3,7 @@
 // crafts on:, the Runner slot fuels runs-on: and the Permissions grid fills permissions:. The Settings anvil names
 // timeout-minutes, concurrency and the schedule's cron, the Recipe book fills every station at once, Search finds any
 // block and YAML shows the exported workflow file. The result slot dispatches the run (workflow_dispatch).
-"use strict";
-
-const { ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS, JOB_STEPS, STEP_YAML, toYaml } = require("./actions.js");
+import { ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS, JOB_STEPS, STEP_YAML, toYaml } from "./actions.js";
 
 // Each block prefix is [YAML key, description, blocks, octicon].
 const GROUPS = {
@@ -76,15 +74,15 @@ const ACTIONS = {
   jobs: spec => spec.jobs.map(j => j.id),
   set: (world, id, spec) => world.setActions(id, spec),
   status: (world, id) => world.runStatus(id),
-  lore: (key, about, st) => `${about} \u00B7 ${st.title} tab`,
-  needNote: (key, prefix) => (prefix === "job" ? "Every workflow needs a job: pick another one from the inventory to swap it"
+  lore: (_key, about, st) => `${about} \u00B7 ${st.title} tab`,
+  needNote: (_key, prefix) => (prefix === "job" ? "Every workflow needs a job: pick another one from the inventory to swap it"
     : prefix === "step" ? "Every job needs a step: pick another one from the inventory to swap it"
     : prefix === "runner" ? "Every workflow runs on a runner: pick another one from the inventory to swap it"
     : "Every workflow needs an on: trigger: pick another one from the inventory to swap it"),
   meta: (run, keyed) => ["Actions run \u00B7 ", keyed(`runs-on: ${run.workflow.runsOn}`), ` \u00B7 ${run.state}`],
-  counts: (spec, s, job) => ({ jobs: spec.jobs.length, steps: jobOf(spec, job).steps.length, needs: jobOf(spec, job).needs.length, triggers: spec.on.length, runner: 1,
+  counts: (spec, _s, job) => ({ jobs: spec.jobs.length, steps: jobOf(spec, job).steps.length, needs: jobOf(spec, job).needs.length, triggers: spec.on.length, runner: 1,
     permissions: spec.permissions.length, settings: [spec.timeoutMinutes, spec.concurrency, spec.cron].filter(v => v != null && v !== "").length }),
-  sentence(st, spec, run, keyed, job) {
+  sentence(st, spec, _run, keyed, job) {
     const j = jobOf(spec, job);
     if (st.id === "steps") return [keyed(`${j.id}: steps: ${j.steps.join(", ")}`)];
     if (st.id === "needs") return [keyed(`${j.id}: needs: [${j.needs.join(", ")}]`), j.needs.length ? "" : " \u00B7 starts right away"];
@@ -141,7 +139,7 @@ const ACTIONS = {
     cron.addEventListener("change", () => settle({ cron: cron.value.trim().replace(/\s+/g, " ") }));
     return {
       settings,
-      fill(spec, s, tab, doc) {
+      fill(spec, _s, tab, doc) {
         if (tab !== "settings") return;
         for (const [input, value] of [[timeout, spec.timeoutMinutes ?? ""], [group, spec.concurrency], [cron, spec.cron]]) if (doc.activeElement !== input) input.value = String(value);
         cancel.checked = spec.cancelInProgress;
@@ -150,4 +148,4 @@ const ACTIONS = {
   },
 };
 
-module.exports = { ACTIONS, ACTIONS_RECIPES: RECIPES };
+export { ACTIONS, RECIPES as ACTIONS_RECIPES };

@@ -2,10 +2,8 @@
 // an equal client replica on one WebSocket. The first message is the join token; the server answers
 // {"hello":{"id","players","invite"}}, then carries City RPC frames both ways plus {"players":n} roster updates.
 // The server binds the connection to the id it assigned, so a player can only read and write as itself.
-"use strict";
-
-const { Code, CityError, frame } = require("./rpc.js");
-const { connect } = require("./client.js");
+import { Code, CityError, frame } from "./rpc.js";
+import { connect } from "./client.js";
 
 const HELLO_TIMEOUT = 5000;
 const PATH = "/.repotown/multiplayer/socket";
@@ -78,4 +76,4 @@ async function joinCity(options = {}) {
   };
 }
 
-module.exports = { joinCity, MULTIPLAYER_PATH: PATH };
+export { joinCity, PATH as MULTIPLAYER_PATH };

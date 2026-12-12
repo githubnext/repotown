@@ -20,14 +20,12 @@ import { execFile } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import createDebug from "../debug.mjs";
 import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
-
-const { ACTION_TRIGGERS } = createRequire(import.meta.url)("../engine/actions.js");
+import { ACTION_TRIGGERS } from "../engine/actions.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
 
@@ -91,7 +89,10 @@ export function ghRunner({ gh = "gh", timeout = 30000, env = process.env } = {})
 let ghSeq = 0;
 /** One gh argument list as a log line: issue and pull request bodies are summarized, titles clipped. */
 export const showArgs = args => args.map(a => (a.startsWith("--body=") ? `--body=<${a.length - 7} chars>` : clip(a, 80))).join(" ");
-/** Wraps a gh runner so every command logs its arguments, duration, output size or error, numbered in order. */
+/**
+ * Wraps a gh runner so every command logs its arguments, duration, output size or error, numbered in order.
+ * @param {(format: string, ...args: unknown[]) => void} [log]
+ */
 export function traced(run, log = debug.gh) {
   return async (args, input) => {
     const n = ++ghSeq, t0 = Date.now();

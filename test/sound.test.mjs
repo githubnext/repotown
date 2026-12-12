@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-
-const require = createRequire(import.meta.url);
-const C = require("../public/engine/city.js");
+import C from "../public/engine/city.js";
 
 // A WebAudio stand-in that counts the nodes a player creates.
 function mockAudio() {
@@ -44,7 +41,8 @@ test("defineSound merges data over the default score and rejects code and unknow
   assert.throws(() => C.defineSound({ cues: { "ui:select": { voice: "sample.mp3" } } }), /voice/);
   assert.throws(() => C.defineSound({ music: { scale: "blues" } }), /scale/);
   assert.throws(() => C.defineSound({ music: { tempo: 900 } }), /tempo/);
-  assert.throws(() => C.defineSound({ loop: "song.ogg" }), /unknown key "loop"/);
+  const unsupported = { volume: 0.2, loop: "song.ogg" };
+  assert.throws(() => C.defineSound(unsupported), /unknown key "loop"/);
 });
 
 test("composeBar plays an endless, seeded tune that develops and follows the mood", () => {
@@ -120,7 +118,8 @@ test("createSound stays silent until unmuted, then plays music and rate-limited 
   assert.equal(player.ui("select", { id: "i1" }), true);
 
   player.hold(true);
-  assert.ok(!player.playing && clock.intervals.size === 0, "a paused simulation holds the music");
+  assert.equal(player.playing, false);
+  assert.equal(clock.intervals.size, 0, "a paused simulation holds the music");
   assert.equal(player.ui("pause", { paused: true }), true, "interaction cues still play while paused");
   player.hold(false).active(false);
   assert.equal(player.playing, false);

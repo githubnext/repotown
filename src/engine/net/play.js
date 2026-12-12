@@ -1,9 +1,7 @@
 // Phone controllers send intentions to the presenter's simulation, never store edits or GitHub requests.
-"use strict";
-
-const { doorOf, roadAt } = require("../layout.js");
-const { text } = require("../util.js");
-const { copilotTask } = require("../workflow.js");
+import { doorOf, roadAt } from "../layout.js";
+import { text } from "../util.js";
+import { copilotTask } from "../workflow.js";
 
 const PAGE = 40;
 
@@ -133,4 +131,4 @@ function hostPlayers(world, room) {
   return { close() { clearInterval(timer); off(); reset(); pipe.close(); } };
 }
 
-module.exports = { hostPlayers };
+export { hostPlayers };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { isMain } from "../is-main.mjs";
+import { engineFiles } from "../engine-files.mjs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { access, readFile, realpath } from "node:fs/promises";
@@ -58,8 +59,9 @@ For real mode (single player, not with --room): poll GitHub with gh.
 
 export const PUBLIC_FILES = Object.freeze([
   "index.html", "play.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  ...engineFiles.map(file => `engine/modules/${file}`),
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg",
-  "examples/index.js", "examples/game.js", "examples/history.json",
+  "examples/index.js", "examples/history.json",
 ]);
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
@@ -247,7 +249,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
-        (live ? '<script src="engine/room.js"></script>' : "") +
+        (live ? '<script type="module" src="engine/room.js"></script>' : "") +
         (real ? '<meta name="repotown-live" content="true">' : "") +
         (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
         (sharedOptions ? MULTIPLAYER_META : "");

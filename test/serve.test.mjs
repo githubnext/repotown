@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
+import { tcpAddress } from "./address.mjs";
 
 test("--city serves a standalone simulation from any working directory", async t => {
   const { url } = await preview(t, { ...parseCLI(["--city"]), cwd: tmpdir() });
   const html = await (await fetch(url)).text();
   assert.match(html, /Capture City trace/);
   assert.doesNotMatch(html, /runtime\.js|room\.js|(?:src|href)="https?:\/\//);
-  for (const path of [".git/config", "src/runtime/serve.mjs", "src/runtime/diagnose.mjs", "engine/runtime.js"]) {
+  for (const path of [".git/config", "src/runtime/serve.mjs", "src/runtime/diagnose.mjs", "engine/runtime.js", "examples/game.js", "test/fixtures/game.js"]) {
     assert.equal((await fetch(new URL(path, url))).status, 404);
   }
-  for (const path of ["play.js", "engine/city.js", "engine/debug.js", "examples/index.js", "examples/history.json",
+  for (const path of ["play.js", "engine/city.js", "engine/modules/index.js", "engine/modules/net/worker.js", "engine/debug.js", "examples/index.js", "examples/history.json",
     "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg"]) {
     const response = await fetch(new URL(path, url));
     assert.equal(response.status, 200);
@@ -33,7 +34,7 @@ test("city flags pick read or write mode, are single player only and validate th
 async function preview(t, options) {
   const result = await startPreview({ ...options, port: 0 });
   t.after(() => new Promise((resolve, reject) => result.server.close(error => error ? reject(error) : resolve())));
-  assert.equal(result.server.address().address, "127.0.0.1");
+  assert.equal(tcpAddress(result.server).address, "127.0.0.1");
   return result;
 }
 

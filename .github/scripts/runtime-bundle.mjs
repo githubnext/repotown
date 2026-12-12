@@ -9,7 +9,7 @@ import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-// The server uses CommonJS engine modules directly, not just the browser bundle.
+// The server imports the source modules; static hosts only need the public tree.
 export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })

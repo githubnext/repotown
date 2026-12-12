@@ -1,9 +1,7 @@
-"use strict";
-
-const { architectureOf } = require("../architecture.js");
-const { hash } = require("../util.js");
-const { box, gable, pyramid, quad, tri } = require("./mesh.js");
-const { mix } = require("./style.js");
+import { architectureOf } from "../architecture.js";
+import { hash } from "../util.js";
+import { box, gable, pyramid, quad, tri } from "./mesh.js";
+import { mix } from "./style.js";
 
 function frustum(sink, x, z, r0, r1, y0, y1, col, t0, segments = 16, cap = true) {
   const center = [x, (y0 + y1) / 2, z];
@@ -66,7 +64,7 @@ function beam(sink, x0, z0, x1, z1, y0, y1, r, col, t0) {
 
 // Local coordinates fit a unit-height lot. The same complete silhouettes fit standalone sites or stack platforms.
 const PREFABS = {
-  house(b, g, p, wall, roof, glass) {
+  house(b, g, _p, wall, roof, glass) {
     b(-0.3, 0, -0.26, 0.3, 0.58, 0.26, wall);
     g(-0.35, -0.31, 0.35, 0.31, 0.58, 0.94, roof);
     b(0.17, 0.62, -0.13, 0.24, 1, -0.05, wall);
@@ -74,7 +72,7 @@ const PREFABS = {
     b(-0.05, 0, 0.261, 0.05, 0.34, 0.275, roof);
     b(-0.32, 0.07, 0.27, 0.32, 0.11, 0.36, roof);
   },
-  "high-rise"(b, g, p, wall, roof, glass) {
+  "high-rise"(b, _g, _p, wall, roof, glass) {
     for (let i = 0; i < 3; i++) {
       const r = 0.34 - i * 0.065, y = i * 0.3;
       b(-r, y, -r, r, y + 0.3, r, wall);
@@ -88,7 +86,7 @@ const PREFABS = {
     }
     b(-0.018, 0.9, -0.018, 0.018, 1, 0.018, roof);
   },
-  "empire-state-building"(b, g, p, wall, roof, glass) {
+  "empire-state-building"(b, _g, _p, wall, roof, glass) {
     b(-0.35, 0, -0.34, 0.35, 0.2, 0.34, wall);
     for (const y of [0.05, 0.13]) for (const x of [-0.27, -0.16, -0.05, 0.06, 0.17, 0.28]) {
       b(x, y, 0.341, x + 0.045, y + 0.04, 0.35, glass);
@@ -107,7 +105,7 @@ const PREFABS = {
     b(-0.018, 0.94, -0.018, 0.018, 0.98, 0.018, roof);
     b(-0.008, 0.98, -0.008, 0.008, 1, 0.008, roof);
   },
-  stadium(b, g, p, wall, roof, glass) {
+  stadium(b, _g, _p, wall, roof, glass) {
     b(-0.27, 0, -0.19, 0.27, 0.08, 0.19, glass);
     for (let i = 0; i < 3; i++) {
       const x = 0.28 + i * 0.045, z = 0.2 + i * 0.045, y = 0.12 + i * 0.16;
@@ -121,7 +119,7 @@ const PREFABS = {
       b(x - 0.055, 0.91, z - 0.025, x + 0.055, 1, z + 0.025, glass);
     }
   },
-  warehouse(b, g, p, wall, roof, glass) {
+  warehouse(b, g, _p, wall, roof, glass) {
     b(-0.36, 0, -0.3, 0.36, 0.68, 0.3, wall);
     for (let i = 0; i < 3; i++) g(-0.36, -0.3 + i * 0.2, 0.36, -0.1 + i * 0.2, 0.68, 1, roof);
     for (const x of [-0.26, 0.02]) {
@@ -129,7 +127,7 @@ const PREFABS = {
       b(x - 0.02, 0.02, 0.31, x + 0.25, 0.08, 0.38, roof);
     }
   },
-  apartment(b, g, p, wall, roof, glass) {
+  apartment(b, _g, _p, wall, roof, glass) {
     b(-0.34, 0, -0.27, 0.34, 0.92, 0.27, wall);
     b(-0.36, 0.92, -0.29, 0.36, 1, 0.29, roof);
     for (const y of [0.12, 0.38, 0.64]) for (const x of [-0.25, 0, 0.25]) {
@@ -139,7 +137,7 @@ const PREFABS = {
       }
     }
   },
-  eiffel(b, g, p, wall, roof, glass, s) {
+  eiffel(b, _g, p, wall, roof, _glass, s) {
     for (const x of [-1, 1]) for (const z of [-1, 1]) {
       s.beam(x * 0.34, z * 0.34, x * 0.15, z * 0.15, 0, 0.4, 0.034, wall);
       s.beam(x * 0.15, z * 0.15, x * 0.055, z * 0.055, 0.4, 0.74, 0.025, wall);
@@ -152,7 +150,7 @@ const PREFABS = {
     p(0, 0, 0.07, 0.74, 0.94, wall);
     b(-0.012, 0.92, -0.012, 0.012, 1, 0.012, roof);
   },
-  "big-ben"(b, g, p, wall, roof, glass) {
+  "big-ben"(b, _g, p, wall, roof, glass) {
     b(-0.29, 0, -0.29, 0.29, 0.12, 0.29, roof);
     b(-0.18, 0.12, -0.18, 0.18, 0.7, 0.18, wall);
     b(-0.23, 0.66, -0.23, 0.23, 0.84, 0.23, roof);
@@ -163,7 +161,7 @@ const PREFABS = {
     }
     p(0, 0, 0.26, 0.84, 1, roof);
   },
-  "taj-mahal"(b, g, p, wall, roof, glass, s) {
+  "taj-mahal"(b, _g, _p, wall, roof, glass, s) {
     b(-0.39, 0, -0.39, 0.39, 0.07, 0.39, roof);
     b(-0.24, 0.07, -0.22, 0.24, 0.5, 0.22, wall);
     s.dome(0, 0, 0.23, 0.5, 0.9, roof);
@@ -174,7 +172,7 @@ const PREFABS = {
       s.dome(x, z, 0.05, 0.64, 0.73, roof);
     }
   },
-  colosseum(b, g, p, wall, roof, glass, s) {
+  colosseum(b, _g, _p, wall, roof, glass, s) {
     for (let tier = 0; tier < 3; tier++) {
       const y = tier * 0.31, r = 0.35 - tier * 0.012;
       s.ring(r, r - 0.065, y + 0.22, y + 0.28, roof);
@@ -186,7 +184,7 @@ const PREFABS = {
     // A hollow arena, not a capped cylinder.
     b(-0.21, 0, -0.21, 0.21, 0.025, 0.21, glass);
   },
-  "opera-house"(b, g, p, wall, roof, glass, s) {
+  "opera-house"(b, _g, _p, wall, roof, glass, s) {
     b(-0.39, 0, -0.32, 0.39, 0.14, 0.32, wall);
     b(-0.35, 0.14, -0.28, 0.35, 0.27, 0.28, glass);
     for (const z of [-0.16, 0.14]) for (let i = 0; i < 3; i++) {
@@ -195,7 +193,7 @@ const PREFABS = {
         [x - 0.1, 0.27, z + 0.13], [x + 0.16, 0.27, z + 0.13], roof);
     }
   },
-  giza(b, g, p, wall, roof) {
+  giza(b, _g, p, wall, roof) {
     b(-0.39, 0, -0.39, 0.39, 0.06, 0.39, wall);
     p(0, 0, 0.38, 0.06, 1, roof);
     for (let i = 1; i < 7; i++) {
@@ -203,7 +201,7 @@ const PREFABS = {
       b(-r, y, -r, r, y + 0.012, r, wall);
     }
   },
-  pisa(b, g, p, wall, roof, glass, s) {
+  pisa(b, _g, _p, wall, roof, glass, s) {
     for (let i = 0; i < 7; i++) {
       const y = i * 0.125, x = y * 0.16, r = i === 6 ? 0.13 : 0.19;
       s.round(x, 0, r + 0.025, r + 0.025, y, y + 0.025, roof);
@@ -215,7 +213,7 @@ const PREFABS = {
     }
     s.round(0.14, 0, 0.15, 0.15, 0.875, 1, roof);
   },
-  brandenburg(b, g, p, wall, roof) {
+  brandenburg(b, _g, _p, wall, roof) {
     for (let i = 0; i < 6; i++) for (const z of [-0.16, 0.16]) {
       const x = -0.32 + i * 0.128;
       b(x - 0.03, 0, z - 0.03, x + 0.03, 0.65, z + 0.03, wall);
@@ -225,7 +223,7 @@ const PREFABS = {
     b(-0.12, 0.86, -0.08, 0.12, 0.91, 0.08, roof);
     for (const x of [-0.09, -0.03, 0.03, 0.09]) b(x - 0.02, 0.91, -0.04, x + 0.02, 1, 0.04, roof);
   },
-  "space-needle"(b, g, p, wall, roof, glass, s) {
+  "space-needle"(b, _g, _p, wall, roof, glass, s) {
     for (let i = 0; i < 3; i++) {
       const a = i * Math.PI * 2 / 3;
       s.beam(Math.cos(a) * 0.2, Math.sin(a) * 0.2, Math.cos(a) * 0.055, Math.sin(a) * 0.055, 0, 0.68, 0.02, wall);
@@ -235,7 +233,7 @@ const PREFABS = {
     s.round(0, 0, 0.33, 0.06, 0.79, 0.9, roof);
     b(-0.01, 0.9, -0.01, 0.01, 1, 0.01, roof);
   },
-  "burj-khalifa"(b, g, p, wall, roof, glass, s) {
+  "burj-khalifa"(b, _g, p, wall, roof, glass, s) {
     for (let i = 0; i < 7; i++) {
       const r = 0.28 - i * 0.035, y = i * 0.12;
       for (let wing = 0; wing < 3; wing++) {
@@ -247,7 +245,7 @@ const PREFABS = {
     p(0, 0, 0.035, 0.84, 0.95, roof);
     b(-0.009, 0.94, -0.009, 0.009, 1, 0.009, roof);
   },
-  atomium(b, g, p, wall, roof, glass, s) {
+  atomium(_b, _g, _p, wall, roof, glass, s) {
     const corners = Array.from({ length: 8 }, (_, i) => {
       const [x, y, z] = [1, 2, 4].map(bit => i & bit ? 1 : -1);
       return [(x - y) * 0.128, 0.56 + (x + y + z) * 0.117, (x + y - 2 * z) * 0.073];
@@ -265,7 +263,7 @@ const PREFABS = {
     });
     s.sphere(...hub, radius, glass);
   },
-  "seattle-central-library"(b, g, p, wall, roof, glass, s) {
+  "seattle-central-library"(b, _g, _p, wall, roof, glass, s) {
     b(-0.36, 0, -0.3, 0.36, 0.08, 0.3, wall);
     // Height, plan center, half width and half depth at each crease of the glass shell.
     s.foldedGlass([
@@ -338,4 +336,4 @@ function architecture(ctx, e, lot, y0, y1, t0) {
     });
 }
 
-module.exports = { architecture, PREFABS };
+export { architecture, PREFABS };

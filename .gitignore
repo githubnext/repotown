@@ -1,4 +1,5 @@
 /node_modules/
 /public/engine/city.js
+/public/engine/modules/
 /dist/
 /_site/

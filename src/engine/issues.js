@@ -1,10 +1,8 @@
 // Filing new issues from the city: validation of a new issue, the suggestion the issue tool prefills from the building
 // it points at, and the GitHub "new issue" URL that files the same issue for real. Pure; the form lives in issue-form.js.
-"use strict";
-
-const { fail, text, isObject } = require("./util.js");
-const { AVATARS, ENGINES, HALL } = require("./catalog.js");
-const { resolveRef } = require("./refs.js");
+import { fail, text, isObject } from "./util.js";
+import { AVATARS, ENGINES, HALL } from "./catalog.js";
+import { resolveRef } from "./refs.js";
 
 // GitHub's default repository labels and colours: the permit's label stickers.
 const LABELS = {
@@ -70,4 +68,4 @@ function newIssueUrl(model, issue) {
   return `${model.url}/issues/new?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
-module.exports = { LABELS, MAX_TITLE, defineIssue, aboutOf, suggestIssue, newIssueUrl };
+export { LABELS, MAX_TITLE, defineIssue, aboutOf, suggestIssue, newIssueUrl };

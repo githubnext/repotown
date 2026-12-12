@@ -1,6 +1,4 @@
 // Mesh building blocks: a growable interleaved vertex buffer and boxes, gables, pyramids and wireframes.
-"use strict";
-
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // Growable interleaved vertex buffer: position 3, normal 3, rgba 4, glow 1, born 1.
@@ -91,4 +89,4 @@ function beam(g, a, b, w, col, born) {
   }
 }
 
-module.exports = { STRIDE, buffer, tri, quad, box, flat, gable, pyramid, edges, ring, bar, beam, dot };
+export { STRIDE, buffer, tri, quad, box, flat, gable, pyramid, edges, ring, bar, beam, dot };

@@ -1,11 +1,7 @@
 // Optional standalone presenter: multiplex room channels over one connection.
-(function (root, factory) {
-  if (root.CracktroRoom?.pipe || root.RepoTownRoom?.pipe) return;
-  const api = factory(root);
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root.RepoTownRoom = api;
-})(globalThis, function (root) {
-  "use strict";
+if (!globalThis.CracktroRoom?.pipe && !globalThis.RepoTownRoom?.pipe) globalThis.RepoTownRoom = presenter(globalThis);
+
+function presenter(root) {
   const API = "/.repotown/room/api/";
   const TOKEN_KEY = "repotown.room.host";
   const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -16,7 +12,6 @@
   const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
   const SVG = "http://www.w3.org/2000/svg";
   const AVATARS = "https://avatars.githubusercontent.com/";
-  const SELF_URL = (() => { try { return root.document?.currentScript?.src || ""; } catch { return ""; } })();
   const MASCOTS = ["mona", "ducky"];
   const doc = root.document;
 
@@ -468,7 +463,7 @@
   }
 
   function mascot(name) {
-    try { return MASCOTS.includes(name) ? new URL(`assets/avatars/${name}.jpg`, SELF_URL || doc.baseURI).href : null; } catch { return null; }
+    return MASCOTS.includes(name) ? new URL(`assets/avatars/${name}.jpg`, import.meta.url).href : null;
   }
 
   function chip(p) {
@@ -552,4 +547,4 @@
     /** True while the join dialog is open in this window. */
     joinOpen: () => !!dialog?.open,
   };
-});
+}

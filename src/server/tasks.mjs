@@ -1,9 +1,8 @@
 // Presenter-only Copilot cloud work. The browser names a lot or an existing lab;
 // repository, session IDs and branch names always come from the server or GitHub.
-import { createRequire } from "node:module";
 
-const { layout, lotAt, PITCH } = createRequire(import.meta.url)("../engine/layout.js");
-const { lotsOf } = createRequire(import.meta.url)("../engine/world.js");
+import { layout, lotAt, PITCH } from "../engine/layout.js";
+import { lotsOf } from "../engine/world.js";
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const validId = id => typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(id);
 const states = new Map([

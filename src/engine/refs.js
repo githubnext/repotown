@@ -1,8 +1,6 @@
 // GitHub references: link entities back to github.com (or GitHub Enterprise) and resolve "#12", "owner/repo#12" or a
 // GitHub URL to the building that shows it, so maps, scripts and viewer calls can name real issues, pulls, runs and
 // Dependabot alerts.
-"use strict";
-
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot)\/(\d+))?\/?(?:[?#].*)?$/i;
 const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"] };
@@ -77,4 +75,4 @@ function linkOf(model, e) {
   return { url: base, text: repo, title: repo, exact: false };
 }
 
-module.exports = { REPO, parseRef, resolveRef, urlOf, refOf, linkOf };
+export { REPO, parseRef, resolveRef, urlOf, refOf, linkOf };

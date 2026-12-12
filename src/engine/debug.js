@@ -2,9 +2,7 @@
 // over their game state (world, NPCs, buildings, events, errors, economy). RepoTown.diagnostics() and
 // RepoTown.query() return plain JSON data. Queries are
 // data only: they read state, never change it, and never run code from their input.
-"use strict";
-
-const { summarize } = require("./model.js");
+import { summarize } from "./model.js";
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "screenshot"]);
@@ -194,7 +192,7 @@ function read(entry, q) {
   }
 }
 
-/** @param {{ within?: Node }} [options] */
+/** @param {{ within?: Pick<Node, "contains"> }} [options] */
 function diagnostics({ within } = {}) {
   return describe([...cities.values()].filter(c => !within || within.contains(c.el)));
 }
@@ -288,4 +286,4 @@ async function registerTools(context, viewers, signal) {
   context.waitForToolsUntil?.(ready);
 }
 
-module.exports = { track, untrack, query, diagnostics, advanceTime, QUERIES };
+export { track, untrack, query, diagnostics, advanceTime, QUERIES };

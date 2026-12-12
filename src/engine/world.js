@@ -1,55 +1,44 @@
 // The simulation world: a fixed-timestep game loop over the repository model, with scriptable NPCs, ordered systems
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
-"use strict";
-
-const { fail, text, isObject, random } = require("./util.js");
-const { HALL, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } = require("./catalog.js");
-const { normalize } = require("./model.js");
-const { defineMap } = require("./map.js");
-const { layout, routeBetween, doorOf, pathAt, lengthOf, roadAt } = require("./layout.js");
-const BUILTIN = require("./scripts.js");
-const GAMES = require("./games.js");
-const { resolveRef } = require("./refs.js");
-const { createRunner } = require("./workflow.js");
-const { defineEconomy, createEconomy } = require("./economy.js");
-const { defineQuality } = require("./quality.js");
+import { fail, text, isObject, random } from "./util.js";
+import { HALL, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
+import { normalize } from "./model.js";
+import { defineMap } from "./map.js";
+import { layout, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
+import { GAMES, SCRIPTS } from "./games.js";
+import { resolveRef } from "./refs.js";
+import { createRunner } from "./workflow.js";
+import { defineEconomy, createEconomy } from "./economy.js";
+import { defineQuality } from "./quality.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
-const NAME = /^[A-Za-z_][\w-]{0,39}$/;
 const games = new WeakSet();
 const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "economy", "quality"];
-const DEFINITION = ["scripts", "systems", "seed", "step", "speed", "cast", "defaultScript", "map", "economy", "quality"];
+const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
+  const hooks = typeof value === "function" ? { run: value } : value;
+  const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
+  return [name, Object.freeze({ name, ...hooks, on })];
+}));
 
-function scriptOf(name, value) {
-  if (typeof value === "function") return Object.freeze({ name, run: value, on: Object.freeze({}) });
-  if (!isObject(value)) fail(`game.scripts.${name} must be a generator function or an object of hooks`);
-  for (const key of ["init", "update", "run"]) if (value[key] != null && typeof value[key] !== "function") fail(`game.scripts.${name}.${key} must be a function`);
-  if (value.on != null && !isObject(value.on)) fail(`game.scripts.${name}.on must be an object of event handlers`);
-  const on = Object.assign(Object.create(null), value.on || {});
-  for (const [type, fn] of Object.entries(on)) if (typeof fn !== "function") fail(`game.scripts.${name}.on.${type} must be a function`);
-  return Object.freeze({ name, init: value.init, update: value.update, run: value.run, on: Object.freeze(on) });
-}
-
-/**
- * Engine-internal: compiles a game definition (the built-in scripts plus def.scripts, and def.systems). Only
- * defineGame (for built-in and registered game files) and the engine's own tests call it; it is not part of the
- * RepoTown API, so data, clients and participants can never hand the engine code to run. Returns a frozen game
- * that createWorld() accepts.
- */
-function compileGame(def = {}) {
+/** Validate a built-in game id or data options and return an immutable game for createWorld or view. */
+function defineGame(def = {}) {
+  if (games.has(def)) return def;
+  if (typeof def === "string") def = { game: def };
+  if (!isObject(def) || Object.getPrototypeOf(def) !== Object.prototype && Object.getPrototypeOf(def) !== null) fail(`game must be a game id (${Object.keys(GAMES).join(", ")}) or a plain object of options`);
+  for (const key of Object.keys(def)) {
+    if (key === "scripts" || key === "systems") fail(`game.${key} is not supported: RepoTown never runs game code from options. Pick a game id from RepoTown.games`);
+    if (!OPTIONS.includes(key)) fail(`game.${key} is not a game option (${OPTIONS.join(", ")})`);
+  }
+  const id = def.game ?? "town";
+  if (typeof id !== "string" || !Object.hasOwn(GAMES, id)) fail(`game ${JSON.stringify(id)} is not a defined game (${Object.keys(GAMES).join(", ")})`);
   const step = def.step ?? 1 / 30;
   if (typeof step !== "number" || !(step >= 1 / 240 && step <= MAX_FRAME)) fail("game.step must be a number of seconds from 1/240 to 0.25");
   const speed = def.speed ?? 0.8;
   if (typeof speed !== "number" || !(speed > 0 && speed <= MAX_SPEED)) fail(`game.speed must be a number of cells per second above 0 and at most ${MAX_SPEED}`);
   const seed = def.seed;
   if (seed != null && typeof seed !== "string" && !Number.isFinite(seed)) fail("game.seed must be a string or a number");
-  const scripts = new Map(Object.entries(BUILTIN).map(([name, s]) => [name, scriptOf(name, s)]));
-  for (const [name, s] of Object.entries(def.scripts || {})) {
-    if (!NAME.test(name)) fail(`game.scripts name ${JSON.stringify(name)} must be an identifier of at most 40 characters`);
-    scripts.set(name, scriptOf(name, s));
-  }
-  const defaultScript = def.defaultScript ?? "patrol";
+  const defaultScript = def.defaultScript ?? GAMES[id];
   if (typeof defaultScript !== "string" || !scripts.has(defaultScript)) fail(`game.defaultScript "${defaultScript}" is not defined`);
   const cast = new Map();
   if (def.cast != null) {
@@ -59,63 +48,17 @@ function compileGame(def = {}) {
       cast.set(id, name);
     }
   }
-  const systems = def.systems ?? [];
-  if (!Array.isArray(systems) || !systems.every(s => typeof s === "function")) fail("game.systems must be an array of functions (world, dt)");
   const map = def.map == null ? null : defineMap(def.map);
   const economy = defineEconomy(def.economy);
   const quality = defineQuality(def.quality);
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
-    id: def.id ?? null, file: def.file ?? null, seed, step, speed, defaultScript, map, economy, quality, systems: Object.freeze([...systems]),
+    id, seed, step, speed, defaultScript, map, economy, quality,
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
   games.add(game);
   return game;
-}
-
-/**
- * Registers a game from a game file: id (an identifier of at most 40 characters, not already defined) and a definition
- * { scripts, systems, defaultScript, cast, seed, step, speed, map } (see city.md "Game files"). Call it at the top level
- * of a JavaScript file loaded with <script src> (or required in Node); calls from inline scripts, the console, timers,
- * eval or blob: and data: scripts are refused. The city worker loads the same file when spawn() runs this game.
- */
-function registerGame(id, definition) {
-  const file = GAMES.callerFile();
-  if (file == null) fail(`registerGame("${id}") must run at the top level of a game file loaded with <script src>; RepoTown never runs game code from strings, data or messages`);
-  if (typeof id !== "string" || !NAME.test(id)) fail("registerGame: the game id must be an identifier of at most 40 characters");
-  if (GAMES.gameOf(id)) fail(`registerGame: game "${id}" is already defined`);
-  if (!isObject(definition)) fail(`registerGame("${id}"): the definition must be an object`);
-  for (const key of Object.keys(definition)) if (!DEFINITION.includes(key)) fail(`registerGame("${id}"): ${key} is not a game definition field (${DEFINITION.join(", ")})`);
-  if (definition.scripts != null && !isObject(definition.scripts)) fail(`registerGame("${id}"): scripts must be an object of named scripts`);
-  // A snapshot, validated now, so a later change to the file's objects cannot add code after registration.
-  const def = Object.freeze({ ...definition, scripts: Object.freeze({ ...(definition.scripts || {}) }), systems: Object.freeze([...(definition.systems || [])]) });
-  compileGame({ ...def, id });
-  GAMES.add(id, def, file || null);
-  return id;
-}
-
-/**
- * Validates a game: a game id (see RepoTown.games: a built-in game or one registered by a game file), or data
- * options { game, seed, step, speed, cast, defaultScript, map, economy, quality } where game is the id (default "town"), cast
- * maps person ids to script names, defaultScript names the script everyone else runs and economy sets the AI
- * Credits budget (see defineEconomy; false turns it off) and quality retunes floor producers (see quality.js). Options are data only: scripts
- * and systems come from the engine or a game file, never from options. A person runs person.script, else
- * cast[person.id], else defaultScript. Returns a frozen game that createWorld() and view({ game }) accept.
- */
-function defineGame(input = {}) {
-  if (games.has(input)) return input;
-  if (typeof input === "string") input = { game: input };
-  if (!isObject(input) || Object.getPrototypeOf(input) !== Object.prototype && Object.getPrototypeOf(input) !== null) fail(`game must be a game id (${GAMES.gameIds().join(", ")}) or a plain object of options`);
-  for (const key of Object.keys(input)) {
-    if (key === "scripts" || key === "systems") fail(`game.${key} is not supported: RepoTown never runs game code from options. Pick a game id from RepoTown.games, or write a game file that calls RepoTown.registerGame (see city.md "Game files")`);
-    if (!OPTIONS.includes(key)) fail(`game.${key} is not a game option (${OPTIONS.join(", ")})`);
-  }
-  const id = input.game ?? GAMES.DEFAULT_GAME, entry = GAMES.gameOf(id);
-  if (!entry) fail(`game ${JSON.stringify(id)} is not a defined game (${GAMES.gameIds().join(", ")}); load its game file first`);
-  const { game: _, cast: overrides, ...options } = input;
-  const cast = entry.def.cast || overrides ? { ...(entry.def.cast || {}), ...(overrides || {}) } : undefined;
-  return compileGame({ ...entry.def, ...options, cast, id, file: entry.file, defaultScript: input.defaultScript ?? entry.def.defaultScript });
 }
 
 // A signal is what a coroutine yields to wait: the world resumes it once done() is true, passing value().
@@ -137,7 +80,7 @@ function createWorld(state, gameInput, options = {}) {
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
   let plan = layout(model, null, game.map || undefined, saved);
   const rng = random(game.seed ?? model.name);
-  const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [], broken = new Set();
+  const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
@@ -399,15 +342,9 @@ function createWorld(state, gameInput, options = {}) {
     const events = queue; queue = [];
     for (const event of events) dispatch(event);
     try { workflows.tick(); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
-    game.systems.forEach((system, i) => {
-      if (broken.has(i)) return;
-      try { system(world, dt); } catch (err) { broken.add(i); record({ system: i, message: messageOf(err) }); }
-    });
     for (const [id, r] of runtime) {
       if (r.player) continue;
-      const n = npcs.get(id);
-      if (r.script.update) guard(n, r, () => r.script.update(n, r.api, dt));
-      resume(n, r);
+      resume(npcs.get(id), r);
     }
     for (const [id, r] of runtime) move(npcs.get(id), r, dt);
     time += dt; frame++;
@@ -572,4 +509,4 @@ function lotsOf(plan) {
   return out;
 }
 
-module.exports = { createWorld, defineGame, registerGame, compileGame, lotsOf };
+export { createWorld, defineGame, lotsOf };

@@ -3,8 +3,6 @@
 // shape as a for-real client (see real.js), so the viewer follows it like --city-read. Anonymous REST calls share a
 // limit of 60 requests an hour per address and one poll makes five, so it polls rarely and keeps the last snapshot in
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
-"use strict";
-
 const HOST = "https://github.com", API = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4 });
@@ -244,4 +242,4 @@ function publicRepo(name, options = {}) {
   return client;
 }
 
-module.exports = { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS };
+export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS };

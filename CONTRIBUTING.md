@@ -13,9 +13,11 @@ npm run typecheck
 npm test
 ```
 
-ESLint checks JavaScript sources and tests. TypeScript checks runtime and
-tooling JavaScript using JSDoc without emitting code. `npm test` and `npm start`
-build `public/engine/city.js` first. It is ignored by Git; never commit it. Before
+ESLint fails on warnings. TypeScript checks JavaScript and JSDoc, including
+tests and tooling, without emitting code. Both checks run before a build:
+tests use the source API types for the generated engine. `npm test` and `npm start`
+build `public/engine/city.js` and `public/engine/modules/` first. Both are
+ignored by Git; never commit them. Before
 running Node directly, build with `node scripts/build.mjs` and repeat after
 engine edits. `node scripts/build.mjs --check` checks the local output.
 
@@ -33,9 +35,11 @@ Keep real GitHub and billable operations mocked.
 
 - `public/`: game shell, controls, assets and example
   scenarios. The server allowlist in `src/runtime/serve.mjs` also drives release packaging.
-- `src/engine/`: [game modules](city.md#source-layout). The generated
-  `public/engine/city.js` runs as a classic script, CommonJS module and named worker.
-  Keep its imports relative. Use `public/examples/game.js` as a game template.
+- `src/engine/`: [game modules](city.md#source-layout). Use native ESM with
+  relative `.js` imports for Node, browsers and module workers. The runtime
+  accepts only built-in games. The import map in `test/fixtures/diagnose.html`
+  and the isolated Node loader in `test/engine.test.mjs` substitute
+  `test/fixtures/game.js` for the game catalog in tests only.
 - `src/runtime/`: the `serve.mjs` and `diagnose.mjs` commands and the
   Chrome helper. The runtime archive preserves these paths.
 - `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:

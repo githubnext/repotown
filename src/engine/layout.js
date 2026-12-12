@@ -1,13 +1,11 @@
 // Lot layout and street routing. One cell is one world unit. Blocks of 2 x 2 lots repeat every 3 cells, so one-cell
 // roads run between them and every lot touches a road. The branch routing anchor is the empty central plaza.
-"use strict";
-
-const { fail } = require("./util.js");
-const { HALL, KINDS, zoneOf } = require("./catalog.js");
-const { normalize, LOBBY } = require("./model.js");
-const { constructionHeight } = require("./architecture.js");
-const { defineMap, DEFAULT_MAP } = require("./map.js");
-const { resolveRef } = require("./refs.js");
+import { fail } from "./util.js";
+import { HALL, KINDS, zoneOf } from "./catalog.js";
+import { normalize, LOBBY } from "./model.js";
+import { constructionHeight } from "./architecture.js";
+import { defineMap, DEFAULT_MAP } from "./map.js";
+import { resolveRef } from "./refs.js";
 
 const PITCH = 3;
 const roadAt = k => PITCH * k - 1.5;
@@ -200,4 +198,4 @@ function spansOf(e) {
 }
 const baseOf = e => (e.kind === "pull" && e.stack?.feature && e.stack.floor >= 0 ? e.stack.base : 0);
 
-module.exports = { PITCH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pointAt, pathAt, heightOf, baseOf, spansOf };
+export { PITCH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pointAt, pathAt, heightOf, baseOf, spansOf };

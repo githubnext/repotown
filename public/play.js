@@ -1,5 +1,12 @@
+import "./engine/debug.js";
+import RepoTown from "./engine/city.js";
+import citySim from "./examples/index.js";
+
+// Keep the standalone page inspectable from the console and diagnostics tools.
+window.RepoTown = RepoTown;
+window.citySim = citySim;
+
 (() => {
-  "use strict";
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const theme = /** @type {HTMLSelectElement} */ (document.querySelector("#theme"));

@@ -1,11 +1,9 @@
 // History playlists: a repository's past as a start state and timed frames of row ops (net/store.js), replayed into a
 // city viewer or a server. src/server/history.mjs mines one from Git or GitHub; definePlaylist validates it by replaying
 // every frame, and play() steps a viewer through it on a timer. Playlists are data only: put, merge and delete ops.
-"use strict";
-
-const { fail, text, isObject, clamp } = require("./util.js");
-const { normalize } = require("./model.js");
-const { rowsOf, dataOf, applyOps, overlay, clone } = require("./net/store.js");
+import { fail, text, isObject, clamp } from "./util.js";
+import { normalize } from "./model.js";
+import { rowsOf, dataOf, applyOps, overlay, clone } from "./net/store.js";
 
 const FORMAT = "repotown-city-playlist", VERSION = 1, MAX_FRAMES = 2000, MAX_FRAME_OPS = 4096;
 const BRAND = Symbol("RepoTown.playlist");
@@ -108,4 +106,4 @@ function play(viewer, playlist, options = {}) {
   return player;
 }
 
-module.exports = { FORMAT, VERSION, MAX_FRAMES, definePlaylist, play };
+export { FORMAT, VERSION, MAX_FRAMES, definePlaylist, play };

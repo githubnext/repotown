@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { request } from "node:http";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
+import C from "../public/engine/city.js";
 
-const C = createRequire(import.meta.url)("../public/engine/city.js");
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(ok, what) {
   for (const end = Date.now() + 3000; !ok();) {

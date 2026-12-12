@@ -2,9 +2,7 @@
 // a list of steps, on one runner (runs-on:) with token permissions:. This module validates the specs, exports them as
 // GitHub Actions YAML and simulates a dispatched run inside a world: queued, then its jobs run in needs: order, then
 // success or failure.
-"use strict";
-
-const { fail, isObject } = require("./util.js");
+import { fail, isObject } from "./util.js";
 
 // Every catalog entry is a block [name, octicon, tone], like the agentic workflow catalogs.
 const ACTION_TRIGGERS = {
@@ -288,7 +286,7 @@ function createActions(host) {
   return { set, dispatch, status, tick, withOverrides };
 }
 
-module.exports = {
+export {
   ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS, JOB_STEPS, STEP_YAML,
-  defineActions, toYaml, createActions, DEFAULT_ACTIONS: DEFAULT, ACTION_TRIGGER_YAML: TRIGGER_YAML, DEFAULT_CRON,
+  defineActions, toYaml, createActions, DEFAULT as DEFAULT_ACTIONS, TRIGGER_YAML as ACTION_TRIGGER_YAML, DEFAULT_CRON,
 };

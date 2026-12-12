@@ -1,5 +1,3 @@
-"use strict";
-
 function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, onClose, onChange, onDispatch }) {
   let id = null, selected = null, returnFocus = null, previous = [];
   const count = h("p", { class: "ccity-wf-meta" });
@@ -92,4 +90,4 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
   return api;
 }
 
-module.exports = { createQueueTable };
+export { createQueueTable };

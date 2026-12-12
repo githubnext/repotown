@@ -7,11 +7,9 @@
 //   { op: "delete", key, rev? }         remove a row (idempotent)
 //   { op: "emit", type, detail? }       queue a world event on the server once the transaction commits
 // rev is an optional compare-and-set precondition on the row's committed revision (0: the row must not exist).
-"use strict";
-
-const { fail, isObject } = require("../util.js");
-const { normalize } = require("../model.js");
-const { Code, CityError } = require("./rpc.js");
+import { fail, isObject } from "../util.js";
+import { normalize } from "../model.js";
+import { Code, CityError } from "./rpc.js";
 
 const COLLECTIONS = ["features", "issues", "pulls", "runs", "agents", "dependencies", "memories", "queues", "people", "flows"];
 const SINGLETONS = ["repo", "branch", "events"];
@@ -159,4 +157,4 @@ function diffOps(rows, data) {
   return ops;
 }
 
-module.exports = { COLLECTION, SINGLETONS, keyOf, parseKey, rowsOf, splitRows, dataOf, applyOps, overlay, diffOps, mergePatch, same, clone };
+export { COLLECTION, SINGLETONS, keyOf, parseKey, rowsOf, splitRows, dataOf, applyOps, overlay, diffOps, mergePatch, same, clone };

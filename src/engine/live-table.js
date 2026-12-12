@@ -4,9 +4,7 @@
 // writes the changed blocks back, and Propose sends the new text to GitHub as a pull request (see real.mjs,
 // workflow.edit). Stations that the file's blocks cannot fill (an Actions workflow's jobs, steps, needs and runner,
 // the recipe book) are left out.
-"use strict";
-
-const { parseSource, checkSource, renderSource } = require("./source.js");
+import { parseSource, checkSource, renderSource } from "./source.js";
 
 // The stations each table keeps when it edits a real file.
 const LIVE_STATIONS = { agent: ["craft", "engine", "network", "permissions", "settings", "search", "md"], run: ["triggers", "permissions", "search", "yaml"] };
@@ -58,16 +56,16 @@ function liveProfile(base, drafts, ctx) {
     recipes: [],
     home: stations[0].id,
     spec: e => drafts.spec(e.id),
-    set: (world, id, spec) => drafts.set(id, spec),
+    set: (_world, id, spec) => drafts.set(id, spec),
     // Credit budgets belong to the simulation, so the Settings anvil hides them.
     status: (world, id) => ({ ...base.status(world, id), maxAic: null, maxDailyAic: null }),
     counts: (spec, s, job) => (base.kind === "run" ? { triggers: spec.on.length, permissions: spec.permissions.length } : base.counts(spec, s, job)),
     result: (e, s, line) => { const r = base.result(e, s, line); return base.kind === "agent" && !r.running ? { ...r, title: "Run it on GitHub, as the default branch has it" } : r; },
-    dispatch(world, e) { ctx.run(e); return { ok: true, note: "" }; },
+    dispatch(_world, e) { ctx.run(e); return { ok: true, note: "" }; },
     statusText: (e, s) => (drafts.dirty(e.id) ? `Changed ${drafts.get(e.id).path}: Propose opens a pull request with it` : `${drafts.get(e.id).path} as on GitHub \u00B7 ${base.statusText(e, s)}`),
     exporter: { text: e => drafts.text(e.id), copy: "Copy file", title: "Copy the workflow file with your changes", what: "workflow file", kept: e => drafts.kept(e.id) },
     save: { label: "Propose", title: "Open a pull request on GitHub with your changes to the workflow file", dirty: e => drafts.dirty(e.id), run: e => ctx.save(e) },
   };
 }
 
-module.exports = { createDrafts, liveProfile, LIVE_STATIONS };
+export { createDrafts, liveProfile, LIVE_STATIONS };

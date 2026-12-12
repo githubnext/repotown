@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-
-const C = createRequire(import.meta.url)("../public/engine/city.js");
-const require = createRequire(import.meta.url);
-const { ARCHITECTURES, architectureOf } = require("../src/engine/architecture.js");
-const { STRUCTURES, EFFECTS, feederRoute } = require("../src/engine/render/buildings.js");
-const { buffer, STRIDE } = require("../src/engine/render/mesh.js");
-const { LOT_SCENES, lotSceneOf, drawFreeLot } = require("../src/engine/render/lots.js");
-const { signOf } = require("../src/engine/render/atlas.js");
-const { heightOf } = require("../src/engine/layout.js");
+import C from "../public/engine/city.js";
+import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
+import { STRUCTURES, EFFECTS, feederRoute } from "../src/engine/render/buildings.js";
+import { buffer, STRIDE } from "../src/engine/render/mesh.js";
+import { LOT_SCENES, lotSceneOf, drawFreeLot } from "../src/engine/render/lots.js";
+import { signOf } from "../src/engine/render/atlas.js";
+import { heightOf } from "../src/engine/layout.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -323,8 +320,8 @@ test("layout is deterministic, never overlaps and grows each district toward its
 
 test("layout keeps surviving buildings in place and refills their district first", () => {
   const before = C.layout(C.normalize(state()));
-  const next = state();
-  next.issues = next.issues.filter(issue => issue.id !== "i2").concat([{ id: "i9" }]);
+  const data = state();
+  const next = { ...data, issues: [...data.issues.filter(issue => issue.id !== "i2"), { id: "i9" }] };
   const after = C.layout(C.normalize(next), before);
   for (const [id, lot] of before.lots) if (id !== "i2") assert.deepEqual(after.lots.get(id), lot, id);
   assert.equal(after.lots.has("i2"), false);

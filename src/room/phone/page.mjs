@@ -17,7 +17,7 @@ export const HTML = `<!doctype html>
 <body>
 <main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
 <noscript><p>This page needs JavaScript to join the room.</p></noscript>
-<script src="/phone.js"></script>
+<script type="module" src="/phone.js"></script>
 </body>
 </html>
 `;
@@ -379,4 +379,4 @@ function phone() {
 }
 
 
-export const JS = `"use strict";\n(${phone})();\n${roomTransport}\n`;
+export const JS = `(${phone})();\n${roomTransport}\n`;

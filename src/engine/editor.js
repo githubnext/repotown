@@ -7,10 +7,8 @@
 // swap it, click the inventory to put it back; shift-click quick-moves; drag and drop works too.
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
 // their own table (see actions-table.js) with the same hand, drag and drop, search and keyboard.
-"use strict";
-
-const { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES } = require("./catalog.js");
-const { toMarkdown } = require("./workflow.js");
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES } from "./catalog.js";
+import { toMarkdown } from "./workflow.js";
 
 const GRID = 9;
 // Ingredients that shape the agent's body rather than its tools; richer ones (RAG, skills...) join here later.
@@ -81,7 +79,7 @@ const AGENT = {
   set: (world, id, spec) => world.setWorkflow(id, spec),
   status: (world, id) => world.workflowStatus(id),
   lore: (key, about, st) => (key.startsWith("in:") ? "the prompt below the frontmatter" : `${about} \u00B7 ${st.title} tab`),
-  needNote: (key, prefix) => (prefix === "in" ? "Every workflow has a prompt: move it to another slot, or edit it below the grid"
+  needNote: (_key, prefix) => (prefix === "in" ? "Every workflow has a prompt: move it to another slot, or edit it below the grid"
     : `Every workflow needs an ${GROUPS[prefix][0]}: block: pick another one from the inventory to swap it`),
   meta: (a, keyed) => [a.farm ? "Farm \u00B7 " : "Agent factory \u00B7 ", keyed(`engine: ${a.engine}`), ` \u00B7 ${a.state}`],
   metaTitle: a => ENGINE_NAMES[a.engine],
@@ -599,4 +597,4 @@ function createEditor(env, profile = AGENT) {
   return api;
 }
 
-module.exports = { createEditor, AGENT, INGREDIENTS, RECIPES, cleanError };
+export { createEditor, AGENT, INGREDIENTS, RECIPES, cleanError };

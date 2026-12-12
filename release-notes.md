@@ -8,6 +8,19 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+### Native JavaScript modules and built-in games
+
+Replace classic script tags with `<script type="module" src="start.js"></script>`.
+In `start.js`, use `import RepoTown from "./engine/city.js"` instead of a
+global. In Node, replace `require` with `import RepoTown from "./public/engine/city.js"`.
+Serve the entire `engine/` directory over HTTP or HTTPS, including `modules/`
+and `assets/`. `spawn()` now starts a module worker.
+
+`RepoTown.registerGame`, custom game files and custom systems have been
+removed. Choose `town`, `stroll`, `greet` or `build` and use `cast` or
+`defaultScript` to assign [built-in NPC scripts](city.md#games-and-npc-scripts).
+Fixture games load only in the test suite.
+
 ### Runtime commands
 
 Upgrade to Node.js 24 or newer. In both built source checkouts and unpacked
@@ -31,8 +44,8 @@ Git checkouts and source archives no longer include `engine/city.js`.
 Use `npm start` or run `node scripts/build.mjs` before `node src/runtime/serve.mjs`
 or direct tests. Engine modules moved to `src/engine/`, tests to `test/`,
 and the history CLI to `src/server/history.mjs`. Serve `public/` as the web root, including
-`public/engine/city.js` and `public/examples/`. Runtime release archives
-include the built script and need no install or build.
+`public/engine/` and `public/examples/`. Runtime release archives
+include the built modules and need no install or build.
 
 ### Hosted authentication
 

@@ -71,11 +71,13 @@ desktop browser. See [Shared multiplayer](city.md#shared-multiplayer).
 presenter URL, click the joined count and share only the join QR or code.
 Phones can join as `mona` or `ducky` without GitHub access. See [Rooms](room.md).
 
-To embed the game, serve `public/` as the web root and load `engine/city.js`
-in a page with a sized container.
+To embed the game, serve `public/` as the web root, including `engine/modules/`
+and `engine/assets/`. Use a [module script](city.md#loading) and a sized container.
 If the host already has a room, pass it directly:
 
 ```js
+import RepoTown from "./engine/city.js";
+
 const game = RepoTown.mount(container, {
   data: RepoTown.emptyCity(),
   room: window.RepoTownRoom,

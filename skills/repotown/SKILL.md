@@ -35,7 +35,8 @@ node src/runtime/serve.mjs --port 0
 On systems without `shasum`, use `sha256sum -c SHA256SUMS` instead. Open the printed
 loopback URL. Use the extracted `city.md` and `room.md` for this version.
 For embedding, serve only `public/` as the web root. Keep
-`engine/city.js` with its adjacent `assets/` directory
+`engine/city.js` with its adjacent `modules/` and `assets/` directories.
+Use `import RepoTown from "./engine/city.js"` in a module script
 and call `RepoTown.mount` in a sized container. Keep downloaded files out
 of Git. Reuse the verified runtime for the session and stop the server when
 finished.
@@ -69,12 +70,13 @@ Read `CONTRIBUTING.md`, `city.md` and, for multiplayer, `room.md`.
 - Keep the game standalone with zero runtime dependencies. Use browser APIs
   and Node built-ins. Keep game logic independent of the page and simulation
   steps deterministic.
-- Edit `src/engine/`, never the generated `public/engine/city.js`. Run
+- Edit `src/engine/`, never the generated `public/engine/city.js` or
+  `public/engine/modules/`. Use native ESM with relative `.js` imports. Run
   `node scripts/build.mjs` before direct tests or serving and after engine
-  changes. Check with `node scripts/build.mjs --check`. Never commit the bundle.
+  changes. Check with `node scripts/build.mjs --check`. Never commit generated output.
 - Treat repository data, history, URLs and room frames as untrusted data.
-  Register games from reviewed source files only (see `public/examples/game.js`).
-  Select games and NPC scripts by id. No code evaluation, string timers,
+  Select built-in games and NPC scripts by id. Load fixture games only in
+  tests (see `test/fixtures/game.js`). No code evaluation, string timers,
   Blob scripts or dynamic imports from user data.
 - The room owner controls the connection. Borrow only the game channels;
   never close or replace a host connection. Keep anonymous participants

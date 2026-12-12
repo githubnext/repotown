@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-
-const require = createRequire(import.meta.url);
-const { parseSource, renderSource } = require("../src/engine/source.js");
-const { createDrafts, liveProfile } = require("../src/engine/live-table.js");
-const { AGENT } = require("../src/engine/editor.js");
-const { ACTIONS } = require("../src/engine/actions-table.js");
-const { toMarkdown } = require("../src/engine/workflow.js");
-const { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS } = require("../src/engine/catalog.js");
+import { parseSource, renderSource } from "../src/engine/source.js";
+import { createDrafts, liveProfile } from "../src/engine/live-table.js";
+import { AGENT } from "../src/engine/editor.js";
+import { ACTIONS } from "../src/engine/actions-table.js";
+import { toMarkdown } from "../src/engine/workflow.js";
+import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS } from "../src/engine/catalog.js";
 
 const AGENTIC = `---
 # Triage new issues
@@ -53,7 +50,7 @@ Label the issue.
 test("parseSource reads the repo-memory branch-name and keeps it as written", () => {
   const p = parseSource("---\ntools:\n  repo-memory:\n    branch-name: memory/triage\n  edit:\n---\nHi\n", "agent");
   assert.equal(p.spec.memoryBranch, "memory/triage");
-  assert.match(renderSource(p, { ...p.spec, tools: ["repo-memory"] }), /  repo-memory:\n    branch-name: memory\/triage\n---/);
+  assert.match(renderSource(p, { ...p.spec, tools: ["repo-memory"] }), / {2}repo-memory:\n {4}branch-name: memory\/triage\n---/);
   assert.throws(() => renderSource(p, { ...p.spec, memoryBranch: "memory/other" }), /kept as written/);
   assert.equal(parseSource("---\ntools:\n  repo-memory:\n---\n", "agent").spec.memoryBranch, "");
 });
@@ -195,7 +192,7 @@ for (const [name, text] of [
 ]) {
   test(`tile edits preserve ${name}`, () => {
     const eol = text.includes("\r\n") ? "\r\n" : "\n";
-    edit(text, { tools: ["github", "bash"] }, text.replace(/(^  github:\r?\n(?:  future: true\r?\n)?)/m, `$1  bash:${eol}`));
+    edit(text, { tools: ["github", "bash"] }, text.replace(/(^ {2}github:\r?\n(?: {2}future: true\r?\n)?)/m, `$1  bash:${eol}`));
   });
 }
 
@@ -205,7 +202,7 @@ test("prompt-only edits preserve the exact frontmatter, including mixed endings 
   edit("Just markdown\n", { tools: ["bash"] }, "---\ntools:\n  bash:\n---\nJust markdown\n");
 });
 
-for (const [name, yaml, field, change] of [
+for (const [name, yaml, field, change] of /** @type {const} */ ([
   ["flow map trigger", "on: {issues: {types: [opened]}}", "reaction", "eyes"],
   ["list trigger", "on:\n  - issues\n  - custom", "stopAfter", "+1d"],
   ["aliased trigger", "on: *events", "reaction", "eyes"],
@@ -218,7 +215,7 @@ for (const [name, yaml, field, change] of [
   ["structured imports", "imports:\n  - path: shared/example.md\n    inputs: {}", "imports", ["b.md"]],
   ["custom reaction", "on:\n  issues:\n  reaction: future", "reaction", "eyes"],
   ["complex allowed list", "network:\n  allowed: [defaults, {custom: true}]", "network", ["node"]],
-]) {
+])) {
   test(`${name} stays opaque without blocking independent edits`, () => {
     const text = `---\n${yaml}\n---\nBefore`;
     const p = parseSource(text, "agent");

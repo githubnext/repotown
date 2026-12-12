@@ -1,10 +1,8 @@
 // Floor health: the quality of a pull request, 0 (crumbling) to 100 (sound). Every floor producer, an agent engine or a
 // developer mascot, draws the health of the floors it builds from its own distribution: a normal around its mean
 // with its spread, clamped to 5..100. Games may retune producers with the quality option (data only).
-"use strict";
-
-const { fail, isObject } = require("./util.js");
-const { ENGINES, AVATARS } = require("./catalog.js");
+import { fail, isObject } from "./util.js";
+import { ENGINES, AVATARS } from "./catalog.js";
 
 const PRODUCERS = [...ENGINES, ...AVATARS];
 // Illustrative defaults, not measurements: steady producers have a small spread, experimental ones a wide one.
@@ -44,4 +42,4 @@ function sampleHealth(table, producer, rng) {
   return Math.round(Math.min(100, Math.max(5, q.mean + q.spread * n)));
 }
 
-module.exports = { PRODUCERS, QUALITY, SHODDY, defineQuality, sampleHealth };
+export { PRODUCERS, QUALITY, SHODDY, defineQuality, sampleHealth };

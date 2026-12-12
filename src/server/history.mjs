@@ -13,15 +13,12 @@
 // agents who sit on the issue their pull request closes, or stand by the pull request, while the task is active.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { resolveRepo } from "./repo.mjs";
-
-const require = createRequire(import.meta.url);
-const { rowsOf, diffOps } = require("../engine/net/store.js");
-const { definePlaylist, FORMAT, VERSION, MAX_FRAMES } = require("../engine/playlist.js");
+import { rowsOf, diffOps } from "../engine/net/store.js";
+import { definePlaylist, FORMAT, VERSION, MAX_FRAMES } from "../engine/playlist.js";
 
 export const BUCKETS = ["auto", "event", "day", "week", "month"];
 const TICKER = 8, VISITS = 4, TITLE = 120;
@@ -340,6 +337,10 @@ or RepoTown.mount(container, { playlist }). Run it from the root of a full clone
   --out FILE            Write the playlist here (default stdout)
 `;
 
+/**
+ * @param {string[]} [argv]
+ * @param {{log?: (text: string) => void, write?: (text: string) => void}} [output]
+ */
 export function main(argv = process.argv.slice(2), { log = s => process.stderr.write(s), write = s => process.stdout.write(s) } = {}) {
   const { values } = parseArgs({
     args: argv,

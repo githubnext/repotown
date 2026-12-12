@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { build, OUT } from "../scripts/build.mjs";
-
-const require = createRequire(import.meta.url);
-const C = require("../public/engine/city.js");
-// Engine-internal: compiles a game definition. Script runtime tests use it; the public API takes game ids and game files.
-const W = require("../src/engine/world.js");
+import { build } from "../scripts/build.mjs";
+import C from "../public/engine/city.js";
+import * as D from "../src/engine/debug.js";
+import * as I from "../src/engine/issues.js";
+import * as L from "../src/engine/layout.js";
+import * as P from "../src/engine/picker.js";
+import { STRUCTURES } from "../src/engine/render/buildings.js";
+import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/engine",
@@ -19,14 +20,34 @@ const state = (extra = {}) => ({
 });
 const run = (world, seconds) => { for (let i = 0; i < Math.round(seconds * 30); i++) world.step(); return world; };
 
-test("public/engine/city.js is the fresh bundle of src/engine/", () => {
-  assert.equal(readFileSync(OUT, "utf8"), build(), "run node scripts/build.mjs");
+// Mirror the diagnostic page's import map for one isolated world, never the production module graph.
+async function loadFixture() {
+  const url = new URL("../src/engine/world.js?fixture", import.meta.url).href;
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL === url && specifier === "./games.js") return next(new URL("./fixtures/game.js", import.meta.url).href);
+      return next(specifier);
+    },
+  });
+  try {
+    /** @type {typeof import("../src/engine/world.js")} */
+    const fixture = await import(url);
+    return fixture;
+  } finally {
+    hooks.deregister();
+  }
+}
+
+const fixture = await loadFixture();
+
+test("the public ESM entry and modules are up to date", () => {
+  build({ check: true });
 });
 
 test("work queues transfer selected crates to agent factories only on accepted dispatch", () => {
-  const data = state({ agents: [{ id: "triage", engine: "copilot" }],
+  const data = { ...state(), agents: [{ id: "triage", engine: "copilot" }],
     queues: [{ id: "inbox", agent: "triage", items: [{ id: "a", target: "i1" }, { id: "b", target: "i2" }] },
-      { id: "later", items: [{ id: "a" }] }] });
+      { id: "later", items: [{ id: "a" }] }] };
   const world = C.createWorld(data, { map: { grid: "qH" } });
   const pool = () => world.model.byId.get("inbox");
   const lot = world.plan.lots.get("inbox");
@@ -88,57 +109,24 @@ test("worlds step deterministically from a seed", () => {
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
 });
 
-test("generator and hook scripts walk, talk, wait for events and react to data changes", () => {
-  const log = [];
-  const game = W.compileGame({
-    seed: 1,
-    scripts: {
-      *courier(npc, api) {
-        api.place("branch");
-        const arrived = yield api.walkTo("p1");
-        api.say(`arrived ${arrived}`);
-        const event = yield api.waitFor("bell", e => e.loud);
-        npc.memory.rang = event.loud;
-        api.emit("done", { lot: npc.lot });
-      },
-      watcher: {
-        init(npc, api) { api.place("i1"); },
-        on: { "entity:changed": (npc, e) => log.push(`${e.id}:${e.changed.join()}:${e.previous.state}`) },
-      },
-    },
-  });
-  const world = W.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "courier" }, { id: "d", avatar: "ducky", script: "watcher" }] }), game);
-  const events = [];
-  world.on("*", e => events.push(e.type === "npc:said" ? `said ${e.text}` : e.type));
-  const m = world.npc("m");
-  assert.equal(m.walking, true);
-  run(world, 20);
-  assert.equal(m.lot, "p1");
-  assert.equal(m.walking, false);
-  assert.equal(m.speech, null, "speech expires");
-  assert.ok(events.indexOf("npc:arrived") < events.indexOf("said arrived true"));
-  world.emit("bell", { loud: false });
-  run(world, 0.2);
-  assert.equal(m.memory.rang, undefined);
-  world.emit("bell", { loud: true });
-  run(world, 0.2);
-  assert.equal(m.memory.rang, true);
-  assert.ok(events.includes("done"));
-  world.update(state({ pulls: [{ id: "p1", state: "merged", size: 200 }], people: [{ id: "m", avatar: "mona", script: "courier" }, { id: "d", avatar: "ducky", script: "watcher" }] }));
-  run(world, 0.1);
-  assert.deepEqual(log, ["p1:state:open"]);
-  assert.equal(world.npc("d").script, "watcher");
+test("built-in scripts react to events and data changes", () => {
+  const world = C.createWorld(state(), { game: "greet", cast: { d: "reviewer" } });
+  world.emit("wave", { client: "Mona" });
+  world.update(state({ pulls: [{ id: "p1", state: "merged", size: 200 }] }));
+  world.step();
+  assert.equal(world.npc("m").speech.text, "hi Mona");
+  assert.equal(world.npc("d").speech.text, "Shipped!");
+  run(world, 3);
+  assert.equal(world.npc("m").speech, null, "speech expires");
 });
 
 test("a failing script stops only its NPC and is reported", () => {
-  const world = W.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "boom" }, { id: "d", avatar: "ducky" }] }), W.compileGame({
-    scripts: { *boom(npc, api) { yield api.wait(0.1); throw new Error("kaboom"); } },
-  }));
+  const world = fixture.createWorld(state(), { game: "fixture", cast: { m: "clumsy" } });
   const errors = [];
   world.on("npc:error", e => errors.push(e));
   run(world, 3);
-  assert.match(world.npc("m").error, /kaboom/);
-  assert.deepEqual(errors.map(e => [e.id, e.script]), [["m", "boom"]]);
+  assert.equal(world.npc("m").error, "dropped the build");
+  assert.deepEqual(errors.map(e => [e.id, e.script]), [["m", "clumsy"]]);
   assert.equal(world.errors.length, 1);
   assert.equal(world.npc("d").error, null);
   assert.ok(world.npcs.length === 2);
@@ -146,7 +134,6 @@ test("a failing script stops only its NPC and is reported", () => {
 
 test("games and people validate script names", () => {
   assert.throws(() => C.defineGame({ defaultScript: "nope" }), /game.defaultScript "nope" is not defined/);
-  assert.throws(() => W.compileGame({ scripts: { "bad name": function* () {} } }), /must be an identifier/);
   assert.throws(() => C.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "nope" }] })), /person m script "nope" is not defined/);
   const world = C.createWorld(state());
   assert.throws(() => world.update(state({ people: [{ id: "m", avatar: "mona", script: "nope" }] })), /person m script "nope" is not defined/);
@@ -157,8 +144,10 @@ test("games and people validate script names", () => {
 });
 
 test("games are picked by id; game options never carry game code", () => {
-  assert.deepEqual(C.games.slice(0, 3), ["town", "stroll", "greet"]);
-  assert.equal(C.compileGame, undefined, "the engine-internal compiler is not public");
+  assert.deepEqual(C.games, ["town", "stroll", "greet", "build"]);
+  assert.ok(!("registerGame" in C));
+  assert.throws(() => C.defineGame("fixture"), /not a defined game/);
+  assert.throws(() => C.defineGame({ defaultScript: "clumsy" }), /not defined/);
   const town = C.createWorld(state());
   assert.equal(town.game.id, "town");
   assert.deepEqual(town.npcs.map(n => n.script), ["patrol", "patrol"]);
@@ -169,7 +158,9 @@ test("games are picked by id; game options never carry game code", () => {
     [{ scripts: { *mine() {} } }, /game.scripts is not supported: RepoTown never runs game code/],
     [{ systems: [() => {}] }, /game.systems is not supported/],
     ["https://example.com/game.js", /is not a defined game/],
-    [{ game: "nope" }, /"nope" is not a defined game \(town, stroll, greet.*\); load its game file first/],
+    [{ game: "nope" }, /"nope" is not a defined game \(town, stroll, greet, build\)/],
+    ["toString", /not a defined game/],
+    [{ file: "game.js" }, /file is not a game option/],
     [{ cast: { m: () => {} } }, /game.cast.m script/],
     [{ defaultScript: function* () {} }, /game.defaultScript/],
     [{ onTick() {} }, /game.onTick is not a game option/],
@@ -181,38 +172,6 @@ test("games are picked by id; game options never carry game code", () => {
   assert.throws(() => { game.scripts.set = () => {}; }, TypeError);
   assert.equal(game.scripts.has("toString"), false);
   assert.equal(Object.isFrozen(game.cast), true);
-});
-
-test("a game file registers a new game, and only a file can", () => {
-  // The example game file is a classic script that calls RepoTown.registerGame.
-  globalThis.RepoTown = C;
-  try { require("../public/examples/game.js"); } finally { delete globalThis.RepoTown; }
-  assert.ok(C.games.includes("standup"));
-  const data = state({ pulls: [{ id: "p1", state: "open" }, { id: "p2", state: "open" }] });
-  const world = C.createWorld(data, { game: "standup", cast: { d: "idle" } });
-  assert.deepEqual(world.npcs.map(n => n.script), ["attendee", "idle"]);
-  let said = null;
-  for (let i = 0; i < 2000 && !said; i++) { world.advance(1 / 30); said = world.snapshot().npcs[0].speech; }
-  assert.equal(said, "2 open pull requests");
-  assert.equal(world.game.id, "standup");
-  assert.throws(() => C.registerGame("standup", {}), /game "standup" is already defined/);
-  assert.throws(() => C.registerGame("town", {}), /already defined/);
-  assert.throws(() => C.registerGame("bad id", {}), /identifier/);
-  assert.throws(() => C.registerGame("odd", { onTick() {} }), /onTick is not a game definition field/);
-  assert.throws(() => C.registerGame("odd", { scripts: { *x() {} }, defaultScript: "nope" }), /defaultScript "nope"/);
-  assert.equal(C.games.includes("odd"), false, "a refused game is not registered");
-  // A page registers only from a file loaded with <script src>: not inline scripts, the console, blob: or data:.
-  const page = src => { globalThis.document = { currentScript: src == null ? null : { src } }; };
-  try {
-    for (const src of [null, "", "blob:https://example.com/1", "data:text/javascript,1"]) {
-      page(src);
-      assert.throws(() => C.registerGame("sneaky", { scripts: { *x() {} } }), /must run at the top level of a game file/, String(src));
-    }
-    page("https://example.com/town/games/relay.js");
-    C.registerGame("relay", { defaultScript: "idle" });
-  } finally { delete globalThis.document; }
-  assert.equal(C.defineGame("relay").file, "https://example.com/town/games/relay.js");
-  assert.equal(C.defineGame("town").file, null);
 });
 
 const linked = () => ({
@@ -284,12 +243,30 @@ test("map pins reserve blocks for the GitHub items they name", () => {
   assert.throws(() => C.defineMap({ grid: "H", pins: { 1: ["#1", "#2", "#3", "#4", "#5"] } }), /must name 1 to 4 references/);
 });
 
-test("scripts address buildings by GitHub reference", () => {
-  const world = W.createWorld(linked(), W.compileGame({ scripts: { *go(npc, api) { api.place("#12"); npc.memory.got = api.get("#13").id; yield api.walkTo("octo-org/docs#7"); api.say("there"); } }, defaultScript: "go" }));
-  assert.equal(world.npc("m").memory.got, "p1");
+test("fixture scripts resolve GitHub references, wait for events and react to changes", () => {
+  const data = linked();
+  data.people.push({ id: "d", avatar: "ducky", visits: [] });
+  const world = fixture.createWorld(data, { game: "fixture", cast: { m: "courier", d: "watcher" } });
+  const events = [];
+  world.on("*", e => events.push(e.type === "npc:said" ? `said ${e.text}` : e.type));
+  const m = world.npc("m");
+  assert.equal(m.memory.got, "p1");
+  assert.equal(m.walking, true);
   run(world, 30);
-  assert.equal(world.npc("m").lot, "i2");
-  assert.equal(world.resolve("#13").id, "p1");
+  assert.equal(m.lot, "i2");
+  assert.equal(m.walking, false);
+  assert.equal(m.speech, null);
+  assert.ok(events.includes("npc:arrived") && events.indexOf("npc:arrived") < events.indexOf("said arrived true"));
+  world.emit("bell", { loud: false });
+  run(world, 0.2);
+  assert.equal(m.memory.rang, undefined);
+  world.emit("bell", { loud: true });
+  run(world, 0.2);
+  assert.equal(m.memory.rang, true);
+  assert.ok(events.includes("done"));
+  world.update({ ...data, pulls: [{ ...data.pulls[0], state: "merged" }, data.pulls[1]] });
+  world.step();
+  assert.deepEqual(world.npc("d").memory.change, ["p1", ["state"], "open"]);
 });
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
@@ -304,10 +281,10 @@ test("workflows validate their trigger, tools and safe outputs and export gh-aw 
   assert.throws(() => C.defineWorkflow({ tools: "bash" }), /tools/);
   const model = C.normalize(state({ agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: wf }] }));
   const md = C.toMarkdown(model.byId.get("triage"));
-  assert.match(md, /^---\non:\n  issues:\n    types: \[opened\]\n/);
+  assert.match(md, /^---\non:\n {2}issues:\n {4}types: \[opened\]\n/);
   assert.match(md, /engine: copilot\n/);
-  assert.match(md, /tools:\n  github:\n/);
-  assert.match(md, /safe-outputs:\n  add-labels:\n  add-comment:\n---\n/);
+  assert.match(md, /tools:\n {2}github:\n/);
+  assert.match(md, /safe-outputs:\n {2}add-labels:\n {2}add-comment:\n---\n/);
   assert.match(md, /# Issue triage\n\nTriage it\.\n$/);
   // toState round-trips a normalized model.
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("triage").workflow, wf);
@@ -328,10 +305,10 @@ test("Actions workflows validate jobs, steps and needs and export GitHub Actions
   assert.throws(() => C.defineActions({ cron: "daily" }), /cron/);
   const model = C.normalize(state({ runs: [{ id: "r1", status: "success", workflow: wf }] }));
   const yaml = C.toYaml(model.byId.get("r1"), "main");
-  assert.match(yaml, /on:\n  push:\n    branches: \[main\]\n  schedule:\n    - cron: "0 6 \* \* \*"\n/);
-  assert.match(yaml, /permissions:\n  contents: write\n/);
-  assert.match(yaml, /concurrency:\n  group: "ci"\n  cancel-in-progress: true\n/);
-  assert.match(yaml, /  test:\n    needs: \[build\]\n    runs-on: ubuntu-latest\n/);
+  assert.match(yaml, /on:\n {2}push:\n {4}branches: \[main\]\n {2}schedule:\n {4}- cron: "0 6 \* \* \*"\n/);
+  assert.match(yaml, /permissions:\n {2}contents: write\n/);
+  assert.match(yaml, /concurrency:\n {2}group: "ci"\n {2}cancel-in-progress: true\n/);
+  assert.match(yaml, / {2}test:\n {4}needs: \[build\]\n {4}runs-on: ubuntu-latest\n/);
   assert.match(yaml, /- uses: actions\/checkout@v4\n/);
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("r1").workflow, wf, "toState round-trips a crafted workflow");
   assert.equal(C.toState(C.normalize(state())).runs[0].workflow, undefined, "the default workflow stays out of the state");
@@ -393,8 +370,8 @@ test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permi
   const model = C.normalize(state({ agents: [{ id: "plan", name: "Plan It!", engine: "copilot", workflow: wf }] }));
   assert.equal(model.byId.get("plan").engine, "claude", "the workflow's engine: picks the agent's engine");
   const md = C.toMarkdown(model.byId.get("plan"));
-  assert.match(md, /^---\non:\n  slash_command:\n    name: plan-it\n  reaction: "eyes"\n  stop-after: "\+30d"\npermissions:\n  issues: read\n  contents: read\nengine: claude\ntimeout-minutes: 15\n/);
-  assert.match(md, /network:\n  allowed:\n    - defaults\n    - python\nimports:\n  - shared\/mcp\/tavily\.md\n  - githubnext\/agentics\/shared\/a\.md@v1\ntools:\n  playwright:\nsafe-outputs:\n  create-discussion:\n  noop:\n---/);
+  assert.match(md, /^---\non:\n {2}slash_command:\n {4}name: plan-it\n {2}reaction: "eyes"\n {2}stop-after: "\+30d"\npermissions:\n {2}issues: read\n {2}contents: read\nengine: claude\ntimeout-minutes: 15\n/);
+  assert.match(md, /network:\n {2}allowed:\n {4}- defaults\n {4}- python\nimports:\n {2}- shared\/mcp\/tavily\.md\n {2}- githubnext\/agentics\/shared\/a\.md@v1\ntools:\n {2}playwright:\nsafe-outputs:\n {2}create-discussion:\n {2}noop:\n---/);
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("plan").workflow, wf);
 });
 
@@ -430,7 +407,7 @@ test("safe outputs travel as separate NPC cargo before becoming buildings or wai
   const [issue, pr, work] = couriers.map(n => n.carrying.item);
   const lot = world.plan.lots.get(issue.id);
   assert.ok(lot);
-  assert.equal(require("../src/engine/layout.js").lotAt(world.plan, lot.x, lot.z), null);
+  assert.equal(L.lotAt(world.plan, lot.x, lot.z), null);
   assert.equal(world.model.byId.has(issue.id), false);
   assert.equal(world.model.byId.has(pr.id), false);
   assert.equal(world.model.byId.get("q").count, 0);
@@ -587,7 +564,7 @@ test("each repo-memory branch is a data center that successful runs commit notes
   assert.deepEqual([notes.state, notes.files.map(f => f.path)], ["stored", ["docs.md"]]);
   assert.match(notes.files[0].content, /^# Docs\n- repository: no safe outputs\n$/);
   assert.equal(C.normalize(C.toState(world.model)).byId.get("memory/default").files[0].content, notes.files[0].content, "notes round-trip");
-  assert.match(C.toMarkdown(world.model.byId.get("triage")), /tools:\n  repo-memory:\n    branch-name: memory\/triage\n/);
+  assert.match(C.toMarkdown(world.model.byId.get("triage")), /tools:\n {2}repo-memory:\n {4}branch-name: memory\/triage\n/);
 });
 
 test("the AI Credits cost model matches the gh-aw run distribution", () => {
@@ -904,7 +881,6 @@ test("people edit issues: title, labels, assignee, about and state change in pla
 });
 
 test("players build on free lots in any district: lotAt finds them, and new issues and factories take the chosen lot", () => {
-  const L = require("../src/engine/layout.js");
   const world = C.createWorld(state(), { seed: 1, economy: false }), plan = world.plan;
   const issues = [...plan.blocks.values()].find(b => b.kind === "issue");
   const slot = issues.slots.indexOf(null), x = L.PITCH * issues.bx + (slot % 2) - 0.5, z = L.PITCH * issues.bz + (slot >> 1) - 0.5;
@@ -942,7 +918,6 @@ test("players build on free lots in any district: lotAt finds them, and new issu
 });
 
 test("an issue is a low zoned plot: its Octicon on the ground, stakes while open, cones and a trailer once assigned", () => {
-  const { STRUCTURES } = require("../src/engine/render/buildings.js"), { buffer, STRIDE } = require("../src/engine/render/mesh.js");
   const rgb = [0.5, 0.5, 0.5], T = Object.fromEntries(["road", "fg", "bg", "park", "building", "roof", "open", "done", "warn"].map(k => [k, rgb]));
   const draw = e => {
     const g = buffer(); STRUCTURES.issue({ T, solid: g, c: (col, a = 1, glow = 0) => [...col, a, glow] }, e, { x: 0, z: 0 }, 0);
@@ -955,7 +930,6 @@ test("an issue is a low zoned plot: its Octicon on the ground, stakes while open
 });
 
 test("the issue tool prefills a permit from its target and links GitHub's new issue page", () => {
-  const I = require("../src/engine/issues.js");
   const model = C.normalize(state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
     agents: [{ id: "a", name: "Docs", engine: "claude" }] }));
   assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", labels: ["bug"], assignee: "", about: "r1" });
@@ -1028,7 +1002,6 @@ test("openSaved keeps every repository's city in one IndexedDB database per depl
 });
 
 test("a synthetic city round-trips through its save: state, lots and the player's chosen lots", async () => {
-  const P = require("../src/engine/picker.js");
   const empty = C.emptyCity();
   assert.equal(empty.name, "synthetic/empty");
   assert.equal(C.normalize(empty).entities.filter(e => e.kind !== "hall").length, 0, "the empty city has nothing but the town hall");
@@ -1104,7 +1077,7 @@ test("fromRest maps an anonymous REST poll to city data without logins", () => {
 test("the preview host defaults the City client unless the game specifies a host", t => {
   const previous = globalThis.document;
   t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
-  globalThis.document = { querySelector: selector => selector === 'meta[name="repotown-city-host"]' ? { content: "https://git.example.org" } : null };
+  Object.assign(globalThis, { document: { querySelector: selector => selector === 'meta[name="repotown-city-host"]' ? { content: "https://git.example.org" } : null } });
   assert.equal(C.publicRepo("https://git.example.org/octo/pub").url, "https://git.example.org/octo/pub");
   assert.equal(C.publicRepo("octo/pub", { host: "https://github.com" }).url, "https://github.com/octo/pub");
 });
@@ -1157,7 +1130,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   const client = C.publicRepo("octo/pub", { fetch, store, now, timer });
   assert.equal(client.mode, "read");
   assert.equal(client.anonymous, true);
-  await assert.rejects(client.act({ type: "merge", id: "pull-4" }), /read only/);
+  await assert.rejects(client.act(), /read only/);
   client.start();
   await client.ready;
   await client.refresh();
@@ -1171,7 +1144,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   const again = C.publicRepo("octo/pub", { fetch, store, now, timer });
   again.start();
   await again.ready;
-  await again.refresh(false);
+  await again.refresh();
   assert.equal(again.data.name, "octo/pub");
   assert.equal(calls.length, 0, "a fresh snapshot costs no request");
 
@@ -1185,8 +1158,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
 });
 
 test("debug queries read a tracked world's game state as plain data and never change it", () => {
-  const D = require("../src/engine/debug.js");
-  const world = W.createWorld(state({ features: [{ id: "f", title: "Search" }], pulls: [{ id: "p1", number: 7, state: "open", size: 200, feature: "f" }] }), { seed: "debug" });
+  const world = C.createWorld(state({ features: [{ id: "f", title: "Search" }], pulls: [{ id: "p1", number: 7, state: "open", size: 200, feature: "f" }] }), { seed: "debug" });
   const id = D.track({ id: "town", world, selected: () => "p1", active: () => true });
   try {
     assert.throws(() => D.query("nope", "state"), /unknown city nope; live cities: .*town/);
@@ -1196,20 +1168,30 @@ test("debug queries read a tracked world's game state as plain data and never ch
     run(world, 0.2);
     const before = JSON.stringify(world.snapshot());
     const s = D.query("town", "state");
-    assert.deepEqual([s.id, s.repo, s.game, s.npcs, s.selected, s.active, s.vitals.openPulls, s.vitals.features], ["town", "octo-org/engine", "town", 2, "p1", true, 1, 1]);
+    assert.partialDeepStrictEqual(s, { id: "town", repo: "octo-org/engine", game: "town", npcs: 2, selected: "p1", active: true, vitals: { openPulls: 1, features: 1 } });
     assert.ok(D.diagnostics().cities.some(c => c.id === "town"));
     assert.deepEqual(D.diagnostics({ within: { contains: () => false } }).cities, []);
-    assert.deepEqual(D.query("town", { what: "entities", kind: "issue", limit: 2 }), { city: "town", total: 3, more: 1, items: D.query("town", { what: "entities", kind: "issue" }).items.slice(0, 2) });
+    const page = query => {
+      const result = D.query("town", query);
+      assert.ok("items" in result);
+      return result;
+    };
+    assert.deepEqual(page({ what: "entities", kind: "issue", limit: 2 }), { city: "town", total: 3, more: 1, items: page({ what: "entities", kind: "issue" }).items.slice(0, 2) });
     const pull = D.query("#town", { what: "entity", ref: "#7" });
-    assert.deepEqual([pull.id, pull.kind, pull.feature, pull.stack.floor, typeof pull.lot.x], ["p1", "pull", "f", 0, "number"]);
-    assert.deepEqual(D.query("town", { what: "entity", ref: "f" }).floors.map(f => f.id), ["p1"]);
-    const npcs = D.query("town", { what: "npcs", script: "patrol" });
+    assert.partialDeepStrictEqual(pull, { id: "p1", kind: "pull", feature: "f", stack: { floor: 0 } });
+    assert.ok("lot" in pull && typeof pull.lot.x === "number");
+    const feature = D.query("town", { what: "entity", ref: "f" });
+    assert.ok("floors" in feature && Array.isArray(feature.floors));
+    assert.deepEqual(feature.floors.map(f => f.id), ["p1"]);
+    const npcs = page({ what: "npcs", script: "patrol" });
     assert.deepEqual(npcs.items.map(n => n.id).sort(), ["d", "m"]);
     assert.equal(typeof npcs.items[0].x, "number");
-    assert.deepEqual(D.query("town", { what: "npc", ref: "m" }).visits, ["p1"]);
-    const events = D.query("town", { what: "events", type: "custom:ping" });
+    const npc = D.query("town", { what: "npc", ref: "m" });
+    assert.ok("visits" in npc);
+    assert.deepEqual(npc.visits, ["p1"]);
+    const events = page({ what: "events", type: "custom:ping" });
     assert.deepEqual(events.items.map(e => [e.type, e.note]), [["custom:ping", "hello"]]);
-    assert.ok(D.query("town", { what: "events", type: "npc:" }).items.every(e => e.type.startsWith("npc:")));
+    assert.ok(page({ what: "events", type: "npc:" }).items.every(e => e.type.startsWith("npc:")));
     assert.deepEqual(D.query("town", "errors"), { city: "town", total: 0, items: [] });
     assert.throws(() => D.query("town", { what: "npcs", state: "dancing" }), /walking, seated, idle, error/);
     assert.throws(() => D.query("town", { what: "eval" }), /what must be one of/);
@@ -1219,7 +1201,7 @@ test("debug queries read a tracked world's game state as plain data and never ch
     world.on("custom:failure", () => { throw new Error("listener failed"); });
     for (let i = 0; i < 6; i++) world.emit("custom:failure");
     world.step();
-    assert.equal(D.query("town", { what: "errors", match: "listener failed" }).total, 6);
+    assert.equal(page({ what: "errors", match: "listener failed" }).total, 6);
   } finally {
     D.untrack(id);
   }

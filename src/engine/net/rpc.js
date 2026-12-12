@@ -6,8 +6,6 @@
 //   ack    { n }                    stream credit (WINDOW_UPDATE)                        client -> server
 //   fatal  { s }                    the server failed; every call fails with s           server -> client
 // Unary calls and server streams only; payloads are plain JSON validated by the handlers (see spec/city.proto).
-"use strict";
-
 const Code = Object.freeze({ OK: 0, CANCELLED: 1, UNKNOWN: 2, INVALID_ARGUMENT: 3, DEADLINE_EXCEEDED: 4, NOT_FOUND: 5, ALREADY_EXISTS: 6,
   PERMISSION_DENIED: 7, FAILED_PRECONDITION: 9, ABORTED: 10, UNIMPLEMENTED: 12, INTERNAL: 13, UNAVAILABLE: 14 });
 const NAMES = Object.fromEntries(Object.entries(Code).map(([k, v]) => [v, k]));
@@ -158,4 +156,4 @@ function channel(endpoint) {
   return api;
 }
 
-module.exports = { Code, CityError, toStatus, fromStatus, frame, parseFrame, portEndpoint, serve, channel };
+export { Code, CityError, toStatus, fromStatus, frame, parseFrame, portEndpoint, serve, channel };

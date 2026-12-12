@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { test } from "node:test";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX, createHostedAuth } from "../src/hosted.mjs";
+import { tcpAddress } from "./address.mjs";
 
 const env = { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42, 43" };
 const origin = "https://town.example";
@@ -21,7 +22,7 @@ async function fixture(t, options = {}) {
     hosted: { url: origin, host: "127.0.0.1", fetch: upstream, audit: entry => audit.push(entry), ...options.hosted },
   });
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const local = `http://127.0.0.1:${server.address().port}`;
+  const local = `http://127.0.0.1:${tcpAddress(server).port}`;
   const get = (path = "/", init = {}) => new Promise((resolve, reject) => {
     const body = init.body;
     const req = request(`${local}${path}`, {

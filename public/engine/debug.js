@@ -1,15 +1,10 @@
 // RepoTown debug: a dependency-free, namespaced diagnostic logger for the browser and Node.
-// Classic script (works from file://) that defines globalThis.RepoTownDebug, and a CommonJS module in Node;
-// Node ESM code imports it through ../debug.mjs. API, modeled on the `debug` package:
+// Shared ESM logger. API, modeled on the `debug` package:
 //   const log = RepoTownDebug("repotown:nav");  log("go %d", n);  log(() => expensive());  if (log.enabled) ...
 // Namespaces are enabled by comma- or space-separated patterns: `*` wildcards and `-` exclusions
 // ("repotown:*,-repotown:audio"). Sources: Node DEBUG or REPOTOWN_DEBUG; browser ?debug=, localStorage "debug",
 // or globalThis.DEBUG. Disabled loggers only test a boolean, so leaving calls in hot paths costs almost nothing.
-(root => {
-  if (root.RepoTownDebug) {
-    if (typeof module === "object" && module?.exports) module.exports = root.RepoTownDebug;
-    return;
-  }
+function logger(root) {
   const isNode = typeof process === "object" && !!process?.versions?.node;
   /** @type {RegExp[]} */
   let names = [];
@@ -83,6 +78,9 @@
   // The output sink; replace it to capture messages (tests) or route them elsewhere.
   createDebug.log = write;
   enable(read());
-  root.RepoTownDebug = createDebug;
-  if (typeof module === "object" && module?.exports) module.exports = createDebug;
-})(/** @type {any} */ (globalThis));
+  return createDebug;
+}
+
+/** @type {ReturnType<typeof logger>} */
+const debug = globalThis.RepoTownDebug ??= logger(globalThis);
+export default debug;

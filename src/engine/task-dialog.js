@@ -1,7 +1,5 @@
 // Only the live presenter client advertises tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
-"use strict";
-
 function taskDialog(h, live, selected) {
   const close = h("button", { type: "button", "aria-label": "Close conversation" }, "\u00d7");
   const status = h("span", { role: "status" });
@@ -100,4 +98,4 @@ function taskDialog(h, live, selected) {
   } };
 }
 
-module.exports = { taskDialog };
+export { taskDialog };
