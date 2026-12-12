@@ -4,7 +4,7 @@ Read and follow the [RepoTown skill](skills/repotown/SKILL.md) before
 working in this repository. No skill installation is required in this checkout.
 
 RepoTown uses GitHub's brand. Follow the
-[GitHub branding instructions](.github/instructions/github-branding.instructions.md)
+[GitHub branding skill](.github/skills/github-branding/SKILL.md)
 for all visual design work.
 
 ## Pull request screenshots

@@ -1,5 +1,6 @@
 ---
-applyTo: "public/**,src/engine/**,src/room/**"
+name: github-branding
+description: Use for RepoTown visual design, including UI, themes, artwork, colors, typography, effects and contrast.
 ---
 
 # GitHub branding for RepoTown
@@ -15,7 +16,7 @@ These instructions adapt [Cracktro's brand guide](https://github.com/githubnext/
 - Start with a neutral canvas and text. Choose one accent per panel or dialog.
   Add another hue only for a state or comparison. Keep UI treatments to three
   non-neutral hues at most; don't suppress repository states in the city or legend.
-- Reuse the [theme tokens](../../city.md#theme) (`--ui-*` and `--city-*`) rather
+- Reuse the [theme tokens](../../../city.md#theme) (`--ui-*` and `--city-*`) rather
   than hard-coding colors in components. Preserve host and high-contrast overrides.
 - Reserve the wider brand spectrum for illustrations. Keep headings, controls,
   borders, progress bars and backgrounds solid or within a single hue. Never
