@@ -2,10 +2,8 @@
 // interactions. Everything is synthesized with WebAudio oscillators and noise (no samples, no recordings).
 // defineSound, composeBar, cueEvents and moodOf are pure and run in Node; createSound
 // plays them through an AudioContext it creates only when the viewer unmutes.
-"use strict";
-
-const { fail, isObject, clamp, random } = require("./util.js");
-const { summarize } = require("./model.js");
+import { fail, isObject, clamp, random } from "./util.js";
+import { summarize } from "./model.js";
 
 const SCALES = Object.freeze({
   major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], mixolydian: [0, 2, 4, 5, 7, 9, 10],
@@ -132,6 +130,7 @@ function defineSound(spec = true) {
     const m = { ...base.music, ...raw };
     for (const k of ["scale", "tense"]) if (!Object.hasOwn(SCALES, m[k])) fail(`sound.music.${k} is ${JSON.stringify(m[k])}; expected one of ${Object.keys(SCALES).join(", ")}`);
     if (typeof m.seed !== "number" && typeof m.seed !== "string") fail("sound.music.seed must be a number or text");
+    /** @type {Partial<typeof DEFAULT_SOUND.music.layers>} */
     const layers = {};
     const rawLayers = raw.layers == null ? {} : only(raw.layers, LAYERS, "sound.music.layers");
     for (const name of LAYERS) {
@@ -412,4 +411,4 @@ function createSound(spec, options = {}) {
   return api;
 }
 
-module.exports = { SCALES, VOICES, LAYERS, DEFAULT_SOUND, STORAGE_KEY, defineSound, composeBar, cueEvents, moodOf, pitch, createSound };
+export { SCALES, VOICES, LAYERS, DEFAULT_SOUND, STORAGE_KEY, defineSound, composeBar, cueEvents, moodOf, pitch, createSound };

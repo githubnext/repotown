@@ -1,16 +1,14 @@
 // Building kinds as data-driven "prefabs": each kind registers a static mesh builder (STRUCTURES) and an optional
 // per-frame animation (EFFECTS). The viewer looks a kind up here, so new building types plug in without touching it.
-"use strict";
-
-const { hash } = require("../util.js");
-const { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES } = require("../catalog.js");
-const { DEFAULT_WORKFLOW } = require("../workflow.js");
-const { LOBBY } = require("../model.js");
-const { architecture } = require("./architecture.js");
-const { box, flat, quad, gable, pyramid, edges, ring, bar, beam } = require("./mesh.js");
-const { mix } = require("./style.js");
-const { PITCH } = require("../layout.js");
-const { ATLAS_SLOTS, signOf } = require("./atlas.js");
+import { hash } from "../util.js";
+import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES } from "../catalog.js";
+import { DEFAULT_WORKFLOW } from "../workflow.js";
+import { LOBBY } from "../model.js";
+import { architecture } from "./architecture.js";
+import { box, flat, quad, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
+import { mix } from "./style.js";
+import { PITCH } from "../layout.js";
+import { ATLAS_SLOTS, signOf } from "./atlas.js";
 
 // Output docks share the east edge: dock i of n spans this z range.
 const dockSpan = (i, n, z) => { const w = 0.8 / Math.max(n, 1); return [z - 0.4 + i * w + 0.015, z - 0.4 + (i + 1) * w - 0.015]; };
@@ -223,7 +221,7 @@ const STRUCTURES = {
       box(g, x - 0.38, 0.06, z - 0.1, x - 0.24, 0.36, z + 0.1, intake, t0);
       box(g, x - 0.42, 0.36, z - 0.16, x - 0.2, 0.46, z + 0.16, glow, t0);
     }
-    wf.tools.forEach((tool, i) => {
+    wf.tools.forEach((_tool, i) => {
       const n = wf.tools.length, px = x - 0.16 + (n === 1 ? 0.16 : (0.32 * i) / (n - 1)), h = 0.1 + 0.04 * (i % 2);
       box(g, px - 0.045, 0.42, z - 0.12, px + 0.045, 0.42 + h, z - 0.02, c(mix(T.roof, T.fg, 0.15)), t0, c(T.roof));
       box(g, px - 0.012, 0.42 + h, z - 0.08, px + 0.012, 0.42 + h + 0.12, z - 0.056, c(mix(T.fg, T.bg, 0.35)), t0);
@@ -491,7 +489,7 @@ const EFFECTS = {
       const p = (time * 0.6 + seed) % 1, r = 0.35 + p * 0.5;
       for (const [x0, z0, x1, z1] of [[x - r, z - r, x + r, z - r + 0.04], [x - r, z + r - 0.04, x + r, z + r], [x - r, z - r, x - r + 0.04, z + r], [x + r - 0.04, z - r, x + r, z + r]]) flat(alpha, x0, z0, x1, z1, 0.03, c(T.agent, 0.5 * (1 - p), 1), ALWAYS);
     }
-    wf.tools.forEach((tool, i) => {
+    wf.tools.forEach((_tool, i) => {
       const n = wf.tools.length, px = x - 0.16 + (n === 1 ? 0.16 : (0.32 * i) / (n - 1)), h = 0.1 + 0.04 * (i % 2);
       const on = running ? (still ? 1 : 0.4 + 0.6 * Math.max(0, Math.sin(time * 5 + i * 1.7))) : 0.15;
       box(solid, px - 0.02, 0.54 + h, z - 0.088, px + 0.02, 0.58 + h, z - 0.048, c(running ? T.run : T.idle, 1, on), t0);
@@ -561,4 +559,4 @@ const EFFECTS = {
   },
 };
 
-module.exports = { STRUCTURES, EFFECTS, ALWAYS, pylon, TOWER, feederRoute, MEMORY, DATA_CENTER };
+export { STRUCTURES, EFFECTS, ALWAYS, pylon, TOWER, feederRoute, MEMORY, DATA_CENTER };

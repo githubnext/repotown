@@ -3,10 +3,8 @@
 // factory's max-daily-ai-credits stalls it for the rest of a game day, its max-ai-credits stops a run that goes over,
 // and the city's monthly budget breaks every factory once it runs dry. Delivered safe outputs earn Value (the
 // game's coins and score) only when they are adopted, as gh-aw's operational value counts only adopted effects.
-"use strict";
-
-const { fail, isObject, hash } = require("./util.js");
-const { ENGINES } = require("./catalog.js");
+import { fail, isObject, hash } from "./util.js";
+import { ENGINES } from "./catalog.js";
 
 // A game day lasts as long as the schedule trigger's "daily" interval; a month is 30 days.
 const DAY = 20, DAYS = 30, HOUR = DAY / 24;
@@ -217,4 +215,4 @@ function createEconomy(host, settings, rng) {
   return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, snapshot };
 }
 
-module.exports = { COST, VALUE, DAY, DAYS, DEFAULTS: DEFAULTS, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };
+export { COST, VALUE, DAY, DAYS, DEFAULTS, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };

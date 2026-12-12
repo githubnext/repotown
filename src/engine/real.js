@@ -1,11 +1,11 @@
 // The browser side of the city's "for real" mode (see city.md, For real mode, and src/server/real.mjs). serve.mjs
-// --city-read or --city-write prints a preview URL with #city=<token>; this reads the token once when the bundle loads
+// --city-read or --city-write prints a preview URL with #city=<token>; this reads the token once when the module loads
 // and keeps it in sessionStorage, removing it from the address bar. live() then
 // polls the serve process for the repository's real state and sends write actions to it; the serve process runs gh.
 // Writes are single player: while a room runs in this window (RepoTownRoom), the client reports read mode and act()
 // refuses before anything is sent. The separate task() endpoint requires --room --city-tasks and a presenter token.
 // ?debug=repotown:city:real logs polls, writes and refusals (never the token).
-"use strict";
+import { roomActive } from "./net/room.js";
 
 const PREFIX = "/.repotown/city/api/";
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -18,7 +18,6 @@ const log = (...args) => {
   if (!logger) { const make = root.RepoTownDebug; if (typeof make !== "function") return; logger = make("repotown:city:real"); }
   logger(...args);
 };
-const { roomActive } = require("./net/room.js");
 /** Throws when a condition every write relies on does not hold; the write is never sent. */
 function invariant(condition, message) {
   if (condition) return;
@@ -30,7 +29,12 @@ function invariant(condition, message) {
 const ROOM_REFUSAL = "Write is not allowed in room mode: the for-real city is single player.";
 
 const storage = () => { try { return root.sessionStorage || null; } catch { return null; } };
-/** Reads #city=<token> from the address, stores it for this tab and removes it from the address bar and history. */
+/**
+ * Reads #city=<token> from the address, stores it for this tab and removes it from the address bar and history.
+ * @param {Pick<Location, "hash" | "pathname" | "search">} [loc]
+ * @param {Pick<History, "replaceState"> & {state?: unknown}} [hist]
+ * @param {Pick<Storage, "getItem" | "setItem">} [store]
+ */
 function readToken(loc = root.location, hist = root.history, store = storage()) {
   // room.js consumes and removes #room even when City is lazy-loaded. Never
   // duplicate the presenter credential in a second fragment or storage key.
@@ -173,4 +177,4 @@ function live(options = {}) {
   return client;
 }
 
-module.exports = { live, readToken, PREFIX, ACTIONS };
+export { live, readToken, PREFIX, ACTIONS };

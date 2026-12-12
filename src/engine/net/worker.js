@@ -1,40 +1,22 @@
-// Runs a city server in a Web Worker. The page calls spawn() to start a worker from engine/city.js itself (no Blob,
-// no eval) and connect() clients to it; the bundle sees it runs in that worker and calls worker() to host the server.
+// The engine entry module hosts the server in a named module worker.
 // Control frames on the Worker itself (same JSON envelope as rpc.js):
-//   init  { data, game, rate, file } load the game's file, if any, and start the server             page -> worker
+//   init  { data, game, rate } start the server                                                    page -> worker
 //   port  { clientId?, n? } serve one client on the transferred MessagePort, bound to clientId       page -> worker
 //   drop  { n }             quietly end the calls of served port n (its relayed client left)         page -> worker
 //   close {}                stop the server and close the worker                                     page -> worker
 //   ready {}                the server is running                                                    worker -> page
 //   fatal { s }             the server failed to start, or refused a port (on the Worker and ports)  worker -> page
-"use strict";
-
-const { Code, CityError, toStatus, fromStatus, frame, parseFrame, portEndpoint } = require("./rpc.js");
-const { createServer } = require("./server.js");
-const { connect } = require("./client.js");
-const { defineGame } = require("../world.js");
-const { withLoading } = require("../games.js");
+import { Code, CityError, toStatus, fromStatus, frame, parseFrame, portEndpoint } from "./rpc.js";
+import { createServer } from "./server.js";
+import { connect } from "./client.js";
+import { defineGame } from "../world.js";
 
 const root = globalThis;
-// The worker's name: engine/city.js loaded in a worker with this name hosts a server (see index.js).
 const WORKER_NAME = "repotown-city";
-// Resolved while the bundle evaluates: the worker runs this same file, plus at most the game's own file.
-const SELF_URL = (() => { try { return /** @type {HTMLScriptElement} */ (root.document?.currentScript)?.src || ""; } catch { return ""; } })();
-
-// A game file the worker may load: a same-origin .js file, as recorded by registerGame from the page's <script src>.
-function gameFile(file, scope) {
-  if (file == null) return null;
-  let url = null;
-  try { url = new URL(String(file), scope.location?.href); } catch { /* invalid */ }
-  const origin = scope.location ? new URL(scope.location.href).origin : null;
-  if (!url || !/^(https?|file):$/.test(url.protocol) || url.origin !== origin || !/\.js$/i.test(url.pathname)) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: a game file must be a same-origin .js file");
-  return url.href;
-}
 
 /**
  * Starts a city server in a Web Worker. options: data (repository state); game, a game id or data options (see
- * defineGame; never code); rate (snapshot Hz). The worker runs engine/city.js from the page's <script src> URL and, for
- * a game registered by a game file, that same file. Returns { ready, worker, serve(endpoint, options),
+ * defineGame; never code); rate (snapshot Hz). Returns { ready, worker, serve(endpoint, options),
  * connect(options), terminate() }.
  */
 function spawn(options = {}) {
@@ -43,9 +25,7 @@ function spawn(options = {}) {
   let checked;
   try { checked = defineGame(game ?? {}); } catch (err) { throw new CityError(Code.INVALID_ARGUMENT, err.message); }
   if (checked === game) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: pass spawn() a game id or data options, not a defineGame() result");
-  if (!SELF_URL) throw new CityError(Code.UNIMPLEMENTED, "RepoTown: spawn() needs engine/city.js loaded with a <script src>");
-  if (checked.file === "") throw new CityError(Code.UNIMPLEMENTED, `RepoTown: game "${checked.id}" was not registered from a game file URL`);
-  const w = new Worker(SELF_URL, { name: WORKER_NAME }), host = portEndpoint(w);
+  const w = new Worker(new URL("../index.js", import.meta.url), { type: "module", name: WORKER_NAME }), host = portEndpoint(w);
   let failed = null, settle;
   const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   ready.catch(() => {});
@@ -55,10 +35,10 @@ function spawn(options = {}) {
     else if (m?.k === "fatal") { failed = fromStatus(m.s); settle.reject(failed); }
   });
   w.addEventListener("error", e => {
-    failed = new CityError(Code.INTERNAL, `RepoTown: worker failed: ${e.message || "could not load engine/city.js"}`);
+    failed = new CityError(Code.INTERNAL, `RepoTown: worker failed: ${e.message || "could not load the engine module"}`);
     settle.reject(failed);
   });
-  host.post(frame({ k: "init", p: { data: options.data, game, rate: options.rate, file: checked.file } }));
+  host.post(frame({ k: "init", p: { data: options.data, game, rate: options.rate } }));
   const clients = new Set();
   let served = 0;
   const handle = {
@@ -97,9 +77,8 @@ function spawn(options = {}) {
 }
 
 /**
- * The worker side: hosts one server for the page that spawned it, for the game named in the init frame, after loading
- * that game's file (init.file) with importScripts. scope is the worker global (or any MessagePort-like object, for
- * tests).
+ * Host the built-in game named in the init frame.
+ * @param {typeof globalThis | MessagePort} [scope]
  */
 function worker(scope = root) {
   const host = portEndpoint(scope), queued = [], served = new Map();
@@ -117,11 +96,7 @@ function worker(scope = root) {
     if (!m) return;
     if (m.k === "init" && !server && !fatal) {
       try {
-        const file = gameFile(m.p?.file, scope);
-        if (file) {
-          if (typeof scope.importScripts !== "function") throw new CityError(Code.UNIMPLEMENTED, "RepoTown: this worker cannot load game files");
-          withLoading(file, () => scope.importScripts(file));
-        }
+        if (m.p?.file != null) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: custom game files are not supported");
         server = createServer(m.p?.data, m.p?.game ?? null, { rate: m.p?.rate ?? undefined }).start();
         host.post(frame({ k: "ready" }));
       } catch (err) {
@@ -150,4 +125,4 @@ function worker(scope = root) {
   return { get server() { return server; } };
 }
 
-module.exports = { spawn, worker, WORKER_NAME };
+export { spawn, worker, WORKER_NAME };

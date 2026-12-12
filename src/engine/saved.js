@@ -4,8 +4,6 @@
 // under "github". IndexedDB is already per origin, so the deployment is the path a Pages project site lives under
 // ("/<repo>/" on <owner>.github.io) and the whole origin ("/") elsewhere. openSaved() resolves null when the browser has
 // no IndexedDB (private windows, Node), so callers fall back to an unsaved city.
-"use strict";
-
 const PREFIX = "repotown-city", STORE = "city", VERSION = 1;
 const root = globalThis;
 
@@ -91,4 +89,4 @@ async function listSaved(options = {}) {
   }
 }
 
-module.exports = { openSaved, listSaved, dbName, deploymentOf };
+export { openSaved, listSaved, dbName, deploymentOf };

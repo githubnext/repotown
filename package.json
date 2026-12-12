@@ -1,7 +1,7 @@
 {
   "name": "repotown",
   "private": true,
-  "type": "commonjs",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
@@ -13,7 +13,7 @@
     "diagnose": "node src/runtime/diagnose.mjs",
     "pretest": "npm run build",
     "test": "node --test test/*.test.mjs .github/scripts/*.test.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

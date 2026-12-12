@@ -1,10 +1,8 @@
 // Opt-in replication benchmark: node --test test/bench.mjs
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-
-const C = createRequire(import.meta.url)("../public/engine/city.js");
+import C from "../public/engine/city.js";
 
 function repository(t, index) {
   const server = C.createServer({

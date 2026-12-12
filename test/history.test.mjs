@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock, test } from "node:test";
 import { compile, gitEvents, githubEvents, groupEvents, main, mascot, readGit } from "../src/server/history.mjs";
+import C from "../public/engine/city.js";
 
-const C = createRequire(import.meta.url)("../public/engine/city.js");
 const RS = "\x1e", US = "\x1f";
 const commit = (sha, time, name, subject, body = "", stat = "") => `${RS}${sha}${US}${time}${US}${name}${US}${name}@example.com${US}${subject}${US}${body}${US}${stat}`;
 
@@ -48,9 +47,11 @@ const ISSUES = [
 
 test("githubEvents turns pull requests and issues into a lifecycle; compile replays it", () => {
   const events = githubEvents({ pulls: PULLS, issues: ISSUES }, { repo: "octo/city" });
-  assert.deepEqual(events.find(e => e.number === 10 && e.action === "opened").closes, [7]);
-  assert.equal(events.find(e => e.number === 10).by, "ducky");
-  assert.equal(events.find(e => e.number === 11).by, "mona");
+  const opened = events.find(e => e.number === 10 && e.action === "opened");
+  assert.ok("closes" in opened);
+  assert.deepEqual(opened.closes, [7]);
+  assert.partialDeepStrictEqual(opened, { by: "ducky" });
+  assert.partialDeepStrictEqual(events.find(e => e.number === 11), { by: "mona" });
   const playlist = compile(events, { repo: "octo/city", branch: "trunk", bucket: "event" });
   const list = C.definePlaylist(playlist);
   assert.equal(list.length, events.length);

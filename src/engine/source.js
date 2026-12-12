@@ -7,11 +7,9 @@
 // lines (comments, quoting and nested settings included). Everything else stays byte for byte. This is a small
 // line-based reader for the YAML that workflow files use, not a general YAML parser: anything it does not understand
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
-"use strict";
-
-const { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } = require("./catalog.js");
-const { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } = require("./actions.js");
-const { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME } = require("./workflow.js");
+import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
+import { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
+import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME } from "./workflow.js";
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];
@@ -514,4 +512,4 @@ function renderSource(parsed, spec, ctx = {}) {
   return `${doc.open ?? "---"}${doc.eol}${yaml}${doc.close ?? "---"}${separator}${body}`;
 }
 
-module.exports = { parseSource, checkSource, renderSource, MAX_SOURCE };
+export { parseSource, checkSource, renderSource, MAX_SOURCE };

@@ -4,13 +4,11 @@
 // removed rows leave a tombstone, so a watcher's delta is just the rows newer than the revision it was last sent.
 // Deltas coalesce for slow clients (credit-based flow control) instead of queueing, and the server always wins:
 // a transaction that no longer applies to the current state is rejected whole, and clients roll it back.
-"use strict";
-
-const { createWorld, defineGame } = require("../world.js");
-const { toState } = require("../workflow.js");
-const { mapInput } = require("../map.js");
-const { Code, CityError, serve: rpcServe } = require("./rpc.js");
-const { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone } = require("./store.js");
+import { createWorld, defineGame } from "../world.js";
+import { toState } from "../workflow.js";
+import { mapInput } from "../map.js";
+import { Code, CityError, serve as rpcServe } from "./rpc.js";
+import { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone } from "./store.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
@@ -294,4 +292,4 @@ function createServer(data, gameInput, options = {}) {
   return server;
 }
 
-module.exports = { createServer, SERVICE, METHODS };
+export { createServer, SERVICE, METHODS };

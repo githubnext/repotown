@@ -1,10 +1,8 @@
 // Free lots: every lot without a building shows a small scene (a lawn, trees, a pond, a garden or a parking lot) picked
 // by its hash, so the open city reads as varied parkland rather than one repeated pattern. Park terrain is always wooded.
-"use strict";
-
-const { hash } = require("../util.js");
-const { box, flat, pyramid, ring } = require("./mesh.js");
-const { mix } = require("./style.js");
+import { hash } from "../util.js";
+import { box, flat, pyramid, ring } from "./mesh.js";
+import { mix } from "./style.js";
 
 const LOT_SCENES = ["lawn", "trees", "pond", "garden", "parking"];
 // r in [0, 1) picks the scene; trees stay the most common.
@@ -72,4 +70,4 @@ function drawFreeLot(ctx, x, z, r, scene = lotSceneOf(r)) {
   return scene;
 }
 
-module.exports = { LOT_SCENES, lotSceneOf, drawFreeLot };
+export { LOT_SCENES, lotSceneOf, drawFreeLot };

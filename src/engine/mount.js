@@ -1,13 +1,11 @@
-"use strict";
-
-const { fail } = require("./util.js");
-const { view } = require("./view.js");
-const { elements } = require("./dom.js");
-const { definePlaylist, play: replayHistory } = require("./playlist.js");
-const { live: connectLive } = require("./real.js");
-const { publicRepo, parseRepo, endpoints, HOST, API } = require("./github.js");
-const { openSaved, listSaved, dbName } = require("./saved.js");
-const { renderPicker, autosave, emptyCity, loadOf } = require("./picker.js");
+import { fail } from "./util.js";
+import { view } from "./view.js";
+import { elements } from "./dom.js";
+import { definePlaylist, play as replayHistory } from "./playlist.js";
+import { live as connectLive } from "./real.js";
+import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
+import { openSaved, listSaved, dbName } from "./saved.js";
+import { renderPicker, autosave, emptyCity, loadOf } from "./picker.js";
 
 function mount(container, options = {}) {
   const picker = options.picker === true ? {} : options.picker;
@@ -153,4 +151,4 @@ function mount(container, options = {}) {
   };
 }
 
-module.exports = { mount };
+export { mount };

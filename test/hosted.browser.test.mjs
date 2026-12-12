@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX } from "../src/hosted.mjs";
+import { tcpAddress } from "./address.mjs";
 
 const chrome = findChrome();
 test("hosted sign-in, protected WebGL play and sign-out work in a browser with CSP", {
@@ -11,7 +12,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
 }, async t => {
   let backend;
   const proxy = createServer((req, res) => {
-    const upstream = request(`http://127.0.0.1:${backend.address().port}${req.url}`, {
+    const upstream = request(`http://127.0.0.1:${tcpAddress(backend).port}${req.url}`, {
       method: req.method, headers: req.headers,
     }, response => {
       res.writeHead(response.statusCode, response.headers);
@@ -20,9 +21,9 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
     upstream.on("error", () => res.writeHead(502).end());
     req.pipe(upstream);
   });
-  await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
+  await new Promise(resolve => proxy.listen(0, "127.0.0.1", () => resolve()));
   t.after(() => new Promise(resolve => { proxy.closeAllConnections(); proxy.close(resolve); }));
-  const url = `http://127.0.0.1:${proxy.address().port}/`;
+  const url = `http://127.0.0.1:${tcpAddress(proxy).port}/`;
   const { server } = await startPreview({
     port: 0,
     env: { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42" },

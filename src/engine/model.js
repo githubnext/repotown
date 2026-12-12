@@ -1,12 +1,10 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
-"use strict";
-
-const { fail, text, oneOf, link } = require("./util.js");
-const { REPO, resolveRef, urlOf, refOf } = require("./refs.js");
-const { defineWorkflow, isFarm, MEMORY_BRANCH_NAME } = require("./workflow.js");
-const { defineActions } = require("./actions.js");
-const { constructionHeight } = require("./architecture.js");
-const { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } = require("./catalog.js");
+import { fail, text, oneOf, link } from "./util.js";
+import { REPO, resolveRef, urlOf, refOf } from "./refs.js";
+import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME } from "./workflow.js";
+import { defineActions } from "./actions.js";
+import { constructionHeight } from "./architecture.js";
+import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
@@ -278,4 +276,4 @@ function summarize(model) {
 }
 
 
-module.exports = { normalize, summarize, LOBBY };
+export { normalize, summarize, LOBBY };

@@ -4,17 +4,15 @@
 // acknowledges and replays the rest, so the visible state always converges on the server's (the server wins).
 // NPCs are simulated only on the server and drawn with snapshot interpolation a little in the past.
 // The replica has the world interface view() draws (model, plan, npcs, npc, advance, update, on, emit, snapshot).
-"use strict";
-
-const { isObject } = require("../util.js");
-const { AVATARS, ENGINES } = require("../catalog.js");
-const { normalize } = require("../model.js");
-const { layout } = require("../layout.js");
-const { defineMap } = require("../map.js");
-const { resolveRef } = require("../refs.js");
-const { Code, CityError, portEndpoint, channel } = require("./rpc.js");
-const { SERVICE } = require("./server.js");
-const { dataOf, applyOps, diffOps, clone } = require("./store.js");
+import { isObject } from "../util.js";
+import { AVATARS, ENGINES } from "../catalog.js";
+import { normalize } from "../model.js";
+import { layout } from "../layout.js";
+import { defineMap } from "../map.js";
+import { resolveRef } from "../refs.js";
+import { Code, CityError, portEndpoint, channel } from "./rpc.js";
+import { SERVICE } from "./server.js";
+import { dataOf, applyOps, diffOps, clone } from "./store.js";
 
 const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", memories: "memory", queues: "queue" };
 const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
@@ -214,4 +212,4 @@ function connect(endpoint, options = {}) {
   return client;
 }
 
-module.exports = { connect };
+export { connect };

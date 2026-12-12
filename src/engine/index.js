@@ -5,45 +5,40 @@
 // room bridge hostRoom and roomEndpoint)
 // run in Node; publicRepo() follows a public repository anonymously and read only, openSaved() and listSaved() keep
 // picked cities in IndexedDB. view() and mount() use browser APIs, and spawn() needs Web Workers.
-// Games are chosen by id (games): built in, or registered by a game file (registerGame);
-// the engine never runs code from strings, data or messages.
-"use strict";
+// Games and NPC scripts are selected by built-in id, never supplied as code.
+import { HALL, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } from "./catalog.js";
+import { defineWorkflow, toMarkdown, toState } from "./workflow.js";
+import { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS } from "./actions.js";
+import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
+import { normalize, summarize } from "./model.js";
+import { QUALITY } from "./quality.js";
+import { layout, route } from "./layout.js";
+import { defineMap, mapInput } from "./map.js";
+import { parseRef, resolveRef, linkOf } from "./refs.js";
+import { createWorld, defineGame, lotsOf } from "./world.js";
+import { GAMES, SCRIPTS } from "./games.js";
+import { view } from "./view.js";
+import { defineSound, composeBar, cueEvents, createSound, SCALES, VOICES } from "./sound.js";
+import { mount } from "./mount.js";
+import { hostPlayers } from "./net/play.js";
+import { definePlaylist, play, FORMAT as PLAYLIST } from "./playlist.js";
+import { Code, CityError, portEndpoint } from "./net/rpc.js";
+import { createServer, SERVICE, METHODS } from "./net/server.js";
+import { connect } from "./net/client.js";
+import * as net from "./net/worker.js";
+import { hostRoom, roomEndpoint } from "./net/room.js";
+import { joinCity } from "./net/join.js";
+import { live } from "./real.js";
+import { publicRepo, fromRest, parseRepo } from "./github.js";
+import { openSaved, listSaved, dbName } from "./saved.js";
+import { emptyCity } from "./picker.js";
+import { query, diagnostics, advanceTime, QUERIES } from "./debug.js";
 
-const { HALL, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } = require("./catalog.js");
-const { defineWorkflow, toMarkdown, toState } = require("./workflow.js");
-const { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS } = require("./actions.js");
-const { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } = require("./economy.js");
-const { normalize, summarize } = require("./model.js");
-const { QUALITY } = require("./quality.js");
-const { layout, route } = require("./layout.js");
-const { defineMap, mapInput } = require("./map.js");
-const { parseRef, resolveRef, linkOf } = require("./refs.js");
-const { createWorld, defineGame, registerGame, lotsOf } = require("./world.js");
-const BUILTIN = require("./scripts.js");
-const { gameIds } = require("./games.js");
-const { view } = require("./view.js");
-const { defineSound, composeBar, cueEvents, createSound, SCALES, VOICES } = require("./sound.js");
-const { mount } = require("./mount.js");
-const { hostPlayers } = require("./net/play.js");
-const { definePlaylist, play, FORMAT: PLAYLIST } = require("./playlist.js");
-const { Code, CityError, portEndpoint } = require("./net/rpc.js");
-const { createServer, SERVICE, METHODS } = require("./net/server.js");
-const { connect } = require("./net/client.js");
-const net = require("./net/worker.js");
-const { hostRoom, roomEndpoint } = require("./net/room.js");
-const { joinCity } = require("./net/join.js");
-const { live } = require("./real.js");
-const { publicRepo, fromRest, parseRepo } = require("./github.js");
-const { openSaved, listSaved, dbName } = require("./saved.js");
-const { emptyCity } = require("./picker.js");
-const { query, diagnostics, advanceTime, QUERIES } = require("./debug.js");
-
-const RELEASE = (null); // repotown-release
 const api = {
-  commit: null, // Set by the bundler when building from a checkout.
-  release: RELEASE && Object.freeze({ ...RELEASE }),
+  commit: /** @type {string | null} */ (null),
+  release: /** @type {Readonly<{repo: string, tag: string}> | null} */ (null),
   normalize, layout, route, summarize, view, mount, hostPlayers,
-  defineMap, mapInput, defineGame, registerGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
+  defineMap, mapInput, defineGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
   triggers: Object.keys(TRIGGERS), tools: Object.keys(TOOLS), outputs: Object.keys(OUTPUTS),
   defineActions, toYaml, actions: Object.freeze({ triggers: Object.keys(ACTION_TRIGGERS), jobs: Object.keys(ACTION_JOBS), steps: Object.keys(ACTION_STEPS),
     permissions: Object.keys(ACTION_PERMISSIONS), runners: Object.keys(RUNNERS) }),
@@ -55,10 +50,10 @@ const api = {
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
   quality: QUALITY,
   diagnostics, query, advanceTime, queries: QUERIES,
-  HALL, engines: ENGINES, avatars: AVATARS, scripts: Object.keys(BUILTIN),
-  get games() { return gameIds(); },
+  HALL, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
+  games: Object.freeze(Object.keys(GAMES)),
 };
-// engine/city.js started by spawn() as a named worker hosts the server.
+// spawn() starts this module as a named worker.
 const root = globalThis;
 if (typeof root.WorkerGlobalScope === "function" && root instanceof root.WorkerGlobalScope && "name" in root && root.name === net.WORKER_NAME) net.worker(root);
-module.exports = api;
+export default api;

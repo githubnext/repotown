@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { startPreview } from "../src/runtime/serve.mjs";
 import roomTransport from "../src/engine/net/transport.js";
 import { CODE, LIMITS, createRoom, normalizeCode, normalizeLogin, startRoom } from "../src/room/server.mjs";
+import { tcpAddress } from "./address.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -27,7 +28,7 @@ const join = (port, host, key, login) => new Promise((resolve, reject) => {
 test("joins through the tunnel host skip the per-address limit; direct joins from one address do not", async () => {
   const live = await startRoom({ host: "127.0.0.1", port: 0, url: "https://room.example.test" });
   try {
-    const port = live.server.address().port, key = live.room.joinKey();
+    const port = tcpAddress(live.server).port, key = live.room.joinKey();
     const tunneled = [];
     for (let i = 0; i < 30; i++) tunneled.push(await join(port, "room.example.test", key, `t${i}`));
     assert.deepEqual(new Set(tunneled), new Set([200]), "30 phones behind the tunnel all join");
@@ -40,7 +41,7 @@ test("joins through the tunnel host skip the per-address limit; direct joins fro
   }
 });
 
-const failWith = (status, promise, pattern) => assert.rejects(promise, e => e.status === status && pattern.test(e.message));
+const failWith = (status, promise, pattern) => assert.rejects(promise, { status, message: pattern });
 const fail403 = (promise, pattern) => failWith(403, promise, pattern);
 // joins as a login the phone already resolved on api.github.com
 const as = login => ({ login, resolved: true });
@@ -103,7 +104,7 @@ test("the preview's room status needs no token and carries no secrets", async ()
     assert.deepEqual(await status.json(), { room: true, count: 0 });
     assert.equal((await fetch(new URL("state", api))).status, 401);
     assert.equal((await fetch(new URL("status", api), { method: "POST" })).status, 401);
-    const mona = await fetch(new URL("/avatars/mona.jpg", `http://127.0.0.1:${preview.room.server.address().port}/`));
+    const mona = await fetch(new URL("/avatars/mona.jpg", `http://127.0.0.1:${tcpAddress(preview.room.server).port}/`));
     assert.equal(mona.status, 200);
     assert.equal(mona.headers.get("content-type"), "image/jpeg");
     assert.deepEqual(Buffer.from(await mona.arrayBuffer()), readFileSync(new URL("../public/engine/assets/avatars/mona.jpg", import.meta.url)));
@@ -205,13 +206,13 @@ test("the room server and everything it imports never touch the file system", as
 
   const live = await startRoom({ host: "127.0.0.1", port: 0 });
   try {
-    const base = `http://localhost:${live.server.address().port}`;
+    const base = `http://localhost:${tcpAddress(live.server).port}`;
     const page = await fetch(`${base}/`);
     assert.match(page.headers.get("content-type"), /^text\/html/);
-    assert.match(await page.text(), /<script src="\/phone\.js"><\/script>/);
+    assert.match(await page.text(), /<script type="module" src="\/phone\.js"><\/script>/);
     const script = await (await fetch(`${base}/phone.js`)).text();
     assert.doesNotThrow(() => new Function(script), "the phone script parses");
-    assert.match(script, /\n\(function phone\(\) \{/);
+    assert.match(script, /^\(function phone\(\) \{/);
     assert.equal((await fetch(`${base}/phone.css`)).status, 200);
     assert.equal((await fetch(`${base}/server.mjs`)).status, 404);
   } finally {
@@ -293,8 +294,10 @@ for (const mode of ["WebSocket", "SSE", "long poll"]) {
       return fetch(url, init);
     };
     class RefusedSocket {
+      onerror;
       constructor() { queueMicrotask(() => this.onerror()); }
       close() {}
+      send() { assert.fail("a refused socket cannot send"); }
     }
     const socket = mode === "WebSocket" ? WebSocket : mode === "SSE" ? RefusedSocket : null;
     const open = (url, token) => roomTransport(url, token, stop.signal, request, socket);
@@ -342,7 +345,7 @@ test("the pipe relays frames between the presenter window that owns a channel an
   const open = [];
   try {
     const api = new URL("/.repotown/room/api/", preview.url), host = { authorization: `Bearer ${preview.room.room.hostToken}` };
-    const phone = `http://127.0.0.1:${preview.room.server.address().port}`;
+    const phone = `http://127.0.0.1:${tcpAddress(preview.room.server).port}`;
     const post = (url, headers, body) => fetch(url, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
     const ada = await preview.room.room.join({ key: preview.room.room.joinKey(), login: "Ada", resolved: true }, null), as = { authorization: `Bearer ${ada.token}` };
 

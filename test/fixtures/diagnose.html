@@ -2,6 +2,11 @@
 <title>RepoTown diagnostic fixture</title>
 <button>Merge</button>
 <main style="width:1000px;height:600px"></main>
-<script src="../../public/engine/city.js"></script>
-<script src="game.js"></script>
-<script src="town.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "../../public/engine/modules/games.js": "./game.js"
+  }
+}
+</script>
+<script type="module" src="town.js"></script>

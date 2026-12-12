@@ -1,10 +1,8 @@
-// Built-in NPC scripts. A script is a generator coroutine run(npc, api) or a hooks object { init, update, on, run };
-// see city.md "Game files" for the api and the yield protocol. Every game can use them; a game file adds its own.
+// Built-in NPC scripts. A script is a generator coroutine run(npc, api) or a hooks object { init, on, run };
+// every built-in game can use them.
 // Data and clients choose scripts by name and never supply code.
-"use strict";
-
-const { HALL } = require("./catalog.js");
-const { SHODDY } = require("./quality.js");
+import { HALL } from "./catalog.js";
+import { SHODDY } from "./quality.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -35,7 +33,7 @@ const idle = { init(npc, api) { api.place(npc.person.visits[0] || HALL); } };
 
 // Review open pull requests: walk to one, approve it unless its checks are red, head back to the branch, repeat.
 const reviewer = {
-  *run(npc, api) {
+  *run(_npc, api) {
     api.place("branch");
     for (;;) {
       const pr = api.pick(api.find({ kind: "pull", state: "open" }));
@@ -51,7 +49,7 @@ const reviewer = {
     }
   },
   on: {
-    "entity:changed"(npc, e, api) {
+    "entity:changed"(_npc, e, api) {
       if (e.kind === "pull" && e.changed.includes("state") && api.get(e.id)?.state === "merged") api.say("Shipped!");
     },
   },
@@ -61,7 +59,7 @@ const reviewer = {
 // when its health is below SHODDY), merge a floor that is ready, mark a draft ready for review, and now and then
 // start a new draft floor on a feature. Otherwise rest at the central plaza.
 const floors = (api, test) => api.find(e => e.kind === "pull" && test(e));
-function* developer(npc, api) {
+function* developer(_npc, api) {
   api.place(HALL);
   for (;;) {
     const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && e.checks !== "failure");
@@ -139,7 +137,7 @@ function* agent(npc, api) {
 // Patrol, and greet whoever sends a "wave" event (a client's emit carries its client id).
 const greeter = {
   run: patrol,
-  on: { wave(npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
+  on: { wave(_npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
 };
 
-module.exports = { patrol, wander, idle, reviewer, greeter, developer, coder, agent };
+export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent });

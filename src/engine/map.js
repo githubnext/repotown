@@ -1,10 +1,8 @@
 // Map definitions: an ASCII block grid plus a legend that pre-zones districts and places terrain, as in tile-based sims.
 // One character is one city block (2 x 2 lots between roads). "H" marks the town hall, which is always block (0, 0).
 // Pins name real GitHub items ("#12", "owner/repo#7" or a URL) so a block always shows those issues or pull requests.
-"use strict";
-
-const { fail, isObject } = require("./util.js");
-const { KINDS, ZONES, DISTRICTS } = require("./catalog.js");
+import { fail, isObject } from "./util.js";
+import { KINDS, ZONES, DISTRICTS } from "./catalog.js";
 
 const TERRAIN = ["park", "water", "plaza"];
 const TILES = ["hall", ...KINDS, ...TERRAIN, "open"];
@@ -120,4 +118,4 @@ function mapInput(map) {
   return { ...out, grid, pins };
 }
 
-module.exports = { defineMap, mapInput, DEFAULT_MAP, TERRAIN, LEGEND };
+export { defineMap, mapInput, DEFAULT_MAP, TERRAIN, LEGEND };

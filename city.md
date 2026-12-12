@@ -193,23 +193,33 @@ and `{"players":n}` roster updates.
 
 ## Loading
 
-For an embedded game, load the classic script and give the container a size:
+For an embedded game, serve `public/` over HTTP or HTTPS, give the container
+a size and load your entry point as a module:
 
 ```html
 <main id="game" style="height:100dvh"></main>
-<script src="engine/city.js"></script>
-<script src="start.js"></script>
+<script type="module" src="start.js"></script>
 ```
 
 ```js
 // start.js
+import RepoTown from "./engine/city.js";
+
 const town = RepoTown.mount(document.querySelector("#game"), {
   id: "town", data: RepoTown.emptyCity(), game: { game: "town", seed: 7 },
 });
 ```
 
-The same bundle exports `require("./public/engine/city.js")` in Node and runs as
-the Web Worker for `RepoTown.spawn()`. No other browser library is needed.
+Keep `engine/modules/` and `engine/assets/` alongside `engine/city.js`.
+`RepoTown.spawn()` uses a module worker from the same tree. No other library
+is needed. In Node, import the same default export:
+
+```js
+import RepoTown from "./public/engine/city.js";
+
+const world = RepoTown.createWorld(RepoTown.emptyCity(), "stroll");
+world.step();
+```
 
 The mascot pictures resolve relative to `city.js`
 (`assets/avatars/mona.jpg`, `ducky.jpg`). Pass `assets` to override that base.
@@ -958,8 +968,7 @@ call `attach(world)` and then `active(true)`.
   `RepoTown.publicRepo`, `openSaved`, `dbName` and `listSaved` belong to the
   [repo picker](#repo-picker).
   `RepoTown.economy` holds the cost and value models and the defaults.
-  `RepoTown.games` lists the defined game ids, `registerGame` adds one
-  from a [game file](#game-files), and
+  `RepoTown.games` lists the built-in game ids and
   `RepoTown.scripts` lists the built-in script names.
 
 Keyboard, once the map has focus:
@@ -1112,8 +1121,6 @@ follows common sim-game patterns:
   - `npc:arrived`, with `{ id, lot }`
   - `npc:said`
   - `npc:error`
-- **Systems.** A game can carry systems, `(world, dt)` functions run on every
-  step, before scripts (see [Game files](#game-files)).
 - **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
   the renderer's registry (`src/engine/render/buildings.js`), with a static
   structure and per-frame effects.
@@ -1122,11 +1129,10 @@ Each step does the following, in order:
 
 1. Remember positions for interpolation.
 2. Dispatch queued events.
-3. Run systems.
-4. Run script `update` hooks.
-5. Resume coroutines.
-6. Move walkers.
-7. Expire speech bubbles.
+3. Advance workflows.
+4. Resume NPC coroutines.
+5. Move walkers.
+6. Advance the clock and expire speech bubbles.
 
 The `world` object exposes:
 
@@ -1186,8 +1192,7 @@ legend tiles.
 
 ## Games and NPC scripts
 
-A game is chosen by id. It is either built in or registered by a
-[game file](#game-files) that the page loads. Game options are data only:
+Choose a built-in game by id. Game options are data only:
 RepoTown never runs code from options, repository data, clients or room
 participants, and never from strings, `eval`, Blob or `data:` scripts. A game
 is either an id or an object of data options:
@@ -1249,93 +1254,12 @@ const game = RepoTown.defineGame({
 RepoTown.mount(container, { id: "city", data, game });
 ```
 
-`defineGame` rejects `scripts`, `systems`, functions, unknown options and ids
-that are not defined. New behavior goes in a game file.
-
-### Game files
-
-A game file is a reviewed JavaScript source file. It calls
-`RepoTown.registerGame(id, definition)` once at its top level. Load it with
-a `<script src>` after `engine/city.js`, then pick the game by id. A server in
-a Web Worker (`spawn`) loads the same file by its URL. Start from
-[`public/examples/game.js`](public/examples/game.js):
-
-```html
-<script src="engine/city.js"></script>
-<script src="examples/game.js"></script>
-```
-
-```js
-// Example game registration
-RepoTown.registerGame("standup", {
-  defaultScript: "attendee",
-  scripts: {
-    // A generator is a coroutine: yield to wait without blocking the frame.
-    *attendee(npc, api) {
-      yield api.walkTo("branch");
-      const open = api.find({ kind: "pull", state: "open" }).length;
-      api.say(`${open} open pull requests`, 3);
-      yield 3;
-      for (;;) { yield api.walkTo(api.pick(npc.person.visits) || "branch"); yield 1; }
-    },
-    // A hooks object reacts to events.
-    host: {
-      init(npc, api) { api.place("branch"); },
-      on: { "entity:added"(npc, event, api) { api.say(`Welcome ${event.id}`); } },
-    },
-  },
-  cast: { mona: "host" },
-});
-```
-
-```js
-RepoTown.mount(container, { id: "city", data, game: { game: "standup", seed: "demo" } });
-```
-
-The definition takes `scripts` (named scripts, which may replace a built-in one
-in this game), `systems` (an array of `(world, dt)` functions run every step,
-before scripts), `defaultScript`, `cast`, `seed`, `step`, `speed` and `map`.
-Game options passed to `defineGame` override these, and `cast` entries merge.
-The id must be an identifier of at most 40 characters and not already defined.
-
-`registerGame` accepts only a file: a page `<script src>` on `http:`,
-`https:` or `file:`, a Node `require`, or the file the city worker loads. It
-throws when called from an inline script, the console, a timer, `eval`, or a
-`blob:` or `data:` script. The worker loads only same-origin `.js` files.
-
-A script is a generator coroutine `run(npc, api)` or a hooks object
-`{ init, update, on, run }`. A generator can yield the following:
-
-- Nothing, to resume on the next step.
-- A number of seconds to wait.
-- `api.wait(seconds)`.
-- `api.walkTo(lotId)`, which resolves to `true` on arrival at the lot's door.
-- `api.sit(lotId)`, which walks onto the lot and sits in its middle, resolving
-  to `true` once seated. The person stays seated (`npc.seated` is the lot id)
-  until it walks again or is placed; `walkTo` the same lot steps back to the door.
-- `api.waitFor(type, filter)`, which resolves to the event.
-- `api.until(() => condition)`.
-
-The `api` object provides:
-
-- `self`, `world`, `time` and `memory`.
-- Movement: `place(ref | { x, z })`, `walkTo(ref)`, `sit(ref)`, `stop()` and
-  `speed(value)`.
-- Speech: `say(text, seconds)`.
-- Events: `emit(type, detail)`.
-- Queries: `get(ref)`, `find(filter | fn)`, `lot(ref)` and `npcs()`.
-  A `ref` is an id or a GitHub reference such as `"#12"`.
-- Seeded randomness: `random()`, `pick(list)` and `chance(p)`.
-- Developer actions on floors, as this person: `approve(ref)`,
-  `requestChanges(ref)`, `repair(ref)`, `merge(ref)`, `markReady(ref)` and
-  `build(feature)`.
-- Coding agent actions: `code(issue)` opens a draft pull request that closes
-  the issue, with this person's avatar as its engine. `leave()` removes a
-  person the simulation added, such as a coding agent.
+`defineGame` rejects `scripts`, `systems`, functions, unknown options and
+unknown game or script ids. The runtime does not load game files.
 
 A script that throws stops only its own NPC. The world sets
 `npc.error`, adds the error to `world.errors` and emits `npc:error`, and the
-tooltip shows the error. A system that throws is disabled the same way.
+tooltip shows the error.
 
 ## Server and clients
 
@@ -1389,9 +1313,9 @@ API:
   `game` is a game id or data options (see
   [Games and NPC scripts](#games-and-npc-scripts)), sent to the worker as data.
   Anything else, such as a function, a URL or a `defineGame()` result, throws
-  `INVALID_ARGUMENT`. The worker starts from `engine/city.js` itself, at the
-  URL of the page's `<script src>`, and for a game from a game file loads that
-  same file. `rate` is the snapshot rate in Hz (default 20).
+  `INVALID_ARGUMENT`. The module worker starts from `engine/modules/index.js`,
+  resolved relative to the engine, not the page. `rate` is the snapshot rate
+  in Hz (default 20).
 - `server.connect({ id, delay })` returns a client. Await `client.ready`, then
   pass it to `RepoTown.view(el, null, { world: client })`. `id` defaults
   to a random one. While a client is connected, another client with the same
@@ -1918,10 +1842,11 @@ Octicon.
 
 ## Source layout
 
-`public/engine/city.js` is generated and not tracked. Edit the modules under `src/engine/`, then run
-`node scripts/build.mjs` from the repository root to rebuild the bundle.
-`node scripts/build.mjs --check` fails when the bundle is stale. The modules are
-CommonJS with relative `require`s only:
+Edit the native ES modules under `src/engine/`, using relative `.js` imports.
+Run `node scripts/build.mjs` from the repository root to copy them into
+`public/engine/modules/` and generate `public/engine/city.js` with build
+metadata. Neither output is tracked. `node scripts/build.mjs --check`
+fails when a required output is missing or stale.
 
 | Module | Owns |
 | --- | --- |
@@ -1929,7 +1854,7 @@ CommonJS with relative `require`s only:
 | `model.js`, `refs.js`, `architecture.js` | Data validation, ordered PR stacks, architectural identities and heights, summary and GitHub references |
 | `map.js` | Map grids, legend, pins and terrain |
 | `layout.js` | Lots, blocks, roads and routing |
-| `world.js`, `scripts.js`, `games.js` | Game loop, events, systems, built-in NPC scripts, built-in games and the game-file registry (`registerGame`) |
+| `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |

@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Script } from "node:vm";
 import { cutReleaseNotes, RELEASE_NOTES_FILE, runtimeRelease, stampRuntime } from "../scripts/release.mjs";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const RUNTIME = readFileSync(new URL("../public/engine/city.js", import.meta.url), "utf8");
@@ -12,11 +11,10 @@ test("the runtime source is unversioned and stamps exactly once", () => {
   assert.equal(runtimeRelease(RUNTIME), null);
   const stamped = stampRuntime(RUNTIME, "v1.2.3");
   assert.deepEqual(runtimeRelease(stamped), { repo: "githubnext/repotown", tag: "v1.2.3" });
-  assert.doesNotThrow(() => new Script(stamped), "stamped city.js stays valid JavaScript");
+  execFileSync(process.execPath, ["--input-type=module", "--check"], { input: stamped });
   assert.equal(stamped.length - RUNTIME.length, JSON.stringify({ repo: "githubnext/repotown", tag: "v1.2.3" }).length - 4);
   assert.throws(() => stampRuntime(stamped, "v1.2.4"), /no unstamped repotown-release marker/);
   assert.throws(() => stampRuntime(RUNTIME, "main"), /vMAJOR\.MINOR\.PATCH/);
-  assert.match(RUNTIME, /release: RELEASE && Object\.freeze\(\{ \.\.\.RELEASE \}\)/);
 });
 
 const NOTES = `# Notes

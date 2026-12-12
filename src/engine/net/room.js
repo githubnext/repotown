@@ -2,11 +2,9 @@
 // open to every participant. The presenter page hosts the server with hostRoom(); a participant reaches it through
 // roomEndpoint(), an endpoint for connect(). The room relays frames untouched, and the server binds each
 // participant's connection to its room id, so a participant can only read and write as itself.
-"use strict";
-
-const { Code, CityError, frame, parseFrame, toStatus } = require("./rpc.js");
-const { SERVICE } = require("./server.js");
-const roomTransport = require("./transport.js");
+import { Code, CityError, frame, parseFrame, toStatus } from "./rpc.js";
+import { SERVICE } from "./server.js";
+import roomTransport from "./transport.js";
 
 const MAX_FRAMES = 64, MAX_BODY = 15 * 1024, WATCH = `/${SERVICE}/Watch`;
 const encoder = new TextEncoder();
@@ -175,4 +173,4 @@ function roomEndpoint(options = {}) {
   };
 }
 
-module.exports = { hostRoom, roomEndpoint, sharedRoom, roomActive };
+export { hostRoom, roomEndpoint, sharedRoom, roomActive };

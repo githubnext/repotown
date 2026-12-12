@@ -4,12 +4,10 @@
 // each connection to the player id it assigns, so a player can only read and write as itself.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
-import { createRequire } from "node:module";
 import { acceptSocket } from "../room/socket.mjs";
 import { lanAddresses, parseRoomURL } from "../room/server.mjs";
 import createDebug from "../debug.mjs";
-
-const City = createRequire(import.meta.url)("../engine/index.js");
+import City from "../engine/index.js";
 const log = createDebug("repotown:multiplayer");
 
 export const MULTIPLAYER_PATH = "/.repotown/multiplayer/socket";

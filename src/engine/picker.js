@@ -2,11 +2,9 @@
 // the game's own synthetic data, and any public GitHub repository read
 // anonymously (github.js), and lists the cities this browser saved (saved.js). A synthetic city's state and every
 // city's lot positions are saved in the deployment's IndexedDB database as the player changes them.
-"use strict";
-
-const { toState } = require("./workflow.js");
-const { lotsOf } = require("./world.js");
-const { parseRepo } = require("./github.js");
+import { toState } from "./workflow.js";
+import { lotsOf } from "./world.js";
+import { parseRepo } from "./github.js";
 
 const EMPTY = "synthetic/empty";
 const FORMAT = "repotown-city-save/1";
@@ -28,8 +26,10 @@ const loadOf = value => (value && value.format === FORMAT && value.data && typeo
  * Saves a world into store under "state" whenever its version changes (checked every interval ms, default 1500), and
  * on flush(). lotsOnly keeps just the lot positions (a public repository's state comes from GitHub). Returns
  * { flush(), stop() }; flush() resolves once the save is written.
+ * @param {{timer?: Pick<Window, "setTimeout" | "clearTimeout">, interval?: number, lotsOnly?: boolean}} [options]
  */
-function autosave(world, store, { timer = root, interval = 1500, lotsOnly = false } = {}) {
+function autosave(world, store, options = {}) {
+  const { timer = root, interval = 1500, lotsOnly = false } = options;
   let last = world.version, writing = Promise.resolve(), handle = null;
   const write = () => {
     if (world.version === last) return writing;
@@ -111,4 +111,4 @@ function renderPicker(doc, h, choices, onPick, onForget) {
   return { el, focus: () => startEmpty.focus({ preventScroll: true }) };
 }
 
-module.exports = { renderPicker, autosave, emptyCity, saveOf, loadOf, EMPTY, FORMAT };
+export { renderPicker, autosave, emptyCity, saveOf, loadOf, EMPTY, FORMAT };

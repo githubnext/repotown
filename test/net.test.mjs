@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-
-const C = createRequire(import.meta.url)("../public/engine/city.js");
+import C from "../public/engine/city.js";
+import { hostPlayers } from "../src/engine/net/play.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/net",
@@ -24,6 +23,7 @@ const frame = env => JSON.stringify({ cs: 1, ...env });
 const ids = c => c.data().issues.map(i => i.id);
 
 // A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.
+/** @param {{data?: object, game?: string | object, clients?: string[], clock?: () => number, delay?: number}} [settings] */
 async function setup({ data = state(), game, clients = ["a", "b"], ...options } = {}) {
   const server = C.createServer(data, game), ports = [];
   const list = clients.map(id => {
@@ -188,10 +188,10 @@ test("a transaction the server rejects is rolled back on the client", async () =
     assert.deepEqual(a.data(), server.data());
     // Valid alone, invalid against the server state: the flow's endpoint is gone.
     await b.transact([{ op: "delete", key: "agents/a1" }]);
-    await assert.rejects(a.transact([{ op: "put", key: "flows/i1>a1", value: {} }]), e => e.status === "INVALID_ARGUMENT" && /unknown id a1/.test(e.message));
+    await assert.rejects(a.transact([{ op: "put", key: "flows/i1>a1", value: {} }]), { status: "INVALID_ARGUMENT", message: /unknown id a1/ });
     // Invalid states never leave the client.
     await assert.rejects(a.transact([{ op: "put", key: "people/x", value: { avatar: "mona", script: "nope" } }]), /script "nope" is not defined/);
-    await assert.rejects(a.transact([{ op: "delete", key: "repo" }]), e => e.status === "INVALID_ARGUMENT");
+    await assert.rejects(a.transact([{ op: "delete", key: "repo" }]), { status: "INVALID_ARGUMENT" });
     await assert.rejects(a.transact([{ op: "emit", type: "disconnected" }]), /reserved for client events/);
     assert.throws(() => server.transact({ clientId: "z", seq: 1, ops: [{ op: "emit", type: "tx:rejected" }] }), /reserved for client events/);
     await sync();
@@ -205,8 +205,8 @@ test("rev preconditions compare and set rows", async () => {
   try {
     const rev = server.revision;
     await a.transact([{ op: "merge", key: "issues/i1", value: { title: "v2" }, rev }]);
-    await assert.rejects(a.transact([{ op: "merge", key: "issues/i1", value: { title: "v3" }, rev }]), e => e.status === "ABORTED" && /at revision 2, not 1/.test(e.message));
-    await assert.rejects(a.transact([{ op: "put", key: "issues/i1", value: {}, rev: 0 }]), e => e.status === "ABORTED");
+    await assert.rejects(a.transact([{ op: "merge", key: "issues/i1", value: { title: "v3" }, rev }]), { status: "ABORTED", message: /at revision 2, not 1/ });
+    await assert.rejects(a.transact([{ op: "put", key: "issues/i1", value: {}, rev: 0 }]), { status: "ABORTED" });
     await a.transact([{ op: "put", key: "issues/i9", value: {}, rev: 0 }]);
     await sync();
     assert.equal(a.data().issues[0].title, "v2");
@@ -304,7 +304,9 @@ test("a failed watcher releases its id and cannot interrupt delivery to other wa
 
 test("a failed RPC send releases the stream as well as the watcher", () => {
   const server = C.createServer(state());
-  let receive, offline = false, cancel = false;
+  /** @type {(frame: string) => void} */
+  let receive;
+  let offline = false, cancel = false;
   const sent = [];
   server.serve({
     listen(fn) { receive = fn; return () => {}; },
@@ -453,7 +455,7 @@ test("the worker bootstrap serves clients over transferred ports", async () => {
   const refused = C.connect(late.port1, { id: "z" });
   await assert.rejects(refused.ready, /reserved/);
   assert.equal(refused.connected, false);
-  await assert.rejects(refused.transact([]), e => e.status === "UNAVAILABLE");
+  await assert.rejects(refused.transact([]), { status: "UNAVAILABLE" });
   refused.close(); bad.port1.close(); bad.port2.close();
 
   // Ports served for a relay are bound to a client id, and drop frees that id in order with later ports.
@@ -475,7 +477,7 @@ test("the worker bootstrap serves clients over transferred ports", async () => {
   relay.port1.close();
 });
 
-test("servers and workers take only game ids or data, and load only same-origin game files", async () => {
+test("servers and workers take only built-in game ids or data and reject game files", async () => {
   for (const game of ["../evil.js", { scripts: { *x() {} } }, { systems: [() => {}] }, { game: "nope" }]) {
     assert.throws(() => C.createServer(state(), game), { status: "INVALID_ARGUMENT" }, JSON.stringify(game));
   }
@@ -490,26 +492,22 @@ test("servers and workers take only game ids or data, and load only same-origin 
   assert.equal(got[0].k, "fatal");
   assert.match(got[0].s.message, /not a defined game/);
   ctl.port1.close(); ctl.port2.close();
-  // A worker loads a game file only from its own origin.
-  const loaded = [], scope = new MessageChannel(), frames = [];
-  scope.port2.location = { href: "https://game.example/engine/city.js" };
-  scope.port2.importScripts = url => loaded.push(url);
+  const scope = new MessageChannel(), frames = [];
   scope.port1.addEventListener("message", e => frames.push(JSON.parse(e.data)));
   scope.port1.start();
   C.worker(scope.port2);
-  scope.port1.postMessage(frame({ k: "init", p: { data: state(), game: "town", file: "https://evil.example/game.js" } }));
+  scope.port1.postMessage(frame({ k: "init", p: { data: state(), game: "town", file: "./game.js" } }));
   await until(() => frames.length, "the fatal frame");
   assert.equal(frames[0].k, "fatal");
-  assert.match(frames[0].s.message, /same-origin \.js file/);
-  assert.deepEqual(loaded, []);
+  assert.match(frames[0].s.message, /custom game files are not supported/);
   scope.port1.close(); scope.port2.close();
 });
 
 test("phone players control only their room actor and use their joined avatar for City actions", () => {
-  const { hostPlayers } = createRequire(import.meta.url)("../src/engine/net/play.js");
   const world = C.createWorld(state({ pulls: [{ id: "p1", state: "draft", checks: "success" }] }));
   const replies = new Map(), events = [];
   world.on("*", e => events.push(e));
+  /** @type {{message(from: string, frame: string): void, leave(from: string): void, reset(): void}} */
   let handlers;
   const participants = [
     { id: "a", login: "Ada", avatar: "https://avatars.githubusercontent.com/Ada?s=96", anonymous: false },
@@ -634,7 +632,10 @@ test("hostRoom binds each room participant to its id, frees it on leave and lets
 
 test("a borrowed participant stream filters channels and detaches without closing the room", async () => {
   const sent = [], frames = [];
-  let receive, signal;
+  /** @type {(event: {ch: string, data?: string[], closed?: boolean}) => void} */
+  let receive;
+  /** @type {AbortSignal} */
+  let signal;
   const connection = {
     subscribe(ch, listener, lifetime) { assert.equal(ch, "city"); receive = listener; signal = lifetime; },
     async post(op, body) { sent.push([op, JSON.parse(body)]); return new Response("{}"); },
@@ -665,10 +666,10 @@ test("roomEndpoint fails with UNAVAILABLE when no presenter window hosts the cha
   try {
     const ada = await preview.room.room.join({ key: preview.room.room.joinKey(), login: "Ada", resolved: true }, null);
     const client = C.connect(C.roomEndpoint({ url: preview.room.join, token: ada.token }), { id: ada.id });
-    await assert.rejects(client.ready, e => e.status === "UNAVAILABLE" && /409/.test(e.message));
+    await assert.rejects(client.ready, { status: "UNAVAILABLE", message: /409/ });
     client.close();
     const denied = C.connect(C.roomEndpoint({ url: preview.room.join, token: "x".repeat(32) }), { id: "p9" });
-    await assert.rejects(denied.ready, e => e.status === "UNAVAILABLE" && /401/.test(e.message));
+    await assert.rejects(denied.ready, { status: "UNAVAILABLE", message: /401/ });
     denied.close();
   } finally { preview.server.close(); }
 });

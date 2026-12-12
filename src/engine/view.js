@@ -1,37 +1,33 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
-"use strict";
-
-const { fail, clamp, hash } = require("./util.js");
-const { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } = require("./catalog.js");
-const { OCTICONS } = require("./octicons.js");
-const { summarize } = require("./model.js");
-const { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } = require("./layout.js");
-const { createWorld } = require("./world.js");
-const { track, untrack } = require("./debug.js");
-const { parseRef, resolveRef, refOf, linkOf } = require("./refs.js");
-const { CSS, DARK, LIGHT, mix, hex } = require("./render/style.js");
-const { STRIDE, buffer, tri, box, flat, dot } = require("./render/mesh.js");
-const { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } = require("./render/atlas.js");
-const { STRUCTURES, EFFECTS } = require("./render/buildings.js");
-const { drawFreeLot } = require("./render/lots.js");
-const { architectureOf } = require("./architecture.js");
-const { createEditor, AGENT } = require("./editor.js");
-const { createQueueTable } = require("./queue-table.js");
-const { createDrafts, liveProfile } = require("./live-table.js");
-const { ACTIONS } = require("./actions-table.js");
-const { createIssueForm } = require("./issue-form.js");
-const { taskDialog } = require("./task-dialog.js");
-const { createSound, defineSound } = require("./sound.js");
-const { elements } = require("./dom.js");
-const { brands, icons } = require("./render/brands.js");
-const { sharedRoom, roomActive } = require("./net/room.js");
-const { hostPlayers } = require("./net/play.js");
-const { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } = require("./catalog.js");
+import { fail, clamp, hash } from "./util.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
+import { OCTICONS } from "./octicons.js";
+import { summarize } from "./model.js";
+import { PITCH, roadAt, keyOf, route, lengthOf, pointAt, heightOf, spansOf, lotAt } from "./layout.js";
+import { createWorld } from "./world.js";
+import { track, untrack } from "./debug.js";
+import { parseRef, resolveRef, refOf, linkOf } from "./refs.js";
+import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
+import { STRIDE, buffer, tri, box, flat, dot } from "./render/mesh.js";
+import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
+import { STRUCTURES, EFFECTS } from "./render/buildings.js";
+import { drawFreeLot } from "./render/lots.js";
+import { architectureOf } from "./architecture.js";
+import { createEditor, AGENT } from "./editor.js";
+import { createQueueTable } from "./queue-table.js";
+import { createDrafts, liveProfile } from "./live-table.js";
+import { ACTIONS } from "./actions-table.js";
+import { createIssueForm } from "./issue-form.js";
+import { taskDialog } from "./task-dialog.js";
+import { createSound, defineSound } from "./sound.js";
+import { elements } from "./dom.js";
+import { brands, icons } from "./render/brands.js";
+import { sharedRoom, roomActive } from "./net/room.js";
+import { hostPlayers } from "./net/play.js";
+import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js";
 
 const root = globalThis;
-// Resolved while the bundle evaluates, so mascot photos load relative to engine/city.js.
-const SELF_URL = (() => { try { return /** @type {HTMLScriptElement} */ (root.document?.currentScript)?.src || ""; } catch { return ""; } })();
 
 // In a live city you are Mona: the permit assigns you (@me), Copilot or nobody; Ducky stands for everyone else.
 const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Copilot"]];
@@ -316,7 +312,7 @@ function view(container, input, options = {}) {
   let gl = null, prog = null, sprite = null, atlasTexture = null, glBuffers = null;
   const atlas = doc.createElement("canvas"); atlas.width = ATLAS_CELL * ATLAS_COLS; atlas.height = ATLAS_CELL * ATLAS_ROWS;
   const images = {};
-  const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL(".", SELF_URL || doc.baseURI).href;
+  const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL("../", import.meta.url).href;
   const staticSolid = buffer(), staticAlpha = buffer(), staticLines = buffer(), dynSolid = buffer(), dynAlpha = buffer();
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
   function compile(type, source) {
@@ -1940,4 +1936,4 @@ function view(container, input, options = {}) {
   return api;
 }
 
-module.exports = { view };
+export { view };

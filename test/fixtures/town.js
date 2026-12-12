@@ -1,3 +1,6 @@
+import RepoTown from "../../public/engine/city.js";
+
+window.RepoTown = RepoTown;
 (() => {
   const data = step => ({
     name: "octo-org/fixture-city",

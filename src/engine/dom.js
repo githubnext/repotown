@@ -1,5 +1,3 @@
-"use strict";
-
 function elements(doc) {
   return (tag, attrs = {}, ...children) => {
     const el = doc.createElement(tag);
@@ -19,4 +17,4 @@ function elements(doc) {
   };
 }
 
-module.exports = { elements };
+export { elements };

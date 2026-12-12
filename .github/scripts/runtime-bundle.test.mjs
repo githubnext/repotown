@@ -38,6 +38,7 @@ test("the released game runs from its archive, matching sources and the manifest
 
   const expected = [...RUNTIME_FILES.map(([path]) => path), MANIFEST].sort();
   assert.deepEqual(walk(dir), expected);
+  assert.ok(!expected.some(path => path.startsWith("test/") || path === "public/examples/game.js"));
   for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js", "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "LICENSE"]) {
     assert.ok(expected.includes(path), path);
   }
@@ -51,7 +52,7 @@ test("the released game runs from its archive, matching sources and the manifest
   for (const [path, source] of RUNTIME_FILES) {
     const data = readFileSync(join(dir, path));
     if (path === "package.json") {
-      const pkg = JSON.parse(data);
+      const pkg = JSON.parse(data.toString("utf8"));
       assert.equal(pkg.devDependencies, undefined);
       assert.equal(pkg.scripts.prestart, undefined);
     } else {
@@ -63,10 +64,14 @@ test("the released game runs from its archive, matching sources and the manifest
   const help = command => execFileSync("npm", ["run", "--silent", command, "--", "--help"], { cwd: dir, encoding: "utf8" });
   assert.match(help("serve"), /^Usage: node src\/runtime\/serve\.mjs /);
   assert.match(help("diagnose"), /^Usage: node src\/runtime\/diagnose\.mjs .*city .*query/);
-  const { startPreview } = await import(pathToFileURL(join(dir, "src/runtime/serve.mjs")));
+  const { startPreview } = await import(pathToFileURL(join(dir, "src/runtime/serve.mjs")).href);
   const { server, url, room } = await startPreview({ cwd: dir, port: 0, room: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
-  assert.match(await (await fetch(url)).text(), /src="engine\/city\.js"/);
+  assert.match(await (await fetch(url)).text(), /<script type="module" src="play\.js">/);
+  const { default: city } = await import(pathToFileURL(join(dir, "public/engine/city.js")).href);
+  assert.deepEqual(city.release, { repo: "githubnext/repotown", tag: "v1.2.3" });
+  assert.ok(Object.isFrozen(city.release));
+  assert.equal(city.createWorld({}).game.id, "town");
   const script = await fetch(new URL("engine/city.js", url));
   assert.deepEqual(runtimeRelease(await script.text()), { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.equal((await fetch(new URL("src/engine/index.js", url))).status, 404);

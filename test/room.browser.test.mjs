@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import City from "../public/engine/city.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const chrome = findChrome();
@@ -179,7 +179,6 @@ test("the built-in phone joins and discovers City over WebSocket", { skip: !chro
 });
 
 test("a city server in the presenter's Web Worker serves participants over the room pipe", { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 120000 }, async () => {
-  const City = createRequire(import.meta.url)("../public/engine/city.js");
   const preview = await startPreview({ cwd: ROOT, port: 0, room: { host: "127.0.0.1", port: 0 } });
   const browser = launch(/** @type {string} */ (chrome), []);
   const clients = [];

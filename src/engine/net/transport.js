@@ -1,7 +1,6 @@
-"use strict";
-
 // Also served as a standalone module to the presenter and included in the phone script.
 // Keep the event bytes identical across transports; never replay an unacknowledged write.
+/** @param {new (url: string) => Pick<WebSocket, "send" | "close"> & Partial<Pick<WebSocket, "readyState" | "onopen" | "onerror" | "onmessage" | "onclose">>} [Socket] */
 async function roomTransport(url, token, signal, request = globalThis.fetch, Socket = globalThis.WebSocket) {
   const target = new URL(url, globalThis.location?.href);
   const headers = { authorization: `Bearer ${token}` };
@@ -123,4 +122,4 @@ async function roomTransport(url, token, signal, request = globalThis.fetch, Soc
   return { ok: true, status: 200, body, post };
 }
 
-module.exports = roomTransport;
+export default roomTransport;

@@ -1,6 +1,4 @@
 // The repository-city vocabulary: entity kinds and their states, mascots, agent engines, zones and limits.
-"use strict";
-
 const STATES = {
   issue: ["open", "closed"],
   pull: ["draft", "open", "merged", "closed"],
@@ -101,7 +99,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 // gh-aw repo-memory: the branch a workflow keeps its files on (default memory/default), and a data center's limits.
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
-module.exports = {
+export {
   STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,

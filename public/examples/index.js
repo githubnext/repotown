@@ -1,7 +1,6 @@
-/* exported citySim */
-var citySim = (() => {
-  "use strict";
+import RepoTown from "../engine/city.js";
 
+export default (() => {
   // A seeded simulation of one repository's day. Every issue, pull request, run and agent below is SYNTHETIC.
   const random = (seed => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -224,7 +223,7 @@ var citySim = (() => {
       districts: { pull: "Review row" },
     },
     // Behaviour binds to people here, so the repository data stays portable. Games and scripts are picked by name
-    // (RepoTown.games, RepoTown.scripts); a new game is a game file, such as game.js next to this one.
+    // (RepoTown.games, RepoTown.scripts).
     cast: { mona: "reviewer", "ducky-1": "wander" },
   });
   // A second, deliberately small city: one pull request reviewed by two developers (Mona and Ducky) and the Copilot

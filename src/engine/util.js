@@ -1,6 +1,4 @@
 // Shared helpers for the city engine: validation errors, text coercion, hashing and the seeded random source.
-"use strict";
-
 const fail = message => { throw new Error(`RepoTown: ${message}`); };
 
 const text = (value, where, max = 160) => {
@@ -35,4 +33,4 @@ function random(seed) {
   };
 }
 
-module.exports = { fail, text, oneOf, link, isObject, clamp, hash, random };
+export { fail, text, oneOf, link, isObject, clamp, hash, random };

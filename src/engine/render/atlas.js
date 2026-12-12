@@ -1,8 +1,6 @@
 // WebGL shaders and the sprite atlas layout: mascots, agent engine discs and one Octicon sign per entity state.
-"use strict";
-
-const { ENGINES, SIGNS } = require("../catalog.js");
-const { heightOf } = require("../layout.js");
+import { ENGINES, SIGNS } from "../catalog.js";
+import { heightOf } from "../layout.js";
 
 const VERTEX = `
 attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
@@ -49,4 +47,4 @@ function signHeight(e) {
 
 const signShift = e => e.kind === "run" ? -0.08 : e.kind === "pull" && e.stack?.feature && !e.stack.last ? 0.6 : 0;
 
-module.exports = { signShift, VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight };
+export { signShift, VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight };

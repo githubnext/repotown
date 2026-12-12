@@ -1,6 +1,4 @@
-"use strict";
-
-const { hash } = require("./util.js");
+import { hash } from "./util.js";
 
 const ARCHITECTURES = [
   { id: "house", label: "House", group: "basic", height: 0.65 },
@@ -13,4 +11,4 @@ const ARCHITECTURES = [
 const architectureOf = e => ARCHITECTURES[Math.floor(hash(e.id) * 4294967296) % ARCHITECTURES.length];
 const constructionHeight = e => architectureOf(e).height + Math.min(0.35, Math.log2(1 + e.size / 60) * 0.08);
 
-module.exports = { ARCHITECTURES, architectureOf, constructionHeight };
+export { ARCHITECTURES, architectureOf, constructionHeight };
