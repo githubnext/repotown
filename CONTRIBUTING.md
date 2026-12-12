@@ -2,7 +2,8 @@
 
 Use Node.js 24+ and a current Chrome or Chromium for browser tests.
 Run commands from the repository root. The game and build use only browser
-APIs and Node built-ins. npm dependencies are for development checks only.
+APIs and Node built-ins. npm dependencies support development checks and
+the opt-in [Clover console](skills/repotown/references/city.md#clover-console).
 
 ## Play GitHub
 
@@ -147,6 +148,8 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
   Chrome helper. The runtime archive preserves these paths.
 - `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:
   optional GitHub operations and playlist miner.
+- `src/server/clover.mjs` and `src/engine/clover.js`: loopback-only Copilot SDK
+  assistant and in-game chat. Test with loopback MCP and model fixtures, not a live account.
 - `src/hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
   Keep hosted tests synthetic; see the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 - `public/engine/room.js`, `src/room/` and `src/engine/net/`: host, phone page,

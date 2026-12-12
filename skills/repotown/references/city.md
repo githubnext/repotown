@@ -46,6 +46,99 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Clover console
+
+Clover is the calf who helps you explore GitHub activity from town.
+To enable her, run `npm ci` in a source checkout, then
+`npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
+SDK with `npm install --no-save @github/copilot-sdk@1.0.34` and run
+`node src/runtime/serve.mjs --copilot-sdk`. Sign in to GitHub.com with `gh`
+using an account with Copilot Fusion access. The server also accepts
+`COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
+trying `gh`. Only sending a message starts a session and may use credits.
+
+Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash
+and shows commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
+to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
+and **Page Up/Down** or the mouse wheel to scroll. Recent messages disappear
+after 10 seconds; reopen chat to see the conversation. The transcript grows
+to fill the space above the input before it scrolls. A chat expires after
+15 minutes of inactivity. Reloading starts a new conversation.
+
+Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
+link titles are shortened on screen; hover to see the full title. Issue and
+pull request numbers stay visible beside the title.
+Clover can use bulleted and numbered lists and inline GitHub Octicons such
+as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
+unknown icon names stay as plain text.
+
+Type `/help` for examples, `/controls` for keyboard shortcuts or `/skills`
+to list enabled Copilot SDK commands and additional local skills. Without
+arguments these commands reply in the browser, even while Clover is
+thinking. They send nothing to Copilot and use no credits. Adding text,
+such as `/help with failing checks`, asks Clover
+through Fusion instead.
+
+Only three [Copilot SDK commands](copilot-sdk-commands.md) are enabled.
+Clover handles them with her existing read-only tools, without web browsing,
+subagents or file writes. Other SDK commands and aliases are unavailable.
+
+- `/research Which changes shipped in the latest release?` traces GitHub
+  records, cites sources and flags uncertainty.
+- `/review PR #42` looks for regressions and missing tests in a PR or commit.
+- `/plan Fix the empty config crash` proposes a plan for your approval.
+
+The bundled research skill guides `/research`. Two other local skills
+offer specialized modes. Type a command alone for a starting question or
+add a topic. The mode carries over to follow-ups until you ask to leave
+or switch modes or tasks.
+
+- `/dev How should we fix the empty config crash?` investigates code and
+  suggests a focused change and tests.
+- `/aw Design a workflow to triage new issues` helps design or troubleshoot
+  GitHub Agentic Workflows.
+
+Ask Clover to suggest a task. Her **Create Agent Session** tool shows a
+plan with the exact prompt, without starting any work. **Dismiss** skips
+it. **Create session** places a simulated R&D lab on the free lot nearest
+the center of your view and focuses the camera on it. Click the lab to
+follow up. For presenters with `--city-tasks`, the button instead opens
+the editable cloud prompt; only **Start cloud task** launches billable
+work. In towns without agent sessions you can still read the plan.
+
+Clover can inspect the current town's item names, IDs, references, kinds and
+states. These go to the local server with each message. Copilot receives
+your prompts, skill instructions and any requested tool results. GitHub
+reads are **real**, even in a simulated town. The greeting names the
+repository: the live city's repository, otherwise `REPO`, `GH_REPO`,
+`GITHUB_REPOSITORY`, the checkout's origin, or `githubnext/repotown`.
+Changing the simulated town does not change that scope.
+
+GitHub MCP runs read-only with selected tools for issues, PRs, reviews,
+commits, branches, tags, releases, Actions, collaborators and Dependabot.
+Searches use simple terms and filters in that one repository, up to ten
+results. Repository metadata and deployment summaries use fixed GitHub
+REST reads. Clover cannot make changes, run a shell, browse the web or
+read arbitrary files. Only the loopback preview offers chat, never hosted
+mode, shared join links or room phones.
+
+To add a skill, put a declaration like this in
+`.repotown/skills/triage/SKILL.md` under the server's working directory:
+
+```markdown
+---
+name: triage
+description: Find open bugs that need triage.
+---
+List recent open issues labeled bug. Group them by assignee and link each issue.
+```
+
+Restart the server and type `/triage` or ask Clover to triage bugs. Use a
+matching lowercase name with letters, digits and hyphens. Only the Markdown
+instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
+scripts, personal skills or other project configuration. Skills do not
+grant additional tools or permissions.
+
 ### Push-to-talk dictation
 
 Focus an editable text field in the town or repository picker. Hold the
@@ -967,8 +1060,10 @@ seconds of game time. The city saves the current turn and up to 100 prior
 turns with the lab. From code, use `world.startSession(prompt, lot)` to
 get the lab id and `world.replySession(id, prompt)` to follow up.
 
-Expand **Reasoning** to see why the simulation started or updated a task,
-or **Tool calls** to inspect the simulated action. Both start collapsed.
+Choose **Top** beside the session title to jump back to the first message
+without losing your draft. Expand **Reasoning** to see why the simulation
+started or updated a task, or **Tool calls** to inspect the simulated action.
+Both start collapsed.
 Replies reflect simulation status only. No agent runs, nothing is sent to
 GitHub and no PR opens. For real work, use a
 [presenter-only cloud session](#presenter-only-copilot-cloud-tasks).
@@ -1126,6 +1221,9 @@ call `attach(world)` and then `active(true)`.
     `null` on open ground) or `null`; `buildMenu(lot)` opens the build menu on it
     (default: the free lot nearest the view's centre) and returns whether it
     opened.
+  - `createSession(prompt)` starts a simulated lab on the nearest free lot
+    or opens a prefilled cloud task for presenter review. The method is
+    `null` if the viewer does not support agent sessions.
   - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
     `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
     `"deployments"`, `"releases"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
@@ -1643,7 +1741,8 @@ it never runs an agent or checks out the task branch locally.
    Referencing a PR does not check out its branch.
 2. The lab shows the task state, including **reasoning** while GitHub reports
    `in_progress`. Click it to reopen the conversation. The dialog shows your
-   prompts and cloud session logs, refreshing every five seconds. When the
+   prompts and cloud session logs, refreshing every five seconds. Choose
+   **Top** to return to the first message. When the
    log provides them, **Reasoning** and **Tool calls** group published
    progress notes and tool output in collapsed sections above the reply. Once a
    branch is available and work pauses or finishes, choose **Send follow-up**

@@ -474,7 +474,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   await enter(8); // Shift+Enter
   await send("Input.insertText", { text: "Use <b>literal</b> text" });
   await enter(0);
-  const conversation = await evaluate(`(() => {
+  const conversation = await evaluate(`(async () => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     const out = { ready: chat.open && !prompt.value && document.activeElement === prompt };
     const sections = [...chat.querySelectorAll("[role=log] details")];
@@ -485,6 +485,14 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     chat.querySelector("button[type=submit]").click();
     out.expanded = sections[2].open && sections[2].innerText.includes("same lot") &&
       sections[3].open && sections[3].innerText.includes("world.replySession") && sections[3].innerText.includes("<b>literal</b>");
+    await frames2();
+    const log = chat.querySelector("[role=log]"), top = chat.querySelector(".ccity-chat-title button");
+    prompt.value = "Unsent follow-up";
+    out.canJump = log.scrollTop > 0 && top.offsetWidth > 0;
+    top.click();
+    await frames2();
+    out.atTop = log.scrollTop === 0 && !top.offsetWidth && document.activeElement === log &&
+      prompt.value === "Unsent follow-up" && sections[2].open && sections[3].open;
     chat.close();
     const labs = v.model.entities.filter(e => e.sessionPrompt);
     v.el.querySelector('.ccity-sr [data-id="' + labs[0].id + '"]').click();
@@ -494,7 +502,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     chat.close();
     return out;
   })()`);
-  assert.deepEqual(conversation, { ready: true, labs: 1, responded: true, collapsed: true, expanded: true,
+  assert.deepEqual(conversation, { ready: true, labs: 1, responded: true, collapsed: true, expanded: true, canJump: true, atTop: true,
     messages: ["Update the station documentation", "Include examples\nUse <b>literal</b> text", "Check the links"] });
 
   // The repo picker: start empty (saved in IndexedDB as the player files an issue), switch, resume the saved city,

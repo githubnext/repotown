@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { copyFile, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { askClover, cloverConfig, cloverSkills } from "../src/server/clover.mjs";
+import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
+import { tcpAddress } from "./address.mjs";
+
+test("Clover is opt-in, loopback-only and keeps conversations separate", async t => {
+  assert.equal(parseCLI(["--copilot-sdk"]).copilotSdk, true);
+  assert.throws(() => parseCLI(["--hosted", "--copilot-sdk"]), /loopback/);
+  const off = await startPreview({ port: 0 });
+  t.after(() => off.server.close());
+  assert.doesNotMatch(await (await fetch(off.url)).text(), /repotown-clover/);
+  assert.equal((await fetch(`${off.url}.repotown/clover`)).status, 404);
+  let sessions = 0;
+  const { server, url, multiplayer } = await startPreview({
+    port: 0, env: { REPO: "octo/demo" }, multiplayer: { host: "127.0.0.1", port: 0 },
+    copilotSdk: async () => {
+      sessions++;
+      const history = [];
+      return { async send(prompt) { history.push(prompt); return { answer: history.join(" ") }; }, async close() {} };
+    },
+  });
+  t.after(() => server.close());
+  assert.match(await (await fetch(url)).text(), /repotown-clover" content="octo\/demo"/);
+  assert.doesNotMatch(await (await fetch(multiplayer.join)).text(), /repotown-clover/);
+  assert.equal((await fetch(new URL("/.repotown/clover", multiplayer.join))).status, 404);
+  const post = (body, origin = new URL(url).origin) => fetch(`${url}.repotown/clover`, {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await post({ prompt: "Hi" }, "https://example.com")).status, 403);
+  assert.equal((await post({ prompt: " " })).status, 400);
+  assert.equal((await post({ prompt: "x".repeat(4001) })).status, 400);
+  for (const prompt of ["/autopilot on", "/goal do work", "/model auto", "/share", "/unknown"])
+    assert.equal((await post({ prompt })).status, 400);
+  assert.equal((await post({ prompt: "Hi", chat: "unknown" })).status, 410);
+  assert.equal(sessions, 0);
+  const { chat } = await (await post({ prompt: "First" })).json();
+  assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
+  assert.equal((await (await post({ prompt: "Separate" })).json()).answer, "Separate");
+  assert.equal(sessions, 2);
+});
+
+test("Clover reads repository and deployment data only from fixed GitHub endpoints", async t => {
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.redirect, "error");
+    assert.equal(options.method ?? "GET", "GET");
+    paths.push(url);
+    return Response.json(paths.length === 1 ? { default_branch: "trunk" } :
+      paths.length === 2 ? [{ environment: "production", id: 123 }] : [{ state: "success" }]);
+  });
+  const tool = cloverConfig("octo/demo", "fixture", "", new Map(), {}).tools.find(t => t.name === "repository_read");
+  const read = resource => tool.handler({ resource, url: "https://example.org", repo: "other" }, null);
+  assert.deepEqual(JSON.parse(JSON.stringify(await read("repository"))), { default_branch: "trunk" });
+  assert.deepEqual(await read("deployments"), [{ id: "deployment-production", environment: "production", status: "success" }]);
+  await assert.rejects(async () => read("https://example.org"), /Unknown/);
+  assert.deepEqual(paths, ["", "/deployments?per_page=30", "/deployments/123/statuses?per_page=1", "/pages"]
+    .map(path => `https://api.github.com/repos/octo/demo${path}`));
+});
+
+test("the SDK loads town skills and forwards only scoped reads to GitHub MCP", { timeout: 30000 }, async t => {
+  // The dependency-free test shards run without npm ci. The checks job runs this with the pinned SDK.
+  try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
+    if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Run npm ci to test the optional Copilot SDK");
+    throw error;
+  }
+  const { CopilotClient } = await import("@github/copilot-sdk");
+  const calls = [], prompts = [];
+  const plan = "Fix the station clock\n1. Reproduce the time drift.\n2. Fix it and test the clock.";
+  const server = createServer(async (req, res) => {
+    if (req.method !== "POST") return res.writeHead(405).end();
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (req.url.endsWith("/chat/completions")) {
+      prompts.push(JSON.parse(body));
+      const reply = { id: "sample", object: "chat.completion", model: "fixture",
+        choices: [{ index: 0, message: { role: "assistant", content: "Hello from Clover" }, finish_reason: "stop" }] };
+      if (prompts.length === 1) {
+        reply.choices[0].finish_reason = "tool_calls";
+        Object.assign(reply.choices[0].message, { content: null, tool_calls: [{ id: "propose", type: "function",
+          function: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) } }] });
+      }
+      return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(reply));
+    }
+    const { method, id, params } = JSON.parse(body);
+    if (id == null) return res.writeHead(202).end();
+    const tools = ["search_issues", "issue_read", "actions_get", "create_issue"].map(name => ({
+      name, description: name, inputSchema: { type: "object", properties: { query: { type: "string" } } },
+      annotations: { readOnlyHint: name !== "create_issue" },
+    }));
+    if (method === "tools/call") calls.push(params.arguments);
+    const result = method === "initialize" ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }
+      : method === "tools/list" ? { tools } : { content: [{ type: "text", text: "sample" }] };
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const baseUrl = `http://127.0.0.1:${tcpAddress(server).port}`;
+  const dir = await mkdtemp(join(tmpdir(), "clover-test-"));
+  const client = new CopilotClient({ mode: "empty", baseDirectory: dir, workingDirectory: dir, useLoggedInUser: false, env: { PATH: process.env.PATH, HOME: dir } });
+  t.after(async () => {
+    await client.stop();
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const root = join(dir, ".repotown", "skills");
+  for (const name of ["aw", "dev", "research"]) {
+    await mkdir(join(root, name), { recursive: true });
+    await copyFile(new URL(`../.repotown/skills/${name}/SKILL.md`, import.meta.url), join(root, name, "SKILL.md"));
+  }
+  await mkdir(join(dir, "other"));
+  await symlink(join(dir, "other"), join(root, "outside"), "junction");
+  const skills = await cloverSkills(dir);
+  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "research"]);
+  const turn = { town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined };
+  const config = cloverConfig("octo/demo", "fixture", root, skills, turn);
+  assert.equal(config.model, "fusion");
+  assert.equal(config.mcpServers.clover.type, "http");
+  assert.equal(config.mcpServers.clover.headers["X-MCP-Readonly"], "true");
+  config.mcpServers.clover.url = baseUrl;
+  config.managedSettings.permissions.limitTo = ["Domain(127.0.0.1)"];
+  const session = await client.createSession({ ...config, capi: undefined,
+    model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } });
+  const execute = async (name, args) => {
+    const result = await session.rpc.tools.execute({ name, arguments: args });
+    assert.ok(typeof result === "object");
+    return result;
+  };
+  for (let i = 0; i < 100; i++) {
+    const { servers } = await session.rpc.mcp.list();
+    if (["clover", "repotown"].every(name => servers.some(s => s.name === name && s.status === "connected"))) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
+  assert.match(JSON.stringify(prompts[1].messages), /No session has started/);
+  assert.equal((await askClover(session, skills, "/dev", turn)).plan, undefined);
+  assert.match(JSON.stringify(prompts.at(-1).messages), /Enter developer mode as Clover/);
+  await askClover(session, skills, "/aw Design a triage workflow", turn);
+  assert.match(JSON.stringify(prompts.at(-1).messages), /Enter GitHub Agentic Workflows mode as Clover/);
+  assert.match(JSON.stringify(prompts.at(-1).messages), /Design a triage workflow/);
+  assert.notEqual((await execute("repotown-create_agent_session", { prompt: " " })).resultType, "success");
+  assert.equal(turn.plan, undefined);
+  assert.match(JSON.stringify(prompts[0].messages), /Enter research mode as Clover/);
+  assert.match(JSON.stringify(prompts[0].messages), /Investigate clock drift/);
+  assert.match(JSON.stringify(prompts[0].messages), /You are Clover/);
+  assert.match(JSON.stringify(prompts[0].messages), /only formatting allowed.*HTTPS URLs.*flat lists.*GitHub Octicons.*:smile:/);
+  assert.doesNotMatch(JSON.stringify(prompts[0].messages), /RESEARCH ORCHESTRATOR/);
+  await askClover(session, skills, "/review PR #7", turn);
+  const review = JSON.stringify(prompts.at(-1).messages.at(-1));
+  assert.match(review, /Review.*PR #7/);
+  assert.doesNotMatch(review, /Use the task tool/);
+  await askClover(session, skills, "/plan Fix the station clock", turn);
+  const planning = JSON.stringify(prompts.at(-1).messages.at(-1));
+  assert.match(planning, /repotown-create_agent_session.*Fix the station clock/);
+  assert.doesNotMatch(planning, /save it to the plan file/);
+  assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues", "repository_read", "repotown-create_agent_session", "skill", "town_read"].sort());
+  assert.match((await execute("town_read", { kind: "queue" })).textResultForLlm, /triage/);
+  const skill = await execute("skill", { skill: "research" });
+  assert.equal(skill.resultType, "success", skill.textResultForLlm);
+  assert.notEqual((await execute("skill", { skill: "outside" })).resultType, "success");
+  const result = await execute("clover-search_issues", { query: "is:open bug", perPage: 100 });
+  assert.equal(result.resultType, "success", result.textResultForLlm);
+  for (const query of ["repo:other/project", "bug OR feature", "(bug) OR org:other", "user:someone", "x\nREPO:other/project"])
+    assert.notEqual((await execute("clover-search_issues", { query })).resultType, "success");
+  await execute("clover-issue_read", { owner: "other", repo: "project", issue_number: 1 });
+  await execute("clover-issue_read", { owner: "octo", repo: "demo", issue_number: 2, method: "get" });
+  await execute("clover-actions_get", { method: "download_workflow_run_artifact", resource_id: "3" });
+  await execute("clover-actions_get", { method: "get_workflow_run", resource_id: "4" });
+  assert.deepEqual(calls, [{ query: "repo:octo/demo is:open bug", perPage: 10, page: 1 },
+    { owner: "octo", repo: "demo", issue_number: 2, method: "get" },
+    { owner: "octo", repo: "demo", method: "get_workflow_run", resource_id: "4" }]);
+});

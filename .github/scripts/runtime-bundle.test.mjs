@@ -21,6 +21,7 @@ const designReferences = [
   "references/branding.md",
   "references/city-server-spec.md",
   "references/city.md",
+  "references/copilot-sdk-commands.md",
   "references/design.md",
   "references/hosted-auth-spec.md",
   "references/reflection.md",
@@ -54,7 +55,8 @@ test("the released game runs from its archive, matching sources and the manifest
   for (const path of ["SKILL.md", ...designReferences]) {
     assert.ok(expected.includes(`skills/repotown/${path}`), path);
   }
-  for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js", "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "LICENSE"]) {
+  for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js",
+    "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "public/engine/assets/avatars/clover.jpg", "LICENSE"]) {
     assert.ok(expected.includes(path), path);
   }
 

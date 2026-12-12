@@ -400,6 +400,9 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       } };
     const v = RepoTown.view(box, null, { live, sound: false });
     const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.createSession("Investigate the failing checks");
+    const proposed = { open: chat.open, draft: prompt.value, started: starts.length };
+    chat.close();
     box.querySelector('.ccity-sr [data-id="lodash"]').click();
     const dependency = { open: chat.open, prompt: prompt.value, context: chat.querySelector(".ccity-task-context").textContent,
       alertLink: chat.querySelector(".ccity-task-context a")?.href };
@@ -435,9 +438,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0 });
   assert.equal(session.dependency.open, true);
   assert.match(session.dependency.prompt, /Fix the Dependabot security alert for lodash in octo\/live\./);
   assert.match(session.dependency.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);

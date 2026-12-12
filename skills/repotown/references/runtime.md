@@ -18,6 +18,10 @@ For the v0.0.1 layout, which has `serve.mjs` at the archive root, run
 `node serve.mjs --port 0` instead. Open the printed `preview:` loopback URL
 in a WebGL browser.
 
+The default game needs no npm install. If `--help` lists `--copilot-sdk`,
+follow the [Clover console setup](city.md#clover-console) to add the optional
+local GitHub assistant. The archive does not bundle the Copilot SDK.
+
 ## Embed in another project
 
 For releases with `public/`, use that directory as the web root.

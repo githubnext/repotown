@@ -2,7 +2,7 @@
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
-import { OCTICONS } from "./octicons.js";
+import { OCTICONS, octiconSvg } from "./octicons.js";
 import { summarize } from "./model.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
@@ -81,11 +81,9 @@ function view(container, input, options = {}) {
   const SVG = "http://www.w3.org/2000/svg";
   // Inline Octicons and engine marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
-    const svg = doc.createElementNS(SVG, "svg");
-    for (const [k, v] of [["class", "ccity-oct"], ["viewBox", "0 0 24 24"], ["width", "14"], ["height", "14"], ["fill", color], ["aria-hidden", "true"], ["focusable", "false"]]) svg.setAttribute(k, v);
     const mark = icons[name];
+    const svg = octiconSvg(doc, mark ?? OCTICONS[name], color);
     if (mark) svg.setAttribute("fill-rule", "evenodd");
-    for (const d of mark ?? OCTICONS[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
     return svg;
   };
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
@@ -256,10 +254,8 @@ function view(container, input, options = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }) : null;
-  const simChat = simulateTasks ? simulatedTaskDialog({
-    h, octicon, world, sync,
-    selected(id) { sync(); select(id, true); sound?.ui("build", { id }); },
-  }) : null;
+  function sessionStarted(id) { sync(); select(id, true); sound?.ui("build", { id }); }
+  const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted }) : null;
   const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
@@ -2024,6 +2020,13 @@ function view(container, input, options = {}) {
     lotAt: (x, y) => freeLot(x, y),
     /** Opens the build menu on a free lot (default: the one nearest the centre of the view); returns whether it opened. */
     buildMenu: lot => openBuild(lot === undefined ? nearestLot() : lot && lotAt(plan, lot.x, lot.z)),
+    /** Place a simulated lab near the camera, or let the presenter review a cloud task before submitting. */
+    createSession: simChat || chat ? prompt => {
+      const lot = nearestLot();
+      if (!lot) fail("No empty lot available.");
+      if (chat) chat.open(lot, null, null, prompt);
+      else sessionStarted(world.startSession(prompt, lot));
+    } : null,
     /**
      * Opens the picker for a vital sign ("issues", "pulls", "merged", "features", "blocked", "running", "failing",
      * "deployments", "releases", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.

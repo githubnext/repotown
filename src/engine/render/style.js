@@ -37,7 +37,10 @@ const CSS = `
 .ccity-details::backdrop{background:#01040980;backdrop-filter:blur(3px)}
 .ccity-chat{width:min(680px,94vw);padding:14px clamp(14px,3vw,24px) 18px;font-variant-ligatures:none}
 .ccity-chat[open]{display:flex;flex-direction:column}.ccity-chat:has(.ccity-chat-log:not([hidden])){height:min(600px,85dvh)}
-.ccity-chat.ccity-details h2{font:700 18px/1.4 var(--display,var(--sans,system-ui,sans-serif));letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.ccity-chat-title{display:flex;align-items:center;gap:8px;flex:none;margin:8px 0 16px}
+.ccity-chat.ccity-details h2{font:700 18px/1.4 var(--display,var(--sans,system-ui,sans-serif));letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;margin:0}
+.ccity-chat-title button[hidden]{display:none}
+.ccity-chat-title button:not([hidden]){display:inline-flex;align-items:center;gap:3px;padding:0 6px;min-height:26px;color:var(--_cc-fg)}
 .ccity-chat .ccity-details-bar>.ccity-oct,.ccity-chat-log .ccity-oct{width:18px;height:18px;color:var(--_cc-fg)}
 .ccity-chat [role=status]{font-weight:500}.ccity-chat [role=status]:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor}
 .ccity-chat-log{flex:1;min-height:88px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;border-top:1px solid var(--_cc-line);padding:20px 4px 0;margin-bottom:16px}
@@ -60,7 +63,7 @@ const CSS = `
 .ccity-chat small,.ccity-chat-hint{font-size:12px;color:var(--_cc-muted)}.ccity-chat small{text-align:center}
 .ccity-chat form button{padding:6px 12px;color:inherit;border:1px solid var(--_cc-line)}
 .ccity-chat form button[type=submit]{display:inline-flex;gap:5px;margin-left:auto;border-radius:20px;background:color-mix(in srgb,var(--_cc-accent) 20%,var(--_cc-bg));border-color:var(--_cc-accent)}
-.ccity-chat button[type=submit] .ccity-oct{transform:rotate(-90deg)}
+.ccity-chat-title .ccity-oct,.ccity-chat button[type=submit] .ccity-oct{transform:rotate(-90deg)}
 .ccity-chat form button[type=submit]:enabled:hover{background:color-mix(in srgb,var(--_cc-accent) 30%,var(--_cc-bg))}
 .ccity-chat button:disabled{opacity:.55;cursor:not-allowed}.ccity-chat .ccity-is-actions[hidden]{display:none}
 .ccity-details-bar{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--_cc-muted)}

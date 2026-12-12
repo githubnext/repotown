@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 
 const chrome = findChrome();
-export function cityTest(name, run) {
+export function cityTest(name, run, previewOptions = null) {
   test(name, { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 60000 }, async t => {
-    const server = await serve(fileURLToPath(new URL("../public/", import.meta.url)));
+    const server = previewOptions ? (await startPreview({ ...await previewOptions(t), port: 0 })).server
+      : await serve(fileURLToPath(new URL("../public/", import.meta.url)));
     t.after(() => new Promise(resolve => server.close(resolve)));
     const browser = launch(chrome, []);
     t.after(() => browser.close());

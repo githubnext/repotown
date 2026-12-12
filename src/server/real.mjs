@@ -54,6 +54,14 @@ export const COMPILE_PREFIX = join(tmpdir(), "repotown-city-compile-");
 const COMPILED = /^[A-Za-z0-9_-]+\/lock\.b64$/;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+export async function readBody(req, limit = LIMITS.bytes) {
+  if (!/^application\/json(\s*;|$)/i.test(req.headers["content-type"] || "")) throw fail(415, "Content-Type must be application/json");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > limit) throw fail(413, "Request body is too large"); chunks.push(chunk); }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw fail(400, "Body must be JSON"); }
+}
+
 /** Throws (and reports on stderr) when a condition every write relies on does not hold; the write never reaches gh. */
 export function invariant(condition, message) {
   if (condition) return;
@@ -799,13 +807,6 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'" });
     res.end(text);
   };
-  async function readBody(req) {
-    if (!/^application\/json(\s*;|$)/i.test(req.headers["content-type"] || "")) throw fail(415, "Content-Type must be application/json");
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) { size += chunk.length; if (size > LIMITS.bytes) throw fail(413, "Request body is too large"); chunks.push(chunk); }
-    try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw fail(400, "Body must be JSON"); }
-  }
   /** Serves CITY_PREFIX requests on the loopback preview server (which already checked the Host header). */
   async function handle(req, res) {
     const t0 = now();

@@ -1,5 +1,6 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
+import { cloverConsole } from "./engine/modules/clover.js";
 import citySim from "./examples/index.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -82,6 +83,8 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
+      const clover = document.querySelector('meta[name="repotown-clover"]');
+      if (clover) cloverConsole(viewer, clover, footer);
       const revision = RepoTown.commit || RepoTown.release?.tag;
       if (revision) {
         const link = document.createElement("a");
