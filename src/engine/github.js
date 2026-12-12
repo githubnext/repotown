@@ -4,6 +4,7 @@
 // limit of 60 requests an hour per address and one poll makes six to ten, so it polls rarely and keeps the last snapshot in
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
+import { githubCloseReason, issueActivity } from "./issues.js";
 
 const HOST = "https://github.com", API = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
@@ -86,12 +87,13 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
 
   const cityIssues = issues.map(i => {
     const id = `issue-${i.number}`, state = i.state === "closed" ? "closed" : "open";
+    const closeReason = state === "closed" && githubCloseReason(i.state_reason);
     const who = (i.assignees || []).map(a => mascot(a.login, a.login === raw.repo.owner?.login ? "OWNER" : "")).filter(Boolean);
     const assignee = ["copilot", "mona", "ducky"].find(m => who.includes(m)) || "";
     const labels = (i.labels || []).map(l => clip(l?.name ?? l, 40)).filter(Boolean).slice(0, 8);
-    timeline.push({ time: i.updated_at || i.created_at, text: `Issue #${i.number} ${state === "closed" ? "closed" : i.updated_at === i.created_at ? "opened" : "updated"}: ${clip(i.title, 100)}` });
+    timeline.push({ time: i.updated_at || i.created_at, text: `Issue #${i.number} ${issueActivity(state, closeReason, i.created_at, i.updated_at)}: ${clip(i.title, 100)}` });
     if (state === "open") visit(id, assignee || mascot(i.user?.login, i.author_association) || "ducky", i.updated_at);
-    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(assignee ? { assignee } : {}), url: i.html_url };
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.html_url };
   });
   const cityPulls = pulls.map(p => {
     const id = `pull-${p.number}`;
