@@ -26,6 +26,18 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+  skill-install:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install RepoTown skill from the pushed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh skills install "$GITHUB_REPOSITORY" repotown --pin "$GITHUB_SHA" --dir "$RUNNER_TEMP/skills"
+          test -s "$RUNNER_TEMP/skills/repotown/SKILL.md"
+
   city-tlc:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

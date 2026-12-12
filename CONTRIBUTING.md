@@ -66,6 +66,10 @@ to the absolute path of the TLC jar pinned in CI:
 
 ## Workflows and releases
 
+On pushes to `main`, **City CI** uses `gh skills install` to install the
+RepoTown skill from the pushed commit, not the latest release, and checks
+that `SKILL.md` was installed.
+
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
 On each push to `main`, **Game Pages** rebuilds the engine, uploads the
 public game files and license as a Pages artifact, then deploys it to the
