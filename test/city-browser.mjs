@@ -24,12 +24,15 @@ export function cityTest(name, run) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.errors=[];addEventListener("error",e=>errors.push(e.message));addEventListener("unhandledrejection",e=>errors.push(String(e.reason)));` });
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
-    const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    await loaded;
+    async function navigate(search = "") {
+      const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
+      await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${search}` });
+      await loaded;
+    }
+    await navigate("?level=create-issue");
     await evaluate(`town.viewer.pause(true); window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       Promise.all([...town.viewer.el.querySelectorAll("img.ccity-face")].map(i => i.decode().catch(() => {}))).then(frames2)`);
-    await run({ send, evaluate });
+    await run({ send, evaluate, navigate });
     assert.deepEqual(await evaluate(`window.errors`), []);
   });
 }

@@ -14,9 +14,13 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 ## Your first day in town
 
+Choose **Level 1: Create an issue** on the opening screen. Select **Create an
+issue** or press **I** and file an issue to complete the level. This browser
+remembers your progress even when the town resets.
+
 Drag to explore, scroll to zoom, and select a building to see what's happening
-inside. Pick an empty lot to build, or press **I** to file your first issue.
-The starting town is a simulation. Nothing you do there changes GitHub.
+inside. Pick an empty lot to build. The starting town is a simulation.
+Nothing you do there changes GitHub.
 
 For a guided tour, [follow a dark mode bug from report to merge](https://githubnext.github.io/repotown/?story).
 Click **Next step** to see Copilot pick up the issue and watch the factory
