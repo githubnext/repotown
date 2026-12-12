@@ -272,6 +272,13 @@ test("the PR architecture library gives every identity a stable, bounded constru
   assert.equal(signatures.size, ids.length, "individual proportions and orientations distinguish PRs");
 });
 
+test("Town Hall uses the Actions signs for default-branch CI", () => {
+  for (const status of ["pending", "running", "failure", "success"]) {
+    const { branch } = C.normalize({ branch: { status } });
+    assert.equal(signOf(branch), signOf({ kind: "run", state: status === "pending" ? "queued" : status }));
+  }
+});
+
 test("Town Hall fills the central block without spilling into the streets", () => {
   const T = { building: [0.3, 0.3, 0.3], roof: [0.4, 0.4, 0.4], bg: [0, 0, 0], fg: [1, 1, 1], accent: [0, 1, 0] };
   const solid = buffer(), hall = C.normalize(state()).branch;
