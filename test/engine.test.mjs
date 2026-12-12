@@ -1216,6 +1216,10 @@ test("debug queries read a tracked world's game state as plain data and never ch
     assert.throws(() => D.query("town", { what: "npc", ref: "nobody" }), /no NPC nobody/);
     assert.throws(() => D.query("town", { what: "npcs", limit: 0 }), /limit must be a positive integer/);
     assert.equal(JSON.stringify(world.snapshot()), before, "queries leave the world untouched");
+    world.on("custom:failure", () => { throw new Error("listener failed"); });
+    for (let i = 0; i < 6; i++) world.emit("custom:failure");
+    world.step();
+    assert.equal(D.query("town", { what: "errors", match: "listener failed" }).total, 6);
   } finally {
     D.untrack(id);
   }

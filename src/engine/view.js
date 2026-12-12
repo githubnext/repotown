@@ -240,7 +240,7 @@ function view(container, input, options = {}) {
   const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
-  let manual = params.has("cityTime") && (params.has("diagnose") || params.has("debug"))
+  let manual = params.has("cityTime")
     && !inRoom() && !params.has("room") && !/(?:^#|&)room=/.test(win.location?.hash)
     && !live && !options.world && options.playlist == null && !options.picker;
   let start = win.performance.now(), wall = 0;
@@ -1899,7 +1899,7 @@ function view(container, input, options = {}) {
   if (options.screen) fullscreen(true);
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
-  const debugId = track({ id: options.id, el: host, world, live: () => !!live,
+  const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     active: () => active, paused: () => paused, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
   let players = null;

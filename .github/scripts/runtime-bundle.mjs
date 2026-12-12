@@ -14,7 +14,7 @@ export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
-  "serve.mjs",
+  "serve.mjs", "scripts/diagnose.mjs", "scripts/browser.mjs",
   "LICENSE", "README.md", "city.md", "room.md", "hosted-auth-spec.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);
 

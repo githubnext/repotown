@@ -35,6 +35,11 @@ to change themes or start another scenario:
 | `?demo` | Watch a simulated workday |
 | `?config=%7B%7D` | Play the station clock scenario and capture a diagnostic trace |
 
+Agents can [inspect the running game](city.md#debugging) without a URL flag.
+In a WebMCP browser, call `repotown_city_state` to list viewers, then
+`repotown_city_query` with `{"what":"entities","kind":"pull"}`. Both tools
+are read-only. The runtime also includes a Chrome diagnostics CLI.
+
 ## Multiplayer and live repositories
 
 `node serve.mjs --multiplayer` hosts one shared city without a room. Open the

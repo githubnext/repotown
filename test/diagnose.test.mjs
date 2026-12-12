@@ -13,6 +13,7 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   const timed = parseCLI(["http://x/", "city", "town", "screenshot", "--game", "1.25"]);
   assert.deepEqual(timed.advance, { game: 1.25 });
   assert.ok(new URL(timed.url).searchParams.has("cityTime"));
+  assert.ok(!new URL(timed.url).searchParams.has("diagnose"));
   assert.deepEqual(parseCLI(["http://x/", "city", "town", "state", "--wall", "0"]).advance, { wall: 0 });
   assert.throws(() => parseCLI(["http://x/", "city", "town", "state", "--wall", "1", "--game", "1"]), /either/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "state", "--game", "Infinity"]), /seconds/);
@@ -24,13 +25,13 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.throws(() => parseCLI(["http://x/", "city", "town", "kind=pull"]), /name the query/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npc", "a", "b"]), /unexpected argument "b"/);
 });
-test("diagnose city and the city WebMCP tools read a standalone city game's state", {
-  skip: !chrome && "Chrome/Chromium is not installed",
-  timeout: 120000,
-}, async t => {
+
+const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
+
+async function page(t, flags = []) {
   const server = await serve(ROOT);
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const browser = launch(chrome, ["--force-prefers-no-reduced-motion"]);
+  const browser = launch(chrome, ["--force-prefers-no-reduced-motion", ...flags]);
   t.after(() => browser.close());
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -42,12 +43,73 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   };
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  // A stand-in for the browser's WebMCP API: records registered tools so the test can call them.
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.webMcpTools = new Map();
-    Object.defineProperty(document, "modelContext", { value: { async registerTool(tool) { webMcpTools.set(tool.name, tool); } } });` });
-  const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
-  await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/test/fixtures/diagnose.html?diagnose&cityTime` });
-  await loaded;
+  const navigate = async path => {
+    const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}${path}` });
+    await loaded;
+  };
+  return { send, js, navigate };
+}
+
+test("native WebMCP discovers the ordinary standalone game without diagnostic flags", browserOptions, async t => {
+  const { js, navigate } = await page(t, ["--enable-features=WebMCP"]);
+  await navigate("/public/");
+  if (!await js("typeof document.modelContext?.getTools === 'function'")) return t.skip("Chrome does not support native WebMCP");
+  const result = await js(`(async () => {
+    const context = document.modelContext, tools = await context.getTools();
+    async function call(name, input) {
+      const output = await context.executeTool(tools.find(tool => tool.name === name), input);
+      return typeof output === "string" ? JSON.parse(output) : output;
+    }
+    const { cities } = await call("repotown_city_state", {});
+    const { items } = await call("repotown_city_query", { city: cities[0].id, what: "entities", kind: "pull", limit: 1 });
+    town.destroy();
+    return [cities[0].id, items.map(e => e.kind), (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
+  })()`);
+  assert.deepEqual(result, ["town", ["pull"], 0]);
+});
+
+async function mockWebMcp(send) {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.webMcpTools = new Map();
+    Object.defineProperty(document, "modelContext", { value: {
+      registerTool(tool, { signal }) {
+        if (webMcpTools.has(tool.name)) throw new Error("duplicate tool");
+        webMcpTools.set(tool.name, tool);
+        signal.addEventListener("abort", () => webMcpTools.delete(tool.name));
+      },
+      waitForToolsUntil(ready) { window.ready = ready; }
+    } });` });
+}
+
+test("WebMCP shares tools across viewers, respects opt-outs and retires tools on destroy", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/");
+  await js(`town.destroy();
+    window.mount = (id, options) => RepoTown.mount(document.body, { id, data: { name: id }, renderer: "none", ...options });
+    window.privateGame = mount("private", { webMcp: false }); void 0`);
+  assert.equal(await js("webMcpTools.size"), 0);
+  await js(`window.first = mount("first"); window.second = mount("second"); window.ready`);
+  const state = "webMcpTools.get('repotown_city_state').execute({})";
+  await js("window.query = webMcpTools.get('repotown_city_query'); void 0");
+  assert.deepEqual((await js(state)).cities.map(c => c.id), ["first", "second"]);
+  await assert.rejects(js(`query.execute({ what: "state" })`), /2 cities are live/);
+  await assert.rejects(js(`query.execute({ city: "private", what: "state" })`), /unknown city private/);
+  await assert.rejects(js(`query.execute({ what: "state" }, { signal: AbortSignal.abort() })`), /AbortError/);
+  await js("first.destroy()");
+  assert.equal((await js(`query.execute({ what: "state" })`)).id, "second");
+  await js("second.destroy()");
+  assert.equal(await js("webMcpTools.size"), 0);
+  await js(`window.third = mount("third"); window.ready`);
+  await assert.rejects(js(`query.execute({ what: "state" })`), /AbortError/);
+  assert.deepEqual((await js(state)).cities.map(c => c.id), ["third"]);
+});
+
+test("diagnose city and the city WebMCP tools read a standalone city game's state", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/test/fixtures/diagnose.html?cityTime");
   const d = (_, target, query, advance) => inspectCity(send, { target, query, advance });
   const tool = (name, input = {}) => js(`webMcpTools.get(${JSON.stringify(name)}).execute(${JSON.stringify(input)}, { signal: new AbortController().signal })`);
   const tools = () => js("[...webMcpTools.keys()].filter(n => n.startsWith('repotown_city_'))");
@@ -64,6 +126,10 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(town.cities[0].vitals.openPulls, 1);
   assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query"]);
   assert.ok(await js("[...webMcpTools.values()].filter(t => t.name.startsWith('repotown_city_')).every(t => t.annotations.readOnlyHint && t.annotations.untrustedContentHint)"));
+  await assert.rejects(tool("repotown_city_state", { game: 2 }), /unknown argument game/);
+  await assert.rejects(tool("repotown_city_query", {}), /missing what/);
+  await assert.rejects(tool("repotown_city_query", { what: "entities", limit: 501 }), /limit/);
+  await assert.rejects(tool("repotown_city_query", { what: "events", type: 1 }), /type must be a string/);
   await js("document.querySelector('button').click()");
   const merged = await d("city", "town", { what: "entity", ref: "#2" });
   assert.deepEqual([merged.city, merged.id, merged.kind, merged.state, merged.closes, merged.stack.feature], ["town", "pull-2", "pull", "merged", "issue-1", ""]);
@@ -112,14 +178,14 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
       } finally { v.destroy(); }
     };
     const results = [check("?cityTime"), check("?diagnose"), check("?debug&cityTime"),
-      check("?diagnose&cityTime&room"), check("?diagnose&cityTime", { playlist: {} })];
+      check("?cityTime&room"), check("?cityTime", { playlist: {} })];
     const room = window.RepoTownRoom;
     window.RepoTownRoom = { status: () => "connecting" };
-    results.push(check("?diagnose&cityTime"));
+    results.push(check("?cityTime"));
     window.RepoTownRoom = room;
     history.replaceState(null, "", url);
     box.remove();
     return results;
-  })()`), [false, false, [2, 0, 30], false, false, false]);
+  })()`), [[2, 0, 30], false, [2, 0, 30], false, false, false]);
   await assert.rejects(d("city", "missing", { what: "npcs" }), /missing/);
 });

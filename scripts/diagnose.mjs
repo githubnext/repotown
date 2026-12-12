@@ -20,7 +20,6 @@ export function parseCLI(args) {
   const url = new URL(raw), limit = Number(values.limit);
   if (!["http:", "https:", "file:"].includes(url.protocol)) throw new Error("Expected an HTTP, HTTPS or file URL");
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("Expected --limit between 1 and 500");
-  url.searchParams.set("diagnose", "");
   let advance;
   if (values.wall != null || values.game != null) {
     if (!rest[1] || (values.wall != null && values.game != null)) throw new Error("Use either --wall or --game with a query");

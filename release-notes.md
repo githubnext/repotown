@@ -8,6 +8,15 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+### Agent diagnostics
+
+Mounted viewers now expose the read-only `repotown_city_state` and
+`repotown_city_query` tools by default in WebMCP browsers. Hosts can pass
+`webMcp: false` to `mount` or `view` to keep a viewer out of tool results.
+`?cityTime` alone now freezes eligible local games for manual stepping;
+remove it for normal playback. Existing diagnostic URLs still work.
+Runtime archives now include `scripts/diagnose.mjs` for Chrome.
+
 ### Building from source
 
 Git checkouts and source archives no longer include `engine/city.js`.
