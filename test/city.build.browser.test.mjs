@@ -40,7 +40,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     town.viewer.closeIssue(); out.cancelled = permit.hidden;
     return out;
   })()`);
-  assert.deepEqual(issued, { bar: false, menu: true, items: ["issue", "agent"], focused: true, about: true, menuClosed: true, open: true, prefilled: true, github: true,
+  assert.deepEqual(issued, { bar: false, menu: true, items: ["issue", "agent", "task"], focused: true, about: true, menuClosed: true, open: true, prefilled: true, github: true,
     closed: true, assignee: "ducky", flow: true, placed: true, listed: true, required: true, cancelled: true });
   // The keyboard: B opens the menu on the free lot nearest the view's centre, Escape closes it; an agentic workflows lot builds a factory there.
   const workflowLot = await spot("agent");
@@ -129,6 +129,39 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   })`);
   assert.deepEqual(churn, { open: "pulls", settled: true });
 
+  await evaluate("town.viewer.fit(); frames2()");
+  const park = await spot(null);
+  assert.ok(park, "a free lot outside a district is on screen");
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...park.at, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...park.at, button: "left", clickCount: 1 });
+  const session = await evaluate(`(() => {
+    const v = town.viewer, el = v.el, at = ${JSON.stringify(park.lot)};
+    const button = () => el.querySelector(".ccity-build:not([hidden]) [data-kind=task]");
+    const chat = el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const out = { label: button().textContent };
+    button().click();
+    out.focused = chat.open && document.activeElement === prompt;
+    out.simulated = /simulated.*nothing is sent to GitHub/.test(chat.querySelector("small").textContent);
+    chat.querySelector("[aria-label='Close session']").click();
+    out.cancelled = !chat.open && !v.model.entities.some(e => e.sessionPrompt) && v.buildMenu(at);
+    button().click();
+    prompt.value = "   ";
+    chat.querySelector("form").requestSubmit();
+    out.required = chat.open && /Enter a prompt/.test(chat.querySelector("[role=alert]").textContent);
+    prompt.value = "Update the station documentation";
+    chat.querySelector("form").requestSubmit();
+    const item = v.model.entities.find(e => e.sessionPrompt === prompt.value), placed = v.layout.lots.get(item?.id);
+    out.started = !chat.open && item?.state;
+    out.placed = placed && placed.bx === at.bx && placed.bz === at.bz && placed.slot === at.slot;
+    out.occupied = !v.buildMenu(at);
+    el.querySelector('.ccity-sr [data-id="' + item.id + '"]').click();
+    out.reopened = chat.open && chat.querySelector(".ccity-chat-log").textContent === item.sessionPrompt;
+    out.readOnly = chat.querySelector("form").hidden;
+    chat.close();
+    return out;
+  })()`);
+  assert.deepEqual(session, { label: "Agent session", focused: true, simulated: true, cancelled: true, required: true, started: "running", placed: true, occupied: true, reopened: true, readOnly: true });
+
   // The repo picker: start empty (saved in IndexedDB as the player files an issue), switch, resume the saved city,
   // open a public repository anonymously (a stubbed api.github.com) read only, and report one that is missing.
   const picked = await evaluate(`(async () => {
@@ -165,6 +198,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     await until(() => s.viewer);
     out.public = { name: s.viewer.model.name, issues: s.viewer.model.entities.filter(e => e.kind === "issue").map(e => e.label), mode: s.live.mode,
       chip: s.viewer.el.querySelector(".ccity-live").textContent.replace(/ \u00B7 [^\u00B7]*$/, ""), anonymous: requests.every(r => r.credentials === "omit" && !r.token) };
+    out.noBuild = !s.viewer.buildMenu();
     out.readOnly = await s.live.act({ type: "merge" }).then(() => "wrote", e => /read only/.test(e.message));
     s.el.querySelector(".ccity-switch").click();
     const input = s.el.querySelector(".ccity-pick-gh input"); input.value = "octo/missing";
@@ -180,6 +214,6 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   })()`);
   assert.deepEqual(picked, { shown: true, focused: "empty", viewer: false, empty: { name: "synthetic/picker-test", buildings: 0, repo: "synthetic" },
     back: true, resumed: ["Saved plot"], public: { name: "octo/pub", issues: ["Public bug"], mode: "read", chip: "\u25CF Live \u00B7 public \u00B7 read only", anonymous: true },
-    readOnly: true, missing: "Could not open octo/missing", invalid: true,
+    noBuild: true, readOnly: true, missing: "Could not open octo/missing", invalid: true,
     db: { saved: ["octo/pub", "synthetic/picker-test"], names: ["repotown-city:picker-test"], deployment: "repotown-city:/" } });
 });

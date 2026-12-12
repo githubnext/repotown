@@ -1,7 +1,7 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, resolveRef, urlOf, refOf } from "./refs.js";
-import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME } from "./workflow.js";
+import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt } from "./workflow.js";
 import { defineActions } from "./actions.js";
 import { constructionHeight } from "./architecture.js";
 import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
@@ -150,9 +150,10 @@ function normalize(input) {
     const workflow = defineWorkflow(o.workflow, `${where} workflow`);
     const memory = o.memory == null ? 0 : Number(o.memory);
     if (!Number.isInteger(memory) || memory < 0 || memory > MAX_MEMORY) fail(`${where}: memory must be an integer from 0 to ${MAX_MEMORY}`);
+    const sessionPrompt = o.lab === true && o.sessionPrompt != null ? defineSessionPrompt(o.sessionPrompt) : "";
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
       state: oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
-      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}), ...github(o, where) });
+      workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}), ...(sessionPrompt ? { sessionPrompt } : {}), ...github(o, where) });
   });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;

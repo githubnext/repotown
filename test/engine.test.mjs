@@ -748,6 +748,29 @@ test("people file issues: a zoned plot about a building, kept across updates, th
   assert.throws(() => world.fileIssue({ title: "x", about: "nope" }), /unknown building/);
 });
 
+test("standalone sessions keep the chosen lot and status across city updates and saves", () => {
+  const data = state(), world = C.createWorld(data, { seed: 1, economy: false });
+  const pull = world.plan.lots.get("p1");
+  const lot = [0, 1, 2, 3].map(slot => L.lotAt(world.plan, L.PITCH * pull.bx + slot % 2 - 0.5, L.PITCH * pull.bz + (slot >> 1) - 0.5)).find(Boolean);
+  const prompt = "Update the docs\nCheck the examples";
+  assert.equal(lot.district, "pull");
+  assert.throws(() => world.startSession(prompt, { x: L.roadAt(pull.bx), z: pull.z }), /empty lot/);
+  assert.throws(() => world.startSession(prompt, pull), /empty lot/);
+  const id = world.startSession(prompt, lot);
+  assert.throws(() => world.startSession("Try another", lot), /empty lot/);
+  assert.throws(() => world.dispatch(id), /unknown agent/);
+  world.update(data);
+  assert.partialDeepStrictEqual(world.model.byId.get(id), { label: "Update the docs", sessionPrompt: prompt, state: "running", lab: true });
+  const saved = P.saveOf(world);
+  const restored = C.createWorld(saved.data, { seed: 1, economy: false }, { lots: saved.lots });
+  run(restored, 5);
+  assert.partialDeepStrictEqual(restored.plan.lots.get(id), { bx: lot.bx, bz: lot.bz, slot: lot.slot });
+  assert.partialDeepStrictEqual(restored.model.byId.get(id), { state: "success", sessionPrompt: prompt });
+  assert.deepEqual(restored.model.entities.filter(e => e.kind === "pull").map(e => e.id), ["p1"]);
+  const live = C.createWorld(data, {}, { live: true });
+  assert.throws(() => live.startSession(prompt, lot), /live city/);
+});
+
 test("an issue assigned to a coding agent summons its NPC, who opens a draft pull request beside the plot, marks it ready and leaves", () => {
   const world = C.createWorld(state({ issues: [{ id: "i1", assignee: "copilot" }, { id: "i2" }, { id: "i3" }] }), { seed: 1, economy: false }), events = [];
   world.on("*", e => { if (["agent:assigned", "pull:built", "pull:ready", "agent:left"].includes(e.type)) events.push(e); });

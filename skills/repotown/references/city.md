@@ -750,13 +750,13 @@ Players build the way a city builder places a zone:
 1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
    lots show a lawn, trees, a pond, a garden or a small parking lot, picked
    per lot so the open city does not repeat; park terrain is always wooded. Any
-   free lot takes an issue or an agent factory, whatever its district: issues,
+   free lot takes an issue, agent factory or simulated agent session, whatever its district: issues,
    pull requests, Actions, agents or open ground. The build menu names the
    lot's district, which keeps its name. Streets, the town hall, terrain and
    pinned blocks are not buildable.
 2. Click it (or press `B` for the free lot nearest the view's centre). A build
-   menu offers **Issue** (**Issue about <name>** when a building is selected)
-   and **Agentic workflow**. Arrow keys move through it and `Escape` closes it.
+   menu offers **Issue** (**Issue about <name>** when a building is selected),
+   **Agentic workflow** and **Agent session**. Arrow keys move through it and `Escape` closes it.
    An agentic workflow is built on the lot and its crafting table opens.
 3. For an issue, fill in the permit, which shares the crafting table's
    GitHub-style controls. It is prefilled from the selection: for
@@ -795,6 +795,13 @@ mentions an issue replaces its edits. A replica has no `editIssue`, so
 clicking a plot there only selects it.
 
 ### Coding agents
+
+Choose **Agent session** on any free lot in a local simulation to start
+Copilot work without filing an issue. Enter a prompt and select **Start
+session** to place a lab on that lot. Select the lab to review the prompt
+and status. It completes after a few seconds of simulation time, without
+contacting GitHub, running an agent or opening a PR. For real work, use a
+[presenter-only cloud session](#presenter-only-copilot-cloud-tasks).
 
 Assigning an open issue to an [engine](#crafting-table) summons that
 engine's coding agent. The issue can be filed with the
@@ -1449,7 +1456,7 @@ session logs (`gh agent-task view --log`) and pull request creation.
 Cloud work can consume credits. The server uses `gh` to talk to GitHub;
 it never runs an agent or checks out the task branch locally.
 
-1. Click an empty lot or press **B**, choose **R&D · Copilot cloud task**,
+1. Click any empty lot or press **B**, choose **Agent session**,
    enter a prompt and select **Start cloud task**. No PR opens yet.
    Alternatively, click an issue or PR and choose **New session**. Review
    or edit the prompt referencing that item, then select **Start cloud task**
