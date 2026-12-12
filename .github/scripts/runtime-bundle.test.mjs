@@ -1,20 +1,31 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
-import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES } from "./runtime-bundle.mjs";
+import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES, tar } from "./runtime-bundle.mjs";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const walk = dir => readdirSync(dir, { withFileTypes: true, recursive: true })
   .filter(entry => entry.isFile())
   .map(entry => relative(dir, join(entry.parentPath, entry.name)))
   .sort();
+
+const designReferences = [
+  "references/branding.md",
+  "references/city.md",
+  "references/design.md",
+  "references/hosted-auth-spec.md",
+  "references/reflection.md",
+  "references/room.md",
+  "references/runtime.md",
+];
 
 test("Pages stages only public game files and the license in a fresh directory", t => {
   const dir = mkdtempSync(join(tmpdir(), "repotown-pages-"));
@@ -39,6 +50,9 @@ test("the released game runs from its archive, matching sources and the manifest
   const expected = [...RUNTIME_FILES.map(([path]) => path), MANIFEST].sort();
   assert.deepEqual(walk(dir), expected);
   assert.ok(!expected.some(path => path.startsWith("test/") || path === "public/examples/game.js"));
+  for (const path of ["SKILL.md", ...designReferences]) {
+    assert.ok(expected.includes(`skills/repotown/${path}`), path);
+  }
   for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js", "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "LICENSE"]) {
     assert.ok(expected.includes(path), path);
   }
@@ -89,4 +103,78 @@ test("rejects tags that are not stable semantic versions", () => {
   for (const tag of ["1.2.3", "v1.2", "v1.2.3-rc.1", "v01.2.3"]) {
     assert.throws(() => buildRuntimeBundle(tag), /vMAJOR\.MINOR\.PATCH/);
   }
+});
+
+test("all game designer guidance and its local links stay inside the copied skill", t => {
+  const workspace = mkdtempSync(join(tmpdir(), "repotown-skill-docs-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  const skill = join(workspace, "repotown");
+  cpSync(new URL("../../skills/repotown/", import.meta.url), skill, { recursive: true });
+
+  for (const path of ["SKILL.md", ...designReferences]) {
+    const file = join(skill, path);
+    const text = readFileSync(file, "utf8");
+    assert.ok(text.trim(), path);
+    for (const [, href] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (URL.canParse(href)) continue;
+      const [local, anchor] = href.split("#");
+      const target = local ? resolve(dirname(file), local) : file;
+      const rel = relative(skill, target);
+      assert.ok(!rel.startsWith("..") && !isAbsolute(rel), `${path}: ${href} leaves the skill`);
+      const content = readFileSync(target, "utf8");
+      if (anchor) {
+        const headings = [...content.matchAll(/^#{1,6} (.+)$/gm)]
+          .map(([, heading]) => heading.toLowerCase().replace(/[^a-z0-9 _-]/g, "").replaceAll(" ", "-"));
+        assert.ok(headings.includes(anchor), `${path}: ${href} has no matching heading`);
+      }
+    }
+  }
+});
+
+test("the copied skill downloads only the selected release and rejects a corrupt archive before extraction", t => {
+  const workspace = mkdtempSync(join(tmpdir(), "repotown-skill-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  const skill = join(workspace, ".agents/skills/repotown");
+  cpSync(new URL("../../skills/repotown/", import.meta.url), skill, { recursive: true });
+
+  const bin = join(workspace, "bin");
+  const assets = join(workspace, "assets");
+  const downloads = join(workspace, "tmp");
+  for (const dir of [bin, assets, downloads]) mkdirSync(dir);
+  const name = "repotown-runtime-v1.2.3.tar.gz";
+  const serve = "console.log('ready from the copied skill');\n";
+  const archive = gzipSync(tar([["src/runtime/serve.mjs", Buffer.from(serve)]]));
+  writeFileSync(join(assets, name), archive);
+  writeFileSync(join(assets, "SHA256SUMS"), `${sha256(archive)}  ${name}\n`);
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+set -eu
+case "$*" in
+  "release view --repo githubnext/repotown --json tagName --jq .tagName")
+    printf '%s\\n' v1.2.3 ;;
+  "release download v1.2.3 --repo githubnext/repotown --pattern ${name} --pattern SHA256SUMS")
+    cp "$FIXTURE_ASSETS/${name}" "$FIXTURE_ASSETS/SHA256SUMS" .
+    printf '%s\\n' 'Downloaded assets' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+
+  const fetchRuntime = () => spawnSync(process.execPath, [join(skill, "scripts/fetch-runtime.mjs")], {
+    cwd: workspace,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: downloads, FIXTURE_ASSETS: assets },
+    encoding: "utf8",
+  });
+  const result = fetchRuntime();
+  assert.equal(result.status, 0, result.stderr);
+  const runtime = result.stdout.trim();
+  assert.deepEqual(walk(runtime), ["src/runtime/serve.mjs"]);
+  assert.equal(readFileSync(join(runtime, "src/runtime/serve.mjs"), "utf8"), serve);
+  assert.match(result.stderr, /Downloaded assets/);
+  const before = readdirSync(downloads);
+
+  writeFileSync(join(assets, name), "not a tar archive");
+  const corrupt = fetchRuntime();
+  assert.notEqual(corrupt.status, 0);
+  assert.equal(corrupt.stdout, "");
+  assert.match(corrupt.stderr, /SHA-256 mismatch for repotown-runtime-v1\.2\.3\.tar\.gz/);
+  assert.deepEqual(readdirSync(downloads), before, "no partial runtime is left behind");
 });

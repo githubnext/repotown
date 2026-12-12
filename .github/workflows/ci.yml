@@ -47,16 +47,24 @@ jobs:
           NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   skill-install:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Install RepoTown skill from the pushed commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the copied RepoTown skill
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh skills install "$GITHUB_REPOSITORY" repotown --pin "$GITHUB_SHA" --dir "$RUNNER_TEMP/skills"
-          test -s "$RUNNER_TEMP/skills/repotown/SKILL.md"
+          destination="$RUNNER_TEMP/skills"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            gh skills install "$GITHUB_REPOSITORY" repotown --pin "$GITHUB_SHA" --dir "$destination"
+          else
+            gh skills install "$GITHUB_WORKSPACE" repotown --from-local --dir "$destination"
+          fi
+          test -s "$destination/repotown/SKILL.md"
+          diff -r -x SKILL.md skills/repotown "$destination/repotown"
 
   city-tlc:
     if: github.event_name == 'push'

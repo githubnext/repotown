@@ -35,7 +35,7 @@ Keep real GitHub and billable operations mocked.
 
 - `public/`: game shell, controls, assets and example
   scenarios. The server allowlist in `src/runtime/serve.mjs` also drives release packaging.
-- `src/engine/`: [game modules](city.md#source-layout). Use native ESM with
+- `src/engine/`: [game modules](skills/repotown/references/city.md#source-layout). Use native ESM with
   relative `.js` imports for Node, browsers and module workers. The runtime
   accepts only built-in games. The import map in `test/fixtures/diagnose.html`
   and the isolated Node loader in `test/engine.test.mjs` substitute
@@ -45,13 +45,15 @@ Keep real GitHub and billable operations mocked.
 - `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:
   optional GitHub operations and playlist miner.
 - `src/hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
-  Keep hosted tests synthetic; see the [authentication specification](hosted-auth-spec.md).
+  Keep hosted tests synthetic; see the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 - `public/engine/room.js`, `src/room/` and `src/engine/net/`: host, phone page,
-  relay, simulation authority and clients. The [room](room.md) is optional.
+  relay, simulation authority and clients. The [room](skills/repotown/references/room.md) is optional.
 - `src/server/multiplayer.mjs` and `src/engine/net/join.js`: shared multiplayer
   without a room (`--multiplayer`), with the simulation hosted in Node.
 - `test/` holds tests and fixtures; `scripts/` holds the build and
-  release-note tools. `skills/repotown/` ships instructions only.
+  release-note tools. `skills/repotown/` ships the agent skill, runtime
+  downloader, and the full game design and engine documentation. Keep these
+  files in the skill so the installer copies them.
 
 ## City protocol models
 
@@ -75,9 +77,8 @@ to the absolute path of the TLC jar pinned in CI:
 
 ## Workflows and releases
 
-On pushes to `main`, **City CI** uses `gh skills install` to install the
-RepoTown skill from the pushed commit, not the latest release, and checks
-that `SKILL.md` was installed.
+**City CI** uses `gh skills install` to verify the complete skill is copied.
+It installs from the pushed commit on `main` and from the checkout otherwise.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
 On each push to `main`, **Game Pages** rebuilds the engine, uploads the

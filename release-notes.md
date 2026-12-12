@@ -18,7 +18,7 @@ and `assets/`. `spawn()` now starts a module worker.
 
 `RepoTown.registerGame`, custom game files and custom systems have been
 removed. Choose `town`, `stroll`, `greet` or `build` and use `cast` or
-`defaultScript` to assign [built-in NPC scripts](city.md#games-and-npc-scripts).
+`defaultScript` to assign [built-in NPC scripts](skills/repotown/references/city.md#games-and-npc-scripts).
 Fixture games load only in the test suite.
 
 ### Runtime commands
@@ -47,6 +47,12 @@ and the history CLI to `src/server/history.mjs`. Serve `public/` as the web root
 `public/engine/` and `public/examples/`. Runtime release archives
 include the built modules and need no install or build.
 
+### Design and engine documentation
+
+The engine and room manuals are now under `skills/repotown/references/`
+in both the checkout and runtime archive. Install the RepoTown skill to
+get these manuals alongside the engine editing and feedback guides.
+
 ### Hosted authentication
 
 Add opt-in `--hosted --hosted-url https://town.example` for a simulation
@@ -55,8 +61,8 @@ server-side sessions, PKCE, throttling, browser security headers and audit
 events. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
 `REPOTOWN_ALLOWED_USER_IDS`; deploy one process behind an HTTPS proxy.
 Hosted mode deliberately rejects shared multiplayer, room and live city modes.
-See the [setup guide](city.md#hosted-github-app-sign-in) and
-[project specification](hosted-auth-spec.md). Existing local commands need
+See the [setup guide](skills/repotown/references/city.md#hosted-github-app-sign-in) and
+[project specification](skills/repotown/references/hosted-auth-spec.md). Existing local commands need
 no migration. Restart after changing secrets or the allowlist to invalidate
 sessions; distributed revocation and SSO/MFA assurance are not provided.
 

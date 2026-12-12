@@ -9,6 +9,9 @@ The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Human and agent hand-offs glide along the roads as packets.
 
+Designers working on the engine can start with the [design guide](design.md).
+See [GitHub branding](branding.md) before changing how the game looks.
+
 ## Standalone play
 
 Run `npm start` from a source checkout or `node src/runtime/serve.mjs` from an unpacked

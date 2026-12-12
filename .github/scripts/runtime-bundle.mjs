@@ -8,14 +8,19 @@ import { RELEASE_TAG, stampRuntime } from "../../scripts/release.mjs";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SKILL = "skills/repotown";
+const REFERENCES = `${SKILL}/references`;
 
 // The server imports the source modules; static hosts only need the public tree.
 export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
+  ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
+  `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,
   "package.json",
-  "LICENSE", "README.md", "city.md", "room.md", "hosted-auth-spec.md", "spec/city.proto", "release-notes.md",
+  "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);
 
 export const MANIFEST = "manifest.json";
