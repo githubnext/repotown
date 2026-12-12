@@ -28,6 +28,8 @@ Keep real GitHub and billable operations mocked.
   Keep its imports relative. Use `city/examples/game.js` as a game template.
 - `serve.mjs`, `city/real.mjs`, `city/tasks.mjs` and `city/history.mjs`:
   local server, optional GitHub operations and playlist miner.
+- `hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
+  Keep hosted tests synthetic; see the [authentication specification](hosted-auth-spec.md).
 - `engine/room.js`, `room/` and `engine/city/net/`: host, phone page,
   relay, simulation authority and clients. The [room](room.md) is optional.
 
