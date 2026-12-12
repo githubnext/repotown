@@ -5,7 +5,7 @@ import { request } from "node:http";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseCLI, startPreview } from "../serve.mjs";
+import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 
 const C = createRequire(import.meta.url)("../public/engine/city.js");
 const wait = ms => new Promise(r => setTimeout(r, ms));

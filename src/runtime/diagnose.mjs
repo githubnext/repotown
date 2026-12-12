@@ -1,9 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { isMain } from "../src/is-main.mjs";
+import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
 
-const HELP = `Usage: node scripts/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
+const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
   --limit N                  Maximum list length (1-500, default 40)
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
   --out FILE                 Save a screenshot query as a PNG (default: city.png)`;

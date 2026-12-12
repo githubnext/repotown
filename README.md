@@ -9,17 +9,25 @@ requests without touching GitHub.
 
 ## Play
 
-Use Node.js 22.12+. From a **source checkout**, `npm start` builds the
-browser bundle and starts the server. No `npm install` is needed.
+Use Node.js 24+ and a WebGL browser. Local play needs no npm install,
+account or network connection.
 
-From an **unpacked [runtime release](https://github.com/githubnext/repotown/releases)**,
-run `node serve.mjs`. Download `repotown-runtime-<tag>.tar.gz`, not the
-automatically generated source archive.
+**From a [runtime release](https://github.com/githubnext/repotown/releases/latest)**,
+download `repotown-runtime-<tag>.tar.gz` and `SHA256SUMS`, not the generated
+source archive. Verify the checksum and extract into an empty directory.
+The game is already built.
 
-Open **http://127.0.0.1:4329/** in a WebGL browser. No package installation,
-account or network connection is required for local play. Use `--port 0`
-to pick an available port. For the direct `node serve.mjs` commands below,
-run `npm run build` first if working from source.
+**From a source checkout**, run `npm run build` once and again after engine
+changes. Alternatively, `npm run start` builds and starts the server in one step.
+
+Start the server from either the extracted root or the built checkout:
+
+```sh
+npm run serve
+```
+
+Open the printed `preview:` URL (default **http://127.0.0.1:4329/**).
+Use `npm run serve -- --port 0` to pick an available port.
 
 Drag to pan, scroll to zoom, and select a building or an empty lot. Press
 **B** to build, **I** to file an issue, **P** to pause, **M** for sound,
@@ -35,19 +43,31 @@ to change themes or start another scenario:
 | `?demo` | Watch a simulated workday |
 | `?config=%7B%7D` | Play the station clock scenario and capture a diagnostic trace |
 
-Agents can [inspect the running game](city.md#debugging) without a URL flag.
-In a WebMCP browser, call `repotown_city_state` to list viewers, then
-`repotown_city_query` with `{"what":"entities","kind":"pull"}`. Both tools
-are read-only. The runtime also includes a Chrome diagnostics CLI.
+## Inspect a city
+
+The runtime includes a diagnostics CLI. Leave the server running and open
+a second terminal in the same directory. Substitute the printed `preview:`
+URL if you chose a different port:
+
+```sh
+npm run diagnose -- http://127.0.0.1:4329/ city town state
+```
+
+Each invocation opens a **fresh** Chrome or Chromium session and prints
+JSON. Set `CHROME_PATH` if the browser is not detected.
+
+To [inspect the game already open](city.md#debugging) in a WebMCP browser,
+call `repotown_city_state` to list viewers, then `repotown_city_query` with
+`{"what":"entities","kind":"pull"}`. Both tools are read-only and need no URL flag.
 
 ## Multiplayer and live repositories
 
-`node serve.mjs --multiplayer` hosts one shared city without a room. Open the
+`npm run serve -- --multiplayer` hosts one shared city without a room. Open the
 printed `play:` URL yourself and send the `join:` link to other players on
 your network. Everyone plays the same simulation as an equal player in a
 desktop browser. See [Shared multiplayer](city.md#shared-multiplayer).
 
-`node serve.mjs --room` starts a separate phone listener. Open the **private**
+`npm run serve -- --room` starts a separate phone listener. Open the **private**
 presenter URL, click the joined count and share only the join QR or code.
 Phones can join as `mona` or `ducky` without GitHub access. See [Rooms](room.md).
 
@@ -64,7 +84,7 @@ const game = RepoTown.mount(container, {
 game.destroy(); // releases the game channel, not the room
 ```
 
-Live access is opt-in. `node serve.mjs --city-read --city-repo OWNER/REPO`
+Live access is opt-in. `npm run serve -- --city-read --city-repo OWNER/REPO`
 uses your signed-in GitHub CLI. **`--city-write` makes real changes** and
 cannot be combined with rooms. The separate `--room --city-tasks` mode
 allows the presenter to start billable cloud tasks. Keep token URLs private.
@@ -79,11 +99,11 @@ and [contributing](CONTRIBUTING.md) for source builds, tests and releases.
 
 ## Agent skill
 
-The [RepoTown skill](skills/repotown/SKILL.md) gives coding agents instructions
-for using the game. In this repository, read it before making changes and use
-the source checkout. In another project, install the skill there and follow its
-instructions to download and verify the latest runtime before running or
-embedding RepoTown; the skill itself contains no game code:
+The [RepoTown skill](skills/repotown/SKILL.md) contains instructions only.
+The game, server and diagnostics CLI ship together in the runtime release.
+When contributing here, read the skill and use this checkout. In another
+project, install the skill and follow its instructions to download and
+verify the latest runtime:
 
 ```sh
 gh skills install githubnext/repotown repotown

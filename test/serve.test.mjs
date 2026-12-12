@@ -2,14 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
-import { parseCLI, startPreview } from "../serve.mjs";
+import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 
 test("--city serves a standalone simulation from any working directory", async t => {
   const { url } = await preview(t, { ...parseCLI(["--city"]), cwd: tmpdir() });
   const html = await (await fetch(url)).text();
   assert.match(html, /Capture City trace/);
   assert.doesNotMatch(html, /runtime\.js|room\.js|(?:src|href)="https?:\/\//);
-  for (const path of [".git/config", "serve.mjs", "engine/runtime.js"]) assert.equal((await fetch(new URL(path, url))).status, 404);
+  for (const path of [".git/config", "src/runtime/serve.mjs", "src/runtime/diagnose.mjs", "engine/runtime.js"]) {
+    assert.equal((await fetch(new URL(path, url))).status, 404);
+  }
   for (const path of ["play.js", "engine/city.js", "engine/debug.js", "examples/index.js", "examples/history.json",
     "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg"]) {
     const response = await fetch(new URL(path, url));

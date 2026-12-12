@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, normalize, relative, sep } from "node:path";
-import createDebug from "../src/debug.mjs";
+import createDebug from "../debug.mjs";
 
 const dbg = createDebug("repotown:browser");
 

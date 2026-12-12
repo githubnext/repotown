@@ -1,4 +1,4 @@
-// Live room server for serve.mjs --room: participants join from their phones on a second listener, and the host
+// Live room server for src/runtime/serve.mjs --room: participants join from their phones on a second listener, and the host
 // reads and drives the room through a token-protected API on the loopback preview server. See room.md.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";

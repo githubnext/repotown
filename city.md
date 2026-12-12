@@ -11,7 +11,7 @@ Human and agent hand-offs glide along the roads as packets.
 
 ## Standalone play
 
-Run `npm start` from a source checkout or `node serve.mjs` from an unpacked
+Run `npm start` from a source checkout or `node src/runtime/serve.mjs` from an unpacked
 runtime release. Before using direct Node commands from source, build once
 with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
@@ -44,7 +44,7 @@ read-only City debug queries.
 ## Hosted GitHub App sign-in
 
 Hosted mode protects the simulation and its assets with a GitHub App OAuth
-web flow. Local `node serve.mjs` remains account-free and loopback-only.
+web flow. Local `node src/runtime/serve.mjs` remains account-free and loopback-only.
 Hosted mode cannot be combined with shared multiplayer, rooms, presenter
 tasks, `--city-read` or `--city-write`: it never lends the server's `gh`
 account to remote users.
@@ -69,7 +69,7 @@ requests from the browser; signing in does not grant private repository access.
 3. Run behind an HTTPS reverse proxy that preserves the public Host:
 
    ```sh
-   node serve.mjs --hosted --hosted-url https://town.example \
+   node src/runtime/serve.mjs --hosted --hosted-url https://town.example \
      --hosted-host 127.0.0.1 --port 4329
    ```
 
@@ -143,13 +143,13 @@ protocol, threat model, normative controls and conformance checks.
 
 ## Shared multiplayer
 
-Run `node serve.mjs --multiplayer` to play one city with friends. It
+Run `node src/runtime/serve.mjs --multiplayer` to play one city with friends. It
 does not need a room, presenter or phone page. The server runs the
 [authoritative simulation](#server-and-clients) in Node. Every browser is an
 equal player with a client replica over one WebSocket.
 
 ```sh
-node serve.mjs --multiplayer
+node src/runtime/serve.mjs --multiplayer
 ```
 
 1. Open the printed `play:` URL to join from this computer.
@@ -1057,9 +1057,9 @@ server with Chrome installed (`CHROME_PATH` overrides the executable).
 Each command opens a fresh page, not an existing browser session:
 
 ```sh
-node scripts/diagnose.mjs http://127.0.0.1:4329/ city
-node scripts/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
-node scripts/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
 
 #### Time travel
@@ -1418,7 +1418,7 @@ API:
 
 ### Through the live room
 
-Start `node serve.mjs --room`, open the private presenter URL and click
+Start `node src/runtime/serve.mjs --room`, open the private presenter URL and click
 the joined count to invite phones. An embedded simulation can reuse the
 host's [existing room](room.md#shared-presenter) with `RepoTown.mount(container,
 { data, room })`. Set `players: false` to opt out. Live repositories, history
@@ -1493,7 +1493,7 @@ comes only from the server.
 Start a room with `--city-tasks` and open the private **presenter** URL:
 
 ```sh
-node serve.mjs --room --city-tasks --city-repo octo/city
+node src/runtime/serve.mjs --room --city-tasks --city-repo octo/city
 ```
 
 Replace `octo/city` with your repository. Sign in to `gh` with access to
@@ -1530,13 +1530,13 @@ preview server. Stopping it does not cancel cloud work on GitHub.
 In for real mode the city is the repository on GitHub right now, not a
 simulation, on real clock time. The preview server polls GitHub with `gh` in
 the background, and with `--city-write` some city actions act on GitHub for
-real. It is single player only: `serve.mjs` refuses `--city-read` or
+real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 `--city-write` with `--room`.
 
 ```sh
-node serve.mjs --city-read              # follow the repository, read only
-node serve.mjs --city-write             # also file, edit, run, merge and propose workflow edits
-node serve.mjs --city-read --city-repo octo/city --city-interval 60
+node src/runtime/serve.mjs --city-read              # follow the repository, read only
+node src/runtime/serve.mjs --city-write             # also file, edit, run, merge and propose workflow edits
+node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
 - `--city-read` follows the repository read only. `--city-write` implies
@@ -1564,7 +1564,7 @@ node serve.mjs --city-read --city-repo octo/city --city-interval 60
   `rateLimits` with `rest` and `graphql` entries (`remaining`, `limit`, `reset`
   in Unix seconds, `low`). Missing readings retain the last sample until its
   reset; with neither available, `rateLimits` is `null`.
-- `serve.mjs` prints a `city:` URL. It is the preview URL with
+- `src/runtime/serve.mjs` prints a `city:` URL. It is the preview URL with
   `#city=<token>`, like the room's presenter URL, so do not share it. Open it
   once. `src/engine/real.js` moves the token to the tab's `sessionStorage` and
   removes it from the address bar. The API lives under `/.repotown/city/api/`
@@ -1664,7 +1664,7 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
 
 A failed invariant answers 500 "invariant failed: …", is logged to stderr and
 runs nothing. To trace the `gh` commands, polls, writes and API requests, run
-`DEBUG=repotown:city:* node serve.mjs --city-write`. Add
+`DEBUG=repotown:city:* node src/runtime/serve.mjs --city-write`. Add
 `?debug=repotown:city:real` to the game URL for the browser client.
 
 ### Editing real workflows
@@ -1945,6 +1945,6 @@ CommonJS with relative `require`s only:
 | `playlist.js` | History playlists: validation, replayed states and the timed player |
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
-| `real.js` | For real mode: the browser client for the `serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
+| `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
 | `picker.js`, `github.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; the deployment's IndexedDB store of saved cities |
 | `source.js`, `live-table.js` | For real mode: reading real workflow files into crafting table blocks and writing changed blocks back, keeping the rest as written; the drafts and live table profiles |

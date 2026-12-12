@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { RELEASE_TAG, stampRuntime } from "../../scripts/release.mjs";
-import { PUBLIC_FILES } from "../../serve.mjs";
+import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -14,7 +14,7 @@ export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
-  "serve.mjs", "scripts/diagnose.mjs", "scripts/browser.mjs",
+  "package.json",
   "LICENSE", "README.md", "city.md", "room.md", "hosted-auth-spec.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);
 
@@ -55,7 +55,16 @@ export function tar(entries, mtime = 0) {
 
 export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
   if (!RELEASE_TAG.test(tag)) throw new Error(`Expected a vMAJOR.MINOR.PATCH tag, got "${tag}"`);
-  const files = RUNTIME_FILES.map(([path, source]) => [path, path === "public/engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), tag)) : readFileSync(source)]);
+  const files = RUNTIME_FILES.map(([path, source]) => {
+    let data = readFileSync(source);
+    if (path === "public/engine/city.js") data = Buffer.from(stampRuntime(data.toString(), tag));
+    if (path === "package.json") {
+      // The release is prebuilt: omit development dependencies and lifecycle hooks.
+      const { name, type, engines, scripts: { start, serve, diagnose } } = JSON.parse(data.toString());
+      data = Buffer.from(JSON.stringify({ name, private: true, type, engines, scripts: { start, serve, diagnose } }, null, 2) + "\n");
+    }
+    return [path, data];
+  });
   const manifest = {
     name: "repotown-runtime",
     version: tag.slice(1),

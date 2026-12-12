@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
-import { PUBLIC_FILES } from "../../serve.mjs";
+import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES } from "./runtime-bundle.mjs";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
@@ -50,13 +50,20 @@ test("the released game runs from its archive, matching sources and the manifest
   assert.deepEqual(manifest.files.map(file => file.path), RUNTIME_FILES.map(([path]) => path));
   for (const [path, source] of RUNTIME_FILES) {
     const data = readFileSync(join(dir, path));
-    const expected = path === "public/engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), "v1.2.3")) : readFileSync(source);
-    assert.deepEqual(data, expected, path);
+    if (path === "package.json") {
+      const pkg = JSON.parse(data);
+      assert.equal(pkg.devDependencies, undefined);
+      assert.equal(pkg.scripts.prestart, undefined);
+    } else {
+      const expected = path === "public/engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), "v1.2.3")) : readFileSync(source);
+      assert.deepEqual(data, expected, path);
+    }
     assert.deepEqual(manifest.files.find(file => file.path === path), { path, size: data.length, sha256: sha256(data) });
   }
-  const { startPreview } = await import(pathToFileURL(join(dir, "serve.mjs")));
-  const help = execFileSync(process.execPath, ["scripts/diagnose.mjs", "--help"], { cwd: dir, encoding: "utf8" });
-  assert.match(help, /city .*query/);
+  const help = command => execFileSync("npm", ["run", "--silent", command, "--", "--help"], { cwd: dir, encoding: "utf8" });
+  assert.match(help("serve"), /^Usage: node src\/runtime\/serve\.mjs /);
+  assert.match(help("diagnose"), /^Usage: node src\/runtime\/diagnose\.mjs .*city .*query/);
+  const { startPreview } = await import(pathToFileURL(join(dir, "src/runtime/serve.mjs")));
   const { server, url, room } = await startPreview({ cwd: dir, port: 0, room: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   assert.match(await (await fetch(url)).text(), /src="engine\/city\.js"/);

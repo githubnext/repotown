@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PUBLIC_FILES } from "../../serve.mjs";
+import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 
 const out = process.argv[2];
 // Require a fresh directory so unrelated files cannot enter the Pages artifact.

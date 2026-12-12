@@ -12,7 +12,7 @@ export default [
   },
   { files: ["test/**/*.mjs"], rules: { "no-regex-spaces": "off" } },
   {
-    files: ["serve.mjs", "src/server/{real,tasks}.mjs"],
+    files: ["src/runtime/serve.mjs", "src/server/{real,tasks}.mjs"],
     rules: { "no-control-regex": "off" }, // Reject control characters in paths and user input.
   },
   {

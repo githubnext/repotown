@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+### Runtime commands
+
+Upgrade to Node.js 24 or newer. In both built source checkouts and unpacked
+releases, use `npm run serve` and `npm run diagnose`, passing arguments
+after `--`. For direct Node commands, replace `node serve.mjs` with
+`node src/runtime/serve.mjs` and `node scripts/diagnose.mjs` with
+`node src/runtime/diagnose.mjs`. CLI arguments and `npm start` are unchanged.
+
 ### Agent diagnostics
 
 Mounted viewers now expose the read-only `repotown_city_state` and
@@ -15,15 +23,14 @@ Mounted viewers now expose the read-only `repotown_city_state` and
 `webMcp: false` to `mount` or `view` to keep a viewer out of tool results.
 `?cityTime` alone now freezes eligible local games for manual stepping;
 remove it for normal playback. Existing diagnostic URLs still work.
-Runtime archives now include `scripts/diagnose.mjs` for Chrome.
+Runtime archives now include the Chrome diagnostics CLI.
 
 ### Building from source
 
 Git checkouts and source archives no longer include `engine/city.js`.
-Use `npm start` or run `node scripts/build.mjs` before `node serve.mjs`
+Use `npm start` or run `node scripts/build.mjs` before `node src/runtime/serve.mjs`
 or direct tests. Engine modules moved to `src/engine/`, tests to `test/`,
-the history CLI to `src/server/history.mjs` and diagnostics to
-`scripts/diagnose.mjs`. Serve `public/` as the web root, including
+and the history CLI to `src/server/history.mjs`. Serve `public/` as the web root, including
 `public/engine/city.js` and `public/examples/`. Runtime release archives
 include the built script and need no install or build.
 
@@ -42,7 +49,7 @@ sessions; distributed revocation and SSO/MFA assurance are not provided.
 
 ### Shared multiplayer without a room
 
-`node serve.mjs --multiplayer` hosts one simulation in Node and prints a join
+`node src/runtime/serve.mjs --multiplayer` hosts one simulation in Node and prints a join
 link. Every desktop browser that opens it plays the same city as an equal
 client replica. No room, presenter or phone page is involved. Custom pages
 join with `RepoTown.joinCity({ token, url })`. This change is additive and

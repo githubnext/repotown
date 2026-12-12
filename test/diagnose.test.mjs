@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { findChrome, launch, serve } from "../scripts/browser.mjs";
-import { cityQuery, parseCLI, inspectCity } from "../scripts/diagnose.mjs";
+import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
+import { cityQuery, parseCLI, inspectCity } from "../src/runtime/diagnose.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const chrome = findChrome();

@@ -1,4 +1,4 @@
-// Joins a shared city hosted by `node serve.mjs --multiplayer` (src/server/multiplayer.mjs) without a room: every player is
+// Joins a shared city hosted by `node src/runtime/serve.mjs --multiplayer` (src/server/multiplayer.mjs) without a room: every player is
 // an equal client replica on one WebSocket. The first message is the join token; the server answers
 // {"hello":{"id","players","invite"}}, then carries City RPC frames both ways plus {"players":n} roster updates.
 // The server binds the connection to the id it assigned, so a player can only read and write as itself.

@@ -16,7 +16,7 @@
     output.textContent = `City could not start: ${error.message}`;
     console.error(error);
   }
-  // `node serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
+  // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
     if (fresh) {
@@ -24,7 +24,7 @@
       history.replaceState(null, "", location.pathname + location.search);
     }
     const token = fresh || sessionStorage.getItem("repotown-join");
-    if (!token) throw new Error("open the join link printed by node serve.mjs --multiplayer");
+    if (!token) throw new Error("open the join link printed by node src/runtime/serve.mjs --multiplayer");
     return RepoTown.joinCity({ token });
   }
   try {

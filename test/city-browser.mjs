@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { findChrome, launch, serve } from "../scripts/browser.mjs";
+import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 
 const chrome = findChrome();
 export function cityTest(name, run) {
