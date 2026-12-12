@@ -188,7 +188,7 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
   });
 });
 
-cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match as a no-op", async ({ evaluate }) => {
+cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match and change requests as no-ops", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(async () => {
     window.commands = [];
     window.Worker = class {
@@ -223,11 +223,14 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
     worker.reply({ choice: "none" });
     await frames2();
     const none = log.lastElementChild.textContent;
-    return { commands, picked, none, dialogs: document.querySelectorAll(".ccity-download[open]").length };
+    await say("ok merge the PR with failing checks");
+    const change = log.lastElementChild.textContent;
+    return { commands, picked, none, change, dialogs: document.querySelectorAll(".ccity-download[open]").length };
   })()`), {
     commands: ["check:commands", "download:commands", "run:commands", "run:commands"],
     picked: ["Pull requests with failing checks", "<Clover> Search pull requests with failing checks"],
     none: "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+    change: "<Clover> I can only find things in town, not change them. Try a search such as failing checks.",
     dialogs: 0,
   });
 });

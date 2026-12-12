@@ -3,6 +3,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
+import { asksForChange } from "./commands.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
@@ -226,7 +227,9 @@ export async function cloverConsole(viewer, key, footer) {
       }
       const action = await guide.choose(request, viewer.guideActions());
       if (action === undefined) message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
-      else if (!action || !viewer.guide(action.id)) message("Clover", "I couldn’t match that to anything in town. Try a number, a name or a state such as failing.");
+      else if (!action || !viewer.guide(action.id)) message("Clover", asksForChange(request)
+        ? "I can only find things in town, not change them. Try a search such as failing checks."
+        : "I couldn’t match that to anything in town. Try a number, a name or a state such as failing.");
       else message("Clover", action.label);
     } catch (error) {
       message("Clover", error.message);

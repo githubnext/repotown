@@ -103,7 +103,9 @@ avatar, then type `/clover` and a request, for example
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
 A local model picks one search, item or island from the town's current list,
 or reports no match. It cannot change the town or GitHub, and an
-unmatched request does nothing. Follow-up messages stay in `/clover` until
+unmatched request does nothing. Requests to change something, such as
+`merge PR 12` or `rerun the failing checks`, never reach the model:
+Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseCloverMessage } from "../src/engine/clover.js";
+import { asksForChange, commandCandidates } from "../src/engine/commands.js";
 
 const repo = "https://github.com/octo/demo";
 const pages = "https://octo.github.io/demo/";
@@ -126,4 +127,17 @@ test("Player messages keep list markers, icon codes and Markdown labels literal 
     { parts: ["- :smile: [PR](", { href: pull }, ")"] },
     { parts: ["1. See ", { href: repo }] },
   ]);
+});
+
+test("/clover never offers an action for requests that would change GitHub", () => {
+  const actions = [{ id: "search:failing", label: "Search pull requests with failing checks" }, { id: "pull:12", label: "Pull request #12" }];
+  for (const request of ["merge PR 12", "Please close issue #4", "can you re-run the failing checks?",
+    "show the failing PRs and fix them", "open a new issue about flaky tests", "Approve pull request 12"]) {
+    assert.equal(asksForChange(request), true, request);
+    assert.deepEqual(commandCandidates(request, actions), [], request);
+  }
+  for (const request of ["show me the PR with failing checks", "PRs with merge conflicts", "failing checks and merge conflicts",
+    "open PR 12", "run 12345678901", "closed issues"]) {
+    assert.equal(asksForChange(request), false, request);
+  }
 });
