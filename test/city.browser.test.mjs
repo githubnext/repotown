@@ -230,7 +230,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   // The click zooms in on it; frame the whole city again for the colour checks below.
   await new Promise(r => setTimeout(r, 500));
   assert.ok(await evaluate(`town.viewer.camera().zoom >= 60 && town.viewer.glowing() === ${JSON.stringify(hit)}`), "the click centres on the building and makes it glow");
-  await evaluate(`town.viewer.fit()`);
+  assert.ok(await evaluate(`(() => {
+    const button = town.viewer.el.querySelector('.ccity-bar button[aria-label="Fit the city (0)"]');
+    const zoom = town.viewer.camera().zoom;
+    button.click();
+    return !button.textContent && !!button.querySelector("svg.ccity-oct path") && town.viewer.camera().zoom < zoom;
+  })()`), "the Fit Octicon frames the whole city");
   await new Promise(r => setTimeout(r, 500));
 
   const before = await evaluate(`town.viewer.camera().yaw`);

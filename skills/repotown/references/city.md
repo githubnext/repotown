@@ -1426,7 +1426,7 @@ Keyboard, once the map has focus:
 | Key | Action |
 | --- | --- |
 | `+` / `-` | Zoom in / out (plus and minus in the camera toolbar) |
-| `0` | Fit |
+| `0` | Fit the city (focus-center icon) |
 | `Shift+R` / `R` | Rotate left / right (curved arrows in the camera toolbar) |
 | `[` / `]` | Step through buildings |
 | `O` | Open the selection on GitHub |

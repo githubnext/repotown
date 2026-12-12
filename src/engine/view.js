@@ -1652,7 +1652,7 @@ function view(container, input, options = {}) {
   iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
   iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
   iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
-  button("Fit", "Fit the city (0)", () => fit());
+  button(octicon("focus-center", "currentColor"), "Fit the city (0)", fit).classList.add("ccity-camera-icon");
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
