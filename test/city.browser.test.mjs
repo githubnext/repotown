@@ -23,6 +23,18 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.match(budget.alert, /GraphQL low: polling slowed/);
   assert.equal(budget.recovered, "");
 
+  const stars = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
+    const counts = [0, 1, 42, undefined].map(stars => {
+      v.update({ name: "octo/repo", stars });
+      return v.el.querySelector(".ccity-title .ccity-stars")?.textContent ?? null;
+    });
+    v.destroy(); box.remove();
+    return counts;
+  })()`);
+  assert.deepEqual(stars, ["0 stars", "1 star", "42 stars", null]);
+
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
     faces: [...town.viewer.el.querySelectorAll(".ccity-stats img.ccity-face")].filter(i => i.naturalWidth > 0).length })`);

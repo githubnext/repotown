@@ -237,6 +237,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 ```js
 {
   name: "octo-org/repo",
+  stars: 12345,                           // optional non-negative count shown beside the repository name
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
   issues: [{ id, number, repo, title, state: "open" | "closed", assignee, labels, url, commentMemory }],
@@ -265,6 +266,10 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   events: [{ text, time }],               // the advisor ticker, oldest first
 }
 ```
+
+The HUD shows zero stars when `stars` is `0` and hides the count when it is
+unknown. Public and live GitHub repositories get the count with their regular
+repository snapshot, without a separate request or timer.
 
 #### Features and floors
 

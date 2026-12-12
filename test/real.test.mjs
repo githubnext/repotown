@@ -102,6 +102,17 @@ test("either low API budget throttles polls; exhaustion preserves the snapshot u
   assert.equal(city.state().updated, new Date(t).toISOString());
 });
 
+test("live stars come from the existing repository metadata request", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  raw.repo.stargazerCount = 0;
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  const views = gh.calls.filter(c => c[0] === "repo" && c[1] === "view");
+  assert.equal(views.length, 1);
+  assert.ok(views[0].at(-1).split(",").includes("stargazerCount"));
+  assert.equal(city.state().data.stars, 0);
+});
+
 test("live links use GH_HOST before polling and when gh omits the repository URL", async () => {
   const raw = fixture();
   delete raw.repo.url;

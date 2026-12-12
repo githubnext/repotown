@@ -1,6 +1,6 @@
 // The replicated document: a repository state stored as keyed rows, and the transaction ops both the server (to
 // commit) and clients (to predict) apply. A row is one issue, pull request, run, agent, person or flow, plus three
-// singletons: "repo" ({ name, host }), "branch" and "events". Keys are "features/<id>", "issues/<id>", "pulls/<id>", "runs/<id>",
+// singletons: "repo" ({ name, host, stars }), "branch" and "events". Keys are "features/<id>", "issues/<id>", "pulls/<id>", "runs/<id>",
 // "agents/<id>", "dependencies/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
 //   { op: "put", key, value, rev? }     create or replace a row
 //   { op: "merge", key, value, rev? }   JSON Merge Patch (RFC 7386) an existing row; null removes a field
@@ -56,10 +56,16 @@ function rowsOf(data) {
   return rows;
 }
 
+function repoFields(value) {
+  const repo = {};
+  for (const key of ["name", "host", "stars"]) if (value[key] !== undefined) repo[key] = value[key];
+  return repo;
+}
+
 /** Also used for states exported from an already validated simulation model. */
 function splitRows(data) {
   const rows = new Map();
-  rows.set("repo", { name: data.name, host: data.host });
+  rows.set("repo", repoFields(data));
   rows.set("branch", data.branch ?? {});
   rows.set("events", data.events ?? []);
   for (const c of COLLECTIONS) for (const item of data[c] || []) rows.set(keyOf(c, item), item);
@@ -70,7 +76,7 @@ function splitRows(data) {
 function dataOf(entries) {
   const data = { features: [], issues: [], pulls: [], runs: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: [] };
   for (const [key, value] of entries) {
-    if (key === "repo") { if (value.name !== undefined) data.name = value.name; if (value.host !== undefined) data.host = value.host; }
+    if (key === "repo") Object.assign(data, repoFields(value));
     else if (key === "branch") data.branch = value;
     else if (key === "events") data.events = value;
     else data[key.slice(0, key.indexOf("/"))].push(value);
@@ -92,7 +98,7 @@ function mergePatch(target, patch) {
 function shape(where, value) {
   if (where.singleton === "events") return Array.isArray(value) ? value : reject(Code.INVALID_ARGUMENT, "events must be an array");
   if (!isObject(value)) reject(Code.INVALID_ARGUMENT, `${where.singleton || where.collection} value must be an object`);
-  if (where.singleton === "repo") return { name: value.name, host: value.host };
+  if (where.singleton === "repo") return repoFields(value);
   if (where.singleton) return value;
   return where.collection === "flows" ? { ...value, from: where.from, to: where.to } : { ...value, id: where.id };
 }

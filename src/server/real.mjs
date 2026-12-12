@@ -252,7 +252,7 @@ export function shownRuns(raw, limits = LIMITS) {
 const workflowUrl = (base, path) => `${base}/actions/workflows/${encodeURIComponent(String(path).split("/").pop())}`;
 
 /**
- * Turns one poll of gh results ({ repo: { nameWithOwner, url, defaultBranchRef }, login, issues, pulls, runs, workflows,
+ * Turns one poll of gh results ({ repo: { nameWithOwner, url, defaultBranchRef, stargazerCount }, login, issues, pulls, runs, workflows,
  * triggers: { [workflow id]: trigger names or null } }) into city data (see city.md, Data). Every building links to its GitHub page. Logins never reach the data: you
  * (the gh user) are Mona, Copilot is the copilot engine and everyone else is Ducky. Also returns the lookup tables
  * writes need: issue and pull request numbers, and which workflow each run or agent factory dispatches.
@@ -317,7 +317,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     ...(copilot.length ? [{ id: "copilot", avatar: "copilot", label: "Copilot coding agent", visits: recent(copilot) }] : []),
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
-  const data = { name: repo, host, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
+  const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
     issues: cityIssues, pulls: cityPulls, runs: cityRuns, agents: cityAgents, people, events };
   return { data, dispatch, branch };
 }
@@ -573,7 +573,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const R = `--repo=${repo}`;
     login ??= (await run(["api", "user", "--jq", ".login"])).trim();
     const [info, issues, pulls, runs, workflows, labels] = await Promise.all([
-      json(["repo", "view", repo, "--json", "nameWithOwner,url,defaultBranchRef"]),
+      json(["repo", "view", repo, "--json", "nameWithOwner,url,defaultBranchRef,stargazerCount"]),
       json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
       json(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
       json(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),

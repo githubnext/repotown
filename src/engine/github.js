@@ -131,7 +131,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     ...(seen.copilot.length ? [{ id: "copilot", avatar: "copilot", label: "Copilot coding agent", visits: recent(seen.copilot) }] : []),
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
-  return { name: repo, host, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
+  return { name: repo, host, stars: raw.repo.stargazers_count, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
     issues: cityIssues, pulls: cityPulls, runs: cityRuns, agents: cityAgents, people, events };
 }
 
