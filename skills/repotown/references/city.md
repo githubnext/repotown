@@ -45,6 +45,41 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Push-to-talk dictation
+
+Focus an editable text field in the town or repository picker. Hold the
+microphone button or use your keyboard:
+
+- **Mac:** Hold **Control (⌃) + Shift (⇧) + Space**. Use Control, not Command.
+- **Windows:** Hold **Ctrl + Shift + Space**.
+
+Wait for **Listening**, speak in English, then release to replace the selection
+or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
+the field or typing cancels the take. Dictation inserts the raw transcript
+without cleaning it up or submitting the form.
+
+To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
+microphone. With a keyboard, **Ctrl + Shift + Period** (Control on Mac) only
+focuses the wand. Press **Enter** to activate it or **Esc** to return to the
+field. Cleanup edits the selection or, if nothing is selected, the whole field.
+It works on typed text too and never starts the microphone.
+
+Each tool checks IndexedDB and asks before downloading its model from Hugging
+Face. Dictation uses Whisper Base (about 80 to 210 MB); optional cleanup uses
+Qwen2.5-0.5B Instruct (about 490 to 800 MB). Qwen downloads only after you
+activate the wand and confirm **Download**. **Cancel** leaves the text
+unchanged. Hold again after speech setup and allow microphone access.
+Clearing site data removes the cached models.
+The optional inference runtime (Transformers.js and ONNX Runtime) loads
+from jsDelivr. Audio and text are processed in a browser worker using
+WebGPU or WebAssembly, not sent to a transcription service.
+
+Dictation needs HTTPS or loopback, microphone permission and browser support
+for recording, popovers and IndexedDB. Hosts that forbid microphones, including
+the hosted sign-in server, do not enable it. The correction pass combines a
+base GitHub vocabulary with this checkout's `DICTATION.md`, embedded by
+`npm run build`. It never fetches instructions from the repository being viewed.
+
 ## Hosted GitHub App sign-in
 
 Hosted mode protects the simulation and its assets with a GitHub App OAuth
