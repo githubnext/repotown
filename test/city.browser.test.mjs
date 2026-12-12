@@ -607,7 +607,7 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
     const listed = town.viewer.minimapLayers({ reviews: { name: "Reviews", query: "SELECT title, url, state AS status FROM pulls WHERE state IN ('open', 'draft')", tones: { draft: "warn" }, empty: "No reviews" } });
     town.viewer.minimapLayer("reviews"); await frames2();
     const m = town.viewer.el.querySelector(".ccity-minimap"), open = town.viewer.model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft"));
-    const out = { pulls: pulls.length, ids: listed.map(l => l.id), graphql: listed.at(-1).graphql, caption: m.querySelector(".ccity-minimap-caption").textContent, open: open.length,
+    const out = { pulls: pulls.length, ids: listed.map(l => l.id), ghql: listed.at(-1).ghql, caption: m.querySelector(".ccity-minimap-caption").textContent, open: open.length,
       pressed: m.querySelector("[aria-pressed=true]").dataset.layer };
     try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT title FROM pulls" } }); } catch (error) { out.missing = error.message; }
     try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT workflow AS status FROM agents" } }); } catch (error) { out.object = error.message; }
@@ -619,7 +619,7 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   })()`);
   assert.ok(custom.pulls > 0 && custom.open > 0, "the city has pull requests to query");
   assert.deepEqual(custom.ids, ["status", "activity", "attention", "reviews"]);
-  assert.match(custom.graphql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
+  assert.match(custom.ghql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
   assert.equal(custom.caption, `Reviews: ${custom.open} building${custom.open === 1 ? "" : "s"}`);
   assert.equal(custom.pressed, "reviews");
   assert.match(custom.missing, /select a status column from pulls/);

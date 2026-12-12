@@ -1,4 +1,4 @@
-// RepoTown's query language: a tiny SQL dialect over the city's "database" that compiles to GraphQL (graphql.js).
+// RepoTown's query language: a tiny SQL dialect over the city's "database" that compiles to ghql (ghql.js), a read-only GraphQL subset.
 //
 //   SELECT title, url, tone AS status FROM pulls WHERE state IN ('open', 'draft') AND NOT busy ORDER BY number DESC LIMIT 20
 //
@@ -8,7 +8,7 @@
 // case), or a bare field meaning field = TRUE. A field may name a nested one with dots (stack.blocked). Values are
 // 'strings' (quote ' by doubling it), numbers, TRUE, FALSE and NULL; keywords ignore case. Each select becomes one root
 // field with Hasura-style arguments (where: { field: { _eq: value } }, order_by, limit), and every row also selects id.
-import { parse, execute } from "./graphql.js";
+import { parse, execute } from "./ghql.js";
 
 const KEYWORDS = new Set(["SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "AS", "ORDER", "BY", "ASC", "DESC", "LIMIT", "UNION", "TRUE", "FALSE"]);
 const COMPARE = { "=": "_eq", "!=": "_neq", "<>": "_neq", "<": "_lt", "<=": "_lte", ">": "_gt", ">=": "_gte" };
@@ -47,7 +47,7 @@ function tokenize(source) {
   return tokens;
 }
 
-/** A GraphQL literal for a JavaScript value; object keys and enums (order_by directions) stay bare. */
+/** A ghql literal for a JavaScript value; object keys and enums (order_by directions) stay bare. */
 function literal(v) {
   if (v === null) return "null";
   if (typeof v === "string") return /^(asc|desc)$/.test(v) ? v : JSON.stringify(v);
@@ -57,7 +57,7 @@ function literal(v) {
 }
 
 /**
- * Compiles a query. options.tables, when given, lists the tables it may read. Returns { graphql (the GraphQL document),
+ * Compiles a query. options.tables, when given, lists the tables it may read. Returns { ghql (the ghql document),
  * selects: [{ alias (its root field), table, columns }] }; throws a syntax error naming the offending position.
  * @param {string} source
  * @param {{ tables?: string[] }} [options]
@@ -138,7 +138,7 @@ function compile(source, { tables } = {}) {
     const cols = s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
     return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
   });
-  return { graphql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns }) => ({ alias, table, columns: columns.map(c => c.as) })) };
+  return { ghql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns }) => ({ alias, table, columns: columns.map(c => c.as) })) };
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -188,9 +188,9 @@ function table(rows, { where, order_by: order, limit } = {}) {
   return limit == null ? out : out.slice(0, limit);
 }
 
-/** Runs a compiled query's GraphQL over a database root and returns the rows of all its selects. */
+/** Runs a compiled query's ghql over a database root and returns the rows of all its selects. */
 function rows(compiled, root) {
-  const data = execute(parse(compiled.graphql), root);
+  const data = execute(parse(compiled.ghql), root);
   return compiled.selects.flatMap(s => data[s.alias] ?? []);
 }
 

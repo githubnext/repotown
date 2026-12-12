@@ -310,10 +310,10 @@ function createMinimap(h, on, host, { layer = "status", open = true, layers: cus
     setLayer,
     get open() { return el.open; },
     set open(value) { el.open = !!value; },
-    /** Adds, replaces or (with false) removes layers by id, then lists them all: [{ id, name, hint, query, graphql }]. */
+    /** Adds, replaces or (with false) removes layers by id, then lists them all: [{ id, name, hint, query, ghql }]. */
     layers(defs) {
       if (defs !== undefined) { define(defs, "minimapLayers"); host.changed(); }
-      return Object.entries(layers).map(([id, l]) => ({ id, name: l.name, hint: l.hint, query: l.query, graphql: l.compiled.graphql }));
+      return Object.entries(layers).map(([id, l]) => ({ id, name: l.name, hint: l.hint, query: l.query, ghql: l.compiled.ghql }));
     },
     /** Runs a query on the city's database and returns its rows. */
     query: sql => { try { return query(compile(sql, { tables: TABLES })); } catch (error) { return fail(`minimapQuery: ${error.message}`); } },

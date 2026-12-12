@@ -2183,7 +2183,7 @@ function view(container, input, options = {}) {
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
-     * then lists every layer as { id, name, hint, query, graphql }; [] with options.minimap false.
+     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
      */
     minimapLayers: defs => minimap?.layers(defs) ?? [],
     /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */

@@ -1364,9 +1364,9 @@ test("debug queries read a tracked world's game state as plain data and never ch
   assert.throws(() => D.query(null, "state"), /no city is live/);
 });
 
-test("the minimap's SQL dialect compiles to GraphQL and filters, sorts and limits rows", () => {
+test("the minimap's SQL dialect compiles to ghql and filters, sorts and limits rows", () => {
   const compiled = Q.compile("select title, tone as status from pulls where state in ('open', 'draft') and not busy or stack.blocked order by number desc limit 2 union select title, tone as status from people where busy");
-  assert.equal(compiled.graphql, `{
+  assert.equal(compiled.ghql, `{
   pulls(where: {_or: [{_and: [{state: {_in: ["open", "draft"]}}, {_not: {busy: {_eq: true}}}]}, {stack: {blocked: {_eq: true}}}]}, order_by: [{number: desc}], limit: 2) { title status: tone id }
   people(where: {busy: {_eq: true}}) { title status: tone id }
 }`);

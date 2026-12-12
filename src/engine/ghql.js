@@ -1,4 +1,4 @@
-// The GraphQL subset that query.js compiles RepoTown's SQL-like queries to, and an executor for it over plain
+// ghql: the GraphQL subset that query.js compiles RepoTown's SQL-like queries to, and an executor for it over plain
 // JavaScript data. A document is one query: fields with aliases, literal arguments (strings, numbers, booleans, null,
 // enums, lists and objects) and nested selections. A field reads a property, calling it with its arguments when it
 // is a function. Mutations, variables, fragments and directives are not part of the subset.
@@ -7,11 +7,11 @@ const NAME = /[_A-Za-z][_0-9A-Za-z]*/y;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 const MAX_LENGTH = 8192, MAX_DEPTH = 8;
 
-const syntax = (message, at) => new Error(`GraphQL syntax error at ${at}: ${message}`);
+const syntax = (message, at) => new Error(`ghql syntax error at ${at}: ${message}`);
 
 function tokenize(source) {
-  if (typeof source !== "string") throw new Error("a GraphQL query must be a string");
-  if (source.length > MAX_LENGTH) throw new Error(`a GraphQL query must be at most ${MAX_LENGTH} characters`);
+  if (typeof source !== "string") throw new Error("a ghql query must be a string");
+  if (source.length > MAX_LENGTH) throw new Error(`a ghql query must be at most ${MAX_LENGTH} characters`);
   const tokens = [];
   for (let i = 0; i < source.length;) {
     const c = source[i];

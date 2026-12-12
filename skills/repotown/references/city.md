@@ -1334,7 +1334,7 @@ call `attach(world)` and then `active(true)`.
     returns the current one (omit `layer` to read it).
     `minimapLayers(defs)` adds, replaces or (with `false`) removes
     [layers](#minimap-layers) by id and returns every layer as
-    `{ id, name, hint, query, graphql }` (omit `defs` to read them).
+    `{ id, name, hint, query, ghql }` (omit `defs` to read them).
     `minimapQuery(sql)` runs a query on the city's database and returns its
     rows. `minimapLocate(ref)` returns where
     an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
@@ -1443,7 +1443,7 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 Every layer, built in or custom, is declarative: a query in RepoTown's tiny
 SQL dialect whose rows project to `(title, url, status)` tuples. The minimap
-compiles the query to GraphQL, runs it on the city's database, matches each row
+compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
 A game designer adds layers with the viewer option
@@ -1492,7 +1492,7 @@ for any text and `_` for one character. A bare field means `field = TRUE`, and
 `WHERE` and `ORDER BY` reach nested fields with dots (`stack.blocked`).
 Selected columns must be plain values; selecting an object such as `workflow`
 is an error. Queries are at most 2000 characters and `LIMIT` at most 10000.
-Each select compiles to one GraphQL root field with Hasura-style arguments:
+Each select compiles to one ghql root field with Hasura-style arguments:
 
 ```graphql
 {
@@ -2401,8 +2401,8 @@ fails when a required output is missing or stale.
 | `net/play.js` | Participant-owned actors and validated phone commands for the presenter's simulation |
 | `playlist.js` | History playlists: validation, replayed states and the timed player |
 | `minimap.js` | The HUD minimap: declarative data layers, viewport rectangle and click or drag navigation |
-| `query.js` | The minimap's SQL dialect, compiled to GraphQL, and its table resolver |
-| `graphql.js` | A minimal GraphQL parser and executor for read-only queries |
+| `query.js` | The minimap's SQL dialect, compiled to ghql, and its table resolver |
+| `ghql.js` | ghql: a minimal, read-only GraphQL subset's parser and executor |
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
