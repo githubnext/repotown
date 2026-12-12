@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { cityDeployments, readDeployments } from "../engine/deployments.js";
 import { KIND_NAMES } from "../engine/catalog.js";
 import { defineSessionPrompt } from "../engine/workflow.js";
+import { sameSecret } from "../room/server.mjs";
 import { readBody } from "./real.mjs";
 
 export const CLOVER_PATH = "/.repotown/clover";
@@ -227,7 +228,14 @@ async function openClover({ env, repo, skills }) {
   }
 }
 
+// The preview binds to 127.0.0.1. Never treat a proxy's loopback connection as the player.
+function directLoopback(req) {
+  return req.socket.localAddress === "127.0.0.1" && req.socket.remoteAddress === "127.0.0.1" &&
+    !Object.keys(req.headers).some(name => name === "forwarded" || name.startsWith("x-forwarded-") || name === "x-real-ip");
+}
+
 export async function createClover({ cwd, env, repo, open = openClover }) {
+  const token = randomUUID();
   const skills = await cloverSkills(cwd);
   const chats = new Map();
   async function drop(id) {
@@ -238,13 +246,19 @@ export async function createClover({ cwd, env, repo, open = openClover }) {
     try { await (await chat.session).close(); } catch { console.error("Clover: could not open or close the Copilot session"); }
   }
   return {
-    meta: `<meta name="repotown-clover" content="${repo}" data-skills="${[...skills.keys()].sort().join(" ")}" data-commands="${[...sdkCommands.keys()].join(" ")}">`,
+    token,
+    meta: req => directLoopback(req) ? '<meta name="repotown-clover">' : "",
     close() { for (const id of chats.keys()) void drop(id); },
     async handle(req, res) {
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
-      if (req.method !== "POST") return reply(405, { error: "POST required" });
-      if (req.headers.origin !== `http://${req.headers.host}` || req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")
+      if (!directLoopback(req)) return reply(403, { error: "Clover requires a direct loopback connection." });
+      if (!sameSecret(req.headers.authorization, `Bearer ${token}`))
+        return reply(401, { error: "Open the private Clover link printed by the local server." });
+      if ((req.method === "POST" || req.headers.origin !== undefined) && req.headers.origin !== `http://${req.headers.host}` ||
+          req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")
         return reply(403, { error: "Same-origin request required" });
+      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands: [...sdkCommands.keys()] });
+      if (req.method !== "POST") return reply(405, { error: "GET or POST required" });
       const body = await readBody(req, 2 * 1024 * 1024);
       let prompt;
       try { prompt = defineSessionPrompt(body?.prompt); } catch (error) { return reply(400, { error: error.message }); }

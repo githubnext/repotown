@@ -79,12 +79,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-          echo 'f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a  tla2tools.jar' | sha256sum -c -
-      - name: Check replication, Watch delivery and room authority
+          echo '60f4f0a3d591b159868005c3a00c76859b4cd709a8a7817a414b6e9380f0875f  tla2tools.jar' | sha256sum -c -
+      - name: Check replication, Watch delivery, room and Clover authority
         working-directory: spec
         run: |
           set -e
-          for model in CityReplication CityWatch CityRoom; do
+          for model in CityReplication CityWatch CityRoom CityClover; do
             echo "Checking $model"
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
           done

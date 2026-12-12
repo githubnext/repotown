@@ -57,6 +57,13 @@ using an account with Copilot Fusion access. The server also accepts
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
 trying `gh`. Only sending a message starts a session and may use credits.
 
+Open the private **clover:** link printed by the server. In multiplayer,
+room or live city mode, use **play:**, **presenter:** or **city:** instead.
+Do not share this link: it carries a fresh key for your Copilot account.
+The browser removes the key from the address bar and retains it for the
+tab. A plain preview in a fresh tab has no assistant. After restarting the
+server, open the new private link. See [local Clover access](city-server-spec.md#31-local-clover-access).
+
 Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash
 and shows commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
 to send and return to play, **Esc** to cancel, **Up/Down** to recall messages

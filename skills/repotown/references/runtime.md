@@ -20,7 +20,9 @@ in a WebGL browser.
 
 The default game needs no npm install. If `--help` lists `--copilot-sdk`,
 follow the [Clover console setup](city.md#clover-console) to add the optional
-local GitHub assistant. The archive does not bundle the Copilot SDK.
+local GitHub assistant. Open the private `clover:` link rather than the
+plain preview URL and do not share it. The archive does not bundle the
+Copilot SDK.
 
 ## Embed in another project
 

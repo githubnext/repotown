@@ -24,6 +24,21 @@ window.citySim = citySim;
     output.textContent = `City could not start: ${error.message}`;
     console.error(error);
   }
+  function cloverKey() {
+    if (!document.querySelector('meta[name="repotown-clover"]')) return null;
+    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("clover");
+    if (fresh) {
+      hash.delete("clover");
+      history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
+    }
+    try {
+      if (fresh) sessionStorage.setItem("repotown-clover", fresh);
+      return fresh || sessionStorage.getItem("repotown-clover");
+    } catch {
+      console.warn("Clover: tab storage unavailable. Reopen the private link after reloading.");
+      return fresh;
+    }
+  }
   // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
@@ -36,6 +51,7 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
+    const clover = cloverKey();
     const params = new URLSearchParams(location.search);
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -83,8 +99,7 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
-      const clover = document.querySelector('meta[name="repotown-clover"]');
-      if (clover) cloverConsole(viewer, clover, footer);
+      if (clover) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
       const revision = RepoTown.commit || RepoTown.release?.tag;
       if (revision) {
         const link = document.createElement("a");

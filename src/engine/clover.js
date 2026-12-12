@@ -42,15 +42,19 @@ export function parseCloverMessage(text, format = true) {
   });
 }
 
-export function cloverConsole(viewer, meta, footer) {
+export async function cloverConsole(viewer, key, footer) {
+  const headers = { Authorization: `Bearer ${key}` };
+  const response = await fetch("/.repotown/clover", { headers, mode: "same-origin", redirect: "error" });
+  const catalog = await response.json();
+  if (!response.ok) throw new Error(catalog.error);
   const host = viewer.el;
   const h = elements(host.ownerDocument);
   const canvas = host.querySelector(".ccity-gl");
-  const skills = meta.dataset.skills.split(" ").filter(Boolean).map(name => `/${name}`);
-  const sdk = meta.dataset.commands.split(" ").map(name => `/${name}`);
+  const skills = catalog.skills.map(name => `/${name}`);
+  const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const builtins = new Map([
-    ["/help", `Ask me about this town or ${meta.content} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${sdk.join(" · ")} · /controls for shortcuts · /skills for commands and skills`],
+    ["/help", `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${sdk.join(" · ")} · /controls for shortcuts · /skills for commands and skills`],
     ["/controls", "T: chat · /: commands · Tab/Shift+Tab: complete · Enter: send · Esc: close\n↑/↓: history · Page Up/Down: scroll · B: build on a free lot · R: rotate"],
     ["/skills", [
       `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
@@ -129,7 +133,7 @@ export function cloverConsole(viewer, meta, footer) {
     log.inert = false;
     cursor = history.length;
     input.value = prefix;
-    if (!log.childElementCount) message("Clover", `Hi! Ask me about this town or ${meta.content} on GitHub. Read-only · Copilot Fusion uses credits.`);
+    if (!log.childElementCount) message("Clover", `Hi! Ask me about this town or ${catalog.repo} on GitHub. Read-only · Copilot Fusion uses credits.`);
     suggest();
     log.scrollTop = log.scrollHeight;
     input.focus();
@@ -214,7 +218,7 @@ export function cloverConsole(viewer, meta, footer) {
       const { name, entities, people } = viewer.model;
       const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
       const response = await fetch("/.repotown/clover", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", mode: "same-origin", redirect: "error", headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } }),
       });
       const result = await response.json();

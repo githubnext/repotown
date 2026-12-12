@@ -7,8 +7,8 @@ import { startPreview } from "../src/runtime/serve.mjs";
 const chrome = findChrome();
 export function cityTest(name, run, previewOptions = null) {
   test(name, { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 60000 }, async t => {
-    const server = previewOptions ? (await startPreview({ ...await previewOptions(t), port: 0 })).server
-      : await serve(fileURLToPath(new URL("../public/", import.meta.url)));
+    const preview = previewOptions && await startPreview({ ...await previewOptions(t), port: 0 });
+    const server = preview?.server ?? await serve(fileURLToPath(new URL("../public/", import.meta.url)));
     t.after(() => new Promise(resolve => server.close(resolve)));
     const browser = launch(chrome, []);
     t.after(() => browser.close());
@@ -27,10 +27,14 @@ export function cityTest(name, run, previewOptions = null) {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.errors=[];addEventListener("error",e=>errors.push(e.message));addEventListener("unhandledrejection",e=>errors.push(String(e.reason)));` });
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
     const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
+    await send("Page.navigate", { url: preview?.cloverUrl ?? `http://127.0.0.1:${server.address().port}/` });
     await loaded;
     await evaluate(`town.viewer.pause(true); window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       Promise.all([...town.viewer.el.querySelectorAll("img.ccity-face")].map(i => i.decode().catch(() => {}))).then(frames2)`);
+    if (preview?.cloverUrl) assert.ok(await evaluate(`(async () => {
+      for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+      return !location.hash && !!document.querySelector(".clover-toggle");
+    })()`));
     await run({ send, evaluate });
     assert.deepEqual(await evaluate(`window.errors`), []);
   });

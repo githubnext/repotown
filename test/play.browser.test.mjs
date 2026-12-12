@@ -382,7 +382,8 @@ test("standalone City traces the configured game and reports invalid games", {
 test("two browsers play one shared city without a room", {
   skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
 }, async t => {
-  const { server, play, multiplayer } = await startPreview({ port: 0, multiplayer: { host: "127.0.0.1", port: 0 } });
+  const { server, play, multiplayer } = await startPreview({ port: 0, copilotSdk: true, env: { REPO: "octo/demo" },
+    multiplayer: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   const browser = launch(chrome, []);
   t.after(() => browser.close());
@@ -414,6 +415,11 @@ test("two browsers play one shared city without a room", {
   const joined = { hash: "", stored: true, nav: true, name: "repotown/shared" };
   assert.deepEqual(await a(ready), joined);
   assert.deepEqual(await b(ready), joined);
+  assert.ok(await a(`(async () => {
+    for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
+    return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
+  })()`));
+  assert.ok(await b(`!document.querySelector(".clover-toggle") && !sessionStorage.getItem("repotown-clover")`));
   await a(`(() => {
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });

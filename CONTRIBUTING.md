@@ -167,8 +167,9 @@ Keep the [City server specification](skills/repotown/references/city-server-spec
 [wire schema](spec/city.proto), `test/net.test.mjs` and TLA+ models aligned.
 [CityReplication](spec/CityReplication.tla) checks predicted writes and decisions,
 [CityWatch](spec/CityWatch.tla) checks credit, ordered delivery, deletion,
-reconnection and convergence, and [CityRoom](spec/CityRoom.tla) checks
-participant and transaction authority. These are bounded models, not proof
+reconnection and convergence, [CityRoom](spec/CityRoom.tla) checks
+participant and transaction authority, and [CityClover](spec/CityClover.tla)
+checks private loopback access and key rotation. These are bounded models, not proof
 of the implementation. Reproduce counterexamples in the Node tests.
 
 City CI runs TLC on pull requests, pushes to `main` and release checks.
@@ -179,7 +180,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom; do
+  for model in CityReplication CityWatch CityRoom CityClover; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

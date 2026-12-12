@@ -5,7 +5,8 @@
 - **Short name:** repotown-city-v1
 - **Editors:** RepoTown contributors
 - **Feedback:** repository issues and pull requests
-- **Implementation:** `src/engine/net/` and `src/server/multiplayer.mjs`
+- **Implementation:** `src/engine/net/`, `src/server/multiplayer.mjs` and
+  the optional local assistant in `src/runtime/serve.mjs` and `src/server/clover.mjs`
 - **Service:** `cracktro.city.v1.City` in `spec/city.proto`
 
 ## Abstract
@@ -28,6 +29,7 @@ or the separate `city-play` phone controls.
 1. [Conformance](#1-conformance)
 2. [Authority and state](#2-authority-and-state)
 3. [Connections and RPC](#3-connections-and-rpc)
+   - [Local Clover access](#31-local-clover-access)
 4. [Transactions and simulation updates](#4-transactions-and-simulation-updates)
 5. [Watch and flow control](#5-watch-and-flow-control)
 6. [Replica reconciliation](#6-replica-reconciliation)
@@ -118,6 +120,46 @@ call with an outstanding call ID. Unknown methods end with `UNIMPLEMENTED`
 `INVALID_ARGUMENT` (3), `DEADLINE_EXCEEDED` (4), `ALREADY_EXISTS` (6),
 `PERMISSION_DENIED` (7), `ABORTED` (10) and `UNAVAILABLE` (14).
 Cancellation releases call resources without requiring a reply.
+
+### 3.1 Local Clover access
+
+The optional [Clover console](city.md#clover-console) uses a private HTTP
+endpoint, **not** a City RPC. Admitting a replica, phone or presenter MUST
+NOT grant access to the local user's Copilot account. The server MUST NOT
+mount `/.repotown/clover` on shared or participant listeners, in hosted
+mode, or without `--copilot-sdk`.
+
+On each launch the server MUST generate a fresh, unpredictable Clover key
+independent of the join, city and presenter credentials. Only the local
+operator's launch link carries it in the `clover` URL fragment parameter.
+The key MUST NOT appear in HTML, invitations, replicated state, SDK prompts
+or request logs. The browser MUST remove the parameter from history,
+preserve other launch parameters and keep the key at most for the tab
+session. Possession of the private link authorizes use on this machine;
+the server does not authenticate an OS account.
+
+Before returning a catalog, reading a prompt or continuing a chat, the
+server MUST check **each** request, including requests with a chat ID:
+
+1. Require a permitted loopback Host, a direct `127.0.0.1` socket at both
+   ends and no `Forwarded`, `X-Forwarded-*` or `X-Real-IP` headers (403).
+2. Compare `Authorization: Bearer <key>` with the current key in constant
+   time. Missing, unrelated and prior-launch credentials fail (401).
+3. Require a same-origin `Origin` on POST and reject conflicting `Origin`
+   or `Sec-Fetch-Site` values on either method (403).
+
+`GET` returns the repository, skills and command names without starting
+the SDK. `POST` accepts a prompt, optional chat ID and town snapshot.
+Invalid requests MUST NOT start SDK work, modify chat history or evict
+another chat. An unknown chat returns 410; a concurrent turn in the same
+chat returns 409. Up to four chats are retained; a new chat may evict the
+least recently used idle chat, or fails with 429 if all are busy. Idle
+chats expire after 15 minutes.
+
+An answer or plan MUST NOT mutate the City document or launch an agent
+session. Only a separate player action can accept a proposal. Cloud work
+still requires the presenter's explicit confirmation. Clover credentials,
+chat IDs and transcripts MUST NOT be sent over `Watch` or room pipes.
 
 ## 4. Transactions and simulation updates
 
@@ -325,6 +367,7 @@ checker only; neither the server nor the wire stores this history.
 | `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
 | `spec/CityWatch.tla`: two clients, two keys, three single-key changes, two credits | `Open`, `Close`, `Change`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
 | `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2 | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits and successful writes against `Authority`. |
+| `spec/CityClover.tla`: disabled, two launches, one chat, three listeners | `LocalAuthority` checks catalog and turn admission against the current private key, listener, peer and origin. `Launch` invalidates earlier keys. `Finish` can propose work but cannot accept it. |
 
 Each adjacent `.cfg` selects the finite domain and properties. The smaller
 Watch window exercises exhaustion and coalescing without four initial
@@ -334,7 +377,11 @@ modules, payload validation, timers, NPCs, economy and event retention.
 These checks do not prove JavaScript conformance. `test/net.test.mjs`
 exercises the real four-credit window, prediction, simulation changes,
 reentrant delivery and room takeover. `test/multiplayer.test.mjs` covers
-socket admission and shared state. See `CONTRIBUTING.md` in the checkout
+socket admission and shared state. `test/clover.test.mjs` checks actual
+HTTP admission, key separation and SDK isolation. The Clover model treats
+keys as distinct values and abstracts header parsing, prompt validation,
+tool policies, expiration and the multi-chat limit. It does not model
+key theft or prove secrecy. See `CONTRIBUTING.md` in the checkout
 for the TLC command and pinned toolchain.
 
 ## 10. References

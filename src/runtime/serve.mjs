@@ -25,7 +25,7 @@ export const HELP = `Usage: node src/runtime/serve.mjs [options]
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
   --city               Play the local simulation (default; optional ?config= JSON; see skills/repotown/references/city.md)
-  --copilot-sdk        Enable Clover on loopback (T to chat, / for skills). Uses Copilot Fusion and read-only GitHub.com search.
+  --copilot-sdk        Enable Clover via a private loopback link (T to chat, / for skills). Uses Copilot Fusion and read-only GitHub.com search.
 
 Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or live city modes):
   --hosted             Require GitHub authentication; bind to 0.0.0.0
@@ -281,7 +281,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         }
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
-        (clover ? clover.meta : "") +
+        (clover ? clover.meta(req) : "") +
         (models ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
         (live ? '<script type="module" src="engine/room.js"></script>' : "") +
         (real ? '<meta name="repotown-live" content="true">' : "") +
@@ -311,6 +311,11 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const bound = /** @type {import("node:net").AddressInfo} */ (server.address()).port;
   hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
   const url = hosted ? `${hosted.origin}/` : `http://127.0.0.1:${bound}/`;
+  // Only local launch links carry the Clover credential, never a shared join link.
+  function localLink(...parts) {
+    if (clover) parts.push(`clover=${clover.token}`);
+    return `${url}#${parts.join("&")}`;
+  }
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
   if (hosted) {
     const close = server.close.bind(server);
@@ -323,7 +328,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.close = callback => { real.close(); server.closeAllConnections(); return close(callback); };
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
     // Like the presenter token, the city token rides in the fragment; src/engine/real.js removes it on load.
-    return { server, url, root, city: real, cityUrl: `${url}#city=${real.token}` };
+    return { server, url, root, city: real, cityUrl: localLink(`city=${real.token}`) };
   }
   if (sharedOptions) {
     try {
@@ -348,9 +353,9 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.close = callback => { shared.close(); server.closeAllConnections(); return close(callback); };
     log("multiplayer: %d-player city on %s", sharedOptions.max ?? 16, shared.hosts.join(" "));
     // The join token rides in the fragment; play.js moves it to session storage.
-    return { server, url, root, multiplayer: shared, play: `${url}#join=${shared.token}` };
+    return { server, url, root, multiplayer: shared, play: localLink(`join=${shared.token}`) };
   }
-  if (!roomOptions) return { server, url, root };
+  if (!roomOptions) return { server, url, root, cloverUrl: clover ? localLink() : undefined };
   try {
     const { cert, key, ...rest } = roomOptions;
     if (Boolean(cert) !== Boolean(key)) throw new Error("--room-cert and --room-key must be used together");
@@ -381,7 +386,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   };
   log("room: participants on %s, allowed hosts %s", live.join, live.hosts.join(" "));
   // The presenter token rides in the fragment: it never reaches logs, and engine/room.js removes it on load.
-  return { server, url, root, room: live, presenter: `${url}#room=${live.room.hostToken}` };
+  return { server, url, root, room: live, presenter: localLink(`room=${live.room.hostToken}`) };
 }
 
 if (isMain(import.meta.url)) {
@@ -389,8 +394,10 @@ if (isMain(import.meta.url)) {
     const options = parseCLI(process.argv.slice(2));
     if ("help" in options) console.log(HELP);
     else {
-      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play } = await startPreview(options);
+      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl } = await startPreview(options);
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
+      if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
+      if (cloverUrl) console.log(`clover: ${cloverUrl}`);
       if (multiplayer) {
         console.log(`play: ${play}\n  Open this URL to play the shared city yourself.`);
         console.log(`join: ${multiplayer.join}\n  Share this link with other players (up to ${options.multiplayer.max}); it carries the join token.`);

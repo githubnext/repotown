@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { askClover, cloverConfig, cloverSkills } from "../src/server/clover.mjs";
+import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 
@@ -16,7 +16,7 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.doesNotMatch(await (await fetch(off.url)).text(), /repotown-clover/);
   assert.equal((await fetch(`${off.url}.repotown/clover`)).status, 404);
   let sessions = 0;
-  const { server, url, multiplayer } = await startPreview({
+  const { server, url, multiplayer, play } = await startPreview({
     port: 0, env: { REPO: "octo/demo" }, multiplayer: { host: "127.0.0.1", port: 0 },
     copilotSdk: async () => {
       sessions++;
@@ -25,13 +25,29 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
     },
   });
   t.after(() => server.close());
-  assert.match(await (await fetch(url)).text(), /repotown-clover" content="octo\/demo"/);
+  const launch = new URLSearchParams(new URL(play).hash.slice(1));
+  const key = launch.get("clover");
+  assert.ok(key && key !== multiplayer.token);
+  assert.equal(launch.get("join"), multiplayer.token);
+  assert.doesNotMatch(multiplayer.join, /clover=/);
+  const html = await (await fetch(url)).text();
+  assert.ok(!html.includes(key) && !html.includes("octo/demo"));
+  assert.doesNotMatch(await (await fetch(url, { headers: { forwarded: "for=192.0.2.1" } })).text(), /repotown-clover/);
   assert.doesNotMatch(await (await fetch(multiplayer.join)).text(), /repotown-clover/);
   assert.equal((await fetch(new URL("/.repotown/clover", multiplayer.join))).status, 404);
-  const post = (body, origin = new URL(url).origin) => fetch(`${url}.repotown/clover`, {
-    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  const endpoint = `${url}.repotown/clover`, authorization = `Bearer ${key}`;
+  assert.equal((await fetch(endpoint)).status, 401);
+  const catalog = await (await fetch(endpoint, { headers: { authorization } })).json();
+  assert.equal(catalog.repo, "octo/demo");
+  assert.deepEqual(catalog.commands, ["research", "review", "plan"]);
+  const post = (body, headers = {}) => fetch(endpoint, {
+    method: "POST", headers: { origin: new URL(url).origin, "content-type": "application/json", authorization, ...headers },
+    body: JSON.stringify(body),
   });
-  assert.equal((await post({ prompt: "Hi" }, "https://example.com")).status, 403);
+  assert.equal((await post({ prompt: "Hi" }, { authorization: "" })).status, 401);
+  assert.equal((await post({ prompt: "Hi" }, { authorization: `Bearer ${multiplayer.token}` })).status, 401);
+  assert.equal((await post({ prompt: "Hi" }, { origin: "https://example.com" })).status, 403);
+  assert.equal((await post({ prompt: "Hi" }, { "x-forwarded-for": "127.0.0.1" })).status, 403);
   assert.equal((await post({ prompt: " " })).status, 400);
   assert.equal((await post({ prompt: "x".repeat(4001) })).status, 400);
   for (const prompt of ["/autopilot on", "/goal do work", "/model auto", "/share", "/unknown"])
@@ -39,9 +55,40 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await post({ prompt: "Hi", chat: "unknown" })).status, 410);
   assert.equal(sessions, 0);
   const { chat } = await (await post({ prompt: "First" })).json();
+  assert.ok(chat);
+  assert.equal((await post({ prompt: "Denied", chat }, { authorization: `Bearer ${chat}` })).status, 401);
   assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
   assert.equal((await (await post({ prompt: "Separate" })).json()).answer, "Separate");
   assert.equal(sessions, 2);
+});
+
+test("Clover checks both socket addresses at dispatch, even with the local key", async () => {
+  const clover = await createClover({ cwd: process.cwd(), env: {}, repo: "octo/demo" });
+  const headers = { host: "localhost:4329", origin: "http://localhost:4329", authorization: `Bearer ${clover.token}` };
+  const res = { writeHead(status) { return { end: () => status }; } };
+  for (const socket of [{ localAddress: "127.0.0.1", remoteAddress: "192.0.2.1" },
+    { localAddress: "0.0.0.0", remoteAddress: "127.0.0.1" }, {}]) {
+    for (const method of ["GET", "POST"]) assert.equal(await clover.handle({ method, headers, socket }, res), 403);
+  }
+});
+
+test("Only the local presenter link carries the new Clover key, not the room or another preview", async t => {
+  const preview = await startPreview({ port: 0, copilotSdk: true, env: { REPO: "octo/demo" } });
+  t.after(() => preview.server.close());
+  const localKey = new URLSearchParams(new URL(preview.cloverUrl).hash.slice(1)).get("clover");
+  assert.ok(localKey && !preview.url.includes(localKey));
+  const { server, url, presenter, room } = await startPreview({
+    port: 0, copilotSdk: true, env: { REPO: "octo/demo" }, room: { host: "127.0.0.1", port: 0 },
+  });
+  t.after(() => server.close());
+  const launch = new URLSearchParams(new URL(presenter).hash.slice(1));
+  const key = launch.get("clover");
+  assert.ok(key && !room.join.includes(key));
+  assert.equal(launch.get("room"), room.room.hostToken);
+  const catalog = token => fetch(`${url}.repotown/clover`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await catalog(localKey)).status, 401);
+  assert.equal((await catalog(room.room.hostToken)).status, 401);
+  assert.equal((await catalog(key)).status, 200);
 });
 
 test("Clover reads repository and deployment data only from fixed GitHub endpoints", async t => {
