@@ -1007,6 +1007,8 @@ those items, with a filter when there are more than eight. Choosing one
 selects it and centres the view on its tile. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
+On compact screens, the standalone page keeps the vital signs at their full
+label width in a horizontally scrollable row.
 
 ### Debugging
 
