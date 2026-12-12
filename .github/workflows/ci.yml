@@ -1,0 +1,45 @@
+name: City CI
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node city/build.mjs --check
+      - run: node --test ./*.test.mjs city/*.test.mjs room/*.test.mjs .github/scripts/*.test.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+  city-tlc:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch TLC 1.8.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo 'f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a  tla2tools.jar' | sha256sum -c -
+      - name: Check replication and room authority
+        working-directory: city/spec
+        run: |
+          for model in CityReplication CityRoom; do
+            java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
+          done

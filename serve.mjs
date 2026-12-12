@@ -1,0 +1,263 @@
+#!/usr/bin/env node
+import { isMain } from "./is-main.mjs";
+import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
+import { readFile, realpath } from "node:fs/promises";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { ghLookup } from "./room/github.mjs";
+import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "./room/server.mjs";
+import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./city/real.mjs";
+import { resolveRepo } from "./city/repo.mjs";
+import createDebug from "./debug.mjs";
+
+const log = createDebug("repotown:serve");
+
+export const HELP = `Usage: node serve.mjs [options]
+
+  --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
+  --help               Show help without starting a server
+  --city               Play the local simulation (default; optional ?config= JSON; see city.md)
+
+Live room: phones join from the LAN or a tunnel; the game stays on loopback.
+  --room               Start the participant listener and the presenter room API
+  --room-host <addr>   Participant listener address (default: 0.0.0.0)
+  --room-port <number> Participant listener port 0-65535 (default: 4330)
+  --room-url <origin>  Public https origin phones open, e.g. a tunnel (default: LAN address)
+  --room-cert <file>   TLS certificate (PEM) for the participant listener
+  --room-key <file>    TLS private key (PEM) for the participant listener
+  --room-max <number>  Participant cap (default: 500)
+  --city-tasks         With --room, let only the presenter start Copilot cloud tasks and open draft PRs
+
+For real mode (single player, not with --room): poll GitHub with gh.
+  --city-read          Follow the repository read only; detects GH_HOST or GITHUB_SERVER_URL
+  --city-write         Also file and edit issues, run workflows, merge pull requests and propose workflow edits for real
+                       (the first write in a browser tab asks "It's for real!" first)
+  --city-repo <owner/name>  Repository to follow (default: the current checkout's GitHub repository)
+  --city-interval <seconds> Seconds between gh polls, at least 5 (default: 30)
+`;
+
+export const PUBLIC_FILES = Object.freeze([
+  "index.html", "play.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg",
+  "city/examples/index.js", "city/examples/game.js", "city/examples/history.json",
+]);
+const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
+const TYPES = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg",
+};
+const inside = (root, path) => {
+  const rel = relative(root, path);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
+};
+const failure = (status, message) => Object.assign(new Error(message), { status });
+
+export function parseCLI(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      port: { type: "string" }, help: { type: "boolean" },
+      room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
+      "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
+      city: { type: "boolean" }, "city-tasks": { type: "boolean" }, "city-read": { type: "boolean" }, "city-write": { type: "boolean" }, "city-repo": { type: "string" }, "city-interval": { type: "string" },
+    },
+  });
+  if (values.help) return { help: true };
+  const roomFlags = Object.keys(values).filter(k => k.startsWith("room-"));
+  if (roomFlags.length && !values.room) throw new Error(`--${roomFlags[0]} requires --room`);
+  if ((values["room-cert"] === undefined) !== (values["room-key"] === undefined)) throw new Error("--room-cert and --room-key must be used together");
+  const room = values.room ? {
+    host: values["room-host"] ?? "0.0.0.0",
+    port: values["room-port"] === undefined ? 4330 : Number(values["room-port"]),
+    url: values["room-url"], cert: values["room-cert"], key: values["room-key"],
+    max: values["room-max"] === undefined ? 500 : Number(values["room-max"]),
+  } : undefined;
+  const cityFlags = Object.keys(values).filter(k => k.startsWith("city-"));
+  if (values.city && cityFlags.length) throw new Error("--city cannot be combined with live city flags");
+  const tasks = values["city-tasks"];
+  if (tasks && !room) throw new Error("--city-tasks requires --room");
+  const cityMode = values["city-write"] ? "write" : values["city-read"] || tasks ? "read" : null;
+  if (cityFlags.length && !cityMode) throw new Error(`--${cityFlags[0]} requires --city-read or --city-write`);
+  if (room && (values["city-read"] || values["city-write"])) throw new Error(`--city-${cityMode} is single player only; drop --room`);
+  const interval = values["city-interval"] === undefined ? 30 : Number(values["city-interval"]);
+  if (cityMode && !(Number.isFinite(interval) && interval >= 5 && interval <= 3600)) throw new Error("--city-interval must be a number of seconds from 5 to 3600");
+  const city = cityMode ? { mode: cityMode, repo: values["city-repo"], interval: interval * 1000 } : undefined;
+  const options = { port: values.port === undefined ? 4329 : Number(values.port) };
+  return tasks ? { ...options, room, city: { ...city, tasks: true } } : room ? { ...options, room } : city ? { ...options, city } : options;
+}
+
+// With `room` (options for room/server.mjs startRoom, with `cert`/`key` as PEM file paths that are read here once),
+// also starts the participant listener and serves the presenter
+// room API under /.repotown/room/api/ on this loopback server; the result then includes `room` and `presenter`.
+// With `city` ({ mode: "read" | "write", repo, interval, run }, see city/real.mjs createRealCity), polls the repository
+// (default: the one checked out in cwd) with gh and serves the for-real city API under /.repotown/city/api/; the result
+// then includes `city` and `cityUrl`, the preview URL carrying the city token. Only the separate presenter task mode
+// combines a read-only repository view with `room`, using the presenter URL instead.
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, env: environment = process.env } = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
+  if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
+  if (cityOptions && roomOptions && !cityOptions.tasks) throw new Error(`--city-${cityOptions.mode === "write" ? "write" : "read"} is single player only; drop --room`);
+  let live = null;
+  const env = { ...environment };
+  const serverUrl = env.GH_HOST ? `https://${env.GH_HOST}` : env.GITHUB_SERVER_URL;
+  let cityHost;
+  if (serverUrl) {
+    const url = new URL(serverUrl);
+    if (!/^https?:$/.test(url.protocol) || !/^[a-z0-9._:[\]-]+$/i.test(url.host) || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+      throw new Error("Expected GH_HOST to be a hostname or GITHUB_SERVER_URL to be an HTTP(S) origin");
+    env.GH_HOST = url.host;
+    cityHost = url.origin;
+  }
+  // Only the working directory names the repository, never the server's installation directory.
+  const inCwd = (cmd, args) => { try { return execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+  const repo = cityOptions ? cityOptions.repo ?? resolveRepo(env, [inCwd]) : null;
+  // An edited agentic workflow compiles in place in this checkout (its references resolve) when it is the city's repository.
+  let here = "";
+  if (cityOptions) try { here = resolveRepo({}, [inCwd]); } catch { /* not a GitHub checkout */ }
+  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? inCwd("git", ["rev-parse", "--show-toplevel"]) || null : null;
+  // Only connect a room's task API after startRoom has issued the presenter credential.
+  const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
+    ...(live ? { token: live.room.hostToken } : {}) });
+  let real = cityOptions && !roomOptions ? connectCity() : null;
+  const root = await realpath(fileURLToPath(new URL(".", import.meta.url)));
+
+  let hosts = new Set();
+  const server = createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      // DNS rebinding defense: a page on another hostname resolved to 127.0.0.1 still sends its own Host.
+      if (!hosts.has((req.headers.host || "").toLowerCase())) throw failure(403, "Host must be a loopback address");
+      if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
+      if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        res.setHeader("Allow", "GET, HEAD");
+        throw failure(405, "Only GET and HEAD are supported");
+      }
+      // Parse the raw target before URL normalization can erase traversal segments.
+      const target = req.url || "";
+      let pathname;
+      try {
+        pathname = decodeURIComponent(target.split("?")[0]);
+      } catch {
+        throw failure(400, "Malformed URL encoding");
+      }
+      if (!pathname.startsWith("/") || pathname.startsWith("//") || /[\\:\x00-\x1f\x7f#]/.test(pathname)) {
+        throw failure(400, "Invalid request path");
+      }
+      if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
+      if (pathname === "/") pathname = "/index.html";
+      if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
+      const path = await realpath(resolve(root, `.${pathname}`));
+      if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
+      let body = await readFile(path);
+      if (pathname === "/index.html") {
+        const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+          (live ? '<script src="engine/room.js"></script>' : "") +
+          (real ? '<meta name="repotown-live" content="true">' : "") +
+          (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "");
+        body = Buffer.from(body.toString("utf8").replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + cityMeta));
+      }
+      log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
+      res.writeHead(200, {
+        "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
+        "Content-Length": body.length,
+      });
+      res.end(req.method === "HEAD" ? undefined : body);
+    } catch (error) {
+      const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
+      log("%s %s: %d %s%s", req.method, req.url, status, error.code ? `${error.code}: ` : "", error.message);
+      if (status === 500) console.error(`serve: ${req.method} ${req.url}: ${error.message}`);
+      if (!res.headersSent) {
+        res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(`${status}: ${status === 500 ? "Could not read preview file; see server output" : error.status ? error.message : status === 404 ? "Preview file not found" : "Preview file is not accessible"}\n`);
+      } else if (!res.writableEnded) res.destroy(error);
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  });
+  const bound = server.address().port;
+  hosts = new Set(["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
+  const url = `http://127.0.0.1:${bound}/`;
+  log("listening on 127.0.0.1:%d (requested %d), allowed hosts %s", bound, port, [...hosts].join(" "));
+  if (real) {
+    real.start();
+    const close = server.close.bind(server);
+    server.close = callback => { real.close(); server.closeAllConnections(); return close(callback); };
+    log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
+    // Like the presenter token, the city token rides in the fragment; engine/city/real.js removes it on load.
+    return { server, url, root, city: real, cityUrl: `${url}#city=${real.token}` };
+  }
+  if (!roomOptions) return { server, url, root };
+  try {
+    const { cert, key, ...rest } = roomOptions;
+    if (Boolean(cert) !== Boolean(key)) throw new Error("--room-cert and --room-key must be used together");
+    // The room server never touches the file system, so the TLS key pair and the anonymous mascots are loaded here.
+    const tls = cert ? { cert: await readFile(resolve(cwd, cert)), key: await readFile(resolve(cwd, key)) } : null;
+    const mascots = Object.fromEntries(await Promise.all(ANONYMOUS.map(async name =>
+      [name, await readFile(new URL(`./engine/assets/avatars/${name}.jpg`, import.meta.url))])));
+    live = await startRoom({ lookup: ghLookup(), mascots, ...rest, tls });
+    if (cityOptions?.tasks) {
+      real = connectCity();
+      real.start();
+    }
+  } catch (error) {
+    live?.server.close();
+    server.close();
+    throw error;
+  }
+  server.on("upgrade", (req, socket, head) => {
+    if (!hosts.has((req.headers.host || "").toLowerCase())) return socket.destroy();
+    live.room.upgrade(req, socket, head, true, [`http://${req.headers.host}`]);
+  });
+  const close = server.close.bind(server);
+  server.close = callback => {
+    real?.close();
+    live.server.close();
+    server.closeAllConnections();
+    return close(callback);
+  };
+  log("room: participants on %s, allowed hosts %s", live.join, live.hosts.join(" "));
+  // The presenter token rides in the fragment: it never reaches logs, and engine/room.js removes it on load.
+  return { server, url, root, room: live, presenter: `${url}#room=${live.room.hostToken}` };
+}
+
+if (isMain(import.meta.url)) {
+  try {
+    const options = parseCLI(process.argv.slice(2));
+    if (options.help) console.log(HELP);
+    else {
+      const { server, url, root, room, presenter, city, cityUrl } = await startPreview(options);
+      console.log(`preview: ${url}\nserve: ${root} (loopback only; Cache-Control: no-store)`);
+      if (city) {
+        console.log(`city: ${cityUrl}\n  Open this URL for the for-real city of ${city.repo} (${city.mode === "write" ? "read and write" : "read only"}); it carries the city token, so do not share it.`);
+        if (city.mode === "write") console.warn("city: warning: write mode files and edits issues, runs workflows and merges pull requests on GitHub for real, as your gh account");
+      }
+      if (room) {
+        if (options.city?.tasks) console.warn("city: the presenter can start billable Copilot cloud tasks and open draft pull requests as your gh account");
+        console.log(`presenter: ${presenter}\n  Open this URL to run the room; it carries the presenter token, so do not share it.`);
+        console.log(`room: ${room.join} (click the joined count to show the join QR code and the 6-character code)`);
+        if (room.plaintext) console.warn("room: warning: participant traffic is unencrypted on the network; use --room-cert/--room-key or an https --room-url tunnel");
+        room.server.on("error", error => {
+          console.error(`room: ${error.message}`);
+          process.exitCode = 1;
+          server.close();
+        });
+      }
+      server.on("error", error => {
+        console.error(`serve: ${error.message}`);
+        process.exitCode = 1;
+        server.close();
+      });
+    }
+  } catch (error) {
+    console.error(`serve: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

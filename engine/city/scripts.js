@@ -1,0 +1,145 @@
+// Built-in NPC scripts. A script is a generator coroutine run(npc, api) or a hooks object { init, update, on, run };
+// see city.md "Game files" for the api and the yield protocol. Every game can use them; a game file adds its own.
+// Data and clients choose scripts by name and never supply code.
+"use strict";
+
+const { HALL } = require("./catalog.js");
+const { SHODDY } = require("./quality.js");
+
+const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
+
+// The default: walk a loop from the town hall through every lot the person visits, pausing at each stop.
+function* patrol(npc, api) {
+  let i = Math.floor(api.random() * stopsOf(npc).length);
+  api.place(stopsOf(npc)[i]);
+  for (;;) {
+    yield api.wait(0.4 + api.random() * 0.8);
+    const stops = stopsOf(npc);
+    i = (i + 1) % stops.length;
+    yield api.walkTo(stops[i]);
+  }
+}
+
+// Stroll between random buildings anywhere in the city.
+function* wander(npc, api) {
+  api.place(api.pick(stopsOf(npc)));
+  for (;;) {
+    const e = api.pick(api.find());
+    if (e) yield api.walkTo(e.id);
+    yield 0.5 + api.random() * 1.5;
+  }
+}
+
+// Stand at the first visited lot (or the town hall).
+const idle = { init(npc, api) { api.place(npc.person.visits[0] || HALL); } };
+
+// Review open pull requests: walk to one, approve it unless its checks are red, head back to the branch, repeat.
+const reviewer = {
+  *run(npc, api) {
+    api.place("branch");
+    for (;;) {
+      const pr = api.pick(api.find({ kind: "pull", state: "open" }));
+      if (pr) {
+        yield api.walkTo(pr.id);
+        const now = api.get(pr.id);
+        if (now?.state === "open" && now.checks !== "failure" && now.review !== "approved") api.approve(now.id);
+        api.say(pr.checks === "failure" ? "Checks are red" : "LGTM");
+        yield 1.5;
+      }
+      yield api.walkTo("branch");
+      yield 1;
+    }
+  },
+  on: {
+    "entity:changed"(npc, e, api) {
+      if (e.kind === "pull" && e.changed.includes("state") && api.get(e.id)?.state === "merged") api.say("Shipped!");
+    },
+  },
+};
+
+// A developer keeps the features' buildings rising. In order of urgency: approve a blocked floor (reworking it first
+// when its health is below SHODDY), merge a floor that is ready, mark a draft ready for review, and now and then
+// start a new draft floor on a feature. Otherwise rest at the central plaza.
+const floors = (api, test) => api.find(e => e.kind === "pull" && test(e));
+function* developer(npc, api) {
+  api.place(HALL);
+  for (;;) {
+    const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && e.checks !== "failure");
+    const ready = floors(api, e => e.stack?.ready);
+    const drafts = floors(api, e => e.state === "draft");
+    const features = api.find({ kind: "feature" });
+    let job = null;
+    if (blocked.length) job = { pr: api.pick(blocked), act: "review" };
+    else if (ready.length) job = { pr: api.pick(ready), act: "merge" };
+    else if (drafts.length && api.chance(0.6)) job = { pr: api.pick(drafts), act: "ready" };
+    else if (features.length && api.chance(0.35)) job = { pr: api.pick(features), act: "build" };
+    if (!job) { yield api.walkTo(HALL); yield 1 + api.random(); continue; }
+    yield api.walkTo(job.pr.id);
+    const e = api.get(job.pr.id);
+    if (!e) continue;
+    if (job.act === "review" && e.stack?.blocked && e.review !== "approved") {
+      if (e.health != null && e.health < SHODDY) {
+        api.say("Needs work"); api.requestChanges(e.id);
+        yield 1.5;
+        api.repair(e.id);
+      }
+      if (api.get(e.id)?.health == null || api.get(e.id).health >= SHODDY) { api.approve(e.id); api.say("Approved"); }
+    } else if (job.act === "merge" && e.stack?.ready) { api.merge(e.id); api.say("Merged!"); }
+    else if (job.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
+    else if (job.act === "build" && e.kind === "feature") { if (api.build(e.id)) api.say("New floor"); }
+    yield 1 + api.random();
+  }
+}
+
+// A coding agent the simulation summons when an issue is assigned to its engine (see workflow.js summon): it walks
+// from the town hall to the issue's plot and sits on it while it works, as the agent assigned to that task. From
+// there it opens a draft pull request that closes the issue, builds it and marks it ready for review, then stands up
+// and goes home. It gives up and leaves when the issue is closed, removed or reassigned.
+function* coder(npc, api) {
+  const issueId = npc.person.visits[0];
+  const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
+  api.place(HALL);
+  if (mine()) {
+    npc.memory.coding = true;
+    api.say("On it!");
+    yield api.sit(issueId);
+    yield 1 + api.random();
+    const pr = mine() ? api.code(issueId) : "";
+    if (pr) {
+      api.say("Building...", 3);
+      yield 3 + api.random() * 2;
+      npc.memory.coding = false;
+      if (api.get(pr)?.state === "draft") {
+        if (npc.memory.guidance) api.repair(pr);
+        api.markReady(pr); api.say("Ready for review");
+      }
+      yield 1.5;
+    }
+  }
+  npc.memory.coding = false;
+  yield api.walkTo(HALL);
+  api.leave();
+}
+
+// A coding agent the data places, such as an in-progress Copilot agent task from `gh agent-task list`: it sits on the
+// plot of the first issue it visits, the task it works on, or stands by any other building it visits (the pull
+// request of a task that closes no issue), and waits at the town hall with nothing to visit. It follows its visits as
+// data updates change them.
+function* agent(npc, api) {
+  api.place(HALL);
+  let at = HALL;
+  for (;;) {
+    const e = npc.person.visits.map(v => api.get(v)).find(Boolean), id = e?.id ?? HALL;
+    if (id === at) { yield 0.5; continue; }
+    at = id;
+    yield e?.kind === "issue" ? api.sit(id) : api.walkTo(id);
+  }
+}
+
+// Patrol, and greet whoever sends a "wave" event (a client's emit carries its client id).
+const greeter = {
+  run: patrol,
+  on: { wave(npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
+};
+
+module.exports = { patrol, wander, idle, reviewer, greeter, developer, coder, agent };

@@ -1,0 +1,1764 @@
+# Repository city
+
+`engine/city.js` (`RepoTown`) draws one repository's state as an isometric
+WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
+issue Octicon laid out on the ground, with survey stakes while open and cones
+and a site trailer once assigned), pull requests are distinctive architectural
+constructions, Actions runs are factories, and agentic workflows are farms or agent factories.
+The default branch is metadata, not a building.
+Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
+Human and agent hand-offs glide along the roads as packets.
+
+## Standalone play
+
+Run `node serve.mjs` from the repository root. Open
+`http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
+No installation, room or GitHub access is needed. Press **F** for browser
+full screen. Reload to reset the local simulation, or use **RepoTown** to
+switch scenarios, change themes or open the saved-city picker.
+
+Append `?config=` followed by URL-encoded JSON. For example,
+`?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
+station clock playtest repository. For a custom scenario, encode an object like:
+
+```json
+{
+  "data": { "name": "sample/test", "issues": [{ "id": "clock", "title": "Repair clock" }] },
+  "game": { "game": "town", "seed": "run-1" }
+}
+```
+
+`data` replaces the sample [repository data](#data). `game` accepts a built-in
+game id or game options including a seed and map. Use only synthetic data:
+URLs can appear in logs. Invalid configurations show a startup error.
+With `?config` (JSON value required) or `?debug`, click **Capture City trace**
+before and after a player action to snapshot the
+state, recent events, errors and entities (up to 12 per list) with the
+read-only City debug queries.
+
+## Loading
+
+For an embedded game, load the classic script and give the container a size:
+
+```html
+<main id="game" style="height:100dvh"></main>
+<script src="engine/city.js"></script>
+<script src="start.js"></script>
+```
+
+```js
+// start.js
+const town = RepoTown.mount(document.querySelector("#game"), {
+  id: "town", data: RepoTown.emptyCity(), game: { game: "town", seed: 7 },
+});
+```
+
+The same bundle exports `require("./engine/city.js")` in Node and runs as
+the Web Worker for `RepoTown.spawn()`. No other browser library is needed.
+
+The mascot pictures resolve relative to `city.js`
+(`assets/avatars/mona.jpg`, `ducky.jpg`). Pass `assets` to override that base.
+
+## Data
+
+Every field except the ids is optional. The default branch's reserved id remains
+`"branch"` (`RepoTown.HALL`) for runs, flows and NPC visits. It is an invisible
+routing anchor in the central plaza, not a rendered or keyboard-listed building.
+Unknown states, engines, avatars or flow ends throw with a message that names the field.
+
+```js
+{
+  name: "octo-org/repo",
+  host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
+  branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
+  issues: [{ id, number, repo, title, state: "open" | "closed", assignee, labels, url, commentMemory }],
+  features: [{ id, title, url }],         // platforms for stacking PR constructions
+  pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
+            checks: "success" | "failure" | "running" | "pending",
+            review: "approved" | "changes" | "pending", author, closes, url, commentMemory,
+            feature,                      // optional feature id: stack in pulls[] dependency order
+            health }],                    // optional floor quality, 0 to 100
+  runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
+           workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
+  agents: [{ id, number, repo, name, engine: "copilot" | "claude" | "codex" | "pi" | "agy",
+             status: "idle" | "running" | "success" | "failure", for, url,
+             memory,                      // optional stored memory entries, 0 to 8
+             workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
+  queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
+  dependencies: [{ id, name, version, latest, ecosystem,   // power towers, see "Dependencies and power lines"
+                   severity: "low" | "moderate" | "high" | "critical", number, repo, url, // Dependabot alert
+                   state: "healthy" | "outdated" | "alert" }], // optional, derived when left out
+  memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
+               files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
+               number, repo, url }],      // optional; see "Repo memory data centers"
+  people: [{ id, avatar: "mona" | "ducky" | engine, label, visits: [entityId, …],
+            script }],                    // optional NPC script name, see "Games and NPC scripts"
+  flows: [{ from, to, label, active }],
+  events: [{ text, time }],               // the advisor ticker, oldest first
+}
+```
+
+#### Features and floors
+
+A PR's id deterministically chooses a design from a four-model low-poly library:
+house, apartment, high rise or Empire State Building.
+Seeded finishes, proportions and orientations distinguish individual PRs.
+Reviews, checks and merges do not change their designs. Changed-line counts
+modestly increase their height. The building list and tooltip name each model.
+
+A feature stacks these complete constructions on its lot, with corner supports
+and flat platforms between them. The existing `stack.floor`, `base`, `top` and
+`feature.stack.floors` fields still describe their vertical positions. Within
+each feature, **the order in `pulls[]` is the dependency order**, bottom first;
+states never reorder it. A draft is a wireframe of its own architecture, an open
+PR has walls, and a merged PR is occupied with lit windows. Closed PRs lie as
+rubble beside the stack and no longer block it. A crane works on the top
+construction until it merges. A PR without `feature` stands alone with the
+same architectural library.
+
+An open pull request needs a developer's approval (`review: "approved"`) and
+green checks before it can merge. Until then it is blocked: it shows a barrier
+band and a blocked sign, and its feature's state is `blocked`. A PR can
+merge only once every construction below it has merged. Otherwise it has a
+simulated **merge conflict** (`stack.conflict`): a red cross, red barrier and
+conflict sign explain why it cannot merge even with approval and green checks.
+`world.merge(id)` returns `false` without changing its state; merging the earlier
+PRs clears the conflict. Drafts also show dependency conflicts, but only open
+PRs count toward `summarize().blocked`. A feature's state is
+`planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
+or closed), and its health is the mean health of its merged floors.
+
+`health` (0 to 100) is a floor's quality. Healthy floors have clean walls and
+lit windows; below 75 the walls tint toward the failure colour and below 50
+they crack. Each building that reports a health, a feature (its mean) or a
+standalone pull request (its own), also carries a HUD progress bar above its
+sign that fills with its health: green from 75, orange from 50 and red below.
+Every floor producer, each agent engine and each avatar, draws
+the health of the floors it builds from its own seeded normal distribution
+(`RepoTown.quality`, `{ mean, spread }` per producer; Mona is the most
+careful, `pi` the most erratic). Tune it with the game's `quality` option.
+`summarize` counts `blocked` floors and `features`.
+
+#### Dependencies and power lines
+
+Each dependency is a lattice electrical pylon in the dependency district, south
+of the town hall. Power lines string the towers of each `ecosystem` (`npm`,
+`pip`, `actions`, …) together in `dependencies[]` order. Each span sags between
+the two towers' cross arms, and a lone tower of its ecosystem has none.
+`entity.line` is `{ prev, next }`, the neighbouring tower ids (or `""`).
+The first tower of each ecosystem takes its supply from the package registry
+outside the city. A feeder line on wooden poles runs from it to the nearest
+road, then along the road off the closest edge of the map. Its poles stand at
+the road's edge, clear of every lot.
+
+A tower has one of three states. When `state` is left out it is derived:
+`alert` when a Dependabot alert is given (`severity` or `number`), else
+`outdated` when `latest` differs from `version`, else `healthy`.
+
+- `healthy`: a straight steel tower with taut lines and a steady green beacon.
+- `outdated`: the tower starts to break down. It rusts and leans, one upper
+  arm snaps and droops, its lines sag and its amber beacon flickers.
+- `alert`: a Dependabot alert. The insulators spark and arc, one more per
+  severity step (`low` 1 to `critical` 4), the beacon blinks red, a critical
+  alert leans the tower and its lines glow red.
+
+A Dependabot alert `number` links to `security/dependabot/<number>`, and
+`alert 12` or that URL [resolves](#github-references) to the tower.
+`world.upgrade(id, by)` updates a dependency to its `latest` version,
+clears its alert and repairs its tower. `summarize` counts `dependencies`,
+`outdated` and `alerts`, and the toolbar shows their chips when they are not 0.
+
+#### Work queues
+
+Each pool is a pallet of strapped crates, one per waiting item up to six.
+
+In a simulation, `outputs: ["enqueue"]` sends one new work item to the
+queue named by `world.dispatch(factoryId, queueId)`, or otherwise the first
+queue whose `agent` is that factory. With no matching queue it produces
+nothing. An issue, pull request or feature the factory is working on becomes
+the item's target. The crate enters `items` and can be dispatched or
+cancelled only after delivery. `enqueue` is City-only: it is not offered
+for live edits or written as a gh-aw safe-output key.
+
+The **Waiting** vital sign counts all items, including those above the visual
+limit. Pick a pool there and press `Enter`, or click its stack to open the
+crafting table. Empty pallets stay on the map. Try **Triage backlog** in the
+City demo.
+
+```js
+{
+  issues: [{ id: "bug", number: 42, title: "Cache misses" }],
+  agents: [{ id: "triage", engine: "copilot" }],
+  queues: [{ id: "inbox", name: "Incoming", agent: "triage",
+    items: [{ id: "job-1", title: "Investigate cache misses", target: "#42" }] }]
+}
+```
+
+Items appear in input order; their ids must be unique within the pool.
+Select any crate to review its target (an issue, pull request or feature),
+then choose an agent factory and **Dispatch** or **Cancel work**. Dispatch
+queues a manual run of the factory's existing workflow, not the item's title
+as a prompt. Without a target it uses the factory's `for`. Cancellation
+removes only waiting work; it never closes the target or stops a run.
+
+On the simulation world, `dispatchWork(poolId, itemId, agentId)` defaults
+to the pool's `agent` if the caller omits the factory. It leaves the item
+waiting and returns `false` if the factory queue is full or the city is
+broken. Both it and `cancelWork(poolId, itemId)` return `false` for an
+already removed item. Success removes the item, returns `true` and emits
+`queue:dispatched` or `queue:cancelled` with `{ id, item, agent, target }`.
+As with other repository data, `update` replaces the pools; external feeds
+must reflect removals. Live GitHub views and client replicas are read only
+for queues; run simulation commands on the server world.
+
+## GitHub references
+
+`number` is the real issue, pull request or Actions run number (the run id
+for runs and agents). `repo` names another repository (`"owner/name"`) for
+cross-repository items. When `name` looks like `owner/name`, the city derives
+each item's `url` on `host`: `/issues/N`, `/pull/N`, `/actions/runs/N`, and
+`/tree/<branch>` for the branch metadata. An explicit `url` wins, and `host: false`
+turns derived links off.
+
+Wherever the data, a map or a script names a building, it accepts an id or a
+GitHub reference:
+
+- `"#12"`: issue or pull request 12 in this repository.
+- `"owner/name#12"`: the same number in another repository.
+- An issue, pull request or Actions run URL, or the repository URL for the branch
+  routing anchor.
+
+That covers `closes`, `for`, `visits`, flow ends, map pins, `select`, `focus`,
+`locate` and the script `api`. Two items with the same reference throw.
+`RepoTown.parseRef(ref)` and `RepoTown.resolveRef(model, ref)` expose
+the parser and resolver.
+
+Every item leads back to GitHub. An item with a `url` opens its own page; the
+rest open the closest one: a GitHub search for the title (issues, pull requests
+and features without a `number`), the repository's Actions tab (runs and
+agentic workflows without one) or the repository (people).
+`RepoTown.linkOf(model, entity)` returns `{ url, text, title, exact }`, or
+`null` without a linked repository.
+
+The tooltip and building list show each item's reference, and the tooltip ends
+with where the item leads on GitHub. The toolbar links to the selected item on
+GitHub, or to the repository when nothing is selected, and `O` opens the
+selection in a new tab. **Ctrl-click** an item on Windows or Linux
+(**⌘-click** on macOS) to read its
+details without changing the selection. The ID in the dialog title opens GitHub
+and the copy icon copies the link. Without a link, it copies the ID instead.
+Press Escape or use Close to return to the city. On the map, Shift-click opens
+a link in a new window, middle-click in a new tab, and the context menu can
+copy or open its address. A plain click still selects, and a drag never follows
+the link. Touch only selects. The crafting table hides the toolbar, so its header
+links the factory or run it edits. Pass `links: false` to the viewer to hide
+the links.
+
+Label synthetic data as synthetic, both in event text and in the UI. Feed
+real data from `gh` (issues, PRs, check runs and workflow runs). Use mascots
+for repository contributors, mapping maintainer to Mona and contributor to
+Ducky. Only [room participants](#through-the-live-room) who choose **Play City**
+appear with their own GitHub avatars, never people imported from a repository.
+
+## Agentic workflows
+
+Each agent runs one agentic workflow. Its optional
+`workflow` describes that workflow; the default is a manual run that adds a
+comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
+
+| Field | Values |
+| --- | --- |
+| `on` (one trigger) | `issues`, `pull_request`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
+| `tools` | `github`, `edit`, `bash`, `web-fetch`, `web-search`, `cache-memory`, `comment-memory`, `repo-memory`, `playwright`, `agentic-workflows` |
+| `outputs` (safe outputs) | `create-issue`, `add-comment`, `create-pull-request`, `add-labels`, `close-issue`, `update-issue`, `remove-labels`, `assign-to-agent`, `add-reviewer`, `create-pull-request-review-comment`, `push-to-pull-request-branch`, `close-pull-request`, `create-discussion`, `create-code-scanning-alert`, `upload-asset`, `missing-tool`, `noop`, `enqueue` ([City only](#work-queues)) |
+| `prompt` | The markdown body, up to 2,000 characters |
+| `maxAic` | gh-aw `max-ai-credits`: the AI Credits one run may spend (default: the game's) |
+| `maxDailyAic` | gh-aw `max-daily-ai-credits`: the AI Credits one game day of runs may spend (default: the game's) |
+| `engine` | gh-aw `engine:`, one of `copilot`, `claude`, `codex`, `pi`, `agy`; overrides the agent's `engine` (default: the agent's) |
+| `network` | gh-aw `network: allowed:` ecosystems: `defaults`, `github`, `node`, `python`, `go`, `java`, `dotnet`, `ruby`, `rust`, `containers`, `playwright`, `linux-distros` |
+| `permissions` | gh-aw `permissions:` read scopes: `contents`, `issues`, `pull-requests`, `discussions`, `actions`, `checks`, `statuses`, `security-events` |
+| `reaction` | gh-aw `on: reaction:`: `+1`, `-1`, `laugh`, `confused`, `heart`, `hooray`, `rocket`, `eyes` |
+| `stopAfter` | gh-aw `on: stop-after:`, a delta such as `+30d` or `+1d12h` |
+| `timeoutMinutes` | gh-aw `timeout-minutes:`, 1 to 360 |
+| `imports` | gh-aw `imports:`, up to 8 workflow paths such as `shared/mcp/tavily.md` |
+| `memoryBranch` | gh-aw `tools: repo-memory: branch-name:`, such as `memory/triage`; `""` is `memory/default` |
+
+City draws a **farm** when `on: "schedule"` (daily) has `create-issue` or
+`create-pull-request` among its safe outputs. A red barn, grain silo and crop
+rows replace the factory hall and clock tower. Editing the trigger or outputs
+changes the building automatically without changing how the agent runs.
+
+The building's 3D model shows the workflow. The intake or silo carries the
+trigger's Octicon, one roof unit stands for each tool, and one loading dock
+per safe output carries that output's Octicon. Each simulated output leaves
+the factory with its own agent NPC, wearing the engine mark and carrying a
+crate with the output's sign. Couriers leave a quarter game second apart
+and normally take 1.6 game seconds to walk the roads to their destinations.
+
+`workflow:output` marks departure, not arrival. While in transit, the
+courier in `world.npcs` and `world.snapshot().npcs` has
+`carrying: { agent, output, target, item? }`. `item` holds the new issue,
+pull request or queue entry, including its stable id. The simulation
+reserves a new building's lot in `world.plan`, but the building is not yet
+in `world.model`. On `workflow:delivered` the change is visible, downstream
+triggers can fire and adoption timing begins. If a destination disappears
+or an external update takes a new building's id, `workflow:cancelled`
+reports the dropped delivery. All three events include the cargo fields
+and `carrier` (the NPC id).
+
+A workflow with cache or repo memory gets a memory addon on the front of its
+factory. `cache-memory` is a storage tank at the front corner, filled with
+liquid up to its level, and `repo-memory` is an archive of commit slabs, one
+per entry, beside a git-branch rail with a node per commit. The empty part of
+the archive is staked out as a wireframe. The agent's `memory` (0 to 8,
+default 0) is how many entries the memory holds. Every successful run of a
+workflow with either tool stores one more entry, up to 8. While it runs, the
+tank glows and the archive's next slab pulses in. The tooltip and details show
+the count.
+
+`comment-memory` sends a note to the target PR's tile (its feature building
+for a stacked PR). If the run isn't targeting a PR, the courier follows the
+PR it created, or goes to the target issue when there is no new PR. Without
+either destination there is no comment delivery. The details pane shows
+the managed comment (`commentMemory`, up to 4,000 characters) after drop-off.
+It is not a new `issue_comment` trigger.
+
+Both comment and repo memory travel as NPC cargo. `workflow:memory-dispatched`
+marks departure; `workflow:memory` marks a successful write on arrival.
+Both include `agent`, `carrier`, `output`, `target` and `item`. Repo memory
+also includes `branch` on arrival. `cache-memory` stays at the factory.
+
+#### Repo memory data centers
+
+Each repo-memory branch is a data center tile in the Agents district: a low
+server hall whose front shows two rows of rack bays, one lit per file, with
+rooftop chillers and a branch rail carrying a commit node per file. Its id is
+the branch name. A branch appears when `memories[]` lists it or when an agent's
+workflow uses `repo-memory`; agents without a `memoryBranch` share
+`memory/default`. Branch names must be namespaced (`prefix/name`), and
+`memory/adaptive-routing/` is reserved, as in gh-aw.
+
+A data center is `empty`, `stored` (it holds files) or `writing` (a workflow
+using it is running: its LEDs blink and the next bay pulses in). Every
+successful run of a repo-memory workflow commits a note: a line in
+`<agent id>.md` on its branch, oldest lines dropped past 4,000 characters.
+An NPC in the agent's engine likeness carries the memory unit from the
+factory to the data center. Only on arrival is the line appended to the
+latest file contents and the center highlighted (unless motion is reduced).
+Clicking a data center, or pressing Enter on it, opens its content pane: the
+branch, the workflows writing to it and each file's text, shown as written.
+`toState` stores only data centers that `memories[]` declared or that hold
+files; the others re-derive from their agents. `toMarkdown` exports a
+`memoryBranch` as `branch-name:`, and a real workflow's `branch-name:` reads
+back into `memoryBranch` but stays as written in the crafting table.
+`summarize` counts `memories`.
+
+The world simulates the workflows; the semantics are kept simple for now:
+
+- A new issue fires `issues`, a new pull request fires `pull_request`, a merged
+  pull request fires `push`, a comment from another workflow fires
+  `issue_comment` (at most three hops), a reviewed pull request fires
+  `pull_request_review`, a finished CI run fires `workflow_run`, and
+  `schedule` fires about every 20 seconds of world time. `slash_command`,
+  `discussion`, `discussion_comment` and `release` only run when dispatched.
+- A run takes a few seconds, longer with more tools. It then ships its safe
+  outputs: on arrival it opens issues or pull requests, enqueues work,
+  adds the `agentic-workflow` label or a comment, or closes the issue or
+  pull request. Other safe outputs are exported but change nothing in the city.
+- Issues and pull requests that a workflow created, factories added with
+  `addWorkflow`, and specs set with `setWorkflow` survive later `update(data)`
+  calls that do not mention them.
+
+The world adds:
+
+- `setWorkflow(id, spec)`, `addWorkflow(spec, { name, engine, lot })` (returns the
+  new id; `lot` is a free lot from `lotAt` to build on; throws when the budget cannot pay the build cost),
+  `dispatch(id, target)` (queues a manual run; `false` when the queue is full
+  or the city is broken) and `workflowStatus(id)` (`{ running, queued, until,
+  target, stalled, broken, today, maxAic, maxDailyAic }`).
+- `fileIssue({ title, labels, assignee, about }, by, { lot })`: files a new open issue
+  (on `lot` when given) and returns its id (see [Filing issues](#filing-issues)).
+- `editIssue(id, { title, labels, assignee, about, state }, by)`: edits an
+  issue in place (keys left out keep their value; `state` is `open` or
+  `closed`; a new `about` replaces its `about` flow) and returns the changed
+  keys, `[]` when nothing changed.
+- `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
+  `null` when the game turns it off.
+- Developer actions on [floors](#features-and-floors). Each throws on an
+  unknown id and returns `false` (or `""`) when it does not apply: `approve(id, by)`, `requestChanges(id, by)`,
+  `repair(id, producer, by)` (redraws the floor's health from the producer's
+  distribution and keeps the better value), `merge(id, by)` (only a ready
+  floor), `markReady(id, by)` (draft to open) and `build(feature, producer,
+  by)` (a new draft floor, at most 12 per feature; returns its id). Each
+  emits `pull:reviewed`, `pull:repaired`, `pull:merged`, `pull:ready` or
+  `pull:built`. Scripts call the same actions on their NPC API, as that
+  person.
+- `upgrade(id, by)`: updates a [dependency](#dependencies-and-power-lines) to
+  its `latest` version and clears its Dependabot alert. It throws on an
+  unknown id, returns `false` when the tower is already healthy and emits
+  `dependency:upgraded`. NPC scripts call `upgrade(ref)` as that person.
+- `code(issue, producer, by)`: a coding agent (producer: an engine id,
+  `copilot` by default) opens a draft pull request that closes an open
+  issue and returns its id, or `""` when the issue is closed. See
+  [Coding agents](#coding-agents).
+- An adopted agent pull request merges, and earns its Value, only once a
+  developer approves it; until then it blocks its building. A
+  `create-pull-request` output joins the feature of its target (or of the
+  agent's `for`) as a new floor, with health drawn from the agent's engine.
+- `version`, which increments on every data change.
+- The events `workflow:triggered`, `workflow:output`, `workflow:completed`
+  (with the run's `aic` and `failed`), `workflow:memory-dispatched`,
+  `workflow:memory`, `workflow:changed`, `issue:filed`
+  (`{ id, about, assignee, labels, by }`), `issue:edited` (`{ id, changed,
+  title, labels, assignee, about, state, by }`), the coding agent events
+  `agent:assigned` (`{ id, issue, engine }`) and `agent:left` (`{ id }`), and the economy
+  events `economy:day`, `economy:month`, `economy:charged`, `economy:stalled`,
+  `economy:broken` and `economy:value`.
+
+`RepoTown.defineWorkflow(spec)` validates a spec, `toMarkdown(agent)`
+exports the gh-aw workflow file, and `toState(model)` turns a model back into
+data.
+
+### AI Credits economy
+
+Every operation costs AI Credits (AIC; 1 AIC = $0.01), the unit gh-aw meters
+agentic workflow runs in. The goal is to earn the most Value without running
+out of budget.
+
+- **Calendar.** A game day lasts 20 seconds of world time (one `schedule`
+  tick) and a month lasts 30 days. The city has one monthly budget (default
+  2,000 AIC) that refills when a month starts.
+- **Run cost.** Each run samples its cost from a model fitted to real gh-aw
+  runs (github/gh-aw, Oct-Nov 2026: median 3.8 AIC, p90 13.7, p99 58, mean
+  7.8). The cost is log-normal around an engine median (`copilot` 4, `claude`
+  9, `codex` 4.1, `pi` 1.95), grows about 16% per tool, and has a fixed offset
+  per factory. Its spread depends on the trigger: event runs are steady,
+  `workflow_dispatch` varies more and `schedule` the most. 14% of runs fail,
+  cost about a third and deliver nothing. `RepoTown.sampleRun(agent, rng,
+  trigger)` draws one run, and `RepoTown.economy.cost` holds the model.
+- **Guardrails.** `maxAic` (`max-ai-credits`, default 100) stops a run at that
+  cost, and the run fails. `maxDailyAic` (`max-daily-ai-credits`, default 60)
+  stalls a factory once its runs today reach the cap. Event runs wait in the
+  queue until the next day. As in gh-aw, a manual dispatch skips the daily
+  guardrail.
+- **Broken.** When the monthly budget runs out, every agent factory fails and
+  stays broken until the next month: queued runs are dropped, triggers and
+  dispatches are refused, and a run that outspends the budget fails. Building
+  a factory with `addWorkflow` (or on an empty lot) costs 10 AIC.
+- **Value.** Following gh-aw operational value, only delivered effects that
+  people adopt count. Value acts as the game's coins and score:
+
+  | Safe output | Value | Adopted | Decided after |
+  | --- | --- | --- | --- |
+  | `add-comment` | 1 | 97% | at once |
+  | `add-labels` | 1 | 99% | at once |
+  | `close-issue` | 3 | 90% | at once |
+  | `create-issue` | 4 | 14% (closed as completed) | median 0.16 game hours |
+  | `create-pull-request` | 10 | 79% (merged) | median 2 game hours |
+
+  An agent's pull request is merged or closed, and its issue closed, when the
+  maintainers decide. Rates and lags come from gh-aw's agent pull requests and
+  issues; a game hour is 1/24 of a game day, and decisions come within 3 days.
+
+The economy uses its own seeded generator, so the same seed spends and earns
+the same, and turning it off does not change NPCs. The game option `economy`
+takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
+runs that never fail. `world.economy()` returns `{ day, month, days,
+dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
+factories }`, where `factories` maps each agent id to `{ today, maxAic,
+maxDailyAic, spent, value, runs, stalled }`. The HUD shows the budget left,
+the day and the Value, and connected clients mirror the server's economy as
+`client.economy()`.
+
+### Crafting table
+
+Clicking an agent factory (or pressing `Enter` on it in the building list, or
+building a new one on an [empty lot](#filing-issues)) opens its crafting table: a centered
+dialog with one tab per part of the gh-aw workflow, in the manner of
+Minecraft's crafting table.
+
+| Tab | Grid | gh-aw |
+| --- | --- | --- |
+| Craft | 3×3: one trigger, the prompt (always there), tools and safe outputs, with the prompt editor below | `on:`, markdown body, `tools:`, `safe-outputs:` |
+| Engine | 1 slot | `engine:` |
+| Network | 4×3 | `network: allowed:` |
+| Permissions | 3×3 | `permissions:` |
+| Settings | Fields | `on: reaction:`, `on: stop-after:`, `timeout-minutes:`, `max-ai-credits:`, `max-daily-ai-credits:`, `imports:` |
+| Recipe book | Seven ready-made workflows that fill every tab at once | |
+| Search | Every block, filtered by name, key or description | |
+| gh-aw | The exported markdown and a copy button | |
+
+Each grid tab shows its grid, a result slot and the inventory below. Octicon
+blocks, groups and the summary line use the gh-aw keys (for example
+`safe-outputs: create-issue`), so the table reads like the workflow file it
+exports. The interactions follow Minecraft:
+
+- Click a block to hold it on the cursor, and click a slot to place it. A
+  held block swaps with the slot's block, and a trigger or engine replaces the
+  current one.
+- Click a held block onto the inventory to put it back, which removes a block
+  taken from the grid. Every workflow keeps its trigger and its prompt: they
+  move between slots but never leave the grid.
+- Shift-click a block to quick-move it: into the first free slot from the
+  inventory, or out of the grid.
+- Drag and drop works too. `Escape` drops the held block, and a second
+  `Escape` closes the table.
+- Opening the table or applying a recipe focuses the selected tab. Hovering
+  or focusing a block shows its tooltip: the name, the gh-aw key and what it does.
+- With the keyboard, `←` `→` `Home` `End` switch tabs, the arrow keys move
+  between slots, `Enter` picks up or places a block and `Shift+Enter`
+  quick-moves it.
+
+The tab badges count each tab's blocks. Empty guardrail fields use the game's
+defaults and are hidden when the economy is off, and invalid settings show a
+note instead of changing the workflow. The status shows today's spend and
+whether the factory is stalled or broken. The result slot runs the workflow.
+
+The table edits a local world, so a viewer drawing a connected client replica
+has no crafting table, and a [for real](#for-real-mode) city opens it read
+only. It uses the viewer's theme tokens. New blocks join the
+catalog in `engine/city/catalog.js`, and new recipes the `RECIPES` list in
+`engine/city/editor.js`.
+
+### Actions crafting table
+
+Clicking an Actions run (or pressing `Enter` on it in the building list) opens
+the same crafting table for its GitHub Actions workflow. It has the same
+interactions, and its result slot dispatches the run.
+
+| Tab | Grid | GitHub Actions |
+| --- | --- | --- |
+| Jobs | 3×3: the workflow's jobs; a new job starts with its usual steps | `jobs:` |
+| Steps | 4×3 for the job picked above the grid | `jobs.<job>.steps:` (`uses:` or `run:`) |
+| Needs | 4×2 for the picked job; only the workflow's other jobs | `jobs.<job>.needs:` |
+| on | 3×3 triggers | `on:` |
+| Runner | 1 slot | `runs-on:` |
+| Perms | 3×3 token scopes; a write scope replaces the same scope's read | `permissions:` |
+| Settings | Fields | `timeout-minutes:`, `concurrency: group:`, `cancel-in-progress:`, `on: schedule: cron:` |
+| Recipes | Six ready-made workflows: Node CI, Release, Pages deploy, CodeQL, Nightly e2e and Container | |
+| Search | Every block, filtered by name, key or description | |
+| YAML | The exported `.github/workflows` file and a copy button | |
+
+A run's workflow defaults to `push`, `pull_request` and `workflow_dispatch`
+with a `build` job and a `test` job that needs it. A job needs at least one
+step, and needs that form a cycle show a note instead of changing the
+workflow. Clicking the result slot dispatches the run when the workflow has
+the `workflow_dispatch` trigger and the run is not queued or running: the run
+queues, then runs its jobs in `needs` order, step by step, and passes or fails
+(seeded); a failed job skips the jobs that need it. The status shows each
+job's state while it runs and the job that failed after.
+
+The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
+survives later `update(data)` calls), `dispatchRun(id)` (`false` without
+`workflow_dispatch` or while the run is queued or running) and
+`runStatus(id)` (`{ state, running, queued, dispatchable, reason, until,
+failed, jobs: [{ id, state }] }`, where `reason` is `"trigger"`, `"busy"` or
+`""`). It emits `actions:dispatched` (`{ id, jobs }`), `actions:started`
+(`{ id }`), `actions:completed` (`{ id, conclusion, failed }`) and
+`workflow:changed`. `RepoTown.defineActions(spec)` validates a spec (a job
+is a job id or `{ id, needs, steps }`), `toYaml(run, branch)` exports the
+workflow file, and `RepoTown.actions` lists the trigger, job, step,
+permission and runner ids. Recipes live in `engine/city/actions-table.js`.
+
+### Filing issues
+
+Players build the way a city builder places a zone:
+
+1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
+   lots show a lawn, trees, a pond, a garden or a small parking lot, picked
+   per lot so the open city does not repeat; park terrain is always wooded. Any
+   free lot takes an issue or an agent factory, whatever its district: issues,
+   pull requests, Actions, agents or open ground. The build menu names the
+   lot's district, which keeps its name. Streets, the town hall, terrain and
+   pinned blocks are not buildable.
+2. Click it (or press `B` for the free lot nearest the view's centre). A build
+   menu offers **Issue** (**Issue about <name>** when a building is selected)
+   and **Agentic workflow**. Arrow keys move through it and `Escape` closes it.
+   An agentic workflow is built on the lot and its crafting table opens.
+3. For an issue, fill in the permit. It is prefilled from the selection: for
+   example, a failing run suggests `Fix failing run: <name>` with the `bug`
+   label, and a feature suggests `<name>: next step` with `enhancement`. Pick
+   label stickers (the GitHub default labels) and an assignee (Nobody, Mona,
+   Ducky, Copilot, or the agent factory's engine), then press **File issue**
+   or `Enter`. `I` opens the permit about the selection directly, placed in
+   the issues district.
+
+A zoned plot is staked out on the chosen lot, selected, with an `about` flow to its
+building, and every agent factory `on: issues` fires. When the repository has
+a host and `links` is not `false`, the permit also offers **Open on GitHub**,
+GitHub's new issue page prefilled with the same title, labels and a
+`Related to` line, so the player can file the issue for real.
+
+`world.fileIssue(issue, by, { lot })` does the same from code. The title is required
+(at most 160 characters), there are at most 8 labels, the assignee is a mascot
+(`mona`, `ducky`) or an engine id, and `about` is a building id or GitHub
+reference. Filed issues survive later `update(data)` calls that omit them. A
+connected client replica has no `fileIssue`, so its build menu has no issue.
+A lot that is taken by the time it is built is ignored, and the building goes
+to its district as usual.
+
+Click an issue's plot (or press `Enter` on it, or pick it in the building list)
+to reopen the permit as **Edit issue**, prefilled with its title, labels,
+assignee and state. Change them, mark it **Open** or **Closed**, and press
+**Save issue**. **Open on GitHub** links the issue itself when it has a URL.
+`world.editIssue(id, patch, by)` does the same from code, with the same rules,
+for any issue. Edits to a filed issue survive later updates; an update that
+mentions an issue replaces its edits. A replica has no `editIssue`, so
+clicking a plot there only selects it.
+
+### Coding agents
+
+Assigning an open issue to an engine (`copilot`, `claude`, `codex`, `pi` or
+`agy`) summons that engine's coding agent. The issue can be filed with the
+assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
+the data the world starts from summon no one.
+
+The coding agent is a person the simulation adds, such as
+`{ avatar: "copilot", label: "Copilot coding agent", visits: [issueId], script: "coder" }`.
+It is drawn with its engine's badge and runs the built-in `coder` script:
+
+1. It walks from the central plaza to the issue's plot and sits on it: it is
+   now the agent working on that task, drawn on a cushion in the middle of the
+   tile. The issue's tooltip names it, and its own tooltip names the issue.
+2. From its seat, it opens a draft pull request that closes the issue. The pull request
+   takes the issue's title, and its health is drawn from the engine's quality.
+   When the issue is `about` a feature, or one of that feature's floors, the
+   pull request becomes a new floor of that feature. Otherwise it stands on the
+   free lot nearest the plot.
+3. It builds the pull request and marks it ready for review, still seated.
+4. It stands up, walks back to the plaza and leaves the city.
+
+If the issue is closed, removed or reassigned before the pull request is open,
+the agent leaves without opening one. Each open issue gets one coding agent at
+a time. Agents survive data updates that leave them out, until they leave.
+Reviewing and merging the pull request is left to developers.
+A game can replace the `coder` script to change what coding agents do.
+
+## Sound
+
+The city has a declarative sound system, `engine/city/sound.js`. It plays an
+endless background tune and short cues for world events and viewer
+interactions. Every note is synthesized with WebAudio oscillators, filters and
+noise: there are no samples or recordings, and the default score is original.
+Use **M** or the music button to enable sound from a user gesture.
+It is silent while the viewer is parked
+(`cancel()`), and pausing the simulation holds the music while interaction cues
+still play.
+
+The **tune** is composed bar by bar from a seed: a pad that holds the
+progression's chords, a bass line on their roots and fifths, an eighth-note
+arpeggio whose motif changes every two phrases, a bell lead, and kick, hat and
+snare. It never repeats one loop, and it stays in harmony: every pitched note is
+a tone of the bar's chord, chords are voiced close together so tones shared by
+neighboring chords hold still, a diminished chord drops its tritone, and the
+kick is tuned to the key. It is a quiet bed under the cues, and the pad
+crossfades between chords instead of swelling. The city's mood drives it.
+Running agents, runs and queued work raise its
+intensity, which brings in layers at their `from` threshold. Failing runs or a
+broken AI Credits budget switch the scale to `tense`.
+
+The **cues** map event types to notes. They cover:
+
+- Production of value: `economy:value` plays a rising coin, higher for a bigger
+  Value, when an output is adopted, and a soft thud when it is not.
+- Spending: `economy:charged`, `economy:day`, `economy:month`, `economy:stalled`
+  and `economy:broken`.
+- Workflows: `workflow:triggered`, `workflow:output`, `workflow:completed` (a
+  chord when it succeeds, a low fall when it fails) and `workflow:changed`.
+- Repository changes: `entity:added` and `entity:removed`, and `entity:changed`
+  when a pull request merges, an issue closes, or a run passes or fails.
+- People: `npc:arrived`, `npc:said` and `comment:added`.
+- Interactions: `ui:select`, `ui:rotate`, `ui:zoom`, `ui:fit`, `ui:pause`,
+  `ui:fullscreen`, `ui:editor`, `ui:dispatch` (the crafting table's run slot),
+  `ui:build` (an agent factory built), `ui:issue` (an issue filed) and `ui:sound`.
+
+Cues about a building pan towards where it stands on screen. A game's own
+events, such as `game:goal`, can have cues too.
+
+Pass `sound` to `view` or `mount`. `false` turns city sound off. An object is
+merged over the defaults: `music` keys, layers and cues merge by key, and a layer or cue set to `false` is removed. Specs are data
+only. Functions, unknown keys, voices and scales are rejected.
+
+```js
+RepoTown.mount(container, { id: "city", data, sound: {
+  volume: 0.4,
+  music: { tempo: 84, key: 60, scale: "pentatonic", tense: "minorPentatonic", progression: [0, 3, 4, 0], seed: "my-talk",
+    layers: { snare: false, arp: { vol: 0.1, from: 0 } } },
+  cues: {
+    "npc:said": false,
+    "game:goal": { voice: "bell", notes: [0, 2, 4, 7], octave: 1, every: 0.08, dur: 0.6, vol: 0.3 },
+    "workflow:completed": [
+      { when: { failed: true }, voice: "bass", notes: [1, 0], every: 0.12, dur: 0.3 },
+      { voice: "pluck", notes: [0, 4, 7], octave: 1 },
+    ],
+  },
+} });
+```
+
+| Field | Meaning |
+| --- | --- |
+| `volume` | Master volume, 0-1 (default 0.5) |
+| `music.tempo`, `music.key` | Beats per minute (40-200) and the root as a MIDI note (default 96 and 57, A) |
+| `music.scale`, `music.tense` | Calm and tense scales: `major`, `minor`, `dorian`, `mixolydian`, `lydian`, `phrygian`, `pentatonic`, `minorPentatonic` |
+| `music.progression` | Chord roots as scale degrees, one per bar (default `[0, 3, 6, 4]`: Am, D, G, Em in A dorian) |
+| `music.seed` | Number or text; the same seed replays the same tune |
+| `music.layers.<name>` | `pad`, `bass`, `arp`, `lead`, `kick`, `hat` or `snare`: `{ vol, from }`, where `from` is the intensity (0-1) at which it joins |
+| `cues["type"]` | A cue, or a list of cues where the first whose `when` matches plays |
+| `voice` | `pluck`, `bell`, `pad`, `bass`, `blip`, `kick`, `hat`, `snare` or `whoosh` |
+| `notes`, `octave` | Scale degrees from the key (0 is the root; negative and large degrees wrap octaves) and an octave shift |
+| `every`, `dur`, `vol` | Seconds between notes, note length in seconds, and volume 0-1 |
+| `when` | Event fields to match, for example `{ adopted: true }` or `{ kind: "pull", state: ["merged", "closed"] }` |
+| `rise` | A numeric event field that raises the pitch, up to an octave, as it grows (`economy:value` uses `value`) |
+| `gap` | Minimum seconds between two plays of the cue, so bursts do not pile up |
+| `pan` | Pan the cue towards the event's building (`id`, `agent` or `target`) |
+
+`viewer.sound` is the player: `muted`, `playing`, `mood`, `mute(on)`,
+`toggle()`, `ui(kind, detail)`, `cue(type, detail)` and `setMood({ intensity,
+tense })`. `viewer.setSound(on)` turns sound on or off; call it from a user
+gesture. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
+`cueEvents(spec, type, detail)` are pure and run in Node, and
+`RepoTown.sound` lists the scales, voices and validated defaults.
+`createSound(spec, options)` plays a spec for a world or client of your own:
+call `attach(world)` and then `active(true)`.
+
+## API
+
+- `const town = RepoTown.mount(container, options)` creates a game immediately.
+  Use `town.viewer` or `onReady(viewer)` for access after an asynchronous
+  load or picker selection. `town.destroy()` removes the game, stops replay
+  and polling and releases borrowed channels. Pass `room` to share a
+  [host connection](room.md#shared-presenter) or `players: false` to disable
+  phone control. `nativeFullscreen: true` uses browser full screen if supported;
+  embedded viewers otherwise expand into a page overlay.
+
+- `inset: { top, bottom }`, or a function of the canvas's client rect that
+  returns it, specifies the screen bands (CSS px) that host content covers.
+  `fit()` frames the city between them; full screen ignores them.
+- `RepoTown.view(container, data, options)` returns a viewer with:
+  - `update(data)`: animates births and state changes.
+  - `select(ref)`, `focus(ref)`, `fit()`, `rotate(steps)`, `zoom(factor)`,
+    where `ref` is an id or a GitHub reference.
+  - `open()`: opens the selection on GitHub; returns `false` without a link.
+  - `pause()`, `fullscreen(on)`, `pick(x, y)`.
+  - `locate(id)`: canvas-internal pixels. Scale by
+    `rect.width / canvas.clientWidth` for client coordinates.
+  - `healthBars()`: the building health bars drawn in the last frame, as
+    `{ id, health, x, y, width }` in the same pixels as `locate`.
+  - `camera()`, `stats()`, `snapshot()`, `cancel()`, `resume()`, `destroy()`.
+  - `editWorkflow(ref)` (an agent factory), `editActions(ref)` (an Actions
+    run, see [Actions crafting table](#actions-crafting-table)), `editQueue(ref)`
+    (a [work queue](#work-queues)),
+    `closeEditor()` and `editing()` (the id whose crafting table is open, or
+    `null`).
+  - `newIssue(ref)` opens the [issue permit](#filing-issues) about `ref` (omit
+    it for a general issue). `closeIssue()` closes the build menu and the
+    permit, and `filingIssue()` reports whether the permit is open.
+    `editIssue(ref)` opens the permit to edit an issue (`false` for other
+    buildings or a replica) and `editingIssue()` returns the issue being
+    edited or `null`.
+  - `lotAt(x, y)` returns the free lot under a canvas point (`{ bx, bz, slot,
+    x, z, kinds, district }`, where `district` is the block's district kind or
+    `null` on open ground) or `null`; `buildMenu(lot)` opens the build menu on it
+    (default: the free lot nearest the view's centre) and returns whether it
+    opened.
+  - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
+    `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
+    `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
+    lists nothing). `closeVital()` closes it and `pickingVital()` returns the
+    open key or `null`.
+  - `glowing()` returns the id of the item whose locator glow is playing
+    after `focus` (about 1.8 s), or `null`.
+
+  - `sound` (the [sound](#sound) player, or `null`) and `setSound(on)`.
+
+  Its options are `label`, `motion: false`, `active`, `paused`, `assets`,
+  `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
+  `editor: false` (no crafting table), `onWorkflow(agent, spec)`,
+  `onActions(run, spec)`,
+  `onEditor(open)` (the crafting table opened or closed),
+  `issues: false` (no issue permit), `onIssue(issue)`,
+  `onIssueEdit(issue, changed)`,
+  `sound` (a [sound spec](#sound), or `false`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
+  client, see [Server and clients](#server-and-clients)) with `data: null`
+  instead of `game` or `map` to draw a replica; the viewer redraws on every
+  `model:changed`.
+- `RepoTown.mount` accepts `game`, `map`, `sound` and `world` as well and passes
+  them to the viewer. Give it exactly one of `data`, `world` or `playlist` (a
+  [history playlist](#history-playlists), replayed with `replay` options), or
+  `picker` with `data` at most.
+- `RepoTown.play(viewer, playlist, options)` replays a
+  [history playlist](#history-playlists) and returns a player;
+  `RepoTown.definePlaylist` validates one.
+- Pure helpers run in Node: `normalize`, `layout`, `route`, `summarize`,
+  `defineMap`, `defineGame`, `createWorld`, `parseRef`, `resolveRef`, `linkOf`,
+  `defineWorkflow`, `toMarkdown`, `defineActions`, `toYaml`, `toState`, `defineEconomy`, `sampleRun`,
+  `defineSound`, `composeBar`, `cueEvents`, `lotsOf`, `emptyCity`, `parseRepo` and `fromRest`.
+  `createWorld(state, game, { lots })` places buildings on the lots `lotsOf(world.plan)` returned
+  (`{ id: { bx, bz, slot } }`) while those lots fit.
+  `RepoTown.publicRepo`, `openSaved`, `dbName` and `listSaved` belong to the
+  [repo picker](#repo-picker).
+  `RepoTown.economy` holds the cost and value models and the defaults.
+  `RepoTown.games` lists the defined game ids, `registerGame` adds one
+  from a [game file](#game-files), and
+  `RepoTown.scripts` lists the built-in script names.
+
+Keyboard, once the map has focus:
+
+| Key | Action |
+| --- | --- |
+| `+` / `-` | Zoom |
+| `0` | Fit |
+| `R` | Rotate |
+| `[` / `]` | Step through buildings |
+| `O` | Open the selection on GitHub |
+| `P` | Pause |
+| `F` | Full screen (the ⛶ toolbar button) |
+| `M` | Sound on or off |
+| `I` | File an issue about the selection |
+| `B` | Open the build menu on the free lot nearest the view's centre |
+| `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
+| `Escape` | Close a vital sign's picker, the build menu or the permit, else drop the held block, else close the crafting table, else leave full screen |
+
+Clicking a building or a person selects it and centres the view on it, zooming
+in if needed. When the click opens a crafting table or the issue permit, the
+item lands in the widest part of the view the panel leaves free. Whenever the view centres on an item (a click, a vital sign's
+picker, `[` / `]`, `Enter` or `focus`), a short glow marks it: a column of light
+and rings that ripple out on the ground. With reduced motion it is one steady
+ring instead. Clicking open ground clears the selection.
+
+The building list gives keyboard and screen-reader access to every lot. Without
+WebGL the city falls back to the HUD and that list.
+
+The vital signs that count buildings or people (open issues, PRs, merged,
+features, blocked PRs, builds running, failing, agents and people) are
+buttons while they count something. Clicking one opens a picker that lists
+those items, with a filter when there are more than eight. Choosing one
+selects it and centres the view on its tile. In the picker, the arrow keys
+move between the filter and the items, `Enter` in the filter chooses the first
+match, and `Escape` closes it and returns focus to the vital sign.
+
+### Debugging
+
+Every mounted viewer registers its world for read-only inspection. Both calls
+return plain JSON-safe data and never change the game; filters are data, not
+code.
+
+- `RepoTown.diagnostics({ within })` returns
+  `{ version, cities, queries }`. Each city summary has `id`, `repo`,
+  `game`, `seed`, `replica`, `live`, `time`, `frame`, `version`, `active`,
+  `paused`, `selected`, `editing`, `entities`, `npcs`, `errors` (NPCs whose
+  script threw), `vitals` and `camera`. `within` limits the results to viewers
+  inside a particular element.
+- `RepoTown.query(cityId, query)` answers one question. `cityId` may be
+  omitted when only one city is live. `query` is a name or
+  `{ what, ref, kind, state, script, type, match, limit }`:
+
+  | `what` | Result |
+  |---|---|
+  | `state` | The city summary. |
+  | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
+  | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
+  | `npc` | One NPC by `ref` (id or person reference), with visited lots and script memory. |
+  | `entities` | Buildings and people, by `kind` and `state`, with their lot. |
+  | `entity` | One entity by id or `#number`: its fields, lot, NPCs there, flows, a feature's floors, an agent's workflow status and a run's status. |
+  | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
+  | `errors` | NPC script errors with script and message. |
+  | `economy` | The AI Credits ledger, when the game has one. |
+
+  `match` is a case-insensitive substring, and `limit` caps items (default 50,
+  maximum 500); lists report `total` and `more`.
+
+With `?diagnose`, browsers supporting `document.modelContext` also receive
+the read-only `repotown_city_state` and `repotown_city_query` tools.
+From a source checkout, run these against a local server with Chrome installed:
+
+```sh
+node city/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node city/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
+```
+
+#### Time travel
+
+For incremental debugging, load `?diagnose&cityTime` or
+`?debug=repotown:city:*&cityTime` **before** mounting the viewer:
+
+```js
+RepoTown.advanceTime("town", { game: 2 });
+const shot = RepoTown.query("town", "screenshot");
+```
+
+`wall` advances the viewer clock, including camera and building animations.
+The simulation follows unless paused or motion is reduced. `game` advances
+both clocks even then, without changing the pause setting. Pass exactly one
+increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
+updated summary. State and screenshots include `wallTime` alongside `time`
+(completed game ticks) and `frame`; partial ticks carry over. The city stays
+frozen between calls. Reload and replay inputs to reach an earlier state.
+
+Only active, local simulations can step. Rooms (including reconnecting or
+locked rooms), live GitHub, picker saves, externally driven worlds including
+worker replicas, and history playlists are incompatible.
+An incompatible viewer retains normal playback and stepping throws. WebMCP
+and `query()` stay read-only.
+
+## Engine
+
+The city is a small simulation engine with a renderer on top. Its design
+follows common sim-game patterns:
+
+- **Fixed-timestep world.** `createWorld(data, game)` steps the simulation at
+  `game.step` seconds (default 1/30). `advance(dt)` adds real time to an
+  accumulator. It runs at most 8 steps per frame and caps a frame at 0.25 s.
+  It returns the interpolation `alpha` that the renderer uses between the
+  previous and current positions. A world needs no DOM, so it runs in Node
+  tests.
+- **Deterministic.** All randomness comes from a seeded generator (`game.seed`,
+  which defaults to the repository name). The same data, game and seed produce
+  the same `snapshot()`.
+- **Event queue.** `world.emit(type, detail)` queues an event. Events reach
+  listeners (`world.on(type | "*", fn)`, which returns an unsubscribe
+  function) and scripts on the next step. `world.update(data)` diffs the
+  repository and emits these events:
+  - `entity:added` and `entity:removed`, with `{ id, kind }`
+  - `entity:changed`, with `{ id, kind, changed, previous }`
+
+  The world also emits:
+  - `npc:spawned` and `npc:despawned`
+  - `npc:arrived`, with `{ id, lot }`
+  - `npc:said`
+  - `npc:error`
+- **Systems.** A game can carry systems, `(world, dt)` functions run on every
+  step, before scripts (see [Game files](#game-files)).
+- **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
+  the renderer's registry (`engine/city/render/buildings.js`), with a static
+  structure and per-frame effects.
+
+Each step does the following, in order:
+
+1. Remember positions for interpolation.
+2. Dispatch queued events.
+3. Run systems.
+4. Run script `update` hooks.
+5. Resume coroutines.
+6. Move walkers.
+7. Expire speech bubbles.
+
+The `world` object exposes:
+
+- `model`, `plan`, `game`, `time`, `frame`, `alpha`, `npcs` and `errors`.
+- `npc(id)`, `resolve(ref)`, `random()`, `step()`, `advance(dt)`,
+  `update(data)`, `on`, `emit` and `snapshot()`.
+
+## Maps
+
+A map is a grid of characters with one character per city block. The town
+hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
+or open space that any kind may fill.
+
+```js
+RepoTown.defineMap({
+  grid: `
+    ~~~~~~
+    .ii*pp
+    *=H==*
+    .aa*rr
+  `,
+  legend: { "#": "pull" },                 // optional extra or replacement tiles
+  pins: { 1: "#42", 2: ["#7", "#9"] },     // optional blocks reserved for specific items
+  districts: { pull: "Review row" },       // optional district captions
+  ring: 2,                                 // optional margin of blocks drawn around the city, 0-4 (default 1)
+})
+```
+
+The default legend is:
+
+| Tile | Block |
+| --- | --- |
+| `H` | Town hall |
+| `i` | Issues |
+| `p` | Pull requests |
+| `r` | Actions runs |
+| `a` | Agentic workflows |
+| `d` | Dependencies |
+| `q` | Work queues (an existing `q` pin takes precedence) |
+| `*` | Park |
+| `~` | Water |
+| `=` | Plaza |
+| `.` | Open |
+
+The layout fills zoned blocks first and never builds on terrain. A kind without
+a zoned block, or whose zoned blocks are full, takes the nearest free block, so
+the city keeps growing past the drawn map.
+Lots stay where they are across updates. A grid is at most 64 by 64. Errors
+name the row and column of a bad tile.
+
+A pin character reserves its block for up to four GitHub references or ids,
+so a real issue or pull request always stands on the same spot. The first
+resolved item sets the block's kind. Items of another kind, or ones already
+pinned, use the normal layout. No other building may use a pinned block, and a
+pin whose item is missing leaves its block empty. Pin characters cannot reuse
+legend tiles.
+
+## Games and NPC scripts
+
+A game is chosen by id. It is either built in or registered by a
+[game file](#game-files) that the page loads. Game options are data only:
+RepoTown never runs code from options, repository data, clients or room
+participants, and never from strings, `eval`, Blob or `data:` scripts. A game
+is either an id or an object of data options:
+
+| Option | Meaning |
+| --- | --- |
+| `game` | Game id, from `RepoTown.games` (default `"town"`) |
+| `seed` | Seed for all randomness (default: the repository name) |
+| `step` | Simulation step in seconds, from 1/240 to 0.25 (default 1/30) |
+| `speed` | NPC walking speed in cells per second (default 0.8) |
+| `cast` | Person id to script name |
+| `defaultScript` | Script for everyone else (default: the game's) |
+| `map` | A [map](#maps) |
+| `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
+| `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
+
+The built-in games are:
+
+- `town`: everyone patrols. This is the default.
+- `stroll`: everyone wanders.
+- `greet`: everyone patrols and says hi to the client that emits a `wave`
+  event.
+- `build`: everyone is a `developer`.
+
+Each person is an NPC driven by a script. A person runs, in order of
+precedence:
+
+1. `person.script` from the data.
+2. `game.cast[person.id]`.
+3. `game.defaultScript`, which defaults to the game's script.
+
+Use `cast` when the data comes from `gh` and should stay free of behavior.
+
+The built-in scripts, available in every game, are:
+
+- `patrol`: loop through `visits`, starting from the central plaza.
+- `wander`: stroll between random buildings.
+- `idle`: stand at the first visited lot.
+- `reviewer`: walk to open pull requests and give a verdict from their checks,
+  approving green ones; say "Shipped!" when one merges.
+- `developer`: approve blocked floors, first requesting changes and reworking
+  floors whose health is below 50; merge ready floors; mark drafts ready; and
+  build new draft floors on features.
+- `greeter`: patrol, and say hi to whoever emits a `wave` event.
+- `coder`: the [coding agent](#coding-agents) the simulation summons when an
+  issue is assigned to an engine.
+- `agent`: a coding agent supplied by the data, such as a
+  [mined Copilot task](#mining-a-playlist). It sits on the first issue in
+  `visits`, else stands by the first visited building, else waits at the
+  central plaza, and follows data updates that change `visits`.
+
+```js
+const game = RepoTown.defineGame({
+  game: "town",
+  seed: "demo",
+  map: { grid: "…" },
+  cast: { mona: "reviewer", "ducky-1": "wander" },
+});
+RepoTown.mount(container, { id: "city", data, game });
+```
+
+`defineGame` rejects `scripts`, `systems`, functions, unknown options and ids
+that are not defined. New behavior goes in a game file.
+
+### Game files
+
+A game file is a reviewed JavaScript source file. It calls
+`RepoTown.registerGame(id, definition)` once at its top level. Load it with
+a `<script src>` after `engine/city.js`, then pick the game by id. A server in
+a Web Worker (`spawn`) loads the same file by its URL. Start from
+[`city/examples/game.js`](city/examples/game.js):
+
+```html
+<script src="engine/city.js"></script>
+<script src="city/examples/game.js"></script>
+```
+
+```js
+// Example game registration
+RepoTown.registerGame("standup", {
+  defaultScript: "attendee",
+  scripts: {
+    // A generator is a coroutine: yield to wait without blocking the frame.
+    *attendee(npc, api) {
+      yield api.walkTo("branch");
+      const open = api.find({ kind: "pull", state: "open" }).length;
+      api.say(`${open} open pull requests`, 3);
+      yield 3;
+      for (;;) { yield api.walkTo(api.pick(npc.person.visits) || "branch"); yield 1; }
+    },
+    // A hooks object reacts to events.
+    host: {
+      init(npc, api) { api.place("branch"); },
+      on: { "entity:added"(npc, event, api) { api.say(`Welcome ${event.id}`); } },
+    },
+  },
+  cast: { mona: "host" },
+});
+```
+
+```js
+RepoTown.mount(container, { id: "city", data, game: { game: "standup", seed: "demo" } });
+```
+
+The definition takes `scripts` (named scripts, which may replace a built-in one
+in this game), `systems` (an array of `(world, dt)` functions run every step,
+before scripts), `defaultScript`, `cast`, `seed`, `step`, `speed` and `map`.
+Game options passed to `defineGame` override these, and `cast` entries merge.
+The id must be an identifier of at most 40 characters and not already defined.
+
+`registerGame` accepts only a file: a page `<script src>` on `http:`,
+`https:` or `file:`, a Node `require`, or the file the city worker loads. It
+throws when called from an inline script, the console, a timer, `eval`, or a
+`blob:` or `data:` script. The worker loads only same-origin `.js` files.
+
+A script is a generator coroutine `run(npc, api)` or a hooks object
+`{ init, update, on, run }`. A generator can yield the following:
+
+- Nothing, to resume on the next step.
+- A number of seconds to wait.
+- `api.wait(seconds)`.
+- `api.walkTo(lotId)`, which resolves to `true` on arrival at the lot's door.
+- `api.sit(lotId)`, which walks onto the lot and sits in its middle, resolving
+  to `true` once seated. The person stays seated (`npc.seated` is the lot id)
+  until it walks again or is placed; `walkTo` the same lot steps back to the door.
+- `api.waitFor(type, filter)`, which resolves to the event.
+- `api.until(() => condition)`.
+
+The `api` object provides:
+
+- `self`, `world`, `time` and `memory`.
+- Movement: `place(ref | { x, z })`, `walkTo(ref)`, `sit(ref)`, `stop()` and
+  `speed(value)`.
+- Speech: `say(text, seconds)`.
+- Events: `emit(type, detail)`.
+- Queries: `get(ref)`, `find(filter | fn)`, `lot(ref)` and `npcs()`.
+  A `ref` is an id or a GitHub reference such as `"#12"`.
+- Seeded randomness: `random()`, `pick(list)` and `chance(p)`.
+- Developer actions on floors, as this person: `approve(ref)`,
+  `requestChanges(ref)`, `repair(ref)`, `merge(ref)`, `markReady(ref)` and
+  `build(feature)`.
+- Coding agent actions: `code(issue)` opens a draft pull request that closes
+  the issue, with this person's avatar as its engine. `leave()` removes a
+  person the simulation added, such as a coding agent.
+
+A script that throws stops only its own NPC. The world sets
+`npc.error`, adds the error to `world.errors` and emits `npc:error`, and the
+tooltip shows the error. A system that throws is disabled the same way.
+
+## Server and clients
+
+The engine can run as an authoritative server in a Web Worker, with any number
+of clients that keep an eventually consistent replica. This is the classic
+authoritative-server model with client-side prediction and reconciliation, as
+in Quake and Source:
+
+- **The server holds the truth.** It owns the world (game, NPCs, layout)
+  and the repository state, stored as keyed rows. Each row carries the global
+  revision that last changed it. Deleted rows leave a tombstone. Changes made
+  by the simulation (such as a workflow opening a pull request) join the same
+  revision stream before the next read, transaction or broadcast. Unchanged
+  rows keep their revisions, so unrelated edits can still commit.
+- **Clients send transactions.** A transaction is a list of ops applied
+  atomically, in arrival order. A transaction that no longer applies to the
+  current state is rejected whole: the server wins.
+- **Clients predict.** A client applies its own pending transactions on top of
+  the last confirmed state, so local edits show at once. Each delta carries the
+  client's last acknowledged sequence number. The client drops confirmed
+  transactions, replays the rest and drops rejected ones (`tx:rejected`).
+- **Deltas, not snapshots.** A watcher receives only the rows newer than the
+  revision it was last sent, plus NPC positions and world events. Flow control
+  is credit-based. A slow client gets one coalesced delta instead of a queue.
+- **NPCs interpolate.** Clients render NPCs two snapshot intervals in the past
+  and interpolate between server samples, so movement stays smooth between
+  snapshots. A person the simulation added, such as a
+  [coding agent](#coding-agents), has no row; its NPC record carries its
+  `avatar` and `label` instead.
+
+Ops, by row key (`repo`, `branch`, `events`, `issues/<id>`, `pulls/<id>`,
+`runs/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+
+| Op | Effect |
+| --- | --- |
+| `{ op: "put", key, value, rev? }` | Create or replace a row |
+| `{ op: "merge", key, value, rev? }` | [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7386) an existing row; `null` removes a field |
+| `{ op: "delete", key, rev? }` | Remove a row; idempotent |
+| `{ op: "emit", type, detail? }` | Queue a world event on the server once the transaction commits; the client event names `model:changed`, `tx:rejected` and `disconnected` are reserved |
+
+Concurrent merges to different fields of a row both apply. Concurrent puts end
+with the last write the server received. `rev` makes an op a compare-and-set on
+the row's committed revision; `rev: 0` requires that the row does not exist.
+The server validates the whole resulting state, so a transaction that leaves a
+dangling reference, such as a flow to a deleted agent, is rejected.
+
+API:
+
+- `RepoTown.spawn({ data, game, rate })` starts a server in a Web
+  Worker and returns `{ ready, worker, connect(options), serve(endpoint, options), terminate() }`.
+  `game` is a game id or data options (see
+  [Games and NPC scripts](#games-and-npc-scripts)), sent to the worker as data.
+  Anything else, such as a function, a URL or a `defineGame()` result, throws
+  `INVALID_ARGUMENT`. The worker starts from `engine/city.js` itself, at the
+  URL of the page's `<script src>`, and for a game from a game file loads that
+  same file. `rate` is the snapshot rate in Hz (default 20).
+- `server.connect({ id, delay })` returns a client. Await `client.ready`, then
+  pass it to `RepoTown.view(el, null, { world: client })`. `id` defaults
+  to a random one. While a client is connected, another client with the same
+  `id` is refused with `ALREADY_EXISTS`.
+- A client has `transact(ops)` (resolves with `{ seq, revision }` or rejects
+  with a `CityError`), `update(data)` (sends the difference from the visible
+  state), `emit(type, detail)`, `on(type, fn)`, `advance()`, `npc(id)`,
+  `resolve(ref)`, `data()`, `close()`, and the read-only `game` (the
+  server's game id), `model`, `time`,
+  `revision`, `pending`, `connected`, `npcs` and `errors`. Its events are
+  `model:changed`, `tx:rejected`, `disconnected` and the world's events.
+- `RepoTown.createServer(data, game, { rate })` is the same server
+  without a worker. An invalid `game` throws `INVALID_ARGUMENT`. It runs in Node: call `transact`, `step` and `flush`
+  directly, or `start()` its loop and `serve(endpoint)` it.
+  `watch({ clientId }, send)` delivers an isolated full snapshot followed by
+  deltas. Use the returned handle's `ack(n)` to return credit and `close()`
+  to disconnect. If `send` throws, the server disconnects that watcher.
+  A manual `flush()` reports delivery errors after serving the other watchers;
+  the timer loop logs them and continues. The snapshot clock stays aligned to
+  `rate` even when a simulation step runs late, skipping missed broadcasts
+  rather than sending a burst.
+  `RepoTown.connect(endpoint, options)` connects a client to any endpoint:
+  a `MessagePort`, a `Worker` or `{ post, listen }`.
+
+### Through the live room
+
+Start `node serve.mjs --room`, open the private presenter URL and click
+the joined count to invite phones. An embedded simulation can reuse the
+host's [existing room](room.md#shared-presenter) with `RepoTown.mount(container,
+{ data, room })`. Set `players: false` to opt out. Live repositories, history
+playback and client replicas never host phone controls.
+
+1. Tap **Play City** to bring your own actor into the city. It wears your
+   GitHub avatar or the Mona or Ducky mascot you joined with. Your room ID
+   controls only that actor, even when others chose the same mascot. Scripted
+   characters keep running. **Leave City**, disconnecting or closing the game
+   removes your actor without changing the repository's `people` or saved city.
+2. Tap anywhere on the map to walk there, use arrow keys with the map focused,
+   or select a PR or task and choose **Walk there**. Blue marks your position
+   and orange marks your selection. Watch the shared city for movement.
+3. Post a comment on an open or draft PR, mark a draft **Ready for review**,
+   or **Merge PR** after approval, passing checks and earlier floors permit it.
+   Select a running Copilot factory or coding agent to **Steer Copilot**.
+   Guidance requests a rework before a coding agent finishes its draft; a
+   running factory that creates a PR uses the guidance in its title. A task
+   can finish before the request arrives.
+
+Messages are plain text (80 characters), visible in the simulation. They
+emit `comment:added` (`target`, `by`, `text`) or `agent:steered` (`id`, `by`,
+`text`); custom simulations can handle these events. The presenter checks
+each command against the current world. No phone action writes to GitHub.
+The built-in controls use the `city-play` room channel, not the general
+replication interface below.
+
+With a [live room](room.md), the presenter window can serve phones and other
+participants over the room's own connections, through the
+[pipe](room.md#pipe), with no extra server or port:
+
+```js
+// presenter window (engine/room.js, then engine/city.js)
+const server = RepoTown.spawn({ data, game });
+await server.ready;
+const hosted = RepoTown.hostRoom(server);   // { close() }
+
+// participant (Node or a custom page), after POST /api/join returned { id, token }
+const client = RepoTown.connect(RepoTown.roomEndpoint({ url: joinOrigin, token }), { id });
+```
+
+- `hostRoom(server, { room, channel, onError })` takes a `spawn()` handle or
+  a `createServer()` server. `room` defaults to the page's room and
+  `channel` to `city`. Each participant gets its own connection, bound to its
+  room participant id: its client id must be that id, and any other fails with
+  `PERMISSION_DENIED`. When the participant leaves the channel, its calls end
+  and the id is free again. A new `Watch` from the same participant (a
+  reconnect) replaces its previous one, because one participant is one
+  replica.
+- `roomEndpoint({ url, token, channel, fetch })` is the participant side. It
+  opens `/api/events?pipe=city` and sends ordered batches over WebSocket,
+  falling back to SSE or HTTP long polling with `/api/send` as described in
+  [Room](room.md#pipe). Supplying a custom `fetch` selects HTTP transports.
+  It fails the client with `UNAVAILABLE` when the stream, the send
+  or the host goes away.
+- `roomEndpoint({ connection })` borrows an [existing participant stream](room.md#pipe).
+  The built-in phone page does not load `city.js`; `roomEndpoint` is for
+  custom clients and tests.
+- `spawn().serve(endpoint, { clientId })` and
+  `createServer().serve(endpoint, { clientId })` are the building blocks:
+  they serve any `{ post, listen }` endpoint bound to an authenticated id.
+
+The wire protocol is the `cracktro.city.v1.City` gRPC service in
+`engine/city.proto`: unary `Transact` and server-streaming `Watch`. Messages
+carry plain objects shaped like the proto messages over `postMessage`, and
+errors use gRPC status codes (`RepoTown.Code`). Another transport, such as
+gRPC-Web, can carry the same service. Clients never run scripts; NPC state
+comes only from the server.
+
+## Presenter-only Copilot cloud tasks
+
+Start a room with `--city-tasks` and open the private **presenter** URL:
+
+```sh
+node serve.mjs --room --city-tasks --city-repo octo/city
+```
+
+Replace `octo/city` with your repository. Sign in to `gh` with access to
+[Copilot cloud agent tasks](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api),
+session logs (`gh agent-task view --log`) and pull request creation.
+Cloud work can consume credits. The server uses `gh` to talk to GitHub;
+it never runs an agent or checks out the task branch locally.
+
+1. Click an empty lot or press **B**, choose **R&D · Copilot cloud task**,
+   enter a prompt and select **Start cloud task**. No PR opens yet.
+   Alternatively, click an issue or PR and choose **New session**. Review
+   or edit the prompt referencing that item, then select **Start cloud task**
+   to reserve the nearest free lot to that item. A Copilot courier
+   carries the session from the issue or PR to that lot, where the R&D lab
+   appears on arrival. Click the lab to chat. With motion off, placement is immediate.
+   Referencing a PR does not check out its branch.
+2. The lab shows the task state, including **reasoning** while GitHub reports
+   `in_progress`. Click it to reopen the conversation. The dialog shows your
+   prompts and cloud session logs, refreshing every five seconds. Once a
+   branch is available and work pauses or finishes, a follow-up starts
+   another cloud task on that branch, shown in the same conversation.
+3. **Create draft PR** opens a real PR from that branch. When it appears in
+   the live repository snapshot, the PR building replaces the lab on its lot.
+   City also recognizes a matching PR opened on GitHub.
+
+The presenter token gates the loopback API, including transcript reads.
+Participant connections cannot start tasks, read conversations or open PRs.
+As with any presenter content, a projected screen shows whatever you open.
+Labs and their lot assignments survive page reloads for the lifetime of the
+preview server. Stopping it does not cancel cloud work on GitHub.
+
+## For real mode
+
+In for real mode the city is the repository on GitHub right now, not a
+simulation, on real clock time. The preview server polls GitHub with `gh` in
+the background, and with `--city-write` some city actions act on GitHub for
+real. It is single player only: `serve.mjs` refuses `--city-read` or
+`--city-write` with `--room`.
+
+```sh
+node serve.mjs --city-read              # follow the repository, read only
+node serve.mjs --city-write             # also file, edit, run, merge and propose workflow edits
+node serve.mjs --city-read --city-repo octo/city --city-interval 60
+```
+
+- `--city-read` follows the repository read only. `--city-write` implies
+  read. The repository is the current checkout's GitHub repository (see
+  `city/repo.mjs`), or `--city-repo owner/name`. `gh` must be installed and
+  signed in, and writes run as that account. For GitHub Enterprise, sign in
+  with `gh auth login --hostname git.example.org` and export `GH_HOST=git.example.org`
+  before running the preview or history miner. At startup the preview server
+  reads `GH_HOST`, falling back to `GITHUB_SERVER_URL` (for example
+  `https://git.example.org` in Actions), for both `gh` and the City
+  picker. Restart the server to change hosts. History's `--host URL` overrides
+  links only.
+- `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
+  polls: issues and pull requests (the newest 50 and 40), Actions runs, workflows
+  and labels. It also reads the triggers (`on:`) of each shown Actions run's
+  workflow file with `gh workflow view <id> --yaml`, at most once every 10
+  minutes per workflow. It polls only while a browser asked for state in the last four
+  intervals. The browser asks the server every 5 seconds.
+- Before each repository poll, `gh api rate_limit` checks REST (core requests)
+  and GraphQL (points). The live HUD shows remaining/limit for each available
+  budget, with its reset time on hover. At 10% or less in either, the HUD
+  warns and the server waits four intervals or until reset, whichever
+  comes first. At zero, even post-write refreshes pause until reset; the last
+  snapshot stays visible. The state API, live client and `viewer.world` expose
+  `rateLimits` with `rest` and `graphql` entries (`remaining`, `limit`, `reset`
+  in Unix seconds, `low`). Missing readings retain the last sample until its
+  reset; with neither available, `rateLimits` is `null`.
+- `serve.mjs` prints a `city:` URL. It is the preview URL with
+  `#city=<token>`, like the room's presenter URL, so do not share it. Open it
+  once. `engine/city/real.js` moves the token to the tab's `sessionStorage` and
+  removes it from the address bar. The API lives under `/.repotown/city/api/`
+  on the loopback preview server. It checks the bearer token, and writes also
+  need same-origin JSON requests.
+
+The mapping follows the [data](#data) model, and logins never reach the page:
+
+- You (the `gh` account) are Mona and Copilot is the Copilot coding agent.
+  Everyone else is Ducky ("Contributors").
+- Issues and pull requests keep their numbers, states, labels and assignees.
+  Pull requests also keep their checks, review decision and the issue they
+  close. Each workflow's newest run is an Actions factory, and its workflow's
+  real triggers become the run's `workflow.on` (see
+  [Actions crafting table](#actions-crafting-table)). Events the catalog has no
+  name for map to the nearest one, for example `pull_request_target` to
+  `pull_request` and `issue_comment` to `issues`, and any other event to
+  `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
+  workflows (gh-aw `.lock.yml` files) are agent factories. The default branch's
+  newest runs set the town hall.
+- Every issue, pull request, run, agent factory and the branch link to their
+  real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
+  the title shows the mode and the local time of the last poll.
+- Nothing is simulated: workflows never fire and assigned issues summon no
+  coding agent. Building on lots is off. People still walk.
+- Clicking an agent factory or an Actions run opens its crafting table. With
+  `--city-write` the table edits the real workflow file (see
+  [Editing real workflows](#editing-real-workflows)). With `--city-read` it
+  opens read only. The read-only table shows the city's view of the workflow,
+  which is the real triggers on a default workflow, not the real file. It says
+  so, and links to the real workflow on GitHub. Its blocks, recipe lines and
+  YAML or gh-aw export (with Copy) still show. It has no Inventory, Recipes or
+  Search tab, its settings are locked, blocks can't be picked up or dragged,
+  and the result slot does nothing.
+- The world's Actions operators follow GitHub. `runStatus(id)` reports the real
+  run's state. It is `dispatchable` exactly when the real workflow has the
+  `workflow_dispatch` trigger (`reason: "trigger"` otherwise), because GitHub
+  queues a dispatch behind a running run. It has no simulated `jobs`, `until`
+  or `failed`. `dispatchRun` and `setActions` throw: those changes happen on
+  GitHub and arrive with the next poll.
+
+With `--city-write`, and only then:
+
+- `I` opens the permit to file an issue in the issues district. Clicking an
+  issue's plot (or `Enter` on it) opens **Edit issue** for its title, labels,
+  assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  Assigning Copilot hands the issue to the Copilot coding agent
+  (`--assignee @copilot`).
+- A selected open, ready pull request shows **Merge #N**, which squash-merges
+  it.
+- A selected Actions run or agent factory shows **Run workflow**, which
+  dispatches its workflow on the default branch. For an Actions run whose
+  workflow has no `workflow_dispatch` trigger the button is disabled and says
+  why, and the server answers 409 instead of running `gh workflow run`.
+- Clicking an agent factory or an Actions run (or `Enter` on it) opens its
+  crafting table on the real workflow file. **Propose** opens a pull request
+  with the changes (see [Editing real workflows](#editing-real-workflows)).
+
+The first write in a browser tab asks first: an **It's for real!** dialog
+names the action and the repository. **Cancel** is focused, and Escape cancels.
+**Do it for real** goes ahead and is remembered for the tab. After each write the
+server polls again, so the city shows the result at once. GitHub's errors show
+as "GitHub said no: …".
+
+Ordinary `--city-write` actions are never allowed in room mode. The
+[presenter-only tasks](#presenter-only-copilot-cloud-tasks) use a separate
+endpoint and do not enable ordinary writes:
+
+- The command line refuses `--city-read` and `--city-write` with `--room`.
+  `startPreview` only allows a read-only repository view alongside a room
+  when cloud tasks are explicitly enabled.
+- The server answers 403 "write is not allowed in room mode" while a room
+  runs. It checks again right before each `gh` command, so a room that starts
+  while a write waits in the queue stops it.
+- In the browser, the client reports `mode: "read"` and `room: true` while
+  `RepoTownRoom` runs (it fails closed if the status can't be read). It then
+  refuses writes without calling the server, and the live chip says
+  "read only (room)" or "R&D (presenter)".
+
+Before each `gh` write the server asserts its invariants (`checkWrite` in
+`city/real.mjs`):
+
+- write mode with no room, and a loaded snapshot, and at most four commands
+- a known write command (`issue create`, `edit`, `close` or `reopen`,
+  `workflow run`, `pr merge` or `pr create`) with a numeric target where one
+  is needed
+- exactly one `--repo=` for the followed repository
+- only `--flag` or `--flag=value` options, with no newline outside `--body`
+- `pr create` only from a `city/` branch
+- `gh api` only to create a `city/` branch (`POST repos/<repo>/git/refs` with
+  `ref` and `sha`) or to commit a file under `.github/workflows/` to it
+  (`PUT repos/<repo>/contents/<path>` with `message`, base64 `content`, the
+  file's `sha` and the `branch`), each field once and on one line. A new file
+  has no `sha`. Only a `.lock.yml` may take its content from a file
+  (`--field=content=@<path>`), and only from the folder the server compiled
+  it in
+
+A failed invariant answers 500 "invariant failed: …", is logged to stderr and
+runs nothing. To trace the `gh` commands, polls, writes and API requests, run
+`DEBUG=repotown:city:* node serve.mjs --city-write`. Add
+`?debug=repotown:city:real` to the game URL for the browser client.
+
+### Editing real workflows
+
+With `--city-write`, the crafting tables edit the real workflow files: an
+agent factory's gh-aw source (`.github/workflows/<name>.md`, next to the
+`.lock.yml` GitHub runs) and an Actions run's workflow file. Opening a table
+reads the file from the default branch (`GET workflow?id=<id>`, which runs
+`gh api` for the file and the branch's head commit). The table shows the
+blocks the file has, and you edit them as in the simulation:
+
+- The agent table has the Craft, Engine, Network, Permissions, Settings,
+  Search and gh-aw tabs. The prompt is the whole markdown body. The AI Credit
+  budgets and the recipe book are left out because they belong to the
+  simulation.
+- The Actions table has the on, Permissions, Search and YAML tabs. Jobs,
+  steps, needs and runners can't be blocks of a real workflow, so its jobs
+  stay as written.
+
+The table keeps what blocks can't encode. Top-level keys such as `name:`,
+`jobs:` or `mcp-servers:` stay byte for byte. So do entries inside a block
+section that aren't blocks, such as a second trigger, `roles:`, a tool or
+safe output the catalog doesn't know, a domain in `network: allowed:` or a
+write scope. A block that stays keeps its own lines, including nested
+settings such as `github: toolsets:`. A section the table can't read, such as
+`permissions: read-all`, is locked: its blocks show, but changing them says
+why. The gh-aw (or YAML) tab shows the file with your changes and lists what
+it keeps as written. Only sections whose blocks changed are rewritten.
+For gh-aw Markdown, changing a block leaves the original body, delimiters
+and unrelated line endings intact. Retained list entries keep their quoting;
+editing an engine ID, timeout or reaction keeps its inline comment. Imports
+follow the order in Settings. Ambiguous sections (such as duplicate keys)
+and imports outside the table's limits stay locked. The table also refuses
+to add a read scope over a preserved write scope or clear an engine with
+extra settings. Edit those settings directly on GitHub instead.
+
+Changes stay in a draft for the file until **Propose**. A changed draft
+survives closing the table, and an Actions run's next run finds it. The
+result slot still runs the workflow on GitHub as the default branch has it.
+
+**Propose** asks "It's for real!" like any write. It then commits the file to a
+new `city/<name>-<time>` branch made from the head commit it read and opens a
+pull request against the default branch (`workflow.edit`). The pull request
+shows up in the city. If the file changed on GitHub since it was read, the
+commit fails and nothing is proposed.
+
+For an agentic workflow, the server first runs `gh aw compile` on the edited
+`.md`. It then commits the compiled `.lock.yml` to the same branch, so the
+pull request is ready to merge. The server needs the `gh aw` extension for
+this. When `serve` runs in a checkout of the city's repository, the compile
+runs in place, because a workflow can import or reference any file in the
+repository. The server writes the edited file over the checkout's copy and
+runs `gh aw compile` there. It then puts the workflow, its `.lock.yml` and
+`.github/aw/actions-lock.json` back exactly as they were, or removes them if
+they weren't there, so local edits survive. Referenced files come from the
+checkout as it is on disk, which may differ from the default branch. Writes
+run one at a time, so compiles never overlap. With `--city-repo` naming
+another repository, the compile runs in a temporary folder that holds only
+the edited file, so references to other files don't resolve. A workflow that
+doesn't compile still gets its pull request, which says why and asks you to
+run `gh aw compile` on the branch.
+
+`engine/city/source.js` reads and writes the files. It is a small line-based
+reader for the YAML workflow files use, not a general YAML parser: anything
+it doesn't understand is kept as written. `engine/city/live-table.js` holds
+the drafts and adapts the two table profiles.
+
+## Repo picker
+
+`RepoTown.mount(container, { id, picker: true })` starts on a repo picker instead of a
+city. It offers:
+
+- **Start empty**, the default and focused choice: a synthetic repository
+  (`synthetic/empty`) with only the town hall, Mona and Ducky. File issues and
+  build on lots to grow it.
+- **Open `<name>`**, when the picker also has `data`: that synthetic repository.
+- **Public GitHub repository**: an `owner/name` (or a URL on the configured host), read
+  anonymously and read only from the GitHub REST API, with no token and no
+  cookies. Suggested repositories show as buttons.
+- **Saved**: every city this browser has saved, with `×` to forget one.
+
+Every city is saved in one IndexedDB database per published deployment,
+`repotown-city:<deployment>` (`RepoTown.dbName()`), in its store `city`
+with keys `<repo>#<key>`. IndexedDB is already separate per origin, so the
+deployment is the path of a GitHub Pages project site (`/<repo>/` on
+`<owner>.github.io`, which every project site of that owner shares) and the
+whole origin (`/`) anywhere else. `picker.database` names another database.
+A synthetic city saves its repository state and building lots under `state`
+about every 1.5 seconds while it changes, when the viewer is destroyed and when the
+page is hidden, and reopens where it was left. It does not save the AI
+Credits economy. A public repository saves only its lots, plus its last
+snapshot from GitHub under `github`, so it reopens at once and asks GitHub
+again only when that snapshot is older than the poll interval. Without IndexedDB, nothing is saved.
+
+A public repository is followed like [`--city-read`](#for-real-mode): the
+live chip says `public · read only`, and every write is refused. It shows the
+newest 50 issues, 40 pull requests and 12 workflow runs. Agentic workflows
+come from `.lock.yml` workflows. Logins never show: maintainers become Mona,
+everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
+The REST API does not list checks, reviews or sizes, so merged pull requests
+show passing checks and an approved review. Anonymous calls share GitHub's
+limit of 60 requests an hour per address and one poll makes five, so it
+polls every 10 minutes by default (at least every minute). When the limit is
+used up, the picker says when it resets. A repository that does not exist or
+is private shows "Could not open" on the picker.
+
+**Switch repository**, at the start of the camera toolbar, saves the city and
+goes back to the picker.
+
+For GitHub Enterprise Server, use `picker: { host: "https://git.example.org" }`.
+City reads `/api/v3` on that host. For Enterprise Cloud with data residency,
+`host: "https://octo.ghe.com"` selects `https://api.octo.ghe.com`. The default
+is the preview server's detected host or GitHub.com. An explicit `host` wins.
+Set `api` to override the REST base URL, including any path prefix.
+The picker accepts URLs only for the selected host and separates its default
+database by deployment and endpoint. Anonymous access and cross-origin reads
+must be allowed; for private repositories use [for real mode](#for-real-mode).
+
+Options, as `picker: { empty, repos, host, api, database, indexedDB, fetch, interval }`:
+`empty` names the empty repository (default `synthetic/empty`), `repos` the
+suggested public repositories, `interval` the poll interval in ms,
+`database` the IndexedDB database (default `RepoTown.dbName()`), and
+`indexedDB` and `fetch` replace the browser's for tests. Give it `data` at
+most, not `world`, `playlist` or `live`.
+
+- `town.repo` is the open choice (`{ kind: "synthetic" | "github", repo }`)
+  or `null` while the picker shows. `town.pick({ kind, repo, sample })` opens
+  a choice as if picked (`sample: true` starts a synthetic city from `data`),
+  and `town.save()` writes the open city now.
+- `RepoTown.publicRepo(name, { host, api, fetch, store, interval })` returns the
+  read-only client, `RepoTown.openSaved(repo, { database })` a
+  repository's saved store in the deployment's database (`get`, `put`,
+  `delete`, `clear`, `close`), and `RepoTown.listSaved({ database })` the
+  repository names saved there.
+- `?debug=repotown:city:github` logs the GitHub client.
+
+## History playlists
+
+A playlist replays a repository's history in the city: issues open and close,
+and pull requests open, merge and close, frame by frame. It is JSON data, never
+code. It holds a start state and timed frames of store ops (`put`, `merge`,
+`delete`, see `net/store.js`):
+
+```json
+{ "format": "repotown-city-playlist", "version": 1, "name": "octo/city",
+  "source": { "kind": "github", "bucket": "week", "events": 214, "from": "…", "to": "…" },
+  "start": { "name": "octo/city", "issues": [], "pulls": [] },
+  "frames": [{ "time": "Week of 2026-01-05", "text": "3 pull requests merged, 1 issue closed",
+    "ops": [{ "op": "merge", "key": "pulls/pull-12", "value": { "state": "merged" } }] }] }
+```
+
+Each frame's ops apply to the state before it, and every state passes the
+[data](#data) checks. At most 2000 frames, each with at most 4096 ops.
+
+### Mining a playlist
+
+To replay a repository's history:
+
+1. Use a full clone. Pass `--dir PATH` to read another local checkout and
+   `--repo owner/name` to set its identity explicitly.
+2. Run the miner. It only reads the repository:
+
+   ```sh
+   node city/history.mjs --out history.json
+   node city/history.mjs --source github --since 2026-01-01 --bucket week \
+     --out history.json
+   ```
+
+3. Read its summary line on stderr (frames, events, bucket and bytes), and
+   open the JSON's `source` to check the window it covers.
+4. Serve the JSON alongside your own page, then mount it. The built-in
+   server only serves the bundled history example, not arbitrary files:
+
+   ```js
+   RepoTown.mount(container, { id: "history", title: "Six months of octo/city",
+     playlist: "history.json", replay: { interval: 1.2, loop: true } });
+   ```
+
+Sources:
+
+- `--source git` (default) works offline from first-parent history. It reads
+  `Merge pull request #N` merges and squash merges whose subject ends in
+  `(#N)`, plus closing keywords (`Fixes #N`) as issues closed. It knows when
+  pull requests merged, not when they opened. With no pull request merges,
+  or with `--commits all`, other commits become buildings too.
+- `--source github` reads the newest `--limit` pull requests and issues each
+  with `gh`. It knows when each opened, merged or closed, and which issues a
+  pull request closes. The token needs read access to the repository.
+  When `gh` is signed in with OAuth (`gh auth login`), it also reads your
+  newest `--limit` Copilot cloud agent tasks (`gh agent-task list`) on the
+  repository. Each pull request with tasks becomes a Copilot coding agent
+  (script `agent`) from its first session until its last one finishes. It
+  sits on the issue the pull request closes, or stands by the pull request
+  when it closes none. Without OAuth, or for other people's tasks, the
+  playlist has no agents.
+
+Frames: `--bucket day`, `week` or `month` makes one frame per period, and
+`event` one per event. The default `auto` splits the events evenly into at
+most `--frames` frames (120). History before `--since`, or beyond `--frames`,
+folds into the start state, and `--until` cuts later history. `--keep` (60)
+caps the buildings standing at once: closed and merged ones leave first,
+oldest first.
+
+People: playlists never carry logins or emails. Copilot becomes the `copilot`
+engine, bots have no author, maintainers become Mona, and everyone else
+becomes Ducky. Maintainers default to whoever merged pull requests (github),
+or pass `--maintainers` logins, names or emails. Mona visits recent merges and
+closes, and Ducky visits new work. The ticker shows the latest events.
+
+The default branch is always green. Merged pull requests show passing checks
+and an approved review, and open ones show pending checks. A playlist replays
+what happened, not CI results.
+
+### Replaying
+
+- `RepoTown.mount(container, { id, playlist, replay })` takes a playlist object or
+  the URL of its JSON file, resolved against the document and fetched on
+  mount. The city starts from `replay.position` (default the start state).
+  The viewer pause control pauses playback. `town.player` exposes the player,
+  `town.loading` the fetch promise and `town.error` any load error.
+- `RepoTown.play(viewer, playlist, options)` drives any viewer and returns
+  a player `{ position, length, frame, playing, playlist, play(), pause(),
+  seek(n), next(), prev(), cancel() }`. Position 0 is the start state and
+  position `n` the state after frame `n`. Options are `interval` (seconds per
+  frame, 0.05 to 3600, default 1.5), `loop`, `position`, `autoplay: false`,
+  and `onFrame({ position, length, frame, done })`. Show `frame.time` and
+  `frame.text` as a caption. `play()` at the end restarts from the start.
+- `RepoTown.definePlaylist(json)` validates a playlist and replays it once.
+  It throws on the first bad frame (`playlist frames[3]: …`). Its result has
+  `frames`, `length` and `state(position)`, which returns a fresh copy.
+- On a [server](#server-and-clients), apply a frame with
+  `client.transact(frame.ops)` instead.
+
+## Theme
+
+The city reads the page's tokens: `--ui-bg`, `--ui-fg`, `--ui-hi`,
+`--ui-line`, `--ui-accent`, `--sans` and `--mono`. It redraws when the skin
+changes.
+
+Override per game or skin with these variables:
+
+- Surfaces: `--city-bg`, `--city-fg`, `--city-line`, `--city-accent`,
+  `--city-ground`, `--city-road`, `--city-building`, `--city-roof`,
+  `--city-park`.
+- State colours: `--city-ok`, `--city-open`, `--city-done`, `--city-run`,
+  `--city-fail`, `--city-warn`, `--city-info`, `--city-agent`, `--city-idle`.
+
+The defaults are GitHub Primer state colours: green open, purple merged or
+closed, red failing, amber running and gray draft. Buildings carry the matching
+Octicon.
+
+## Source layout
+
+`engine/city.js` is generated. Edit the modules under `engine/city/`, then run
+`node city/build.mjs` from the repository root to rebuild the bundle.
+`node city/build.mjs --check` fails when the bundle is stale. The modules are
+CommonJS with relative `require`s only:
+
+| Module | Owns |
+| --- | --- |
+| `util.js`, `catalog.js`, `octicons.js` | Helpers, vocabularies, limits and icons |
+| `model.js`, `refs.js`, `architecture.js` | Data validation, ordered PR stacks, architectural identities and heights, summary and GitHub references |
+| `map.js` | Map grids, legend, pins and terrain |
+| `layout.js` | Lots, blocks, roads and routing |
+| `world.js`, `scripts.js`, `games.js` | Game loop, events, systems, built-in NPC scripts, built-in games and the game-file registry (`registerGame`) |
+| `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
+| `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
+| `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |
+| `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
+| `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
+| `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
+| `net/rpc.js` | gRPC-style unary and server-streaming calls over a port, status codes and credits |
+| `net/store.js` | Row keys, ops and merge patch shared by server and client |
+| `net/server.js`, `net/client.js`, `net/worker.js` | Authoritative server, predicting client replica and Web Worker bootstrap |
+| `net/room.js` | Serving participants over the live room pipe (`hostRoom`, `roomEndpoint`) |
+| `net/play.js` | Participant-owned actors and validated phone commands for the presenter's simulation |
+| `playlist.js` | History playlists: validation, replayed states and the timed player |
+| `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
+| `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
+| `real.js` | For real mode: the browser client for the `serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
+| `picker.js`, `github.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; the deployment's IndexedDB store of saved cities |
+| `source.js`, `live-table.js` | For real mode: reading real workflow files into crafting table blocks and writing changed blocks back, keeping the rest as written; the drafts and live table profiles |

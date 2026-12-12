@@ -1,0 +1,156 @@
+"use strict";
+
+const { fail } = require("./util.js");
+const { view } = require("./view.js");
+const { elements } = require("./dom.js");
+const { definePlaylist, play: replayHistory } = require("./playlist.js");
+const { live: connectLive } = require("./real.js");
+const { publicRepo, parseRepo, endpoints, HOST, API } = require("./github.js");
+const { openSaved, listSaved, dbName } = require("./saved.js");
+const { renderPicker, autosave, emptyCity, loadOf } = require("./picker.js");
+
+function mount(container, options = {}) {
+  const picker = options.picker === true ? {} : options.picker;
+  if (picker && (typeof picker !== "object" || options.world != null || options.playlist != null || options.live)) fail("picker takes data at most: not world, playlist or live");
+  let liveClient = options.live === true ? connectLive({ room: options.room }) : options.live || null;
+  const sources = [options.data, options.world, options.playlist].filter(v => v != null).length;
+  if (sources > 1 || (!sources && !picker && !liveClient)) fail("mount requires data, world, playlist, a live client or picker");
+  if (options.playlist != null && typeof options.playlist !== "string" && typeof options.playlist !== "object") fail("playlist must be a playlist or the URL of a playlist JSON file");
+  const h = elements(container.ownerDocument);
+  const el = h("div", { class: "ccity-root", style: "position:relative;width:100%;height:100%;" });
+  let viewer = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
+  const show = (data, client, lots) => {
+    viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
+      label: options.title ?? options.label, lots: lots ?? options.lots,
+      onPause(paused) {
+        if (paused) player?.pause();
+        else player?.play();
+        options.onPause?.(paused);
+      } });
+    options.onReady?.(viewer);
+  };
+  const replay = list => {
+    show(list.state(options.replay?.position ?? 0));
+    player = replayHistory(viewer, list, { ...options.replay, autoplay: false });
+    if (options.replay?.autoplay !== false && !viewer.isPaused()) player.play();
+  };
+  const load = () => {
+    if (typeof options.playlist !== "string") return replay(definePlaylist(options.playlist));
+    loading ||= fetch(new URL(options.playlist, el.ownerDocument.baseURI).href)
+      .then(res => (res.ok ? res.json() : Promise.reject(new Error(`${options.playlist}: HTTP ${res.status}`))))
+      .then(definePlaylist)
+      .then(list => { if (!destroyed) replay(list); })
+      .catch(e => {
+        if (destroyed) return;
+        failed = e;
+        el.appendChild(h("p", { class: "ccity-error", role: "status", style: "margin:auto;padding:24px;text-align:center;" }, `City history unavailable: ${e.message}`));
+      });
+  };
+  // Live: mounts once the serve process has loaded the repository, showing why while it cannot.
+  const goLive = (lots, onFail) => {
+    if (liveClient.data) { show(null, liveClient, lots); if (picked) afterPick(); return; }
+    note ||= el.appendChild(h("p", { class: "ccity-error", role: "status", style: "margin:auto;padding:24px;text-align:center;" }, "Loading the repository from GitHub\u2026"));
+    waiting ||= liveClient.on(() => {
+      if (liveClient.error && !liveClient.data) {
+        if (onFail) { const error = liveClient.error; waiting(); waiting = null; note.remove(); note = null; return onFail(error); }
+        note.textContent = `GitHub unavailable: ${liveClient.error}`;
+      }
+      if (!liveClient.data || viewer || destroyed) return;
+      waiting(); waiting = null; note.remove(); note = null;
+      show(null, liveClient, lots);
+      if (picked) afterPick();
+    });
+    liveClient.start();
+  };
+  // The repo picker: a choice opens the repository's saved city in the deployment's database (saved.js), mounts it,
+  // autosaves it, and adds a "Switch repository" button that goes back to the picker.
+  let shown = null, picked = null, store = null, saver = null, switcher = null, turn = 0;
+  const github = picker && endpoints(picker);
+  const savedIn = picker && { indexedDB: picker.indexedDB, database: picker.database ??
+    (github.host === HOST && github.api === API ? dbName() : `${dbName()}:${github.host}:${github.api}`) };
+  const unload = () => saver?.flush();
+  const win = el.ownerDocument.defaultView;
+  const showPicker = error => {
+    const doc = el.ownerDocument, sample = typeof options.data === "function" ? options.data() : options.data;
+    shown = renderPicker(doc, h, { empty: picker.empty, sample: sample?.name || null, repos: picker.repos, github, error,
+      saved: listSaved(savedIn) }, choose, forget);
+    el.appendChild(shown.el);
+    shown.focus();
+  };
+  const forget = async repo => {
+    const db = await openSaved(repo, savedIn);
+    await db?.clear(); db?.close();
+  };
+  const afterPick = () => {
+    switcher = h("button", { type: "button", class: "ccity-switch", title: `Showing ${picked.repo}. Go back to the repo picker` }, "Switch repository");
+    switcher.addEventListener("click", () => { unpick(); showPicker(); });
+    const bar = viewer.el.querySelector(".ccity-bar");
+    if (bar) bar.prepend(switcher); else el.appendChild(switcher);
+    if (store) saver = autosave(viewer.world, store, { timer: win, lotsOnly: picked.kind === "github" });
+    win?.addEventListener("pagehide", unload);
+  };
+  const unpick = () => {
+    turn++;
+    win?.removeEventListener("pagehide", unload);
+    saver?.stop(); saver?.flush(); saver = null;
+    const db = store; store = null;
+    Promise.resolve().then(() => db?.close());
+    waiting?.(); waiting = null; note?.remove(); note = null;
+    liveClient?.stop(); liveClient = null;
+    viewer?.destroy(); viewer = null; picked = null;
+    switcher?.remove(); switcher = null;
+  };
+  async function choose(choice) {
+    const mine = ++turn;
+    shown?.el.remove(); shown = null;
+    const db = await openSaved(choice.repo, savedIn);
+    const saved = await db?.get("state").catch(() => null) ?? null;
+    if (mine !== turn || destroyed) { db?.close(); return; }
+    store = db; picked = choice;
+    const state = loadOf(saved), lots = saved?.lots && typeof saved.lots === "object" ? saved.lots : undefined;
+    if (choice.kind === "github") {
+      liveClient = publicRepo(choice.repo, { ...github, store: db, fetch: picker.fetch, interval: picker.interval });
+      return goLive(lots, error => { const repo = choice.repo; unpick(); showPicker(`Could not open ${repo}: ${error}`); });
+    }
+    const sample = choice.sample ? (typeof options.data === "function" ? options.data() : options.data) : null;
+    show(state?.data ?? sample ?? emptyCity(choice.repo), null, state ? lots : undefined);
+    afterPick();
+  }
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    player?.cancel();
+    unpick();
+    el.remove();
+  }
+  container.append(el);
+  try {
+    if (picker) showPicker();
+    else if (liveClient) goLive();
+    else if (options.playlist != null) load();
+    else show(typeof options.data === "function" ? options.data() : options.data ?? null);
+  } catch (error) {
+    destroy();
+    throw error;
+  }
+  return {
+    el, destroy,
+    get viewer() { return viewer; },
+    get player() { return player; },
+    get loading() { return loading; },
+    get error() { return failed; },
+    get live() { return liveClient; },
+    /** With picker: the open choice { kind: "synthetic" | "github", repo }, or null while the picker shows. */
+    get repo() { return picked ? { kind: picked.kind, repo: picked.repo } : null; },
+    /** With picker: opens a choice as if picked ({ kind, repo }); resolves once it is mounted or loading. */
+    pick(choice) {
+      if (!picker || destroyed) fail("pick needs an active picker");
+      if (choice.kind === "github") choice = { ...choice, repo: parseRepo(choice.repo, github) };
+      unpick(); shown?.el.remove(); shown = null; return choose(choice);
+    },
+    /** With picker: writes the open city's save now. */
+    save() { return saver?.flush() ?? Promise.resolve(); },
+  };
+}
+
+module.exports = { mount };
