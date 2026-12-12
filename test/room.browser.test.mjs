@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { findChrome, launch } from "../scripts/browser.mjs";
-import { startPreview } from "../serve.mjs";
+import { findChrome, launch } from "../src/runtime/browser.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const chrome = findChrome();

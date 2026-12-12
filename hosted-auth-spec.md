@@ -4,7 +4,7 @@
 
 - **Short name:** repotown-hosted-auth
 - **Document type:** repository specification / request for comments
-- **Implementation:** `serve.mjs` and `src/hosted.mjs`
+- **Implementation:** `src/runtime/serve.mjs` and `src/hosted.mjs`
 - **Editors:** RepoTown contributors
 - **Feedback:** repository issues and pull requests
 

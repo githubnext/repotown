@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { test } from "node:test";
-import { findChrome, launch } from "../scripts/browser.mjs";
-import { startPreview } from "../serve.mjs";
+import { findChrome, launch } from "../src/runtime/browser.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX } from "../src/hosted.mjs";
 
 const chrome = findChrome();

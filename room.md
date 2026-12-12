@@ -3,7 +3,7 @@
 To play one city together from desktop browsers without a presenter or
 phones, use [shared multiplayer](city.md#shared-multiplayer) instead.
 
-Run `node serve.mjs --room` (from source, run `npm run build` first).
+Run `node src/runtime/serve.mjs --room` (from source, run `npm run build` first).
 The game and presenter API stay on loopback
 (port 4329); a separate participant listener serves phones from memory
 (default `0.0.0.0:4330`). Set `--room-host 127.0.0.1` for local tests.

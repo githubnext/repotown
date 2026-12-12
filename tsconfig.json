@@ -12,6 +12,6 @@
     },
     "types": ["node"]
   },
-  "include": ["src/**/*", "scripts/*.mjs", "serve.mjs", "public/**/*.js", ".github/scripts/*.mjs"],
+  "include": ["src/**/*", "scripts/*.mjs", "public/**/*.js", ".github/scripts/*.mjs"],
   "exclude": ["public/engine/city.js", "**/*.test.mjs"]
 }

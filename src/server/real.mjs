@@ -1,4 +1,4 @@
-// "For real" city mode: serve.mjs --city-read or --city-write polls a GitHub repository with gh in the background
+// "For real" city mode: src/runtime/serve.mjs --city-read or --city-write polls a GitHub repository with gh in the background
 // and serves its live state as city data to the game on loopback (see city.md, For real mode). With --city-write, the
 // city's permit, Run workflow, Merge and Propose buttons call the API below, which runs the matching gh command for real.
 //

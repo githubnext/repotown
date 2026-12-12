@@ -3,12 +3,14 @@
   "private": true,
   "type": "commonjs",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "prestart": "npm run build",
-    "start": "node serve.mjs",
+    "start": "node src/runtime/serve.mjs",
+    "serve": "node src/runtime/serve.mjs",
+    "diagnose": "node src/runtime/diagnose.mjs",
     "pretest": "npm run build",
     "test": "node --test test/*.test.mjs .github/scripts/*.test.mjs",
     "lint": "eslint .",
@@ -16,7 +18,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.2",
-    "@types/node": "22.19.11",
+    "@types/node": "24.19.4",
     "eslint": "9.39.2",
     "globals": "17.3.0",
     "typescript": "5.9.3"

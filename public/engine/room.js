@@ -241,14 +241,14 @@
     try {
       root.sessionStorage.removeItem(TOKEN_KEY);
     } catch {}
-    root.console?.warn("RepoTownRoom: the room rejected the presenter token; open the presenter URL serve.mjs --room printed");
+    root.console?.warn("RepoTownRoom: the room rejected the presenter token; open the presenter URL printed by node src/runtime/serve.mjs --room");
     closeJoin();
     emit();
   }
 
   /** Sends a presenter command (rotate, kick) and returns the new room state. */
   async function command(body) {
-    if (!token) throw new Error("RepoTownRoom: no presenter token; open the presenter URL serve.mjs --room printed");
+    if (!token) throw new Error("RepoTownRoom: no presenter token; open the presenter URL printed by node src/runtime/serve.mjs --room");
     const res = await request("command", body);
     if (res.status === 401) {
       deny();
@@ -316,7 +316,7 @@
    * refused. Returns { send(to, frame), close() }. Frames are strings; the room never reads them.
    */
   function pipe(ch, handlers = {}) {
-    if (!token) throw new Error("RepoTownRoom: no presenter token; open the presenter URL serve.mjs --room printed");
+    if (!token) throw new Error("RepoTownRoom: no presenter token; open the presenter URL printed by node src/runtime/serve.mjs --room");
     if (typeof ch !== "string" || !PIPE.test(ch)) throw new Error("RepoTownRoom: pipe channel must be 1-32 lowercase letters, digits, '_', '.' or '-', starting with a letter");
     if (pipes.has(ch)) throw new Error(`RepoTownRoom: this window already pipes channel ${ch}`);
     const p = { handlers, live: false, queue: [], busy: false };
@@ -378,7 +378,7 @@
     const url = el("p", { class: "crr-url" }), code = el("p", { class: "crr-code" });
     const paused = el("p", { class: "crr-paused", role: "status" });
     const hint = el("p", { class: "crr-hint" },
-      "This window has no presenter link, so it cannot show the join code. Open the presenter URL that serve.mjs --room printed in the terminal.");
+      "This window has no presenter link, so it cannot show the join code. Open the presenter URL printed by node src/runtime/serve.mjs --room in the terminal.");
     const count = el("strong"), countLabel = el("span");
     const nicks = el("ul", { class: "crr-nicks", "aria-label": "Recently joined" });
     const note = el("p", { class: "crr-status", role: "status" });

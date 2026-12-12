@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { startPreview } from "../serve.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 import roomTransport from "../src/engine/net/transport.js";
 import { CODE, LIMITS, createRoom, normalizeCode, normalizeLogin, startRoom } from "../src/room/server.mjs";
 

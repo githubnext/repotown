@@ -1,22 +1,22 @@
 #!/usr/bin/env node
-import { isMain } from "./src/is-main.mjs";
+import { isMain } from "../is-main.mjs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { access, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ghLookup } from "./src/room/github.mjs";
-import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "./src/room/server.mjs";
-import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./src/server/real.mjs";
-import { MULTIPLAYER_META, startMultiplayer } from "./src/server/multiplayer.mjs";
-import { resolveRepo } from "./src/server/repo.mjs";
-import createDebug from "./src/debug.mjs";
-import { createHostedAuth } from "./src/hosted.mjs";
+import { ghLookup } from "../room/github.mjs";
+import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
+import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
+import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
+import { resolveRepo } from "../server/repo.mjs";
+import createDebug from "../debug.mjs";
+import { createHostedAuth } from "../hosted.mjs";
 
 const log = createDebug("repotown:serve");
 
-export const HELP = `Usage: node serve.mjs [options]
+export const HELP = `Usage: node src/runtime/serve.mjs [options]
 
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
@@ -147,7 +147,7 @@ export function parseCLI(args) {
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
 export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, env: environment = process.env } = {}) {
-  const root = await realpath(fileURLToPath(new URL("./public/", import.meta.url)));
+  const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
   } catch (error) {

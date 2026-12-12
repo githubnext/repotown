@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { test } from "node:test";
-import { parseCLI, startPreview } from "../serve.mjs";
+import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX, createHostedAuth } from "../src/hosted.mjs";
 
 const env = { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42, 43" };

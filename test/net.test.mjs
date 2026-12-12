@@ -659,7 +659,7 @@ test("a borrowed participant stream filters channels and detaches without closin
 });
 
 test("roomEndpoint fails with UNAVAILABLE when no presenter window hosts the channel", async () => {
-  const { startPreview } = await import("../serve.mjs");
+  const { startPreview } = await import("../src/runtime/serve.mjs");
   const root = new URL("..", import.meta.url).pathname;
   const preview = await startPreview({ cwd: root, port: 0, room: { host: "127.0.0.1", port: 0 } });
   try {

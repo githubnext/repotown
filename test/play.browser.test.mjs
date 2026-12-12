@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findChrome, launch } from "../scripts/browser.mjs";
-import { startPreview } from "../serve.mjs";
+import { findChrome, launch } from "../src/runtime/browser.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 
 const chrome = findChrome();
 test("the full-screen story advances from filing to merge and resets on a narrow screen", {
