@@ -270,10 +270,6 @@ window.citySim = citySim;
         }
         dialog.close();
         const viewer = window.town.viewer;
-        // Resolve the finite task immediately instead of showing the animation.
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          for (let i = 0; i < 30 / viewer.world.game.step && mission.busy; i++) viewer.world.step();
-        }
         viewer.sync();
         viewer.select(null);
         showLevels();

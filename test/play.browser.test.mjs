@@ -432,7 +432,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
   })()`), [true, true, 3, 2, null, false, true]);
   for (let n = 1; n <= 3; n++) {
-    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search`));
+    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search + "&cityTime"`));
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
@@ -443,8 +443,10 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       if (${n} === 1) v.buildMenu();
       else goal.click();
       if (!d.open) throw new Error("Missing mission");
-      const submit = d.querySelector("[type=submit]"), start = submit.textContent;
+      const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
+      if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
+      RepoTown.advanceTime("town", { wall: 30 });
       if (!goal.textContent.includes("Review pull request")) throw new Error(goal.textContent);
       v.select(v.model.entities.find(e => e.kind === "pull").id);
       if (!d.open) throw new Error("Missing review");

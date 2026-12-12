@@ -32,6 +32,8 @@ the town; the switches are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
 or enter Creative. The town keeps running while the menu is open.
+Reduced motion skips effects like camera transitions and pulsing lights
+without changing how long agents take to finish their work.
 The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
@@ -1634,9 +1636,8 @@ RepoTown.advanceTime("town", { game: 2 });
 const shot = RepoTown.query("town", "screenshot");
 ```
 
-`wall` advances the viewer clock, including camera and building animations.
-In this debugging mode the simulation follows unless motion is reduced.
-`game` advances both clocks even with reduced motion. Pass exactly one
+`wall` and `game` both advance the viewer clock and simulation by the
+same amount, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
 updated summary. State and screenshots include `wallTime` alongside `time`
 (completed game ticks) and `frame`; partial ticks carry over. The city stays

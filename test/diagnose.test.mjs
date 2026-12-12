@@ -191,6 +191,6 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
     history.replaceState(null, "", url);
     box.remove();
     return results;
-  })()`), [[2, 0, 30], false, [2, 0, 30], false, false, false]);
+  })()`), [[2, 60, 90], false, [2, 60, 90], false, false, false]);
   await assert.rejects(d("city", "missing", { what: "npcs" }), /missing/);
 });

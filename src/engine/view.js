@@ -274,7 +274,7 @@ function view(container, input, options = {}) {
     h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
-    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !reducedMotion() && gl && world.deliverSession(source, id)) {
+    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
@@ -750,44 +750,35 @@ function view(container, input, options = {}) {
     }
     staticDirty = false;
   }
-  let redraw = true;
   function render() {
     frame = 0;
     if (destroyed) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
-      const p = clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
+      const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
     if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
     lastTick = now;
-    // Reduced motion keeps the simulation ticking without animating the scene between updates.
-    if (!still || redraw || manual) {
-      redraw = false;
-      draw(now, still);
-      tickTicker(now, still);
-    }
+    draw(now, still);
+    tickTicker(now, still);
     if (world.version !== seenVersion) sync();
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) queueFrame();
+    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(unit, seconds) {
+  function advanceTime(seconds) {
     if (!active) fail("time travel requires an active city");
-    const end = wall + seconds;
-    if (unit === "game" || !reducedMotion()) {
-      // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
-      const step = world.game.step, from = wall, fraction = world.alpha;
-      let elapsed = 0;
-      for (let i = 1; elapsed < seconds; i++) {
-        const next = Math.min(seconds, (i - fraction) * step);
-        wall = from + next;
-        world.advance(next - elapsed);
-        elapsed = next;
-      }
-      simTime += seconds;
+    // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
+    const step = world.game.step, from = wall, fraction = world.alpha;
+    let elapsed = 0;
+    for (let i = 1; elapsed < seconds; i++) {
+      const next = Math.min(seconds, (i - fraction) * step);
+      wall = from + next;
+      world.advance(next - elapsed);
+      elapsed = next;
     }
-    wall = end;
+    simTime += seconds;
     win.cancelAnimationFrame(frame);
     render();
   }
@@ -836,8 +827,7 @@ function view(container, input, options = {}) {
     islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
     minimap?.draw();
   }
-  function queueFrame() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
-  function schedule() { redraw = true; queueFrame(); }
+  function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
   // Keep remote images out of the fixed atlas and preserve origin-clean snapshot exports.
   const portraits = new WeakMap(), ownerPhotos = new Map(), boatMarkers = [];
   const ownerRadius = () => clamp(camera.k * 0.24, 11, 23);
@@ -1528,8 +1518,6 @@ function view(container, input, options = {}) {
     Object.assign(camera, saved);
     moveTo(target);
     beacon = { id: e.id, at: clock() };
-    // Reduced motion draws no frames on its own, so repaint once the steady ring is due to go.
-    if (reducedMotion()) win.setTimeout(schedule, BEACON * 1000 + 50);
     schedule();
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
