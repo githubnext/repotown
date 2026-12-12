@@ -112,6 +112,8 @@ window.citySim = citySim;
     }
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
+      (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
     let campaign = live || shared ? [] : createLevels(levels);
     /** @type {typeof campaign[number]} */
@@ -123,9 +125,9 @@ window.citySim = citySim;
       if (configured) {
         const { data = sample, game = { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: false };
+        return { data, game, links: false, islands };
       }
-      if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot };
+      if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
       if (params.has("build")) return { data: citySim.features, game: { game: "build", seed: "floors" } };
       if (params.has("review") || params.has("story")) {
@@ -133,7 +135,7 @@ window.citySim = citySim;
         return { data: steps[0].data, links: false };
       }
       const id = params.get("level");
-      const freePlay = params.has("demo") || params.has("town");
+      const freePlay = params.has("demo") || params.has("town") || params.has("islands");
       if (id !== null && !freePlay) {
         const level = campaign.find(level => level.id === id);
         if (!level) throw new Error(`Unknown level: ${id}`);
@@ -146,7 +148,7 @@ window.citySim = citySim;
         const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
-      return { data: citySim.snapshot, game: citySim.game, paused: admission };
+      return { data: citySim.snapshot, game: citySim.game, paused: admission, islands: !admission && !params.has("demo") && islands };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
@@ -254,7 +256,7 @@ window.citySim = citySim;
           output.textContent = `Left the shared city: ${e.message}. Reload to rejoin.`;
         });
       }
-      if (options.game === citySim.game) {
+      if (options.game === citySim.game && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
           if (!viewer.isPaused() && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
@@ -270,13 +272,17 @@ window.citySim = citySim;
         });
       }
       viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
-      trace.hidden = !!viewer.world.live || !(configured || params.has("debug"));
+      showTrace(viewer);
       button.disabled = false;
+    }
+    function showTrace(viewer) {
+      trace.hidden = !!viewer.world.live || !(configured || params.has("debug"));
+      output.textContent = "";
     }
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
-        id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
         onIssue() { if (active?.record("issuesCreated")) showLevels(); },
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
@@ -284,7 +290,7 @@ window.citySim = citySim;
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();
     button.addEventListener("click", () => {
-      const query = what => RepoTown.query(null, { what, limit: 12 });
+      const query = what => RepoTown.query(window.town.viewer.debugId, { what, limit: 12 });
       output.textContent = JSON.stringify({
         state: query("state"), events: query("events"), errors: query("errors"), entities: query("entities"),
       }, null, 2);

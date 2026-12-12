@@ -7,6 +7,7 @@ import { live as connectLive } from "./real.js";
 import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
 import { renderPicker, autosave, emptyCity, loadOf } from "./picker.js";
+import { createIslands } from "./islands.js";
 
 function mount(container, options = {}) {
   const picker = options.picker === true ? {} : options.picker;
@@ -17,7 +18,7 @@ function mount(container, options = {}) {
   if (options.playlist != null && typeof options.playlist !== "string" && typeof options.playlist !== "object") fail("playlist must be a playlist or the URL of a playlist JSON file");
   const h = elements(container.ownerDocument);
   const el = h("div", { class: "ccity-root", style: "position:relative;width:100%;height:100%;" });
-  let viewer = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
+  let viewer = null, islands = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
   const show = (data, client, lots) => {
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
       label: options.title ?? options.label, lots: lots ?? options.lots,
@@ -26,6 +27,19 @@ function mount(container, options = {}) {
         else player?.play();
         options.onPause?.(paused);
       } });
+    if (options.islands && !options.world && !options.playlist && (!client || picker)) {
+      islands = createIslands(h, viewer, (slot, state, live) => {
+        const neighbor = view(el, state, {
+          id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
+          game: live ? undefined : { game: "town", seed: state.name }, links: !!live,
+          nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
+          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, paused: islands.viewer.isPaused(), inset: options.inset,
+          onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect, onPause: options.onPause,
+        });
+        options.onReady?.(neighbor);
+        return neighbor;
+      }, picker || {}, options.islands === "map", options.onIsland);
+    }
     options.onReady?.(viewer);
   };
   const replay = list => {
@@ -102,6 +116,7 @@ function mount(container, options = {}) {
     Promise.resolve().then(() => db?.close());
     waiting?.(); waiting = null; note?.remove(); note = null;
     liveClient?.stop(); liveClient = null;
+    islands?.destroy(); islands = null;
     viewer?.destroy(); viewer = null; picked = null;
     switcher?.remove(); switcher = null;
   };
@@ -141,11 +156,11 @@ function mount(container, options = {}) {
   }
   return {
     el, destroy,
-    get viewer() { return viewer; },
+    get viewer() { return islands?.viewer ?? viewer; },
     get player() { return player; },
     get loading() { return loading; },
     get error() { return failed; },
-    get live() { return liveClient; },
+    get live() { return islands ? islands.viewer.live : liveClient; },
     /** With picker: the open choice { kind: "synthetic" | "github", repo }, or null while the picker shows. */
     get repo() { return picked ? { kind: picked.kind, repo: picked.repo } : null; },
     /** With picker: opens a choice as if picked ({ kind, repo }); resolves once it is mounted or loading. */

@@ -9,10 +9,11 @@ import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
-import { STRIDE, buffer, tri, box, flat, dot } from "./render/mesh.js";
+import { STRIDE, buffer, tri, box, flat, ring, dot } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawRiver } from "./render/lots.js";
+import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createMinimap } from "./minimap.js";
@@ -56,7 +57,7 @@ function view(container, input, options = {}) {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
-  let model = world.model, plan = world.plan;
+  let model = world.model, plan = world.plan, islands = null;
   const sound = options.sound === false ? null : createSound(defineSound(options.sound ?? true), {
     audio: options.audio, timer: win,
     // Cues about a building pan towards where it stands on screen.
@@ -486,8 +487,8 @@ function view(container, input, options = {}) {
     const t = -o[1] / b.forward[1];
     return { x: o[0] + b.forward[0] * t, z: o[2] + b.forward[2] * t };
   };
-  function extent() {
-    const { minBx, maxBx, minBz, maxBz } = plan.bounds;
+  function extent(layout = plan) {
+    const { minBx, maxBx, minBz, maxBz } = layout.bounds;
     return { x0: PITCH * minBx - 1.5, x1: PITCH * maxBx + 1.5, z0: PITCH * minBz - 1.5, z1: PITCH * maxBz + 1.5 };
   }
   function insets() {
@@ -507,14 +508,17 @@ function view(container, input, options = {}) {
     const saved = { ...camera };
     Object.assign(camera, { yaw, x: 0, z: 0, k: 1 });
     const b = basis(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    const roof = model.entities.reduce((top, item) => Math.max(top, heightOf(item) + 0.9), 2.5);
-    for (const x of [e.x0, e.x1]) for (const z of [e.z0, e.z1]) for (const y of [0, roof]) {
+    const overview = islands?.overview;
+    const roof = overview ? 0 : model.entities.reduce((top, item) => Math.max(top, heightOf(item) + 0.9), 2.5);
+    const areas = overview ? islands.tiles.map(t => ({ x0: t.x - t.w, x1: t.x + t.w, z0: t.z - t.h, z1: t.z + t.h })) : [e];
+    for (const area of areas) for (const x of [area.x0, area.x1]) for (const z of [area.z0, area.z1]) for (const y of [0, roof]) {
       const p = project(b, x, y, z); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
     }
     // inset: screen bands (CSS px) covered by host controls.
-    const { top, bottom } = insets(), room = Math.max(1, height - top - bottom);
-    const k = clamp(Math.min((width * 0.9) / (x1 - x0 || 1), (room * 0.78) / (y1 - y0 || 1)), 6, 160);
-    camera.k = k; const g = ground(basis(), width / 2 + ((x0 + x1) / 2 - width / 2) * k, height / 2 + ((y0 + y1) / 2 - height / 2) * k - room * 0.03 + height / 2 - (top + room / 2));
+    const inset = insets(), top = inset.top + (overview ? 54 : 0);
+    const room = Math.max(1, height - top - inset.bottom - (overview ? 16 : 0));
+    const k = clamp(Math.min((width * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands ? 1 : 6, 160);
+    camera.k = k; const g = ground(basis(), width / 2 + ((x0 + x1) / 2 - width / 2) * k, height / 2 + ((y0 + y1) / 2 - height / 2) * k + height / 2 - (top + room * (overview ? 0.5 : 0.53)));
     const target = { x: g.x, z: g.z, k, yaw };
     Object.assign(camera, saved);
     return target;
@@ -534,7 +538,7 @@ function view(container, input, options = {}) {
   }
   function zoom(factor, sx = width / 2, sy = height / 2) {
     const b = basis(), before = ground(b, sx, sy);
-    camera.k = clamp(camera.k * factor, 6, 220); sound?.ui("zoom", { factor });
+    camera.k = clamp(camera.k * factor, islands ? 1 : 6, 220); sound?.ui("zoom", { factor });
     const after = ground(basis(), sx, sy);
     camera.x += before.x - after.x; camera.z += before.z - after.z; motion = null; schedule();
   }
@@ -557,9 +561,20 @@ function view(container, input, options = {}) {
   }
   function buildStatic() {
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
-    const T = theme, e = extent(), ALWAYS = -1000;
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
-    flat(staticSolid, e.x0 - 1, e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
+    if (islands) {
+      drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
+      for (const t of islands.tiles) {
+        if (!t.viewer || t.slot === islands.current) continue;
+        const offset = g => placed(g, t.x - t.cx, t.z - t.cz);
+        buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, false);
+      }
+    }
+    buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
+  }
+  function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
+    const T = theme, e = extent(plan), ALWAYS = -1000;
+    flat(staticSolid, e.x0 - 1, islands ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) flat(staticSolid, e.x0, roadAt(k) - 0.5, e.x1, roadAt(k) + 0.5, 0.001, c(T.road), ALWAYS);
@@ -570,14 +585,21 @@ function view(container, input, options = {}) {
     // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
-    drawRiver(lotCtx, plan.river);
+    drawRiver(lotCtx, plan.river, !!islands);
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
-      if (block?.kind === "hall") { flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS); continue; }
+      if (block?.kind === "hall") {
+        flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS);
+        if (islands && local) {
+          ring(staticSolid, 0, 0, 1.3, 1.46, 0.01, 0.02, c(T.accent, 1, 1), ALWAYS, 48);
+          ring(staticAlpha, 0, 0, 0.9, 1.3, 0.01, 0.015, c(T.accent, 0.18, 1), ALWAYS, 48);
+        }
+        continue;
+      }
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
       for (let slot = 0; slot < 4; slot++) {
         if (block?.slots[slot]) continue;
@@ -587,10 +609,10 @@ function view(container, input, options = {}) {
         else drawFreeLot(lotCtx, x, z, hash(`${slot}:${bx},${bz}`));
       }
     }
-    const still = reducedMotion();
+    const still = !local || reducedMotion();
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
-      addBuilding(entity, lot, t0, c);
+      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
@@ -600,9 +622,6 @@ function view(container, input, options = {}) {
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
     }
   }
-  function addBuilding(e, lot, t0, c) {
-    STRUCTURES[e.kind]?.({ T: theme, solid: staticSolid, lines: staticLines, c, stateColor, sailing: voyages.has(e.id) }, e, lot, t0);
-  }
   function buildDynamic(time, still) {
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
     boatMarkers.length = 0;
@@ -610,12 +629,13 @@ function view(container, input, options = {}) {
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+    if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
-      if (sign && e.kind !== "agent") {
+      if (!islands?.overview && sign && e.kind !== "agent") {
         const y = signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
         if (img?.naturalWidth) {
@@ -657,6 +677,7 @@ function view(container, input, options = {}) {
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
+    if (islands?.overview) return;
     const t = still ? 1 : world.alpha;
     for (const n of world.npcs) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
@@ -763,7 +784,8 @@ function view(container, input, options = {}) {
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const background = islands ? seaColor(theme) : theme.bg;
+      gl.clearColor(background[0], background[1], background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
@@ -792,6 +814,7 @@ function view(container, input, options = {}) {
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
     }
     drawLabels(b, still);
+    islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
     minimap?.draw();
   }
   function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
@@ -834,6 +857,12 @@ function view(container, input, options = {}) {
     bars = [];
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
+    if (islands) {
+      const tile = islandPointer && islandAt(islandPointer);
+      canvas.classList.toggle("ccity-island-hit", !!tile);
+      drawSlots(ctx, (x, z) => project(b, x, 0, z), theme, islands.tiles, islands.focused() || tile);
+    }
+    if (islands?.overview) return;
     const T = theme, fg = hex(T.fg), bg = hex(T.bg);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
@@ -1339,6 +1368,7 @@ function view(container, input, options = {}) {
         details.querySelector("dl").replaceWith(fieldList(itemFields(model.branch)));
       };
     }
+    if (islands) details.append(...islands.links(e, () => details.close()));
     if (canStartSession(e)) {
       const start = h("button", { type: "button", class: "ccity-session" }, "New session");
       start.addEventListener("click", () => {
@@ -1492,26 +1522,41 @@ function view(container, input, options = {}) {
   const pointers = new Map();
   let gesture = null, moved = false;
   const position = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (width / (r.width || 1)), y: (e.clientY - r.top) * (height / (r.height || 1)) }; };
+  const islandAt = p => islands?.at(ground(basis(), p.x, p.y));
+  let islandPointer = null;
+  function pointIsland(p) {
+    if (!islands || islandPointer === p) return;
+    islandPointer = p;
+    schedule();
+  }
+  on(host, "focusin", e => { if (e.target.matches(".ccity-empty-island")) schedule(); });
+  on(host, "focusout", e => { if (e.target.matches(".ccity-empty-island")) schedule(); });
+  on(canvas, "dragover", e => { if (islands) { e.preventDefault(); pointIsland(position(e)); } });
+  on(canvas, "dragleave", () => pointIsland(null));
+  on(canvas, "drop", e => { pointIsland(null); islands?.drop(islandAt(position(e)), e); });
   const rebase = () => {
     const ps = [...pointers.values()];
     gesture = ps.length ? { camera: { ...camera }, center: ps.length > 1 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 } : ps[0], distance: ps.length > 1 ? Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) : 0 } : null;
   };
   on(canvas, "pointerdown", e => {
+    pointIsland(null);
     canvas.focus({ preventScroll: true });
     const p = position(e);
     canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, p); moved = false; rebase();
-    coverOn(e.pointerType === "touch" ? null : pick(p.x, p.y));
+    coverOn(e.pointerType === "touch" || islands?.overview ? null : pick(p.x, p.y));
   });
   on(canvas, "pointermove", e => {
     const p = position(e);
     if (!pointers.has(e.pointerId)) {
-      const b = basis(), id = pick(p.x, p.y, b), nextHoverPoint = e.pointerType === "touch" ? null : p;
+      const b = basis(), id = islands?.overview ? null : pick(p.x, p.y, b);
+      const nextHoverPoint = e.pointerType === "touch" ? null : p;
       if (nextHoverPoint) { showTooltip(id, { x: e.clientX, y: e.clientY }); coverOn(id); }
       if (hovered !== id || overReleaseBoat(b, hoverPoint) !== overReleaseBoat(b, nextHoverPoint)) {
         hovered = id; schedule();
       }
       hoverPoint = nextHoverPoint;
-      hoverOn(id ? null : freeLot(p.x, p.y));
+      hoverOn(id || islands?.overview ? null : freeLot(p.x, p.y));
+      pointIsland(nextHoverPoint);
       return;
     }
     pointers.set(e.pointerId, p);
@@ -1526,6 +1571,11 @@ function view(container, input, options = {}) {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId); rebase(); canvas.classList.remove("ccity-drag");
     if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (activate && !moved && islands && e.button === 0) {
+      const tile = islandAt(position(e));
+      if (tile) { moved = true; islands.choose(tile); return; }
+      if (islands.overview) { moved = true; return; }
+    }
     if (activate && !moved && e.button === 0 && inspecting(e) && e.pointerType !== "touch") return;
     if (activate && !moved && cover.hasAttribute("href") && (e.button === 1 || (e.button === 0 && (e.metaKey || e.shiftKey)))) return;
     if (activate && !moved) { const p = position(e), lot = pick(p.x, p.y) ? null : freeLot(p.x, p.y); if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; } }
@@ -1553,6 +1603,7 @@ function view(container, input, options = {}) {
   });
   on(cover, "auxclick", e => { if (moved || e.button !== 1) e.preventDefault(); });
   on(canvas, "pointerleave", e => {
+    pointIsland(null);
     if (e.pointerType !== "touch") { hideTooltip(); coverOn(null); }
     if (hovered || hoverPoint) { hovered = hoverPoint = null; schedule(); }
     hoverOn(null);
@@ -1907,6 +1958,12 @@ function view(container, input, options = {}) {
       }
       return;
     }
+    if (islands && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing && (e.key !== "Enter" || e.target === canvas) &&
+        !editor?.id && !permit?.isOpen && pickMenu.hidden && buildMenu.hidden &&
+        !e.target.closest("input,textarea,select,[contenteditable]")) {
+      const key = e.key === "Escape" ? e.key : e.key.toLowerCase();
+      if (!e.repeat && islands.key(key)) { e.preventDefault(); hideTooltip(); return; }
+    }
     if (e.key === "Escape") { e.preventDefault(); if (!pickMenu.hidden) closePick(); else if (!buildMenu.hidden) closeBuild(); else if (permit?.isOpen) permit.close(); else if (editor?.id) editor.close(); else if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
     if (overlay && e.key === "Tab") {
       const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex]")].filter(el => el.offsetParent !== null || el === canvas);
@@ -1952,9 +2009,10 @@ function view(container, input, options = {}) {
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
+    if (host.hidden) return;
     const fresh = !width || width === 1;
     resize();
-    if (fresh && width > 1) Object.assign(camera, fitCamera());
+    if ((fresh || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
   });
   observer.observe(canvas);
   // Ignore no-op mutations: refreshing the HUD can move focus and trigger more mutations.
@@ -1994,6 +2052,7 @@ function view(container, input, options = {}) {
     seenVersion = world.version;
     const before = model.byId;
     model = world.model; plan = world.plan;
+    islands?.refresh();
     const addedDock = plan.river.docks.findIndex(id => before.get(id)?.kind !== "release");
     if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
     if (chat) {
@@ -2053,6 +2112,23 @@ function view(container, input, options = {}) {
     .map(type => world.on(type, () => { if (!destroyed) refreshStats(); }));
   const api = {
     el: host,
+    get debugId() { return debugId; },
+    setIslands(scene, frame = false, origin = null) {
+      islands = scene;
+      host.classList.toggle("ccity-overview", !!scene?.overview);
+      staticDirty = true;
+      if (frame) {
+        hideTooltip(); hoverOn(null); closeBuild(false); closePick(false);
+        resize();
+        if (origin) {
+          // Carry the previous town's camera into the destination's local coordinates.
+          const t = scene.tiles[origin.slot], from = origin.camera;
+          Object.assign(camera, { x: from.x + t.x - t.cx, z: from.z + t.z - t.cz, k: from.zoom });
+        }
+        moveTo(fitCamera(), origin || scene?.overview ? 420 : 0);
+      }
+      schedule();
+    },
     get model() { return model; },
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */

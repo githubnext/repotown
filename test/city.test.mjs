@@ -7,6 +7,7 @@ import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot } from "../src/engine/render/lots.js";
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
+import { expandSlots, islandLayout, shippingLanes, sailingPosition } from "../src/engine/islands.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -79,6 +80,41 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
   }
   assert.equal(small.blocks.size, 1);
   assert.ok(grown.river.bank < small.river.bank);
+});
+
+test("island channels clear unequal towns and carry matching upstream releases across the map", () => {
+  const slots = [[0, 0]];
+  const towns = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    expandSlots(slots, i);
+    const model = C.normalize({
+      name: `org/town-${i}`,
+      releases: [{ id: "new", tag: "v2" }, { id: "old", tag: "v1" }],
+      dependencies: i ? [{ id: "lib", name: "lib", upstream: "Org/Town-1", version: "1" }] : [],
+    });
+    return { model, layout: C.layout(model, null, { ring: i % 5 }) };
+  });
+  assert.equal(new Set(slots.map(([x, z]) => `${x},${z}`)).size, slots.length);
+  for (const current of [0, 3, 6]) {
+    const tiles = islandLayout(towns, current, slots);
+    assert.equal(tiles[current].x, tiles[current].cx);
+    assert.equal(tiles[current].z, tiles[current].cz);
+    const [home, north, east] = tiles;
+    const widest = dx => Math.max(...tiles.filter(t => t.dx === dx).map(t => t.w));
+    const tallest = dz => Math.max(...tiles.filter(t => t.dz === dz).map(t => t.h));
+    assert.ok(east.x - home.x - widest(0) - widest(1) < 5);
+    assert.ok(home.z - north.z - tallest(0) - tallest(-1) < 5);
+    for (const a of tiles) for (const b of tiles) if (a !== b) {
+      assert.ok(Math.abs(a.x - b.x) > a.w + b.w || Math.abs(a.z - b.z) > a.h + b.h);
+    }
+    const lanes = shippingLanes(tiles);
+    const deliveries = lanes.filter(l => l.dependency);
+    assert.deepEqual(deliveries.map(l => [l.from.slot, l.to.slot, l.release.tag]),
+      [[1, 2, "v1"], [1, 3, "v1"], [1, 4, "v1"], [1, 5, "v1"], [1, 6, "v1"]]);
+    for (const { path } of lanes) for (let j = 0; j <= 100; j++) {
+      const p = sailingPosition(path, j / 100);
+      assert.ok(tiles.every(t => Math.abs(p.x - t.x) > t.w || Math.abs(p.z - t.z) > t.h));
+    }
+  }
 });
 
 test("one release boat at a time launches on the right and leaves the docks behind", () => {
