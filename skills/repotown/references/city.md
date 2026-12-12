@@ -7,7 +7,8 @@ and a site trailer once assigned), pull requests are distinctive architectural
 constructions, Actions runs are factories, deployments are stadiums,
 releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
-The repository tile in the central plaza shows the repository name, stars and default-branch CI.
+Town Hall marks the central plaza. The tile below its clock tower shows the
+repository name, stars and default-branch CI.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
@@ -267,8 +268,8 @@ The mascot pictures resolve relative to `city.js`
 ## Data
 
 Every field except the ids is optional. The default branch's reserved id remains
-`"branch"` (`RepoTown.HALL`) for runs, flows and NPC visits. It is an invisible
-routing anchor in the central plaza, not a rendered or keyboard-listed building.
+`"branch"` (`RepoTown.HALL`) for runs, flows and NPC visits. Town Hall is
+a fixed landmark, not a selectable item in the building list.
 Unknown states, engines, avatars or flow ends throw with a message that names the field.
 
 ```js

@@ -270,8 +270,17 @@ test("the PR architecture library gives every identity a stable, bounded constru
   }
   assert.ok(glows.size >= 20 && lights.size >= 20, `merged windows vary in light (${glows.size} glows, ${lights.size} colours)`);
   assert.equal(signatures.size, ids.length, "individual proportions and orientations distinguish PRs");
-  assert.equal(STRUCTURES.hall, undefined, "the default branch has no building mesh");
-  assert.equal(EFFECTS.hall, undefined, "the default branch has no flag or building effects");
+});
+
+test("Town Hall fills the central block without spilling into the streets", () => {
+  const T = { building: [0.3, 0.3, 0.3], roof: [0.4, 0.4, 0.4], bg: [0, 0, 0], fg: [1, 1, 1], accent: [0, 1, 0] };
+  const solid = buffer(), hall = C.normalize(state()).branch;
+  STRUCTURES.hall({ T, solid, c: rgb => rgb }, hall, { x: 0, z: 0 }, -1000);
+  const vertices = solid.view();
+  assert.ok(vertices.every(Number.isFinite));
+  const extent = axis => Math.max(...vertices.filter((_, i) => i % STRIDE === axis).map(Math.abs));
+  for (const axis of [0, 2]) assert.ok(extent(axis) > 0.5 && extent(axis) <= 1);
+  assert.ok(extent(1) > 1 && Math.abs(extent(1) - heightOf(hall)) < 1e-6);
 });
 
 const deps = () => C.normalize({

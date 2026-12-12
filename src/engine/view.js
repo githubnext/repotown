@@ -562,13 +562,12 @@ function view(container, input, options = {}) {
     }
     const still = reducedMotion();
     for (const entity of model.entities) {
-      if (entity.kind === "hall") continue;
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       addBuilding(entity, lot, t0, c);
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
-      const hgt = heightOf(entity), r = 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
+      const hgt = heightOf(entity), r = entity.kind === "hall" ? 0.82 : 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
       const x0 = lot.x - r, x1 = lot.x + r, z0 = lot.z - r, z1 = lot.z + r, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
@@ -738,7 +737,8 @@ function view(container, input, options = {}) {
     const b = basis();
     if (gl) {
       const plaza = project(b, 0, 0, 0);
-      repoTile.style.transform = `translate(${Math.round(plaza.x)}px,${Math.round(plaza.y)}px) translate(-50%,-100%)`;
+      const front = plaza.y + Math.SQRT2 * Math.sin(camera.pitch) * camera.k;
+      repoTile.style.transform = `translate(${Math.round(plaza.x)}px,${Math.round(front) + 5}px) translateX(-50%)`;
       repoTile.classList.toggle("ccity-compact", camera.k < 22);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

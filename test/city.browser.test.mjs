@@ -81,7 +81,8 @@ cityTest("repository status stays on the plaza, not in the top HUD", async ({ ev
     const v = town.viewer, tile = v.el.querySelector(".ccity-map > .ccity-repo-tile");
     const anchored = () => {
       const plaza = v.locate("branch"), rect = tile.getBoundingClientRect(), map = v.el.querySelector(".ccity-map").getBoundingClientRect();
-      return Math.abs(rect.left + rect.width / 2 - map.left - plaza.x) < 1 && Math.abs(rect.bottom - map.top - plaza.y) < 1;
+      const gap = rect.top - map.top - plaza.y;
+      return Math.abs(rect.left + rect.width / 2 - map.left - plaza.x) < 1 && gap > v.camera().zoom && gap < 2 * v.camera().zoom;
     };
     const before = anchored();
     v.rotate(); v.zoom(1.2); await frames2();
@@ -344,8 +345,15 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       descriptions: [...v.el.querySelectorAll(".ccity-sr button")].map(b => b.textContent).join(" "),
       rendered: v.stats() };
     v.destroy();
+    div.style.setProperty("--city-accent", "#00ff00");
     const empty = RepoTown.view(div, { branch: { name: "main" } });
+    await frames2();
     const at = empty.locate("branch");
+    const image = new Image(); image.src = empty.snapshot(); await image.decode();
+    const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / div.clientWidth;
+    ctx.drawImage(image, at.x * scale - 20, at.y * scale - 20, 40, 40, 0, 0, 40, 40);
+    const pixels = ctx.getImageData(0, 0, 40, 40).data;
+    out.roof = pixels.filter((r, i) => i % 4 === 0 && pixels[i + 1] > Math.max(r, pixels[i + 2]) + 60).length;
     out.plazaPick = empty.pick(at.x, at.y);
     empty.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }));
     out.emptyButtons = empty.el.querySelectorAll(".ccity-sr button").length;
@@ -353,7 +361,8 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     return out;
   })()`);
   assert.equal(architecture.hallButton, false, "the default branch is not a building in the navigation list");
-  assert.equal(architecture.plazaPick, null, "the invisible routing anchor cannot be picked as a building");
+  assert.ok(architecture.roof > 100, "Town Hall's accent roof renders in the empty plaza");
+  assert.equal(architecture.plazaPick, null, "Town Hall remains a fixed landmark, not a selectable work item");
   assert.equal(architecture.emptyButtons, 0);
   assert.equal(architecture.rendered.renderer, "webgl");
   assert.ok(architecture.rendered.triangles > 10000, "the full architectural gallery renders geometry");

@@ -1,5 +1,5 @@
 // Lot layout and street routing. One cell is one world unit. Blocks of 2 x 2 lots repeat every 3 cells, so one-cell
-// roads run between them and every lot touches a road. The branch routing anchor is the empty central plaza.
+// roads run between them and every lot touches a road. Town Hall anchors the central plaza.
 import { fail } from "./util.js";
 import { HALL, KINDS, zoneOf } from "./catalog.js";
 import { normalize, LOBBY } from "./model.js";
@@ -199,7 +199,7 @@ function sample(path, d) {
 
 // Height of a building's roof (a floor's ceiling), for picking, labels and the camera fit.
 function heightOf(e) {
-  if (e.kind === "hall") return 0;
+  if (e.kind === "hall") return 1.85;
   if (e.kind === "issue") return 0.2;
   if (e.kind === "run") return 1.1;
   if (e.kind === "deployment") return 0.55;
