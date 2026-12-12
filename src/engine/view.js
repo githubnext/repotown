@@ -11,7 +11,7 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
 import { STRIDE, buffer, tri, box, flat, dot } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
-import { STRUCTURES, EFFECTS, releaseBoat, drawBoat } from "./render/buildings.js";
+import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawRiver } from "./render/lots.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -279,13 +279,14 @@ function view(container, input, options = {}) {
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
+  const voyages = new Map();
   // A short glow over the item the view just centred on, so the eye finds it: { id, at } while it plays.
   let beacon = null;
   const BEACON = 1.8;
   const beaconState = () => {
     if (!beacon) return null;
     const p = (clock() - beacon.at) / BEACON, e = model.byId.get(beacon.id);
-    const at = !e || p >= 1 ? null : e.kind === "person" ? npcAt.get(e.id) : plan.lots.get(e.id);
+    const at = !e || p >= 1 ? null : e.kind === "person" ? npcAt.get(e.id) : lotOf(e.id);
     if (!at) { beacon = null; return null; }
     return { id: e.id, x: at.x, z: at.z, p: clamp(p, 0, 1) };
   };
@@ -516,7 +517,7 @@ function view(container, input, options = {}) {
   }
 
   // ----- scene -----
-  const lotOf = id => plan.lots.get(id), entityOf = id => model.byId.get(id);
+  const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   function rebuildDistricts() {
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
@@ -543,6 +544,9 @@ function view(container, input, options = {}) {
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
     drawRiver(lotCtx, plan.river);
+    // Continue the shore road under routes to berths that extend past the town grid.
+    if (plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
+    if (plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
@@ -561,6 +565,7 @@ function view(container, input, options = {}) {
       if (entity.kind === "hall") continue;
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       addBuilding(entity, lot, t0, c);
+      if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
       const hgt = heightOf(entity), r = 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
@@ -570,21 +575,28 @@ function view(container, input, options = {}) {
     }
   }
   function addBuilding(e, lot, t0, c) {
-    STRUCTURES[e.kind]?.({ T: theme, solid: staticSolid, lines: staticLines, c, stateColor, lotOf, entityOf, edge: extent() }, e, lot, t0);
+    STRUCTURES[e.kind]?.({ T: theme, solid: staticSolid, lines: staticLines, c, stateColor, sailing: voyages.has(e.id) }, e, lot, t0);
   }
   function buildDynamic(time, still) {
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
+    boatMarkers.length = 0;
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse, lotOf, entityOf };
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     boat = releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
       if (e.kind === "hall") continue;
-      const lot = plan.lots.get(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
+      const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
-      if (sign && e.kind !== "agent") addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025), z, Math.max(0.2, 9 / camera.k), t0);
+      if (sign && e.kind !== "agent") {
+        const y = signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
+        const img = ownerPhotos.get(e.ownerAvatar);
+        if (img?.naturalWidth) {
+          boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
+        } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
+      }
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -601,7 +613,7 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || id === HALL || !plan.lots.has(id)) continue;
-      const lot = plan.lots.get(id), r = (lot.kind === "release" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
+      const lot = lotOf(id), r = (lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - r, lot.z - r, lot.x + r, lot.z - r + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
@@ -644,10 +656,11 @@ function view(container, input, options = {}) {
       npcAt.set(n.id, { x, y, z });
     }
   }
+  const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
     if (spriteCount + 6 > spriteData.length / 6) { const d = new Float32Array(spriteData.length * 2); d.set(spriteData); spriteData = d; }
     // Sprites appear once their building has grown in.
-    const alpha = t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
+    const alpha = growthAlpha(t0);
     if (alpha <= 0) return;
     const u0 = (cell % ATLAS_COLS) / ATLAS_COLS, u1 = u0 + 1 / ATLAS_COLS;
     const v0 = Math.floor(cell / ATLAS_COLS) / ATLAS_ROWS, v1 = v0 + 1 / ATLAS_ROWS;
@@ -716,6 +729,10 @@ function view(container, input, options = {}) {
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     if (!theme) theme = readTheme();
+    for (const [id, trip] of voyages) {
+      trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
+      if (!trip.at) { voyages.delete(id); staticDirty = true; }
+    }
     if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
     buildDynamic(simTime, still);
     const b = basis();
@@ -752,26 +769,37 @@ function view(container, input, options = {}) {
     drawLabels(b, still);
   }
   function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
-  // Room photos are transient and don't occupy slots in the fixed building and mascot atlas.
-  const portraits = new WeakMap();
-  function portrait(ctx, n, p, color) {
-    let img = portraits.get(n);
-    if (!img) {
-      img = h("img", { alt: "", decoding: "async", referrerpolicy: "no-referrer" });
-      img.crossOrigin = "anonymous";
-      img.onload = schedule;
-      img.src = n.person.photo;
-      portraits.set(n, img);
+  // Keep remote images out of the fixed atlas and preserve origin-clean snapshot exports.
+  const portraits = new WeakMap(), ownerPhotos = new Map(), boatMarkers = [];
+  const ownerRadius = () => clamp(camera.k * 0.24, 11, 23);
+  function loadPhoto(url) {
+    const img = h("img", { alt: "", decoding: "async", referrerpolicy: "no-referrer" });
+    img.crossOrigin = "anonymous";
+    img.onload = schedule;
+    img.src = url;
+    return img;
+  }
+  function syncOwnerPhotos() {
+    if (!gl) return;
+    const urls = new Set();
+    for (const { ownerAvatar } of model.entities) if (ownerAvatar) {
+      urls.add(ownerAvatar);
+      if (!ownerPhotos.has(ownerAvatar)) ownerPhotos.set(ownerAvatar, loadPhoto(ownerAvatar));
     }
-    const r = Math.max(11, camera.k * 0.26);
+    for (const url of ownerPhotos.keys()) if (!urls.has(url)) ownerPhotos.delete(url);
+  }
+  function portrait(ctx, img, p, color, r, initial = "") {
     ctx.save();
     ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke(); ctx.clip();
-    if (img.naturalWidth) ctx.drawImage(img, p.x - r, p.y - r, 2 * r, 2 * r);
-    else {
+    if (img.naturalWidth) {
+      // Transparent organization logos often have dark lettering, even in dark mode.
+      ctx.fillStyle = "#ffffff"; ctx.fill();
+      ctx.drawImage(img, p.x - r, p.y - r, 2 * r, 2 * r);
+    } else {
       ctx.fillStyle = hex(theme.bg); ctx.fill();
       ctx.fillStyle = color; ctx.font = `bold ${r}px ${theme.sans}`;
-      ctx.fillText(n.person.label.slice(1, 2).toUpperCase(), p.x, p.y);
+      ctx.fillText(initial, p.x, p.y);
     }
     ctx.restore();
   }
@@ -800,6 +828,16 @@ function view(container, input, options = {}) {
       }
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
+    for (const { e, img, p, r, alpha } of boatMarkers) {
+      ctx.save(); ctx.globalAlpha = alpha;
+      portrait(ctx, img, p, hex(stateColor(e)), r);
+      if (e.state !== "healthy") {
+        const cell = ATLAS_SLOTS.indexOf(signOf(e)), size = Math.max(16, r * 1.2);
+        ctx.drawImage(atlas, cell % ATLAS_COLS * ATLAS_CELL, Math.floor(cell / ATLAS_COLS) * ATLAS_CELL,
+          ATLAS_CELL, ATLAS_CELL, p.x + r * 0.8 - size / 2, p.y + r * 0.65 - size / 2, size, size);
+      }
+      ctx.restore();
+    }
     for (const e of model.entities) {
       if (e.kind === "hall") continue;
       const lot = plan.lots.get(e.id);
@@ -811,7 +849,7 @@ function view(container, input, options = {}) {
         ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = "#ffffff"; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
       const health = healthOf(e), t0 = still ? -1000 : (born.get(e.id) ?? -1000);
-      const alpha = t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
+      const alpha = growthAlpha(t0);
       if (health != null && alpha > 0) {
         // Building health as a HUD progress bar above its sign, coloured like the walls: sound, worn, then shoddy.
         const top = project(b, lot.x + signShift(e), signHeight(e), lot.z), w = clamp(camera.k * 0.8, 22, 40), hh = 5;
@@ -850,7 +888,10 @@ function view(container, input, options = {}) {
     for (const n of world.npcs) {
       const at = npcAt.get(n.id);
       if (!at) continue;
-      if (n.person.photo) portrait(ctx, n, project(b, at.x, at.y, at.z), hex(T.accent));
+      if (n.person.photo) {
+        if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
+        portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
+      }
       if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34, fg); }
     }
     const tagged = chat ? new Set([...live.tasks.map(t => t.id), hovered, selected]) : [hovered, selected];
@@ -858,8 +899,9 @@ function view(container, input, options = {}) {
       const e = id && model.byId.get(id);
       if (!e || e.kind === "hall") continue;
       if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - 10, hex(T.accent)); } continue; }
-      const lot = plan.lots.get(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
-      tag(short(e.label, 34), top.x, top.y - signSize - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
+      tag(short(e.label, 34), top.x, top.y - radius - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
@@ -885,6 +927,9 @@ function view(container, input, options = {}) {
   }
   function pick(x, y) {
     const b = basis();
+    for (const { e, p, r, alpha } of boatMarkers) {
+      if (alpha && model.byId.has(e.id) && Math.hypot(p.x - x, p.y - y) <= r) return e.id;
+    }
     for (const [id, at] of npcAt) {
       if (!model.byId.has(id)) continue;
       const p = project(b, at.x, 0.3, at.z);
@@ -907,7 +952,11 @@ function view(container, input, options = {}) {
       if (e.kind === "hall") continue;
       const spans = spansOf(e);
       if (e.kind === "agent") spans[0][1] += 0.35;
-      consider(plan.lots.get(e.id), spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
+      const lot = lotOf(e.id);
+      if (e.kind === "dependency") {
+        const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
+        consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
+      } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
     }
     return best;
   }
@@ -1013,9 +1062,9 @@ function view(container, input, options = {}) {
       ...(s.releases ? [chip("tag", hex(T.ok), s.releases, "releases", "Shipyard: GitHub releases", "releases")] : []),
       chip("agent", hex(T.agent), `${s.activeAgents}/${s.agents}`, "agents active", "", "agents"),
       ...(pools.length ? [chip("stack", hex(T.warn), pools.reduce((n, q) => n + q.count, 0), "waiting", "Work queues", "queues")] : []),
-      ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Power towers: the repository's dependencies", "dependencies")] : []),
+      ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Docked boats: the repository's dependencies", "dependencies")] : []),
       ...(s.memories ? [chip("database", hex(T.info), s.memories, "repo memory", "Data centers: the branches agentic workflows keep repo memory on", "memories")] : []),
-      ...(s.alerts ? [chip("zap", hex(T.fail), s.alerts, "! Dependabot alerts", "Sparking towers: dependencies with a Dependabot alert", "alerts")] : []),
+      ...(s.alerts ? [chip("zap", hex(T.fail), s.alerts, "! Dependabot alerts", "Sinking boats: dependencies with a Dependabot alert", "alerts")] : []),
       chip(h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "", s.people, "people", "", "people"),
       ...economyChips(T)];
     if (items.length === stats.children.length && items.every((el, i) => el === stats.children[i])) return;
@@ -1078,7 +1127,7 @@ function view(container, input, options = {}) {
       ...(s.releases ? [row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four")] : []),
       row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`),
       row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests"),
-      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Power tower: a dependency, strung to the rest of its ecosystem by power lines (rusting, leaning and sagging = outdated, sparks = Dependabot alert)"),
+      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back."),
       ...(model.entities.some(e => e.kind === "queue") ? [row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six")] : []),
       ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
@@ -1167,11 +1216,12 @@ function view(container, input, options = {}) {
     }
     if (e.kind === "queue") fields.push(["Waiting", String(e.count)]);
     if (e.kind === "dependency") {
+      if (e.upstream) fields.push(["Upstream", e.upstream]);
       if (e.ecosystem) fields.push(["Ecosystem", e.ecosystem]);
       if (e.version) fields.push(["Version", e.version]);
       if (e.latest && e.latest !== e.version) fields.push(["Latest", e.latest]);
       if (e.state === "alert") fields.push(["Dependabot", `${e.severity || "alert"}${e.severity ? " severity" : ""}: update it`]);
-      else if (e.state === "outdated") fields.push(["Update", "breaking down: upgrade it"]);
+      else if (e.state === "outdated") fields.push(["Update", "Newer version available"]);
     }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
@@ -1350,7 +1400,7 @@ function view(container, input, options = {}) {
   function focus(id) {
     const e = resolveRef(model, id);
     if (!e) fail(`focus: unknown id ${id}`);
-    const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id) || { x: 0, z: 0 }) : plan.lots.get(e.id);
+    const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id) || { x: 0, z: 0 }) : lotOf(e.id);
     // Land the item where it shows: the view's centre, or beside an open crafting table or permit.
     const saved = { ...camera }, spot = clearSpot();
     Object.assign(camera, { x: at.x, z: at.z, k: Math.max(camera.k, 60) });
@@ -1615,7 +1665,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "deployment" || e?.kind === "release";
+  const opensDetails = e => e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
@@ -1627,7 +1677,6 @@ function view(container, input, options = {}) {
     }
     if (e?.kind === "dependency") {
       closePick(false); editor?.close();
-      if (!chat) { showDetails(e); return true; }
       const lot = nearestLot(plan.lots.get(e.id));
       if (!lot) { announceText("No empty lot available."); return true; }
       return chat.open(lot, null, e);
@@ -1871,7 +1920,7 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
   resize(); Object.assign(camera, fitCamera()); pause(paused);
 
   function update(state) {
@@ -1895,11 +1944,17 @@ function view(container, input, options = {}) {
       }
     }
     for (const id of [...born.keys()]) if (!model.byId.has(id)) born.delete(id);
+    for (const id of voyages.keys()) if (model.byId.get(id)?.kind !== "dependency") voyages.delete(id);
+    const still = reducedMotion();
     for (const e of model.entities) {
       const old = before.get(e.id);
-      if (old && (old.state !== e.state || old.checks !== e.checks || old.review !== e.review)) flash.set(e.id, clock());
+      if (still || !old) continue;
+      if (e.kind === "dependency" && old.kind === "dependency") {
+        if (old.version !== e.version || (old.state !== "healthy" && e.state === "healthy")) voyages.set(e.id, { start: simTime });
+      } else if (old.state !== e.state || old.checks !== e.checks || old.review !== e.review) flash.set(e.id, clock());
     }
     seedBirths(before);
+    syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) selected = null;
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
@@ -1908,7 +1963,7 @@ function view(container, input, options = {}) {
     rebuildDistricts(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); schedule();
     return api;
   }
-  const unsync = world.on("model:changed", sync);
+  const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive() {
     if (!liveChip) return;
@@ -1995,7 +2050,7 @@ function view(container, input, options = {}) {
     locate(id) {
       const e = resolveRef(model, id);
       if (!e) return null;
-      const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id)) : plan.lots.get(e.id);
+      const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id)) : lotOf(e.id);
       if (!at) return null;
       const p = project(basis(), at.x, e.kind === "person" ? 0.3 : heightOf(e) / 2, at.z);
       return { x: p.x, y: p.y };
@@ -2018,7 +2073,7 @@ function view(container, input, options = {}) {
       active = false;
       syncPlayers();
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
-      editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); unsync(); for (const off of unecon) off?.(); observer.disconnect(); themeObserver.disconnect();
+      editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();

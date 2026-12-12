@@ -7,7 +7,8 @@ In RepoTown, GitHub issues get plots of land, pull requests rise into
 buildings, and GitHub Actions keeps the factories humming. Merge a pull
 request and watch the windows light up. Select a deployment stadium to
 visit the published site, or a Shipyard dock to read release notes and
-watch a cargo boat sail downriver.
+watch a cargo boat sail downriver. Along the same bank, docked boats carry
+dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 [![Explore RepoTown, an isometric city of pull requests, issue lots, and factories](screenshots/repotown.png)](https://githubnext.github.io/repotown/)
 
