@@ -16,10 +16,11 @@ const poet = {
   },
 };
 
-function town(grid) {
+/** @param {"village" | "city" | "capital"} [townHall] */
+function town(grid, townHall) {
   return {
     data: { name: "octo/poem-generator", host: false },
-    game: { seed: "poetry", speed: 2, maxRepos: 1, economy: false, map: { grid, ring: 0 } },
+    game: { seed: "poetry", speed: 2, maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
     links: false, islands: false,
   };
 }
@@ -121,6 +122,9 @@ export function createLevels(definitions, host = window) {
     if (metric.name === "pullsMerged" && (!enabled("task") || !enabled("merge"))) {
       throw new Error(`Level ${id} requires task and merge features`);
     }
+    const { map } = definition.config.game;
+    const featureCount = new Set(definition.features).size;
+    const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
     const level = {
       ...definition, number: index + 1, enabled,
       config: {
@@ -128,6 +132,7 @@ export function createLevels(definitions, host = window) {
         sessions: enabled("sessions"), minimap: enabled("minimap"),
         game: {
           ...definition.config.game,
+          map: { ...map, townHall },
           features: {
             ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),
             issues: enabled("task") || enabled("issues"), pulls: enabled("merge"),

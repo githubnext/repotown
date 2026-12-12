@@ -3,6 +3,20 @@ import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
 
+test("lesson halls follow the feature allowlist unless the designer picks a size", () => {
+  const first = levels[0], { game } = first.config;
+  const lessons = createLevels([
+    first,
+    { ...first, id: "tools", features: ["task", "merge", "editor"] },
+    { ...first, id: "full", features: ["task", "merge", "editor", "minimap", "sessions"] },
+    { ...first, id: "override", config: { ...first.config, game: { ...game, map: { ...game.map, townHall: "capital" } } } },
+  ], { localStorage: { getItem: () => null, setItem() {} } });
+  assert.deepEqual(lessons.map(({ config }) => {
+    const world = RepoTown.createWorld(config.data, config.game);
+    return world.plan.lots.get(RepoTown.HALL).hall.name;
+  }), ["Village Hall", "City Hall", "Capital", "Capital"]);
+});
+
 test("levels unlock only after their prerequisites and restore partial progress by id", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };

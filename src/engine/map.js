@@ -9,6 +9,11 @@ const TILES = ["hall", ...KINDS, ...TERRAIN, "open"];
 const LEGEND = { H: "hall", i: "issue", p: "pull", r: "run", a: "agent", d: "dependency", q: "queue", s: "deployment", "*": "park", "~": "water", "=": "plaza", ".": "open" };
 const MAX_SIDE = 64;
 const MAX_PINS = 4;
+const HALLS = {
+  village: Object.freeze({ name: "Village Hall", width: 1, depth: 1, eaves: 0.48, height: 1, tower: 0.16 }),
+  city: Object.freeze({ name: "City Hall", width: 2, depth: 1, eaves: 0.63, height: 1.35, tower: 0.22 }),
+  capital: Object.freeze({ name: "Capital", width: 2, depth: 2, eaves: 0.88, height: 1.85, tower: 0.32 }),
+};
 const maps = new WeakSet();
 const keyOf = (bx, bz) => `${bx},${bz}`;
 
@@ -19,7 +24,7 @@ function rowsOf(grid) {
 }
 
 /**
- * Validates a map definition and returns a frozen map for layout(): { zoned, terrain, pinned, extent, zones, districts, ring }.
+ * Validates a map definition and returns a frozen map for layout(): { zoned, terrain, pinned, extent, zones, districts, ring, townHall }.
  * zoned and terrain map "bx,bz" block keys to a district kind or a terrain type, pinned maps them to up to four
  * references (entity ids or GitHub references, resolved by layout), and extent is the grid's block bounds.
  */
@@ -91,7 +96,9 @@ function defineMap(input = {}) {
   }
   const ring = input.ring ?? 1;
   if (!Number.isInteger(ring) || ring < 0 || ring > 4) fail("map.ring must be an integer from 0 to 4");
-  const map = Object.freeze({ zoned, terrain, pinned, extent, zones: Object.freeze(zones), districts: Object.freeze(districts), ring });
+  const { townHall } = input;
+  if (townHall !== undefined && (typeof townHall !== "string" || !Object.hasOwn(HALLS, townHall))) fail("map.townHall must be village, city or capital");
+  const map = Object.freeze({ zoned, terrain, pinned, extent, zones: Object.freeze(zones), districts: Object.freeze(districts), ring, townHall });
   maps.add(map);
   return map;
 }
@@ -102,6 +109,7 @@ const DEFAULT_MAP = defineMap({});
 function mapInput(map) {
   map = defineMap(map);
   const out = { zones: { ...map.zones }, districts: { ...map.districts }, ring: map.ring };
+  if (map.townHall) out.townHall = map.townHall;
   if (!map.extent) return out;
   const char = Object.fromEntries(Object.entries(LEGEND).map(([ch, tile]) => [tile, ch]));
   const pins = {}, grid = [];
@@ -118,4 +126,4 @@ function mapInput(map) {
   return { ...out, grid, pins };
 }
 
-export { defineMap, mapInput, DEFAULT_MAP, TERRAIN, LEGEND };
+export { defineMap, mapInput, DEFAULT_MAP, TERRAIN, LEGEND, HALLS };

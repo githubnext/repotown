@@ -103,9 +103,10 @@
   #settings h3 { margin:0 0 8px; font:600 14px var(--sans,system-ui,sans-serif) }
   #settings header form { margin:0 }
   #settings section { padding:16px 20px 20px }
-  #settings button { color:var(--ui-hi,#f0f6fc); font:600 14px var(--sans,system-ui,sans-serif); background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:6px; padding:5px 16px; cursor:pointer }
+  #settings :is(button,select) { color:var(--ui-hi,#f0f6fc); font:600 14px var(--sans,system-ui,sans-serif); background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:6px; padding:5px 16px; cursor:pointer }
+  #settings select { min-width:0; padding-inline:8px; background:var(--ui-bg,#0d1117) }
   #settings button:not(:disabled):hover { background:color-mix(in srgb,var(--ui-hi,#f0f6fc) 8%,transparent) }
-  #settings button:focus-visible, #settings .volume:has(input:focus-visible) { outline:2px solid var(--ui-accent,#3fb950); outline-offset:-2px }
+  #settings :is(button,select):focus-visible, #settings .volume:has(input:focus-visible) { outline:2px solid var(--ui-accent,#3fb950); outline-offset:-2px }
   #settings .close { display:grid; place-items:center; width:32px; height:32px; padding:0; border-color:transparent; color:var(--ui-fg,#9198a1) }
   #settings .close svg { width:16px; height:16px; fill:currentColor }
   #settings .setting-list { border:1px solid var(--ui-line,#3d444d); border-radius:8px; overflow:hidden }
@@ -189,7 +190,17 @@
   <section id="feature-settings" aria-labelledby="features-title" hidden>
     <h3 id="features-title">Creative features</h3>
     <p>Choose the features for this world. Applying restarts the town.</p>
-    <div class="setting-list"></div>
+    <div class="setting-list">
+      <label class="setting">
+        <strong>Town hall size</strong>
+        <select id="town-hall">
+          <option value="">Auto (by features)</option>
+          <option value="village">Village Hall (1×1)</option>
+          <option value="city">City Hall (2×1)</option>
+          <option value="capital">Capital (2×2)</option>
+        </select>
+      </label>
+    </div>
     <form class="actions"><button type="submit">Apply features</button></form>
   </section>
   <section aria-labelledby="sound-title">
