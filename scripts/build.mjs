@@ -6,6 +6,7 @@ import { isMain } from "../src/is-main.mjs";
 // Run from the repository root (no dependencies, no network):
 //   node scripts/build.mjs            rebuild public/engine/city.js from src/engine/
 //   node scripts/build.mjs --check    fail when the local build is missing or stale
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,16 @@ function walk(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap(d => d.isDirectory() ? walk(join(dir, d.name)) : d.name.endsWith(".js") ? [join(dir, d.name)] : []);
+}
+
+function buildCommit() {
+  // A source archive may be unpacked inside an unrelated checkout.
+  if (!existsSync(join(HERE, "..", ".git"))) return null;
+  const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: HERE, encoding: "utf8" });
+  const sha = git.stdout?.trim();
+  if (git.status === 0 && /^[0-9a-f]{40}$/.test(sha)) return sha;
+  console.warn("repotown: cannot identify the build commit:", git.error?.message || git.stderr.trim() || "invalid HEAD");
+  return null;
 }
 
 /** "./render/mesh.js" + "../util.js" -> "./util.js", matching the loader in the bundle. */
@@ -58,6 +69,7 @@ export function build() {
     `defs[${JSON.stringify(id)}] = function (module, exports, require) {\n${source.trimEnd()}\n};\n`).join("\n");
   return `${HEADER}(function (root, factory) {
   const api = factory();
+  api.commit = ${JSON.stringify(buildCommit())};
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.RepoTown = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {

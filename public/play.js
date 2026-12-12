@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const trace = document.querySelector("footer"), button = trace.querySelector("button"), output = trace.querySelector("pre");
+  const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const theme = /** @type {HTMLSelectElement} */ (document.querySelector("#theme"));
   const sample = {
@@ -71,6 +71,20 @@
         return b;
       };
       add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
+      const info = viewer.el.querySelector(".ccity-info");
+      const footer = document.createElement("footer");
+      info.before(footer);
+      footer.append(info);
+      const revision = RepoTown.commit || RepoTown.release?.tag;
+      if (revision) {
+        const link = document.createElement("a");
+        link.textContent = `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}`;
+        link.href = `https://github.com/githubnext/repotown/commit/${revision}`;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.title = `Open RepoTown commit ${revision} on GitHub`;
+        footer.append(link);
+      }
       if (options.session) {
         const { session } = options;
         const roster = add("", () => {
