@@ -271,7 +271,7 @@ test("fixture scripts resolve GitHub references, wait for events and react to ch
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
   assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
-    engine: null, reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
+    engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
   const wf = C.defineWorkflow({ on: "issues", tools: ["github", "github"], outputs: ["add-labels", "add-comment"], prompt: "  Triage it.  " });
   assert.deepEqual(wf.tools, ["github"]);
   assert.equal(wf.prompt, "Triage it.");
@@ -288,6 +288,19 @@ test("workflows validate their trigger, tools and safe outputs and export gh-aw 
   assert.match(md, /# Issue triage\n\nTriage it\.\n$/);
   // toState round-trips a normalized model.
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("triage").workflow, wf);
+});
+
+test("workflows persist and export router levels and explicit model selections", () => {
+  for (const model of ["router", "router/economy", "router/balanced", "router/robust", "copilot/gpt-5.3-codex?effort=high", "claude-sonnet-5"]) {
+    const workflow = C.defineWorkflow({ model });
+    const normalized = C.normalize(state({ agents: [{ id: "a", engine: "copilot", workflow }] }));
+    assert.equal(C.normalize(C.toState(normalized)).byId.get("a").workflow.model, model);
+    assert.match(C.toMarkdown(normalized.byId.get("a")), new RegExp(`^model: ${JSON.stringify(model).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+  }
+  for (const model of [42, {}, "router/fast", "bad\nmodel", "${{ secrets.MODEL }}", "x".repeat(201)]) {
+    assert.throws(() => C.defineWorkflow({ model }), /workflow.model/);
+  }
+  assert.doesNotMatch(C.toMarkdown({ engine: "copilot" }), /^model:/m);
 });
 
 test("Actions workflows validate jobs, steps and needs and export GitHub Actions YAML", () => {

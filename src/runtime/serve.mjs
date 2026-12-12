@@ -12,6 +12,7 @@ import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
 import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
 import { resolveRepo } from "../server/repo.mjs";
+import { modelInventory, MODELS_PATH } from "../server/models.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
 
@@ -163,6 +164,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (cityOptions && roomOptions && !cityOptions.tasks) throw new Error(`--city-${cityOptions.mode === "write" ? "write" : "read"} is single player only; drop --room`);
   let live = null;
   const env = { ...environment };
+  const models = !hostedOptions && !roomOptions && !sharedOptions ? modelInventory({ cwd, env }) : null;
   const serverUrl = env.GH_HOST ? `https://${env.GH_HOST}` : env.GITHUB_SERVER_URL;
   let cityHost;
   if (serverUrl) {
@@ -248,7 +250,22 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       }
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
+      if (models && req.url === MODELS_PATH) {
+        if (req.method !== "GET") throw failure(405, "Only GET is supported");
+        if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin" ||
+          req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw failure(403, "Cross-origin request rejected");
+        try {
+          const inventory = await models();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          return res.end(JSON.stringify(inventory));
+        } catch (error) {
+          log("model discovery failed: %s", error.message);
+          res.writeHead(503, { "Content-Type": "application/json" });
+          return res.end(JSON.stringify({ error: "Model discovery unavailable. Install gh-aw or use a router block." }));
+        }
+      }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (models ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
         (live ? '<script type="module" src="engine/room.js"></script>' : "") +
         (real ? '<meta name="repotown-live" content="true">' : "") +
         (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +

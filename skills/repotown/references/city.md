@@ -456,6 +456,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | `maxAic` | gh-aw `max-ai-credits`: the AI Credits one run may spend (default: the game's) |
 | `maxDailyAic` | gh-aw `max-daily-ai-credits`: the AI Credits one game day of runs may spend (default: the game's) |
 | `engine` | A built-in or declarative engine ID from the [Engine inventory](#crafting-table); overrides the agent's `engine` (default: the agent's) |
+| `model` | gh-aw `model:`: `router` (recommended), `router/economy`, `router/balanced`, `router/robust`, or a model id or alias; `""` leaves the engine's default unchanged |
 | `network` | gh-aw `network: allowed:` ecosystems: `defaults`, `github`, `node`, `python`, `go`, `java`, `dotnet`, `ruby`, `rust`, `containers`, `playwright`, `linux-distros` |
 | `permissions` | gh-aw `permissions:` read scopes: `contents`, `issues`, `pull-requests`, `discussions`, `actions`, `checks`, `statuses`, `security-events` |
 | `reaction` | gh-aw `on: reaction:`: `+1`, `-1`, `laugh`, `confused`, `heart`, `hooray`, `rocket`, `eyes` |
@@ -663,13 +664,19 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Tab | Grid | gh-aw |
 | --- | --- | --- |
 | Craft | 3×3: one trigger, the prompt (always there), tools and safe outputs, with the prompt editor below | `on:`, markdown body, `tools:`, `safe-outputs:` |
-| Engine | 1 slot | `engine:` |
+| Engine | 2 slots: engine first, model second | `engine:`, `model:` |
 | Network | 4×3 | `network: allowed:` |
 | Permissions | 3×3 | `permissions:` |
 | Settings | Fields | `on: reaction:`, `on: stop-after:`, `timeout-minutes:`, `max-ai-credits:`, `max-daily-ai-credits:`, `imports:` |
 | Recipe book | Seven ready-made workflows that fill every tab at once | |
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
+
+In **Engine**, drag an engine block into the first slot and a model block into
+the second, then use the result slot to run the crafted workflow. Empty slots
+keep the agent's engine and model defaults. Both slots support the same
+click-to-hold, drag-and-drop, shift-click and keyboard interactions as the
+original crafting grid. Engine blocks cannot replace model blocks or vice versa.
 
 The **Engine** inventory uses the same marks as the agent factories. One grid
 shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
@@ -679,6 +686,27 @@ shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
 `declarative` to see just those blocks. Choosing one adds its pinned definition
 to the exported `imports:` unless you've already supplied a local or pinned
 definition. Switching blocks before export doesn't accumulate imports.
+
+The labeled **Model routers** row is recommended and sits above pinned models.
+**Automatic** chooses per task,
+**Economy** favors cost, **Balanced** balances cost and capability, and
+**Robust** favors success. An empty model slot omits `model:` without changing
+existing defaults. Alternatively, pin a detected model or alias block. Models
+use a matching mark when their family is known, such as Codex for GPT and
+Claude for Haiku. The `auto` alias
+isn't offered; use the Automatic router instead. Existing `model: auto` values
+are kept until changed. On the local preview server, opening **Engine**
+automatically loads pinned model options from
+`gh aw models --json --refresh-observed=false`: locally cached inventories,
+observed models and built-in aliases, not a guarantee of current provider
+availability. Detection never downloads logs or starts an AI task. If gh-aw
+or an inventory is unavailable, the table reports it; router blocks still work.
+Discovery is not exposed by hosted, room or
+shared multiplayer servers. Engine compatibility and provider configuration
+still apply; selecting a model does not change the engine or its credentials.
+Real workflow drafts retain top-level `model:` or an existing nested
+`engine.model`, including surrounding comments. Ambiguous or unsupported
+model settings stay locked and are kept as written.
 
 Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
 the summary line use the gh-aw keys (for example
