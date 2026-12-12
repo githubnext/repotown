@@ -770,9 +770,11 @@ to its district as usual.
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
 to reopen the permit as **Edit issue**, prefilled with its title, labels,
 assignee and state. Change them, mark it **Open** or **Closed**, and press
-**Save issue**. In the title, click the issue number (for example, **#12**)
-to open it on GitHub or use the adjacent copy icon to copy its URL. If links
-are disabled, the number is plain text and the icon copies the reference.
+**Save issue**. The gray issue number in the title (for example, **#12**) is
+underlined when it links to GitHub. Click it to open the issue in a new tab,
+or use the adjacent copy icon to copy the URL. Without a link, as for
+simulated issues or when links are disabled, the number is plain text and
+the icon copies the reference.
 `world.editIssue(id, patch, by)` does the same from code, with the same rules,
 for any issue. Edits to a filed issue survive later updates; an update that
 mentions an issue replaces its edits. A replica has no `editIssue`, so
@@ -1007,6 +1009,8 @@ those items, with a filter when there are more than eight. Choosing one
 selects it and centres the view on its tile. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
+On compact screens, the standalone page keeps the vital signs at their full
+label width in a horizontally scrollable row.
 
 ### Debugging
 
@@ -1435,6 +1439,9 @@ it never runs an agent or checks out the task branch locally.
    to reserve the nearest free lot to that item. A Copilot courier
    carries the session from the issue or PR to that lot, where the R&D lab
    appears on arrival. Click the lab to chat. With motion off, placement is immediate.
+   Clicking a dependency opens a task with its Dependabot alert link,
+   ecosystem, current and latest reported versions, and severity in the
+   editable prompt and task details.
    Referencing a PR does not check out its branch.
 2. The lab shows the task state, including **reasoning** while GitHub reports
    `in_progress`. Click it to reopen the conversation. The dialog shows your

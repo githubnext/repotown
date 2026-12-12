@@ -13,7 +13,7 @@ const CSS = `
 .ccity-title span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ccity-chip,.ccity-pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .ccity-pill{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
-.ccity-stats{display:flex;flex-wrap:wrap;gap:5px}.ccity-chip{padding:5px 9px;border:1px solid var(--_cc-line);border-radius:999px;background:var(--_cc-panel);backdrop-filter:blur(10px);color:var(--_cc-muted)}.ccity-chip b{color:var(--_cc-fg);font-size:12px}
+.ccity-stats{display:flex;flex-wrap:wrap;gap:5px}.ccity-chip{flex-shrink:0;padding:5px 9px;border:1px solid var(--_cc-line);border-radius:999px;background:var(--_cc-panel);backdrop-filter:blur(10px);color:var(--_cc-muted)}.ccity-chip b{color:var(--_cc-fg);font-size:12px}
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
@@ -32,6 +32,8 @@ const CSS = `
 .ccity-details{width:min(520px,92vw);max-height:85dvh;margin:auto;padding:18px 24px 24px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;user-select:text;border:1px solid var(--_cc-line);border-radius:16px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 16px 64px #0006;font:14px/1.55 var(--sans,system-ui,sans-serif)}
 .ccity-details::backdrop{background:#01040980;backdrop-filter:blur(3px)}
 .ccity-chat{width:min(660px,94vw)}.ccity-chat-log{overflow:auto;max-height:42dvh;white-space:pre-wrap;overscroll-behavior:contain}
+.ccity-task-context{margin:0 0 14px;padding:10px 12px;border:1px solid var(--_cc-line);border-radius:8px;background:color-mix(in srgb,var(--_cc-accent) 8%,var(--_cc-bg));white-space:pre-wrap}
+.ccity-task-context[hidden]{display:none}.ccity-task-context p{margin:0 0 6px}.ccity-task-context a{font-weight:600;color:var(--_cc-accent)}
 .ccity-chat-log>div{margin:0 0 14px;padding:10px 14px}.ccity-chat-log>.ccity-chat-you{margin-left:12%;border-radius:16px 16px 3px 16px;background:color-mix(in srgb,var(--_cc-accent) 14%,var(--_cc-bg))}
 .ccity-chat textarea{resize:vertical}.ccity-chat small{color:var(--_cc-muted)}.ccity-chat form button{padding:6px 12px;color:inherit;border:1px solid var(--_cc-line)}
 .ccity-chat form button[type=submit]{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}.ccity-chat button:disabled{opacity:.55;cursor:not-allowed}.ccity-chat button[hidden]{display:none}
@@ -41,7 +43,7 @@ const CSS = `
 .ccity-details button .ccity-oct,.ccity-item-ref button .ccity-oct{margin:0;width:17px;height:17px}
 .ccity-details button.ccity-session{margin-top:16px;padding:6px 12px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-details h2{margin:8px 0 16px;font:600 22px/1.35 var(--sans,system-ui,sans-serif);letter-spacing:-.02em;color:inherit}
-.ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}.ccity-item-ref a{text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
+.ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}.ccity-item-ref a{color:var(--_cc-item-link);text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
 .ccity-details p{white-space:pre-wrap;margin:0 0 18px}
 .ccity-details dl{margin:0;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 16px}
 .ccity-details dt{color:var(--_cc-muted)}.ccity-details dd{margin:0;font-weight:500}
@@ -105,6 +107,7 @@ const CSS = `
 .ccity-nogl-msg{position:absolute;inset:40% 10px auto;text-align:center;color:var(--_cc-muted)}
 .ccity button.ccity-full{font-size:17px;line-height:1;padding:0 6px}
 .ccity-is{width:min(440px,calc(100% - 20px))}.ccity-is-about{margin:2px 0 0;color:var(--_cc-muted);overflow-wrap:anywhere}
+.ccity-is .ccity-item-ref{color:var(--_cc-muted)}.ccity-is .ccity-item-ref a{color:inherit;text-decoration:underline}
 .ccity-is-form{display:flex;flex-direction:column;gap:8px}.ccity-is-form label,.ccity-is-form h3{margin:4px 0 0;font-weight:600}.ccity-wf input.ccity-is-name{font-size:14px;min-height:36px}
 .ccity-is-chips{display:flex;flex-wrap:wrap;gap:6px}.ccity .ccity-is .ccity-is-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;min-height:28px}
 .ccity-is-state{display:flex;flex-direction:column;gap:8px}.ccity-is-state[hidden]{display:none}.ccity-is-dot{width:9px;height:9px;border-radius:50%;flex:none}.ccity-is-status{margin:0;color:var(--city-fail,light-dark(#d1242f,#f85149))}.ccity-is-status:empty{position:absolute}

@@ -9,13 +9,55 @@ function taskDialog(h, live, selected) {
   const send = h("button", { type: "submit" });
   const pull = h("button", { type: "button" }, "Create draft PR");
   const link = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer" }, "Open on GitHub \u2197");
+  const context = h("div", { class: "ccity-task-context", hidden: true });
   const form = h("form", { class: "ccity-is-form" }, prompt,
     h("small", {}, "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."),
     error, h("div", { class: "ccity-is-actions" }, link, pull, send));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": "Copilot cloud task" },
     h("div", { class: "ccity-details-bar" }, "R&D / Copilot cloud", status, close),
-    h("h2", {}, live.repo), log, form);
+    h("h2", {}, live.repo), context, log, form);
   let id, lot, source, timer, generation = 0, busy, last;
+
+  function showContext(item) {
+    if (item?.kind !== "dependency") {
+      context.replaceChildren();
+      context.hidden = true;
+      return;
+    }
+    const details = [
+      `${item.state === "alert" ? "Dependabot alert" : "Dependency"}: ${item.label}`,
+      item.number ? `Alert #${item.number}` : "",
+      item.ecosystem ? `Ecosystem: ${item.ecosystem}` : "",
+      item.version ? `Current version: ${item.version}` : "",
+      item.latest && item.latest !== item.version ? `Latest reported version: ${item.latest}` : "",
+      item.severity ? `Severity: ${item.severity}` : "",
+    ].filter(Boolean);
+    context.replaceChildren(
+      h("p", {}, details.join("\n")),
+      ...(item.url ? [h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer" }, "View Dependabot alert \u2197")] : []));
+    context.hidden = false;
+  }
+
+  function initialPrompt(item) {
+    if (item.kind === "dependency") {
+      const request = item.state === "alert" ? "Fix the Dependabot security alert"
+        : item.state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
+      const guidance = item.state === "alert"
+        ? "Use the alert's vulnerable-version range and patched-version guidance to choose a safe update, then run relevant tests."
+        : item.state === "outdated" ? "Update to a suitable reported version, then run relevant tests."
+          : "Check whether an update is needed; avoid changing the dependency if it is already current.";
+      return [
+      `${request} for ${item.label} in ${item.repo || live.repo}.`,
+      item.url ? `Dependabot details: ${item.url}` : item.number ? `Dependabot alert: #${item.number}` : "",
+      item.ecosystem ? `Package ecosystem: ${item.ecosystem}` : "",
+      item.version ? `Current version: ${item.version}` : "",
+      item.latest && item.latest !== item.version ? `Latest reported version: ${item.latest}` : "",
+      item.severity ? `Severity: ${item.severity}` : "",
+      guidance,
+      ].filter(Boolean).join("\n");
+    }
+    return `Work on ${item.kind === "issue" ? "issue" : "pull request"} ${item.repo || live.repo}#${item.number}.`;
+  }
 
   function render() {
     const lab = live.tasks.find(t => t.id === id);
@@ -89,7 +131,8 @@ function taskDialog(h, live, selected) {
     lot = at; id = existing; busy = false;
     source = item?.id;
     error.textContent = last = "";
-    prompt.value = item ? `Work on ${item.kind === "issue" ? "issue" : "pull request"} ${item.repo || live.repo}#${item.number}.` : "";
+    showContext(item);
+    prompt.value = item ? initialPrompt(item) : "";
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
