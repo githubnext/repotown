@@ -17,4 +17,8 @@ function elements(doc) {
   };
 }
 
-export { elements };
+function appleKeyboard(win) {
+  return /mac|iphone|ipad|ipod/i.test(win.navigator?.userAgentData?.platform || win.navigator?.platform || "");
+}
+
+export { appleKeyboard, elements };

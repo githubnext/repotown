@@ -45,6 +45,33 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Push-to-talk dictation
+
+Focus an editable text field in the town or repository picker. Hold the
+microphone button or use your keyboard:
+
+- **Mac:** Hold **Control (⌃) + Shift (⇧) + Space**. Use Control, not Command.
+- **Windows:** Hold **Ctrl + Shift + Space**.
+
+Wait for **Listening**, speak in English, then release to replace the selection
+or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
+the field or typing cancels the take. Dictation never submits the form.
+
+The first press checks this browser's IndexedDB. If models are missing,
+choose **Download** to get Whisper Base and Qwen2.5-0.5B Instruct from
+Hugging Face (about 700 MB to 1 GB depending on the device). **Cancel**
+leaves the microphone off and downloads nothing. Hold again after setup
+and allow microphone access. Clearing site data removes the cached models.
+The optional inference runtime (Transformers.js and ONNX Runtime) loads
+from jsDelivr. Audio and text are processed in a browser worker using
+WebGPU or WebAssembly, not sent to a transcription service.
+
+Dictation needs HTTPS or loopback, microphone permission and browser support
+for recording, popovers and IndexedDB. Hosts that forbid microphones, including
+the hosted sign-in server, do not enable it. The correction pass combines a
+base GitHub vocabulary with this checkout's `DICTATION.md`, embedded by
+`npm run build`. It never fetches instructions from the repository being viewed.
+
 ## Hosted GitHub App sign-in
 
 Hosted mode protects the simulation and its assets with a GitHub App OAuth

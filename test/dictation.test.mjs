@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { correction, messages } from "../src/engine/dictation/correct.js";
+import { cityTest } from "./city-browser.mjs";
+
+test("dictation bundles project vocabulary, keeps speech out of instructions and rejects replies", () => {
+  const vocabulary = readFileSync(new URL("../DICTATION.md", import.meta.url), "utf8").trim();
+  const worker = readFileSync(new URL("../public/engine/modules/dictation/worker.js", import.meta.url), "utf8");
+  assert.ok(worker.includes(JSON.stringify(vocabulary)));
+  const raw = "Open a git hub issue in repo town";
+  const [system, user] = messages(raw, vocabulary);
+  assert.match(system.content, /GitHub Copilot/);
+  assert.ok(system.content.endsWith(vocabulary) && !system.content.includes(raw));
+  assert.ok(user.content.includes(raw));
+  assert.equal(correction(raw, "Corrected transcript: Open a GitHub issue in RepoTown."), "Open a GitHub issue in RepoTown.");
+  for (const output of ["", "Yes, I can help!", "Sure, I'll open a GitHub issue in RepoTown.", "```js\nfoo()\n```", raw.repeat(3)]) {
+    assert.equal(correction(raw, output), raw);
+  }
+});
+
+cityTest("first push checks local storage only; cancelling preserves the draft and asks again", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const commands = [];
+    let microphones = 0;
+    navigator.mediaDevices.getUserMedia = async () => { microphones++; throw new Error("Unexpected microphone"); };
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (command) { commands.push(command); if (command === "check") post.call(this, command); };
+    town.viewer.newIssue();
+    const field = document.activeElement;
+    field.value = "Fix clock";
+    field.setSelectionRange(4, 9);
+    const initial = commands.length;
+    for (let i = 0; i < 2; i++) {
+      field.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", ctrlKey: true, shiftKey: true, bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " ", bubbles: true }));
+      for (let n = 0; n < 200 && !document.querySelector(".ccity-download[open]"); n++) await new Promise(r => setTimeout(r, 20));
+      const dialog = document.querySelector(".ccity-download[open]");
+      if (!dialog?.textContent.includes("1 GB")) throw Error("Missing download size");
+      dialog.querySelector("button").click();
+      await frames2();
+    }
+    return { initial, commands, microphones, focused: document.activeElement === field, value: field.value };
+  })()`);
+  assert.deepEqual(result, { initial: 0, commands: ["check", "check"], microphones: 0, focused: true, value: "Fix clock" });
+});
+
+cityTest("model files survive a new cache connection and preserve chunk boundaries", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const { modelCache } = await import("./engine/modules/dictation/cache.js");
+    const bytes = new Uint8Array(17 * 1024 * 1024);
+    bytes[0] = 11; bytes[bytes.length - 1] = 42;
+    const cache = await modelCache();
+    await cache.put("model", new Response(bytes));
+    const reopened = await modelCache();
+    const response = await reopened.match("model");
+    const result = new Uint8Array(await response.arrayBuffer());
+    return [[...await reopened.keys()], await reopened.match("other") === undefined, result.length, result[0], result.at(-1)];
+  })()`), [["model"], true, 17 * 1024 * 1024, 11, 42]);
+});
+
+cityTest("a confirmed download enables hold-to-talk, selection replacement and cancellation", async ({ evaluate, send }) => {
+  const { exceptionDetails } = await send("Runtime.evaluate", { userGesture: true, expression: `
+    window.context = new AudioContext();
+    window.oscillator = context.createOscillator();
+    oscillator.start();
+    window.streams = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      const dest = context.createMediaStreamDestination();
+      oscillator.connect(dest);
+      streams.push(dest.stream);
+      return dest.stream;
+    };
+    window.commands = [];
+    window.Worker = class {
+      constructor() { window.worker = this; }
+      postMessage(data) {
+        commands.push(typeof data === "string" ? data : data.length);
+        if (data === "check") this.reply({ cached: false });
+        if (data === "download") this.reply({ ready: true });
+      }
+      reply(data) { this.onmessage({ data }); }
+      terminate() { this.terminated = true; }
+    };
+    window.push = (type = "keydown", repeat = false) => document.activeElement.dispatchEvent(new KeyboardEvent(type,
+      { code: "Space", key: " ", ctrlKey: true, shiftKey: true, repeat, bubbles: true, cancelable: true }));
+    town.viewer.newIssue();
+    window.field = document.activeElement;
+    field.value = "Fix old now";
+    field.setSelectionRange(4, 7);
+    window.events = [];
+    for (const type of ["input", "change", "submit"]) field.form.addEventListener(type, () => events.push(type));
+    push();
+    document.querySelector(".ccity-download button:last-child").click();
+  ` });
+  assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
+  assert.deepEqual(await evaluate(`frames2().then(() => [commands, streams.length, document.activeElement === field])`), [["check", "download"], 0, true]);
+  const point = await evaluate(`(() => {
+    const rect = document.querySelector(".ccity-mic button").getBoundingClientRect();
+    return { x: rect.x + 14, y: rect.y + 14 };
+  })()`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
+  await evaluate(`new Promise(r => setTimeout(r, 650))`);
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 20, y: 20, button: "left", clickCount: 1 });
+  assert.deepEqual(await evaluate(`(async () => {
+    for (let i = 0; i < 100 && commands.length < 3; i++) await new Promise(r => setTimeout(r, 20));
+    if (commands.length !== 3 || !(commands[2] > 0)) throw Error("No recorded samples: " + document.querySelector(".ccity-mic").textContent);
+    worker.reply({ text: "GitHub" });
+    return [field.value, field.selectionStart, field.selectionEnd, events, streams[0].active];
+  })()`), ["Fix GitHub now", 10, 10, ["input", "change"], false]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const area = document.createElement("textarea");
+    town.viewer.el.append(area);
+    area.focus();
+    push(); push("keydown", true);
+    await frames2();
+    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    push("keyup");
+    const cancelled = [streams.length, streams.at(-1).active, area.value, commands.length];
+    // Granting permission after the key is released must never start a take.
+    let grant;
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+    push(); push("keyup");
+    const late = context.createMediaStreamDestination().stream;
+    grant(late);
+    await frames2();
+    const readonly = document.createElement("input");
+    readonly.readOnly = true;
+    town.viewer.el.append(readonly);
+    readonly.focus();
+    await context.close();
+    return [cancelled, late.active, !!document.querySelector(".ccity-mic")];
+  })()`), [[2, false, "", 3], false, false]);
+});
