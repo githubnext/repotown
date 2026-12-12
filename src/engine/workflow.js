@@ -163,7 +163,8 @@ function toState(model) {
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
     else if (e.kind === "queue") out.queues.push({ id: e.id, name: e.label, ...pick(e, ["agent"]), items: e.items.map(item => ({ ...item })) });
-    else if (e.kind === "dependency") out.dependencies.push({ id: e.id, name: e.label, state: e.state, ...pick(e, ["ecosystem", "version", "latest", "severity"]), ...base });
+    else if (e.kind === "dependency") out.dependencies.push({ id: e.id, name: e.label, state: e.state,
+      ...pick(e, ["ecosystem", "upstream", "upstreamOwnerId", "version", "latest", "severity"]), ...base });
   }
   for (const p of model.people) out.people.push({ id: p.id, avatar: p.avatar, label: p.label, visits: [...p.visits], ...(p.script ? { script: p.script } : {}) });
   return out;
@@ -622,7 +623,7 @@ function createRunner(host) {
     host.emit("pull:repaired", { id: pull.id, health, by });
     return true;
   }
-  /** A developer updates an outdated or alerting dependency to its latest release: its tower is repaired and its sparks stop. */
+  /** A developer updates an outdated or alerting dependency to its latest release. */
   function upgrade(id, by = "") {
     const dep = host.model.byId.get(String(id));
     if (dep?.kind !== "dependency") fail(`upgrade: unknown dependency ${id}`);

@@ -4,6 +4,11 @@
 import { isPages } from "./deployments.js";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+// A github.com login: 1-39 letters, digits or single inner hyphens.
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const avatarURL = owner => typeof owner === "number"
+  ? `https://avatars.githubusercontent.com/u/${owner}?s=96&v=4`
+  : `https://avatars.githubusercontent.com/${owner}?s=96`;
 const validReleaseTag = tag => typeof tag === "string" && tag.length > 0 && tag.length <= 1024 && !/[\s\p{Surrogate}]|^\.{1,2}$/u.test(tag);
 const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot)\/(\d+))?\/?(?:[?#].*)?$/i;
 const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"] };
@@ -86,4 +91,4 @@ function linkOf(model, e) {
   return { url: base, text: repo, title: repo, exact: false };
 }
 
-export { REPO, validReleaseTag, parseRef, resolveRef, urlOf, refOf, linkOf };
+export { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, parseRef, resolveRef, urlOf, refOf, linkOf };

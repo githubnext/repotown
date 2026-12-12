@@ -1,6 +1,6 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
-import { REPO, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
+import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
@@ -55,11 +55,8 @@ function stack(entities, byId) {
   }
 }
 
-/**
- * Strings each ecosystem's dependencies on one power line, in source order: sets dependency.line to
- * { prev, next } (the neighbouring towers' ids, "" at the ends of the line).
- */
-function wire(entities) {
+/** Keep the previous and next dependency ids within each ecosystem in source order. */
+function linkDependencies(entities) {
   const last = new Map();
   for (const e of entities) {
     if (e.kind !== "dependency") continue;
@@ -182,12 +179,19 @@ function normalize(input) {
   });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;
+    const label = text(o.name, `${where} name`) || id, ecosystem = text(o.ecosystem, `${where} ecosystem`, 40);
+    // repo belongs to the consumer's alert. Only Actions package names directly name a GitHub repository.
+    const candidate = o.upstream ?? (/^(?:actions|github[-_]actions)$/i.test(ecosystem) ? label : "");
+    const upstream = typeof candidate === "string" && REPO.test(candidate) && GITHUB_LOGIN.test(candidate.split("/")[0]) ? candidate : "";
+    if (o.upstream != null && !upstream) fail(`${where}: upstream must look like owner/name`);
+    const upstreamOwnerId = o.upstreamOwnerId ?? 0;
+    if (o.upstreamOwnerId != null && (!Number.isSafeInteger(upstreamOwnerId) || upstreamOwnerId < 1)) fail(`${where}: upstreamOwnerId must be a positive integer`);
+    const owner = upstreamOwnerId || upstream.split("/")[0];
     const version = text(o.version, `${where} version`, 40), latest = text(o.latest, `${where} latest`, 40), gh = github(o, where);
     const severity = o.severity == null ? "" : oneOf(o.severity, SEVERITIES, `${where} severity`);
-    // Without a state, a Dependabot alert (a severity or an alert number) throws sparks; a newer release breaks the tower down.
     const state = o.state != null ? oneOf(o.state, STATES.dependency, `${where} state`)
       : severity || gh.number ? "alert" : latest && latest !== version ? "outdated" : "healthy";
-    add({ id, kind: "dependency", label: text(o.name, `${where} name`) || id, state, ecosystem: text(o.ecosystem, `${where} ecosystem`, 40),
+    add({ id, kind: "dependency", label, state, ecosystem, upstream, upstreamOwnerId, ownerAvatar: owner ? avatarURL(owner) : "",
       version, latest, severity, url: link(o.url, `${where} url`), ...gh });
   });
   // Repo memory: one data center per branch, declared in memories[] (with its files) or implied by an agent whose
@@ -264,7 +268,7 @@ function normalize(input) {
     }
   }
   stack(entities, byId);
-  wire(entities);
+  linkDependencies(entities);
   for (const p of people) p.visits = p.visits.map(v => ref(v, ["hall", ...KINDS, "feature", "release"], `person ${p.id} visits`));
   list("flows").forEach((o, i) => {
     if (!o || typeof o !== "object") fail(`flows[${i}] must be an object`);

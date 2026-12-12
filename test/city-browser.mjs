@@ -19,6 +19,8 @@ export function cityTest(name, run) {
       return result.value;
     };
     await send("Page.enable");
+    await send("Network.enable");
+    await send("Network.setBlockedURLs", { urls: ["https://avatars.githubusercontent.com/*"] });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.errors=[];addEventListener("error",e=>errors.push(e.message));addEventListener("unhandledrejection",e=>errors.push(String(e.reason)));` });
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
