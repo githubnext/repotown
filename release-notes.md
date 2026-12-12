@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.0.3
+
 Active towns now run continuously, including with reduced motion and while
 menus are open. Remove calls to `viewer.pause()` and `viewer.isPaused()`,
 the `paused` and `onPause` options, and reads of `paused` in diagnostics.
