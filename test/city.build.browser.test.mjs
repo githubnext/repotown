@@ -106,7 +106,8 @@ cityTest("the release label appears only while hovering over its boat", async ({
     box.style.cssText = "position:fixed;inset:0;width:900px;height:600px;z-index:10";
     document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/harbor", releases: [{ id: "ship", tag: "v1.0.0" }] },
-      { id: "release-hover", paused: true, sound: false });
+      // The minimap HUD covers the river in a 900 × 600 viewer; this test hovers the boat in the scene.
+      { id: "release-hover", paused: true, sound: false, minimap: false });
     await frames2();
     const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect();
     const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), texts = [], fillText = ctx.fillText.bind(ctx);
