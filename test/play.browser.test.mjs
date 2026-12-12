@@ -471,6 +471,23 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   })()`), [false, true, true, ["issue", "agent", "task"]]);
 });
 
+cityTest("menu theme icons switch palettes and carry the choice to levels and Creative", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector(".version").click();
+    const menu = document.querySelector("#menu");
+    const choices = [...menu.querySelectorAll("#theme input[type=radio]")];
+    choices.find(input => input.checked).focus();
+    return [!!menu.querySelector("select, #open-settings"), choices.map(input => input.getAttribute("aria-label")),
+      menu.querySelectorAll("#theme svg").length, document.activeElement.value];
+  })()`), [false, ["Night shift", "Daylight", "Dark dimmed", "High contrast"], 4, "night"]);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  const selection = `(() => [document.querySelector("#theme :checked").value, document.documentElement.dataset.scheme,
+    document.querySelector("#levels a").search, document.querySelector("#creative").search])()`;
+  assert.deepEqual(await evaluate(selection), ["daylight", "light", "?level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
+  await evaluate(`document.querySelector('#theme input[value="night"]').click()`);
+  assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
+});
+
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
   const state = `(() => {
     const d = document.querySelector("#settings"), s = town.viewer.sound;
@@ -488,8 +505,7 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
   await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
   await navigate("?creative");
-  await evaluate(`document.querySelector("main footer .version").click()`);
-  await evaluate(`document.querySelector("#menu[open] #open-settings").click()`);
+  await evaluate(`document.querySelector('button.settings').click()`);
   assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
   assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
 });

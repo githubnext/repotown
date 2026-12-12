@@ -31,7 +31,9 @@ turn any feature on or off, then choose **Apply features**. Applying restarts
 the town; the switches are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
-or enter Creative. The town keeps running while the menu is open.
+or enter Creative. Choose a theme with the moon (Night shift), sun
+(Daylight), cloud (Dark dimmed) or split circle (High contrast).
+The town keeps running while the menu is open.
 Reduced motion skips effects like camera transitions and pulsing lights
 without changing how long agents take to finish their work.
 The button shows the release version or short
@@ -215,7 +217,8 @@ grant additional tools or permissions.
 
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
-with levels, theme and sound settings. Direct scenario links still work.
+with levels and theme icons. Use the toolbar gear for sound settings.
+Direct scenario links still work.
 
 Each level uses a small, simulated `octo/poem-generator` town. Use the
 level button for the next action or interact with the relevant lot or building.

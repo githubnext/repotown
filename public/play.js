@@ -12,7 +12,7 @@ window.citySim = citySim;
 (() => {
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
-  const theme = /** @type {HTMLSelectElement} */ (document.querySelector("#theme"));
+  const themes = menu.querySelector("#theme");
   const sample = {
     name: "sample/playtest",
     issues: [{ id: "bug", number: 1, title: "Fix the station clock", state: "open" }],
@@ -69,9 +69,9 @@ window.citySim = citySim;
     showSettings();
     settings.showModal();
   }
-  document.querySelector("#open-settings").addEventListener("click", openSettings);
   const revision = RepoTown.commit || RepoTown.release?.tag;
   const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
+  source.prepend(octiconSvg(document, OCTICONS.code, "currentColor"));
   source.href = `https://github.com/githubnext/repotown${revision ? `/commit/${revision}` : ""}`;
   source.target = "_blank";
   source.rel = "noopener noreferrer";
@@ -202,15 +202,29 @@ window.citySim = citySim;
         location.search = query.toString();
       };
     }
-    for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
-    const palette = params.get("theme");
-    if (Object.hasOwn(citySim.skins, palette)) theme.value = palette;
-    theme.onchange = () => { citySim.skin(theme.value); showLevels(); };
-    citySim.skin(theme.value);
+    const themeIcons = {
+      night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
+      contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
+    };
+    const requested = params.get("theme");
+    let theme = Object.hasOwn(citySim.skins, requested) ? requested : "night";
+    for (const [name, palette] of Object.entries(citySim.skins)) {
+      const label = document.createElement("label"), input = document.createElement("input");
+      label.title = palette.title;
+      input.type = "radio";
+      input.name = "theme";
+      input.value = name;
+      input.checked = name === theme;
+      input.setAttribute("aria-label", palette.title);
+      input.onchange = () => { theme = name; citySim.skin(theme); showLevels(); };
+      label.append(input, octiconSvg(document, themeIcons[name], "currentColor"));
+      themes.append(label);
+    }
+    citySim.skin(theme);
     /** @type {HTMLButtonElement} */
     let goal;
     function showLevels() {
-      document.getElementById("creative").setAttribute("href", theme.selectedIndex > 0 ? `?creative&theme=${encodeURIComponent(theme.value)}` : "?creative");
+      document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -219,7 +233,7 @@ window.citySim = citySim;
         else if (blockedBy) row.setAttribute("aria-disabled", "true");
         else {
           const query = new URLSearchParams({ level: level.id });
-          if (theme.selectedIndex > 0) query.set("theme", theme.value);
+          if (theme !== "night") query.set("theme", theme);
           row.setAttribute("href", `?${query}`);
         }
         const progress = `${level.count}/${level.metric.target}`;
