@@ -8,6 +8,16 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+### Building from source
+
+Git checkouts and source archives no longer include `engine/city.js`.
+Use `npm start` or run `node scripts/build.mjs` before `node serve.mjs`
+or direct tests. Engine modules moved to `src/engine/`, tests to `test/`,
+the history CLI to `src/server/history.mjs` and diagnostics to
+`scripts/diagnose.mjs`. Serve `public/` as the web root, including
+`public/engine/city.js` and `public/examples/`. Runtime release archives
+include the built script and need no install or build.
+
 ### Hosted authentication
 
 Add opt-in `--hosted --hosted-url https://town.example` for a simulation

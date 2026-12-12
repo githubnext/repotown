@@ -7,16 +7,17 @@ requests without touching GitHub.
 
 ## Play
 
-From the repository root or an unpacked release, with Node.js 22.12+:
+Use Node.js 22.12+. From a **source checkout**, `npm start` builds the
+browser bundle and starts the server. No `npm install` is needed.
 
-```sh
-node serve.mjs
-```
+From an **unpacked [runtime release](https://github.com/githubnext/repotown/releases)**,
+run `node serve.mjs`. Download `repotown-runtime-<tag>.tar.gz`, not the
+automatically generated source archive.
 
 Open **http://127.0.0.1:4329/** in a WebGL browser. No package installation,
-build, account or network connection is required for local play. Use `--port 0`
-to pick an available port. The browser bundle, sprites, synthesized audio,
-worker and server all ship here.
+account or network connection is required for local play. Use `--port 0`
+to pick an available port. For the direct `node serve.mjs` commands below,
+run `npm run build` first if working from source.
 
 Drag to pan, scroll to zoom, and select a building or an empty lot. Press
 **B** to build, **I** to file an issue, **P** to pause, **M** for sound,
@@ -43,13 +44,14 @@ desktop browser. See [Shared multiplayer](city.md#shared-multiplayer).
 presenter URL, click the joined count and share only the join QR or code.
 Phones can join as `mona` or `ducky` without GitHub access. See [Rooms](room.md).
 
-To embed the game, load `engine/city.js` in a page with a sized container.
+To embed the game, serve `public/` as the web root and load `engine/city.js`
+in a page with a sized container.
 If the host already has a room, pass it directly:
 
 ```js
 const game = RepoTown.mount(container, {
   data: RepoTown.emptyCity(),
-  room: window.CracktroRoom,
+  room: window.RepoTownRoom,
 });
 // When the host removes the game:
 game.destroy(); // releases the game channel, not the room
@@ -67,6 +69,23 @@ and the [authentication specification](hosted-auth-spec.md).
 
 See the [engine manual](city.md) for game authoring, history and live modes,
 and [contributing](CONTRIBUTING.md) for source builds, tests and releases.
+
+## Agent skill
+
+The [RepoTown skill](https://github.com/githubnext/repotown/blob/main/skills/repotown/SKILL.md)
+guides coding agents through downloading and verifying the latest runtime release,
+embedding the game, and developing from source. The skill contains no game
+code. Install it from the target project:
+
+```sh
+gh skills install githubnext/repotown repotown
+```
+
+GitHub CLI prefers the latest release. If it predates the skill, use
+`--pin <commit-sha>` with a commit containing the skill, or install directly
+from a local checkout with `gh skills install /path/to/repotown repotown --from-local`.
+
+## Credits
 
 RepoTown started from the MIT-licensed City engine in
 [githubnext/cracktro](https://github.com/githubnext/cracktro/tree/96048f87f2f3be1d0ea5dd39d6ae5b8c26d4cdcb/skills/cracktro).

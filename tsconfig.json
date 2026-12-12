@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "/.repotown/room/api/transport.js": ["./src/engine/net/transport.js"]
+    },
+    "types": ["node"]
+  },
+  "include": ["src/**/*", "scripts/*.mjs", "serve.mjs", "public/**/*.js", ".github/scripts/*.mjs"],
+  "exclude": ["public/engine/city.js", "**/*.test.mjs"]
+}

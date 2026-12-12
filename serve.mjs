@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-import { isMain } from "./is-main.mjs";
+import { isMain } from "./src/is-main.mjs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
-import { readFile, realpath } from "node:fs/promises";
+import { access, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ghLookup } from "./room/github.mjs";
-import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "./room/server.mjs";
-import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./city/real.mjs";
-import { MULTIPLAYER_META, startMultiplayer } from "./city/multiplayer.mjs";
-import { resolveRepo } from "./city/repo.mjs";
-import createDebug from "./debug.mjs";
-import { createHostedAuth } from "./hosted.mjs";
+import { ghLookup } from "./src/room/github.mjs";
+import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "./src/room/server.mjs";
+import { CITY_PREFIX, createRealCity, ghAwCompiler } from "./src/server/real.mjs";
+import { MULTIPLAYER_META, startMultiplayer } from "./src/server/multiplayer.mjs";
+import { resolveRepo } from "./src/server/repo.mjs";
+import createDebug from "./src/debug.mjs";
+import { createHostedAuth } from "./src/hosted.mjs";
 
 const log = createDebug("repotown:serve");
 
@@ -59,7 +59,7 @@ For real mode (single player, not with --room): poll GitHub with gh.
 export const PUBLIC_FILES = Object.freeze([
   "index.html", "play.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg",
-  "city/examples/index.js", "city/examples/game.js", "city/examples/history.json",
+  "examples/index.js", "examples/game.js", "examples/history.json",
 ]);
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
@@ -130,17 +130,30 @@ export function parseCLI(args) {
   return tasks ? { ...options, room, city: { ...city, tasks: true } } : room ? { ...options, room } : city ? { ...options, city } : options;
 }
 
-// With `room` (options for room/server.mjs startRoom, with `cert`/`key` as PEM file paths that are read here once),
+// With `room` (options for src/room/server.mjs startRoom, with `cert`/`key` as PEM file paths that are read here once),
 // also starts the participant listener and serves the presenter
 // room API under /.repotown/room/api/ on this loopback server; the result then includes `room` and `presenter`.
-// With `city` ({ mode: "read" | "write", repo, interval, run }, see city/real.mjs createRealCity), polls the repository
+// With `city` ({ mode: "read" | "write", repo, interval, run }, see src/server/real.mjs createRealCity), polls the repository
 // (default: the one checked out in cwd) with gh and serves the for-real city API under /.repotown/city/api/; the result
 // then includes `city` and `cityUrl`, the preview URL carrying the city token. Only the separate presenter task mode
 // combines a read-only repository view with `room`, using the presenter URL instead.
-// With `multiplayer` (options for city/multiplayer.mjs startMultiplayer, with `data` as a JSON file path read here once),
+// With `multiplayer` (options for src/server/multiplayer.mjs startMultiplayer, with `data` as a JSON file path read here once),
 // also hosts one shared simulation on a second listener; the result then includes `multiplayer` and `play`, the loopback
 // URL carrying the join token. It cannot be combined with `room` or `city`.
+/**
+ * @param {{cwd?: string, port?: number, env?: NodeJS.ProcessEnv,
+ *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
+ *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
+ *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
+ */
 export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, env: environment = process.env } = {}) {
+  const root = await realpath(fileURLToPath(new URL("./public/", import.meta.url)));
+  try {
+    await access(resolve(root, "engine/city.js"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    throw new Error("Missing public/engine/city.js. Run npm run build from the source checkout or unpack a runtime release.", { cause: error });
+  }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
   if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
@@ -169,7 +182,6 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
     ...(live ? { token: live.room.hostToken } : {}) });
   let real = cityOptions && !roomOptions ? connectCity() : null;
-  const root = await realpath(fileURLToPath(new URL(".", import.meta.url)));
 
   // Serves an allowlisted file; throws a failure for anything else. `meta` is injected into the page's <head>.
   async function files(req, res, meta, account) {
@@ -259,7 +271,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       resolve();
     });
   });
-  const bound = server.address().port;
+  const bound = /** @type {import("node:net").AddressInfo} */ (server.address()).port;
   hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
   const url = hosted ? `${hosted.origin}/` : `http://127.0.0.1:${bound}/`;
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
@@ -273,7 +285,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     const close = server.close.bind(server);
     server.close = callback => { real.close(); server.closeAllConnections(); return close(callback); };
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
-    // Like the presenter token, the city token rides in the fragment; engine/city/real.js removes it on load.
+    // Like the presenter token, the city token rides in the fragment; src/engine/real.js removes it on load.
     return { server, url, root, city: real, cityUrl: `${url}#city=${real.token}` };
   }
   if (sharedOptions) {
@@ -308,7 +320,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     // The room server never touches the file system, so the TLS key pair and the anonymous mascots are loaded here.
     const tls = cert ? { cert: await readFile(resolve(cwd, cert)), key: await readFile(resolve(cwd, key)) } : null;
     const mascots = Object.fromEntries(await Promise.all(ANONYMOUS.map(async name =>
-      [name, await readFile(new URL(`./engine/assets/avatars/${name}.jpg`, import.meta.url))])));
+      [name, await readFile(resolve(root, `engine/assets/avatars/${name}.jpg`))])));
     live = await startRoom({ lookup: ghLookup(), mascots, ...rest, tls });
     if (cityOptions?.tasks) {
       real = connectCity();
@@ -338,7 +350,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
 if (isMain(import.meta.url)) {
   try {
     const options = parseCLI(process.argv.slice(2));
-    if (options.help) console.log(HELP);
+    if ("help" in options) console.log(HELP);
     else {
       const { server, url, root, room, presenter, city, cityUrl, multiplayer, play } = await startPreview(options);
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);

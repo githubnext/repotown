@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runtimeRelease, stampRuntime } from "../../release.mjs";
+import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
 import { PUBLIC_FILES } from "../../serve.mjs";
 import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES } from "./runtime-bundle.mjs";
 
@@ -25,7 +25,7 @@ test("Pages stages only public game files and the license in a fresh directory",
   stage();
   assert.deepEqual(walk(site), [...PUBLIC_FILES, "LICENSE"].sort());
   for (const file of PUBLIC_FILES) {
-    assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../${file}`, import.meta.url)), file);
+    assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../public/${file}`, import.meta.url)), file);
   }
   assert.throws(stage, /EEXIST/);
 });
@@ -38,19 +38,19 @@ test("the released game runs from its archive, matching sources and the manifest
 
   const expected = [...RUNTIME_FILES.map(([path]) => path), MANIFEST].sort();
   assert.deepEqual(walk(dir), expected);
-  for (const path of ["index.html", "play.js", "engine/city.js", "engine/room.js", "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "LICENSE"]) {
+  for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js", "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "LICENSE"]) {
     assert.ok(expected.includes(path), path);
   }
 
-  assert.equal(runtimeRelease(readFileSync(RUNTIME_FILES.find(([path]) => path === "engine/city.js")[1], "utf8")), null);
-  assert.deepEqual(runtimeRelease(readFileSync(join(dir, "engine/city.js"), "utf8")), { repo: "githubnext/repotown", tag: "v1.2.3" });
+  assert.equal(runtimeRelease(readFileSync(new URL("../../public/engine/city.js", import.meta.url), "utf8")), null);
+  assert.deepEqual(runtimeRelease(readFileSync(join(dir, "public/engine/city.js"), "utf8")), { repo: "githubnext/repotown", tag: "v1.2.3" });
 
   const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), "utf8"));
   assert.equal(manifest.version, "1.2.3");
   assert.deepEqual(manifest.files.map(file => file.path), RUNTIME_FILES.map(([path]) => path));
   for (const [path, source] of RUNTIME_FILES) {
     const data = readFileSync(join(dir, path));
-    const expected = path === "engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), "v1.2.3")) : readFileSync(source);
+    const expected = path === "public/engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), "v1.2.3")) : readFileSync(source);
     assert.deepEqual(data, expected, path);
     assert.deepEqual(manifest.files.find(file => file.path === path), { path, size: data.length, sha256: sha256(data) });
   }
@@ -58,6 +58,9 @@ test("the released game runs from its archive, matching sources and the manifest
   const { server, url, room } = await startPreview({ cwd: dir, port: 0, room: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   assert.match(await (await fetch(url)).text(), /src="engine\/city\.js"/);
+  const script = await fetch(new URL("engine/city.js", url));
+  assert.deepEqual(runtimeRelease(await script.text()), { repo: "githubnext/repotown", tag: "v1.2.3" });
+  assert.equal((await fetch(new URL("src/engine/index.js", url))).status, 404);
   assert.equal((await fetch(room.join)).status, 200);
 });
 

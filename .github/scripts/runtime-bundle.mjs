@@ -4,19 +4,18 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { RELEASE_TAG, stampRuntime } from "../../release.mjs";
+import { RELEASE_TAG, stampRuntime } from "../../scripts/release.mjs";
 import { PUBLIC_FILES } from "../../serve.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 // The server uses CommonJS engine modules directly, not just the browser bundle.
 export const RUNTIME_FILES = [
-  ...PUBLIC_FILES,
-  ...readdirSync(join(ROOT, "engine/city"), { recursive: true })
-    .filter(file => file.endsWith(".js")).map(file => `engine/city/${file.replaceAll("\\", "/")}`),
-  "serve.mjs", "hosted.mjs", "is-main.mjs", "debug.mjs", "city/multiplayer.mjs", "city/real.mjs", "city/repo.mjs", "city/tasks.mjs", "city/history.mjs",
-  "room/github.mjs", "room/qr.mjs", "room/server.mjs", "room/socket.mjs", "room/phone/page.mjs",
-  "LICENSE", "README.md", "city.md", "room.md", "hosted-auth-spec.md", "engine/city.proto", "release-notes.md",
+  ...PUBLIC_FILES.map(file => `public/${file}`),
+  ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+    .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
+  "serve.mjs",
+  "LICENSE", "README.md", "city.md", "room.md", "hosted-auth-spec.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);
 
 export const MANIFEST = "manifest.json";
@@ -56,7 +55,7 @@ export function tar(entries, mtime = 0) {
 
 export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
   if (!RELEASE_TAG.test(tag)) throw new Error(`Expected a vMAJOR.MINOR.PATCH tag, got "${tag}"`);
-  const files = RUNTIME_FILES.map(([path, source]) => [path, path === "engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), tag)) : readFileSync(source)]);
+  const files = RUNTIME_FILES.map(([path, source]) => [path, path === "public/engine/city.js" ? Buffer.from(stampRuntime(readFileSync(source, "utf8"), tag)) : readFileSync(source)]);
   const manifest = {
     name: "repotown-runtime",
     version: tag.slice(1),

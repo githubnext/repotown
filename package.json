@@ -1,0 +1,24 @@
+{
+  "name": "repotown",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prestart": "npm run build",
+    "start": "node serve.mjs",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs .github/scripts/*.test.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.2",
+    "@types/node": "22.19.11",
+    "eslint": "9.39.2",
+    "globals": "17.3.0",
+    "typescript": "5.9.3"
+  }
+}

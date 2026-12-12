@@ -1,2 +1,1 @@
 .github/workflows/*.lock.yml linguist-generated=true
-engine/city.js linguist-generated=true
