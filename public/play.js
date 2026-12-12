@@ -13,6 +13,25 @@ window.citySim = citySim;
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const theme = /** @type {HTMLSelectElement} */ (document.querySelector("#theme"));
+  class MissingLevelError extends Error {}
+  let startupError;
+  button.addEventListener("click", () => {
+    try {
+      const viewer = window.town?.viewer;
+      const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
+      output.setAttribute("role", "status");
+      output.textContent = JSON.stringify({
+        state: viewer ? query("state") : null,
+        events: viewer ? query("events") : { total: 0, items: [] },
+        errors: viewer ? query("errors") : { total: 1, items: [{ phase: "startup", message: startupError.message }] },
+        entities: viewer ? query("entities") : { total: 0, items: [] },
+      }, null, 2);
+    } catch (error) {
+      output.setAttribute("role", "alert");
+      output.textContent = `City trace could not be captured: ${error.message}`;
+      console.error(error);
+    }
+  });
   const sample = {
     name: "sample/playtest",
     issues: [{ id: "bug", number: 1, title: "Fix the station clock", state: "open" }],
@@ -77,9 +96,33 @@ window.citySim = citySim;
   source.rel = "noopener noreferrer";
   if (revision) source.title = `Open RepoTown commit ${revision} on GitHub`;
   function failed(error) {
+    startupError = error;
+    const missing = error instanceof MissingLevelError;
+    const failure = document.getElementById("startup-error");
+    failure.hidden = false;
+    failure.querySelector(".error-map span").textContent = missing ? "404" : "!";
+    failure.querySelector(".error-code").textContent = missing ? "404 / LEVEL NOT FOUND" : "CITY UNAVAILABLE";
+    const heading = failure.querySelector("h1");
+    heading.textContent = missing ? "This level is off the map." : "This town couldn't open.";
+    failure.querySelector(".error-description").textContent = missing ?
+      "That level may have moved, or the link took a wrong turn. Choose a level to get back into town." :
+      "Something stopped the city from starting. Try another level, or explore a fresh town in Creative mode.";
+    failure.querySelector("pre").textContent = error.message;
+    for (const link of failure.querySelectorAll("a")) {
+      const query = new URLSearchParams(link.getAttribute("href"));
+      if (theme.selectedIndex > 0) query.set("theme", theme.value);
+      link.setAttribute("href", `?${query}`);
+    }
+    const main = document.querySelector("main");
+    main.inert = false;
+    main.classList.add("failed");
+    main.replaceChildren(failure);
+    if (menu.open) menu.close();
+    document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
+    heading.focus();
     trace.hidden = false;
-    output.setAttribute("role", "alert");
-    output.textContent = `City could not start: ${error.message}`;
+    button.disabled = false;
+    output.textContent = "";
     console.error(error);
   }
   function localKey(name) {
@@ -110,8 +153,12 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const clover = localKey("clover"), modelsKey = localKey("models");
+    for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
     const params = new URLSearchParams(location.search);
+    const palette = params.get("theme");
+    if (Object.hasOwn(citySim.skins, palette)) theme.value = palette;
+    citySim.skin(theme.value);
+    const clover = localKey("clover"), modelsKey = localKey("models");
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
@@ -148,7 +195,7 @@ window.citySim = citySim;
       const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");
       if (id !== null && !freePlay) {
         const level = campaign.find(level => level.id === id);
-        if (!level) throw new Error(`Unknown level: ${id}`);
+        if (!level) throw new MissingLevelError(`Unknown level: ${id}`);
         if (!level.blockedBy) {
           active = level;
           return {
@@ -166,11 +213,7 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
-    for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
-    const palette = params.get("theme");
-    if (Object.hasOwn(citySim.skins, palette)) theme.value = palette;
     theme.onchange = () => { citySim.skin(theme.value); showLevels(); };
-    citySim.skin(theme.value);
     /** @type {HTMLButtonElement} */
     let goal;
     function showLevels() {
@@ -343,12 +386,6 @@ window.citySim = citySim;
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();
-    button.addEventListener("click", () => {
-      const query = what => RepoTown.query(window.town.viewer.debugId, { what, limit: 12 });
-      output.textContent = JSON.stringify({
-        state: query("state"), events: query("events"), errors: query("errors"), entities: query("entities"),
-      }, null, 2);
-    });
   } catch (error) {
     failed(error);
   }
