@@ -2,6 +2,48 @@ import assert from "node:assert/strict";
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("crafting tables and the issue permit are flat and themed in a narrow embed", async ({ evaluate }) => {
+  const styles = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:304px;height:340px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/style", agents: [{ id: "a", engine: "copilot" }], issues: [{ id: "i", title: "Fix it" }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("a");
+      const dialog = box.querySelector('[data-table="agent"]'), css = selector => getComputedStyle(dialog.querySelector(selector));
+      const active = () => css('[aria-selected=true]');
+      const selects = () => active().borderBottomColor !== css('[aria-selected=false]').borderBottomColor;
+      const flat = style => style.borderTopWidth === "1px" && !style.boxShadow.includes("inset");
+      const out = { flat: flat(getComputedStyle(dialog)) && flat(css('.ccity-wf-slot')) && flat(css('textarea')),
+        tab: selects(), dark: getComputedStyle(dialog).colorScheme };
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+      const rail = dialog.querySelector('[role="tablist"]'), lastTab = dialog.querySelector('[data-tab="md"]');
+      out.keyboard = document.activeElement === lastTab && lastTab.getAttribute("aria-selected") === "true" && rail.scrollLeft > 0;
+      dialog.querySelector('[data-tab="network"]').click();
+      out.fits = dialog.scrollWidth === dialog.clientWidth;
+      const last = [...dialog.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-inv]')].at(-1);
+      last.scrollIntoView({ block: "end", inline: "nearest" });
+      last.focus({ preventScroll: true });
+      const tip = dialog.querySelector('[role="tooltip"]'), view = dialog.getBoundingClientRect(), bounds = tip.getBoundingClientRect();
+      out.tooltip = !tip.hidden && bounds.left >= view.left && bounds.right <= view.right && bounds.top >= view.top && bounds.bottom <= view.bottom;
+      citySim.skin("daylight");
+      await frames2();
+      out.light = getComputedStyle(dialog).colorScheme;
+      v.editIssue("i");
+      const permit = box.querySelector(".ccity-is"), title = permit.querySelector("input"), save = permit.querySelector("button[type=submit]");
+      const field = getComputedStyle(title), primary = getComputedStyle(save);
+      out.issue = flat(getComputedStyle(permit)) && flat(field) && document.activeElement === title && field.outlineStyle === "solid";
+      out.primary = primary.backgroundColor !== getComputedStyle(permit.querySelector('.ccity-is-chip')).backgroundColor;
+      return out;
+    } finally {
+      v.destroy();
+      box.remove();
+      citySim.skin("night");
+    }
+  })()`);
+  assert.deepEqual(styles, { flat: true, tab: true, dark: "dark", keyboard: true, fits: true, tooltip: true, light: "light", issue: true, primary: true });
+});
+
 cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {
   // A server in a Web Worker: one client's replica drives a viewer, another client's transaction reaches it.
   const networked = await evaluate(`(async () => {

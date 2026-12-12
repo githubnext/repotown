@@ -643,9 +643,9 @@ the day and the Value, and connected clients mirror the server's economy as
 ### Crafting table
 
 Clicking an agent factory (or pressing `Enter` on it in the building list, or
-building a new one on an [empty lot](#filing-issues)) opens its crafting table: a centered
-dialog with one tab per part of the gh-aw workflow, in the manner of
-Minecraft's crafting table.
+building a new one on an [empty lot](#filing-issues)) opens its crafting table:
+a GitHub-style dialog with underlined tabs and flat slots. Each tab edits a
+part of the gh-aw workflow using Minecraft-style block interactions.
 
 | Tab | Grid | gh-aw |
 | --- | --- | --- |
@@ -679,10 +679,11 @@ exports. The interactions follow Minecraft:
   between slots, `Enter` picks up or places a block and `Shift+Enter`
   quick-moves it.
 
-The tab badges count each tab's blocks. Empty guardrail fields use the game's
-defaults and are hidden when the economy is off, and invalid settings show a
-note instead of changing the workflow. The status shows today's spend and
-whether the factory is stalled or broken. The result slot runs the workflow.
+The tab badges count each tab's blocks, and the tab bar scrolls horizontally
+when space is tight. Empty guardrail fields use the game's defaults and are
+hidden when the economy is off, and invalid settings show a note instead of
+changing the workflow. The status shows today's spend and whether the factory
+is stalled or broken. The result slot runs the workflow.
 
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
@@ -745,7 +746,8 @@ Players build the way a city builder places a zone:
    menu offers **Issue** (**Issue about <name>** when a building is selected)
    and **Agentic workflow**. Arrow keys move through it and `Escape` closes it.
    An agentic workflow is built on the lot and its crafting table opens.
-3. For an issue, fill in the permit. It is prefilled from the selection: for
+3. For an issue, fill in the permit, which shares the crafting table's
+   GitHub-style controls. It is prefilled from the selection: for
    example, a failing run suggests `Fix failing run: <name>` with the `bug`
    label, and a feature suggests `<name>: next step` with `enhancement`. Pick
    label stickers (the GitHub default labels) and an assignee (Nobody, Mona,

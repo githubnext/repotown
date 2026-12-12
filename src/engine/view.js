@@ -1755,12 +1755,13 @@ function view(container, input, options = {}) {
     if (!records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) return;
     const next = readTheme();
     if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    theme = next; staticDirty = true; uploadAtlas(); refreshHud(); schedule();
+    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); refreshHud(); schedule();
   });
   for (let ancestor = container; ancestor; ancestor = ancestor.parentElement) themeObserver.observe(ancestor, { attributes: true, attributeOldValue: true, attributeFilter: ["style", "class", "data-skin", "data-scheme"] });
 
   // ----- start -----
   theme = readTheme();
+  host.classList.toggle("ccity-light", theme.light);
   const hasGL = initGL();
   if (!hasGL) {
     host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
