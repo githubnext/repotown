@@ -1111,7 +1111,12 @@ RepoTown.mount(container, { id: "city", data, sound: {
 `viewer.sound` is the player: `muted`, `playing`, `mood`, `mute(on)`,
 `toggle()`, `ui(kind, detail)`, `cue(type, detail)` and `setMood({ intensity,
 tense })`. `viewer.setSound(on)` turns sound on or off; call it from a user
-gesture. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
+gesture. `sound.volume` is the player's `{ music, effects }` levels, each 0-1,
+and `setVolume({ music, effects })` changes either or both. These scale the
+music and the cues separately under the spec's master `volume`, and a level of 0
+silences that part. Levels persist in `localStorage` under
+`repotown-city-volume`; `createSound`'s `volume` option overrides them. The
+page's RepoTown menu opens a Settings dialog that sets them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
 `cueEvents(spec, type, detail)` are pure and run in Node, and
 `RepoTown.sound` lists the scales, voices and validated defaults.
 `createSound(spec, options)` plays a spec for a world or client of your own:

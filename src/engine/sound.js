@@ -14,6 +14,7 @@ const LAYERS = Object.freeze(["pad", "bass", "arp", "lead", "kick", "hat", "snar
 const LAYER_VOICE = { pad: "pad", bass: "bass", arp: "pluck", lead: "bell", kick: "kick", hat: "hat", snare: "snare" };
 const CUE_KEYS = ["voice", "notes", "octave", "every", "dur", "vol", "gap", "when", "rise", "pan"];
 const STORAGE_KEY = "repotown-city-sound";
+const VOLUME_KEY = "repotown-city-volume";
 
 // The default score: a calm A dorian loop (i - IV - VII - v: Am, D, G, Em, each sharing a tone with the next) that
 // thickens as agents and runs get busy and turns minor (Am, Dm, G, Em) while runs fail or the AI Credits budget is
@@ -298,9 +299,10 @@ function voice(ctx, out, noise, { voice: kind, midi, dur, vol }, at) {
 /**
  * A player for a sound spec. options: { audio() => AudioContext (default window.AudioContext), storage (default
  * localStorage), timer (default window: setInterval/clearInterval/setTimeout), muted (default: the stored preference,
- * else true) }. Nothing touches WebAudio until it is unmuted, which should happen from a user gesture.
- * Returns { attach(world), ui(kind, detail), cue(type, detail), active(on), hold(on), mute(on), toggle(), setMood(next),
- * destroy(), muted, playing, mood, spec }.
+ * else true), volume ({ music, effects }, each 0-1; default: the stored preference, else 1) }. Nothing touches WebAudio
+ * until it is unmuted, which should happen from a user gesture.
+ * Returns { attach(world), ui(kind, detail), cue(type, detail), active(on), hold(on), mute(on), toggle(),
+ * setVolume({ music, effects }), setMood(next), destroy(), muted, volume, playing, mood, spec }.
  */
 function createSound(spec, options = {}) {
   spec = spec && Object.isFrozen(spec) && spec.cues ? spec : defineSound(spec ?? true);
@@ -309,6 +311,10 @@ function createSound(spec, options = {}) {
   const storage = options.storage === undefined ? (() => { try { return win.localStorage || null; } catch { return null; } })() : options.storage;
   const stored = (() => { try { return storage?.getItem(STORAGE_KEY); } catch { return null; } })();
   let muted = options.muted ?? (stored ? stored !== "on" : true);
+  // Music and effects have separate levels under the spec's master volume; a level of 0 also stops their scheduling.
+  const level = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, 0, 1) : fallback);
+  const levels = next => ({ music: level(next?.music, 1), effects: level(next?.effects, 1) });
+  let volume = levels(options.volume ?? (() => { try { return JSON.parse(storage?.getItem(VOLUME_KEY) || "null"); } catch { return null; } })());
   let ctx = null, master = null, musicBus = null, cueBus = null, noise = null, tick = null, bar = 0, nextBar = 0, live = true, on = false, held = false, unsubscribe = null;
   let mood = { intensity: 0.3, tense: false }, world = null;
   const last = new Map();
@@ -319,13 +325,13 @@ function createSound(spec, options = {}) {
     ctx = options.audio ? options.audio() : AC ? new AC() : null;
     if (!ctx) return null;
     master = ctx.createGain(); master.gain.setValueAtTime(spec?.volume ?? 0, ctx.currentTime); master.connect(ctx.destination);
-    cueBus = ctx.createGain(); cueBus.connect(master);
+    cueBus = ctx.createGain(); cueBus.gain.setValueAtTime(volume.effects, ctx.currentTime); cueBus.connect(master);
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
     const data = noise.getChannelData(0), rnd = random(1);
     for (let i = 0; i < data.length; i++) data[i] = rnd() * 2 - 1;
     return ctx;
   }
-  const playing = () => live && on && !held && !muted && !!spec?.music;
+  const playing = () => live && on && !held && !muted && volume.music > 0 && !!spec?.music;
   function refreshMood() { if (world?.model) mood = moodOf(summarize(world.model), world.economy?.()); }
   function schedule() {
     if (!ctx || !musicBus) return;
@@ -339,7 +345,7 @@ function createSound(spec, options = {}) {
   function startMusic() {
     if (tick || !playing() || !audio()) return;
     ctx.resume?.();
-    musicBus = ctx.createGain(); musicBus.gain.setValueAtTime(1, ctx.currentTime); musicBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.setValueAtTime(volume.music, ctx.currentTime); musicBus.connect(master);
     nextBar = ctx.currentTime + 0.1;
     refreshMood(); schedule();
     tick = timer.setInterval(() => { refreshMood(); schedule(); }, 25);
@@ -361,7 +367,7 @@ function createSound(spec, options = {}) {
   const sync = () => (playing() ? startMusic() : stopMusic());
 
   function cue(type, detail = {}) {
-    if (!live || !on || muted || !spec) return false;
+    if (!live || !on || muted || !spec || volume.effects <= 0) return false;
     const hit = cueEvents(spec, type, detail, mood);
     if (!hit || !audio()) return false;
     if (ctx.state === "suspended") ctx.resume?.();
@@ -378,6 +384,7 @@ function createSound(spec, options = {}) {
   const api = {
     get spec() { return spec; },
     get muted() { return muted; },
+    get volume() { return { ...volume }; },
     get playing() { return !!tick; },
     get mood() { return { ...mood }; },
     /** Plays the cues of a world's (or client's) events and follows its mood; returns this player. */
@@ -401,6 +408,20 @@ function createSound(spec, options = {}) {
       return api;
     },
     toggle() { return api.mute(!muted); },
+    /** Sets the music and effects (cue) levels, each 0-1, and remembers them; omitted levels keep their value. */
+    setVolume(next = {}) {
+      volume = levels({ ...volume, ...next });
+      try { storage?.setItem(VOLUME_KEY, JSON.stringify(volume)); } catch { /* storage may be blocked */ }
+      if (ctx) {
+        const t = ctx.currentTime, glide = (bus, v) => {
+          if (!bus) return;
+          bus.gain.cancelScheduledValues?.(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(v, t + 0.05);
+        };
+        glide(musicBus, volume.music); glide(cueBus, volume.effects);
+      }
+      sync();
+      return api;
+    },
     /** Overrides the mood ({ intensity, tense }) until the next world update. */
     setMood(next) { mood = { ...mood, ...next }; return api; },
     destroy() {
@@ -411,4 +432,4 @@ function createSound(spec, options = {}) {
   return api;
 }
 
-export { SCALES, VOICES, LAYERS, DEFAULT_SOUND, STORAGE_KEY, defineSound, composeBar, cueEvents, moodOf, pitch, createSound };
+export { SCALES, VOICES, LAYERS, DEFAULT_SOUND, STORAGE_KEY, VOLUME_KEY, defineSound, composeBar, cueEvents, moodOf, pitch, createSound };
