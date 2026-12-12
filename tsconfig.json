@@ -7,6 +7,7 @@
     "noUnusedParameters": true,
     "target": "ES2023",
     "module": "NodeNext",
+    "resolveJsonModule": true,
     "paths": {
       "/.repotown/room/api/transport.js": ["./src/engine/net/transport.js"]
     },

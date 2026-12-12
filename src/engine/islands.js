@@ -109,9 +109,6 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     b.addEventListener("click", action);
     return b;
   };
-  const toggle = button(home.model.name, "Toggle repository map (G)", () => show(!overview));
-  toggle.className = "ccity-island-nav";
-  toggle.setAttribute("aria-keyshortcuts", "G");
   const layer = h("div", { class: "ccity-islands" });
   const input = h("input", { placeholder: "owner/name or repository URL", required: true, autocomplete: "off", "aria-label": "Public GitHub repository" });
   const status = h("p", { role: "status" });
@@ -180,6 +177,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       const overlay = old.el.closest(".ccity-fs");
       if (overlay) old.fullscreen(false);
       old.setIslands(null);
+      old.setCommand("islands.toggle", null);
       old.cancel();
       old.el.hidden = true;
       current = slot;
@@ -200,14 +198,14 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   function show(value, origin = null) {
     overview = value;
     const viewer = viewers[current];
-    if (!viewer.el.contains(toggle)) {
-      viewer.el.querySelector(".ccity-bar").prepend(toggle);
+    if (!viewer.el.contains(layer)) {
       viewer.el.querySelector(".ccity-hud").before(layer);
       viewer.el.append(dialog);
     }
-    toggle.textContent = overview ? "Return to town" : viewer.model.name;
-    toggle.title = `${viewer.model.name} \u00b7 Toggle repository map (G)`;
-    toggle.setAttribute("aria-pressed", String(overview));
+    viewer.setCommand("islands.toggle", {
+      label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 Toggle repository map (G)`,
+      pressed: overview, run: () => show(!overview),
+    });
     refresh(true, origin);
     if (origin || viewer.el.contains(viewer.el.ownerDocument.activeElement)) viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
   }

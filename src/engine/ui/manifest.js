@@ -1,0 +1,94 @@
+import schema from "./extension.schema.json" with { type: "json" };
+import { OCTICONS } from "../octicons.js";
+import { dependencies } from "./bindings.js";
+
+export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
+const fields = new Set(schema.definitions.field.enum);
+const camera = ["rotate-left", "rotate-right", "zoom-in", "zoom-out"];
+
+// Only the keywords used by the bundled draft-07 schema. No external refs,
+// extension-supplied schemas, generated code or user-supplied regexes.
+function error(rule, value, path) {
+  if (rule.$ref) return error(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
+  const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
+  if (rule.type && ![rule.type].flat().includes(type)) return `${path}: expected ${rule.type}`;
+  if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
+  if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
+  if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid identifier`;
+  if (rule.items) {
+    if (value.length < rule.minItems || value.length > rule.maxItems) return `${path}: expected ${rule.minItems}-${rule.maxItems} items`;
+    for (const [i, item] of value.entries()) {
+      const issue = error(rule.items, item, `${path}[${i}]`);
+      if (issue) return issue;
+    }
+  }
+  for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) return `${path}: missing ${key}`;
+  for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
+    if (Object.hasOwn(value, key) && required.some(k => !Object.hasOwn(value, k))) return `${path}: ${key} requires ${required}`;
+  }
+  if (rule.properties) for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(rule.properties, key)) {
+      if (rule.additionalProperties === false) return `${path}: unknown property ${key}`;
+    } else {
+      const issue = error(rule.properties[key], value[key], `${path}.${key}`);
+      if (issue) return issue;
+    }
+  }
+  if (rule.oneOf && rule.oneOf.filter(r => !error(r, value, path)).length !== 1) return `${path}: expected exactly one valid variant`;
+  if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) return `${path}: invalid value or binding`;
+}
+
+function check(ok, message) {
+  if (!ok) throw new TypeError(message);
+}
+
+export function validate(input, picks) {
+  let size = 0, nodes = 0, subscriptions = 0;
+  function bound(value, depth) {
+    check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
+    if (typeof value === "string") check(value.length <= 512, "string exceeds 512 characters");
+    else if (value && typeof value === "object") {
+      check(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, "expected JSON objects");
+      if (Array.isArray(value)) check(value.length <= 1024, "array exceeds 1024 items");
+      for (const key of Object.keys(value)) {
+        check(key.length <= 64, "property name too long");
+        bound(value[key], depth + 1);
+      }
+    } else check(value === null || Number.isFinite(value) || typeof value === "boolean", "expected JSON data");
+  }
+  bound(input, 0);
+  const manifest = structuredClone(input);
+  const issue = error(schema, manifest, "extension");
+  if (issue) throw new TypeError(issue);
+  const ids = new Set();
+  function widget(w, nested = false) {
+    nodes++;
+    const layout = w.type === "row" || w.type === "column";
+    check(!w.children || layout, "only layouts can contain children");
+    check(!w.series || w.type === "chart", "series requires a chart");
+    check(w.max == null || w.type === "progress", "max requires progress");
+    if (w.icon != null) check(Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
+    if (w.type === "button") check(!nested && !w.command.startsWith("pick."), `invalid toolbar command ${w.command}`);
+    else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
+    if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
+    for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
+      if (typeof b !== "object") continue;
+      subscriptions++;
+      check(!("equals" in b && "above" in b), "ambiguous predicate");
+      check(!b.format || b.field || b.aggregate, "format requires a field or aggregate");
+      check(!b.when || !("equals" in b.when && "above" in b.when), "ambiguous conditional");
+      for (const text of [b.template, b.then, b.else]) {
+        if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
+      }
+      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field), `unknown field ${field}`);
+    }
+    for (const child of w.children ?? []) widget(child, true);
+  }
+  for (const item of manifest.contributes) {
+    check(!ids.has(item.id), `duplicate contribution ${item.id}`);
+    ids.add(item.id);
+    check(item.point === "hud.widgets" || item.point === "alerts" && item.widget.type === "badge", `unsupported contribution at ${item.point}`);
+    widget(item.widget);
+  }
+  return { manifest, nodes, subscriptions };
+}

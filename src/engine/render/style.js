@@ -11,6 +11,7 @@ const CSS = `
 .ccity-hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.ccity-hud>*{pointer-events:auto}
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}
+.ccity-ui-column{flex-direction:column}.ccity-ui-chart{display:flex;align-items:end;gap:1px;height:16px}.ccity-ui-chart i{width:3px}
 .ccity .ccity-chip,.ccity-pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .ccity-pill{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
 .ccity button.ccity-stars[aria-disabled=true]{cursor:default;box-shadow:none;background:var(--_cc-panel)}.ccity button.ccity-stars[aria-pressed=true]{border-color:var(--city-attention,var(--city-run,#d29922))}

@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { plan } from "../src/engine/ui/bindings.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import { economy, entities, polling, repository } from "../src/engine/ui/state.js";
+import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
+
+const counter = { type: "counter", value: { field: "running" } };
+/** @param {unknown} [spec] */
+const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
+const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
+
+test("v1 rejects executable, conflicting, unsupported and unbounded contributions before mounting", () => {
+  const check = data => validate(data, new Set());
+  for (const data of [
+    { ...manifest(widget()), version: 2 }, manifest(widget(), widget()), manifest({ ...widget(), point: "minimap.layers" }),
+    manifest(widget({ ...counter, onclick: "alert()" })), manifest(widget({ ...counter, value: () => 1 })),
+    manifest(widget({ type: "button", command: "eval" })), manifest(widget({ type: "button", command: "github.run", label: "Help" })),
+    manifest(widget({ ...counter, icon: "constructor" })), manifest(widget({ ...counter, value: { template: "{unknown}" } })),
+    manifest(widget({ ...counter, value: { field: "running", when: { field: "live" } } })),
+    manifest(widget({ ...counter, value: { aggregate: "count", filter: { js: "true" } } })),
+    manifest(widget({ ...counter, visible: { field: "live", equals: true, above: 0 } })),
+    manifest(widget({ ...counter, label: "x".repeat(513) })), manifest(...Array(1025).fill(widget())),
+  ]) assert.throws(() => check(data), TypeError);
+  const cyclic = { type: "row", children: [] };
+  cyclic.children.push(cyclic);
+  assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
+});
+
+test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
+  const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
+  const facts = { ...repository(model), ...economy(null), ...polling(null, {}, false, false) };
+  assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
+  assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
+  assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
+});
+
+test("bindings evaluate only affected inputs, suppress unchanged outputs and recover from missing data", () => {
+  const update = plan([
+    { field: "wallet", format: "percent" }, { field: "wallet", above: 0, predicate: true },
+    { when: { field: "live", equals: true }, then: "{restRemaining} left", else: "offline" },
+    { aggregate: "count", filter: { kind: "queue" } }, { aggregate: "sum", filter: { state: "ready" } },
+  ]);
+  assert.deepEqual(update({ live: false }), [[0, "\u2014"], [1, false], [2, "offline"], [3, "\u2014"], [4, "\u2014"]]);
+  assert.deepEqual(update({ restRemaining: 12, wallet: 0.5 }), [[0, new Intl.NumberFormat(undefined, { style: "percent" }).format(0.5)], [1, true]]);
+  assert.deepEqual(update({ live: true, entities: [{ kind: "queue", state: "ready", count: 3 }, { kind: "queue", state: "empty", count: 0 }] }),
+    [[2, "12 left"], [3, 2], [4, 3]]);
+  assert.deepEqual(update({ agents: 8, wallet: 0.5 }), []);
+  assert.deepEqual(update({ wallet: null }), [[0, "\u2014"], [1, false]]);
+});

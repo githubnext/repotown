@@ -164,7 +164,7 @@ window.citySim = citySim;
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
-      if (key !== "data" && key !== "game") throw new Error(`Unknown option: ${key}`);
+      if (key !== "data" && key !== "game" && key !== "extensions") throw new Error(`Unknown option: ${key}`);
     }
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
@@ -183,7 +183,7 @@ window.citySim = citySim;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands };
+        return { data, game, links: creative, islands, extensions: config.extensions };
       }
       if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -268,8 +268,7 @@ window.citySim = citySim;
       label.append(input, octiconSvg(document, themeIcons[name], "currentColor"));
       themes.append(label);
     }
-    /** @type {HTMLButtonElement} */
-    let goal;
+    let levelViewer;
     function showLevels() {
       document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
       const list = document.getElementById("levels");
@@ -302,9 +301,10 @@ window.citySim = citySim;
         } else row.append(`${level.number}. ${level.goal}`, status);
         if (current) {
           const action = mission.action();
-          goal.replaceChildren(octiconSvg(document, OCTICONS[level.icon], "currentColor"),
-            action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`);
-          goal.disabled = mission.busy;
+          levelViewer.setCommand("level", {
+            icon: level.icon, disabled: mission.busy, run: () => openMission(),
+            label: action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`,
+          });
         }
         return row;
       }));
@@ -350,28 +350,12 @@ window.citySim = citySim;
         });
         return;
       }
-      const bar = viewer.el.querySelector(".ccity-bar");
-      const add = (label, action) => {
-        const b = document.createElement("button");
-        b.textContent = label;
-        b.addEventListener("click", action);
-        bar.append(b);
-        return b;
-      };
-      const gear = add("", openSettings);
-      gear.className = "settings";
-      gear.title = "Settings";
-      gear.setAttribute("aria-label", gear.title);
-      gear.setAttribute("aria-haspopup", "dialog");
-      gear.append(octiconSvg(document, OCTICONS.gear, "currentColor"));
+      viewer.setCommand("settings", { run: openSettings });
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
         mission = playLevel(active, viewer.world, showLevels);
-        goal = add("", () => openMission());
-        goal.className = "level";
-        goal.setAttribute("aria-live", "polite");
-        goal.setAttribute("aria-haspopup", "dialog");
+        levelViewer = viewer;
       }
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");
@@ -388,14 +372,13 @@ window.citySim = citySim;
       footer.append(version);
       if (options.session) {
         const { session } = options;
-        const roster = add("", () => {
-          if (!session.invite) return;
-          navigator.clipboard?.writeText(session.invite).then(() => { roster.title = "Invite link copied"; }, () => {});
+        const show = (n, title = session.invite ? "Copy the invite link" : `You are ${session.id}`) => viewer.setCommand("players", {
+          label: `${n} player${n === 1 ? "" : "s"}`, title,
+          run() {
+            if (session.invite) navigator.clipboard?.writeText(session.invite).then(
+              () => show(session.players, "Invite link copied"), () => show(session.players, "Could not copy invite link"));
+          },
         });
-        const show = n => {
-          roster.textContent = `${n} player${n === 1 ? "" : "s"}`;
-          roster.title = session.invite ? "Copy the invite link" : `You are ${session.id}`;
-        };
         show(session.players);
         session.onPlayers(show);
         viewer.world.on("disconnected", e => {
@@ -411,13 +394,13 @@ window.citySim = citySim;
         }, 2400);
       } else if (steps) {
         let step = 0;
-        add("Next step", () => {
+        viewer.setCommand("story.next", { run() {
           step = (step + 1) % steps.length;
           const { data, focus } = steps[step];
           viewer.update(data);
           if (focus) viewer.focus(focus);
           else viewer.fit();
-        });
+        } });
       }
       viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
       showTrace(viewer);

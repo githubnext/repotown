@@ -113,18 +113,18 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
 });
 
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
-  const budget = await evaluate(`(() => {
+  const budget = await evaluate(`(async () => {
     const box = document.createElement("div"); document.body.append(box);
     let notify;
     const live = { mode: "read", repo: "octo/live", data: { name: "octo/live" }, version: 1, labels: [],
       act: async () => ({}), on(fn) { notify = fn; return () => {}; }, start() {}, stop() {} };
     const v = RepoTown.view(box, null, { live, renderer: "none", sound: false });
     live.rateLimits = { rest: { remaining: 80, limit: 100, reset: 100 }, graphql: { remaining: 5, limit: 500, reset: 100, low: true } };
-    notify();
+    notify(); await v.ui.ready;
     const out = { stats: v.el.querySelector(".ccity-stats").textContent, alert: v.el.querySelector(".ccity-budget").textContent,
       points: v.world.rateLimits.graphql.remaining };
     live.rateLimits.graphql = { remaining: 500, limit: 500, reset: 200, low: false };
-    notify();
+    notify(); await v.ui.ready;
     out.recovered = v.el.querySelector(".ccity-budget").textContent;
     v.destroy(); box.remove();
     return out;

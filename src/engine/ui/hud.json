@@ -1,0 +1,107 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.hud",
+  "contributes": [
+    { "id": "live", "point": "hud.widgets", "widget": {
+      "type": "badge", "visible": { "field": "live" }, "tone": "ok", "highlight": { "when": { "field": "liveError" }, "tone": "fail" },
+      "value": { "when": { "field": "liveError" }, "then": "! Live · {liveMode}{liveTime}", "else": "● Live · {liveMode}{liveTime}" },
+      "title": { "field": "liveHint" }
+    }},
+    { "id": "issues", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "issue-opened", "tone": "open", "value": { "field": "openIssues" }, "label": "open issues", "command": "pick.issues"
+    }},
+    { "id": "pulls", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-pull-request", "tone": "open", "value": { "field": "pulls" },
+      "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }, "command": "pick.pulls"
+    }},
+    { "id": "merged", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-merge", "tone": "done", "value": { "field": "merged" }, "label": "merged", "command": "pick.merged"
+    }},
+    { "id": "features", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "stack", "tone": "info", "value": { "field": "features" }, "visible": { "field": "features" }, "label": "features", "command": "pick.features"
+    }},
+    { "id": "blocked", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "circle-slash", "tone": "warn", "value": { "field": "blocked" }, "visible": { "field": "blocked" },
+      "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge", "command": "pick.blocked"
+    }},
+    { "id": "running", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "sync", "tone": "run", "value": { "field": "running" }, "label": "builds running", "command": "pick.running"
+    }},
+    { "id": "failing", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "x-circle", "tone": "fail", "value": { "field": "failing" },
+      "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }, "command": "pick.failing"
+    }},
+    { "id": "deployments", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "rocket", "tone": "info", "value": { "field": "deployments" }, "visible": { "field": "deployments" },
+      "label": "deployments", "title": "Stadiums: deployment environments", "command": "pick.deployments"
+    }},
+    { "id": "releases", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "tag", "tone": "ok", "value": { "field": "releases" }, "visible": { "field": "releases" },
+      "label": "releases", "title": "Shipyard: GitHub releases", "command": "pick.releases"
+    }},
+    { "id": "agents", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
+    }},
+    { "id": "queues", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "stack", "tone": "warn", "value": { "field": "waiting" }, "visible": { "field": "queues" },
+      "label": "waiting", "title": "Work queues", "command": "pick.queues"
+    }},
+    { "id": "dependencies", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "package", "tone": "ok", "highlight": { "when": { "field": "outdated" }, "tone": "warn" },
+      "value": { "field": "dependencies" }, "visible": { "field": "dependencies" },
+      "label": { "when": { "field": "outdated" }, "then": "dependencies ({outdated} outdated)", "else": "dependencies" },
+      "title": "Docked boats: the repository's dependencies", "command": "pick.dependencies"
+    }},
+    { "id": "memories", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "database", "tone": "info", "value": { "field": "memories" }, "visible": { "field": "memories" },
+      "label": "repo memory", "title": "Data centers: the branches agentic workflows keep repo memory on", "command": "pick.memories"
+    }},
+    { "id": "alerts", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "zap", "tone": "fail", "value": { "field": "alerts" }, "visible": { "field": "alerts" },
+      "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert", "command": "pick.alerts"
+    }},
+    { "id": "people", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
+    }},
+    { "id": "credits", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "credit-card", "tone": "accent", "visible": { "field": "economy" }, "highlight": { "when": { "field": "low" }, "tone": "fail" },
+      "value": { "when": { "field": "broken" }, "then": "! {wallet}/{budget}", "else": "{wallet}/{budget}" },
+      "label": { "when": { "field": "broken" }, "then": "AIC: broken", "else": "AIC{stalled}" },
+      "title": { "when": { "field": "broken" }, "then": "AI Credits left this month (1 AIC = $0.01): the budget ran out, every agent factory is broken until next month", "else": "AI Credits left this month (1 AIC = $0.01)" }
+    }},
+    { "id": "calendar", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "calendar", "tone": "idle", "visible": { "field": "economy" }, "value": { "template": "{day}/{days}" },
+      "label": { "template": "month {month}" }, "title": { "template": "Game day {day} of {days} (a day is {dayLength} s); the budget refills each month" }
+    }},
+    { "id": "value", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "trophy", "tone": "done", "visible": { "field": "economy" }, "value": { "field": "value" },
+      "label": "value", "title": "Value: coins earned by adopted agent outputs"
+    }},
+    { "id": "rest", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "zap", "tone": "accent", "visible": { "field": "rest" }, "highlight": { "when": { "field": "restLow" }, "tone": "fail" },
+      "value": { "template": "{restRemaining}/{restLimit}" }, "label": "REST", "title": { "template": "GitHub REST requests left; resets at {restReset}" }
+    }},
+    { "id": "graphql", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "zap", "tone": "accent", "visible": { "field": "graphql" }, "highlight": { "when": { "field": "graphqlLow" }, "tone": "fail" },
+      "value": { "template": "{graphqlRemaining}/{graphqlLimit}" }, "label": "GraphQL", "title": { "template": "GitHub GraphQL points left; resets at {graphqlReset}" }
+    }},
+    { "id": "budget", "point": "alerts", "widget": { "type": "badge", "tone": "fail", "visible": { "field": "live" }, "value": { "field": "warning" } }},
+    { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
+    { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
+    { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},
+    { "id": "right", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.right", "icon": "rotate-right", "title": "Rotate right (R)" }},
+    { "id": "out", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.out", "icon": "zoom-out", "title": "Zoom out (-)" }},
+    { "id": "in", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.in", "icon": "zoom-in", "title": "Zoom in (+)" }},
+    { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center", "title": "Fit the city (0)" }},
+    { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶", "title": "Full screen (F)" }},
+    { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound", "title": "Sound (M)" }},
+    { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
+    { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
+    { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},
+    { "id": "settings", "point": "hud.widgets", "widget": { "type": "button", "icon": "gear", "title": "Settings", "command": "settings" }},
+    { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
+    { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
+    { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }}
+  ]
+}
