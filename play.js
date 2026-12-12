@@ -9,6 +9,23 @@
     agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }],
     people: [{ id: "m", avatar: "mona", visits: ["triage", "fix"] }, { id: "d", avatar: "ducky", visits: ["bug"] }],
   };
+  function failed(error) {
+    trace.hidden = false;
+    output.setAttribute("role", "alert");
+    output.textContent = `City could not start: ${error.message}`;
+    console.error(error);
+  }
+  // `node serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
+  async function joinShared() {
+    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
+    if (fresh) {
+      sessionStorage.setItem("repotown-join", fresh);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    const token = fresh || sessionStorage.getItem("repotown-join");
+    if (!token) throw new Error("open the join link printed by node serve.mjs --multiplayer");
+    return RepoTown.joinCity({ token });
+  }
   try {
     const params = new URLSearchParams(location.search);
     const configured = params.has("config");
@@ -18,10 +35,12 @@
       if (key !== "data" && key !== "game") throw new Error(`Unknown option: ${key}`);
     }
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    if (live) menu.querySelector("nav").hidden = true;
+    const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    if (live || shared) menu.querySelector("nav").hidden = true;
     let steps, timer, unfollow;
     function scenario() {
       if (live) return { live };
+      if (shared) return null;
       if (configured) {
         const { data = sample, game = { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
@@ -36,7 +55,7 @@
       }
       return { data: citySim.snapshot, game: citySim.game };
     }
-    const options = scenario();
+    let options = scenario();
     for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
     theme.onchange = () => citySim.skin(theme.value);
     citySim.skin(theme.value);
@@ -50,6 +69,24 @@
         return b;
       };
       add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
+      if (options.session) {
+        const { session } = options;
+        const roster = add("", () => {
+          if (!session.invite) return;
+          navigator.clipboard?.writeText(session.invite).then(() => { roster.title = "Invite link copied"; }, () => {});
+        });
+        const show = n => {
+          roster.textContent = `${n} player${n === 1 ? "" : "s"}`;
+          roster.title = session.invite ? "Copy the invite link" : `You are ${session.id}`;
+        };
+        show(session.players);
+        session.onPlayers(show);
+        viewer.world.on("disconnected", e => {
+          trace.hidden = false;
+          output.setAttribute("role", "alert");
+          output.textContent = `Left the shared city: ${e.message}. Reload to rejoin.`;
+        });
+      }
       if (options.game === citySim.game) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
@@ -69,10 +106,15 @@
       trace.hidden = !!viewer.world.live || !(configured || params.has("debug"));
       button.disabled = false;
     }
-    window.town = RepoTown.mount(document.querySelector("main"), {
-      id: "town", ...options, onReady: controls, nativeFullscreen: true,
-      onDestroy() { clearInterval(timer); unfollow?.(); button.disabled = true; },
-    });
+    const start = () => {
+      const { session, ...rest } = options;
+      window.town = RepoTown.mount(document.querySelector("main"), {
+        id: "town", ...rest, onReady: controls, nativeFullscreen: true,
+        onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
+      });
+    };
+    if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
+    else start();
     button.addEventListener("click", () => {
       const query = what => RepoTown.query(null, { what, limit: 12 });
       output.textContent = JSON.stringify({
@@ -80,9 +122,6 @@
       }, null, 2);
     });
   } catch (error) {
-    trace.hidden = false;
-    output.setAttribute("role", "alert");
-    output.textContent = `City could not start: ${error.message}`;
-    console.error(error);
+    failed(error);
   }
 })();

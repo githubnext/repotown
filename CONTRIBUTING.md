@@ -30,6 +30,8 @@ Keep real GitHub and billable operations mocked.
   local server, optional GitHub operations and playlist miner.
 - `engine/room.js`, `room/` and `engine/city/net/`: host, phone page,
   relay, simulation authority and clients. The [room](room.md) is optional.
+- `city/multiplayer.mjs` and `engine/city/net/join.js`: shared multiplayer
+  without a room (`--multiplayer`), with the simulation hosted in Node.
 
 ## City protocol models
 

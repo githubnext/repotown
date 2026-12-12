@@ -36,6 +36,56 @@ before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+## Shared multiplayer
+
+Run `node serve.mjs --multiplayer` to play one city with friends. It
+does not need a room, presenter or phone page. The server runs the
+[authoritative simulation](#server-and-clients) in Node. Every browser is an
+equal player with a client replica over one WebSocket.
+
+```sh
+node serve.mjs --multiplayer
+```
+
+1. Open the printed `play:` URL to join from this computer.
+2. Share the printed `join:` link with up to 15 other players. They open it in
+   a desktop browser on your network. Use `--multiplayer-url` with an HTTPS
+   tunnel for players outside your network.
+3. Pan, select and build as usual. Each edit is a transaction that the server
+   applies in arrival order and streams to every player. Conflicting edits
+   are rejected, so the server's state wins. NPCs, workflows and runs keep
+   simulating on the server while nobody plays.
+
+The bar shows the number of players. Click it to copy the invite link.
+The workflow editor, queue dispatch and issue form need a local simulation
+and stay hidden for players. Live GitHub repositories, history playback and
+the [room](room.md) cannot be combined with `--multiplayer`.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--multiplayer-host` | `0.0.0.0` | Address of the player listener; the game API stays on loopback |
+| `--multiplayer-port` | `4331` | Player listener port; `0` picks a free one |
+| `--multiplayer-url` | LAN address | Public `http(s)` origin printed in the join link, such as a tunnel |
+| `--multiplayer-max` | `16` | Player cap, 1-256 |
+| `--multiplayer-data` | small synthetic town | [Repository data](#data) JSON file to start from |
+| `--multiplayer-game` | `town` | Built-in game id |
+
+The join link carries a random token in its fragment. The page moves the token to session storage,
+so it stays out of server logs and the visible URL. Anyone with the link can join and edit
+the shared city. Restart the server for a new token.
+The server assigns each connection a player id (`p1`, `p2` and so on) and
+binds its requests to that id. Without an `https` tunnel, traffic on the LAN
+is unencrypted. The city lives in server memory and resets on restart.
+
+A custom page can join with
+`RepoTown.joinCity({ token, url })`. It resolves with
+`{ id, client, invite, players, onPlayers(fn), close() }`. Pass `client` to
+`RepoTown.mount(container, { world: client })`. The socket at
+`/.repotown/multiplayer/socket` takes the token as its first message and
+answers `{"hello":{"id","players","invite"}}`, then carries the
+`Transact` and `Watch` frames of the [City service](#through-the-live-room)
+and `{"players":n}` roster updates.
+
 ## Loading
 
 For an embedded game, load the classic script and give the container a size:
@@ -1755,6 +1805,7 @@ CommonJS with relative `require`s only:
 | `net/store.js` | Row keys, ops and merge patch shared by server and client |
 | `net/server.js`, `net/client.js`, `net/worker.js` | Authoritative server, predicting client replica and Web Worker bootstrap |
 | `net/room.js` | Serving participants over the live room pipe (`hostRoom`, `roomEndpoint`) |
+| `net/join.js` | Joining a [shared city](#shared-multiplayer) over one WebSocket (`joinCity`) |
 | `net/play.js` | Participant-owned actors and validated phone commands for the presenter's simulation |
 | `playlist.js` | History playlists: validation, replayed states and the timed player |
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |

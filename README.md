@@ -34,6 +34,11 @@ to change themes or start another scenario:
 
 ## Multiplayer and live repositories
 
+`node serve.mjs --multiplayer` hosts one shared city without a room. Open the
+printed `play:` URL yourself and send the `join:` link to other players on
+your network. Everyone plays the same simulation as an equal player in a
+desktop browser. See [Shared multiplayer](city.md#shared-multiplayer).
+
 `node serve.mjs --room` starts a separate phone listener. Open the **private**
 presenter URL, click the joined count and share only the join QR or code.
 Phones can join as `mona` or `ducky` without GitHub access. See [Rooms](room.md).
