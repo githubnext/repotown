@@ -348,38 +348,50 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "running", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
-cityTest("Level 1 counts a successful issue filing and remembers it in a fresh town", async ({ evaluate, navigate }) => {
-  const goal = `document.querySelector(".ccity-bar .level")`;
-  assert.equal(await evaluate(`${goal}.textContent`), "Create an issue · 0/1");
-  assert.equal(await evaluate(`(() => {
-    const v = town.viewer;
-    v.editIssue(v.model.entities.find(e => e.kind === "issue").id);
-    const title = document.querySelector(".ccity-is-name"), file = document.querySelector(".ccity-is-file");
-    title.value = "Edited issue"; title.dispatchEvent(new Event("input")); file.click();
-    ${goal}.click();
-    file.click();
-    return v.filingIssue() && ${goal}.textContent;
-  })()`), "Create an issue · 0/1", "editing and submitting an empty title earn no progress");
-  assert.equal(await evaluate(`(() => {
-    const title = document.querySelector(".ccity-is-name");
-    title.value = "Fix the station clock"; title.dispatchEvent(new Event("input"));
-    document.querySelector(".ccity-is-file").click();
-    return ${goal}.textContent;
-  })()`), "Level 1 complete · 1/1");
-  assert.deepEqual(await evaluate("window.errors"), []);
-  await navigate();
+cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate }) => {
+  await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
-    const menu = document.querySelector("#menu"), theme = menu.querySelector("select");
-    theme.value = "daylight"; theme.dispatchEvent(new Event("change"));
-    const link = menu.querySelector("#levels a");
-    return [menu.open, document.querySelector("main").inert, town.viewer.isPaused(),
-      link.querySelector("small").textContent, link.getAttribute("href")];
-  })()`), [true, true, true, "Complete · 1/1", "?level=create-issue&theme=daylight"]);
-  await navigate(await evaluate(`document.querySelector("#levels a").search`));
-  assert.equal(await evaluate(`document.documentElement.dataset.scheme`), "light");
-  assert.equal(await evaluate(`${goal}.textContent`), "Level 1 complete · 1/1");
-  assert.equal(await evaluate(`${goal}.click(); document.querySelector('#menu[open] #levels [aria-current] small').textContent`), "Complete · 1/1");
-  assert.equal(await evaluate(`town.viewer.model.entities.some(e => e.label === "Fix the station clock")`), false);
+    const menu = document.querySelector("#menu");
+    return [menu.open, document.querySelector("main").inert, town.viewer.isPaused(), menu.querySelectorAll("#levels svg").length,
+      menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
+      menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
+  })()`), [true, true, true, 3, 2, null, false, true]);
+  for (let n = 1; n <= 3; n++) {
+    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search`));
+    assert.deepEqual(await evaluate(`(() => {
+      const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
+      return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
+        v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
+    })()`), ["light", n === 1 ? 2 : 3, 1, false, null, false, false]);
+    const result = await evaluate(`(() => {
+      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission");
+      if (${n} === 1) v.buildMenu();
+      else goal.click();
+      if (!d.open) throw new Error("Missing mission");
+      const submit = d.querySelector("[type=submit]"), start = submit.textContent;
+      submit.click();
+      if (!goal.textContent.includes("Review pull request")) throw new Error(goal.textContent);
+      v.select(v.model.entities.find(e => e.kind === "pull").id);
+      if (!d.open) throw new Error("Missing review");
+      submit.click();
+      const items = v.model.entities;
+      goal.click();
+      return [start, goal.textContent, items.filter(e => e.kind === "pull" && e.state === "merged").length,
+        items.some(e => e.kind === "run" && e.workflow.jobs.some(j => j.steps.includes("deploy-pages"))),
+        items.some(e => e.kind === "agent" && e.workflow.outputs.includes("create-pull-request")),
+        v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
+    })()`);
+    assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, 1, n === 2, n === 3, false, false, false, [], []]);
+  }
+  await navigate();
+  assert.equal(await evaluate(`document.querySelectorAll("#levels .complete").length`), 3);
+  await navigate(await evaluate(`document.querySelector("#creative").search`));
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.buildMenu();
+    return [!!document.querySelector(".level"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
+      [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
+  })()`), [false, true, true, ["issue", "agent", "task"]]);
 });
 
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
@@ -398,7 +410,8 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
   assert.deepEqual(await evaluate(state), { open: true, toggle: "true", music: "30%", effects: "100%", lit: 3, button: "true", muted: false, volume: { music: 0.3, effects: 1 } }, "raising a level turns sound on");
   await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
-  await navigate();
+  await navigate("?creative");
+  await evaluate(`document.querySelector("main footer .version").click()`);
   await evaluate(`document.querySelector("#menu[open] #open-settings").click()`);
   assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
   assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);

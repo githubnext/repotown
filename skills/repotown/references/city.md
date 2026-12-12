@@ -25,10 +25,10 @@ with `npm run build` and rebuild after engine edits. Open
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
 the toolbar opens the music and sound controls directly.
-Click **RepoTown** at the bottom right to switch scenarios, change themes
-or open the saved-city picker. The button shows the release version or short
+Click **RepoTown** at the bottom right to switch levels, change themes
+or enter Creative mode. The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
-on GitHub, or the repository for an unversioned build.
+on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
@@ -51,8 +51,8 @@ read-only City debug queries.
 
 ### Repository islands
 
-Choose **Scenarios → Repository islands** (`?islands`) or press **G** in
-free play, a custom scenario or a town opened from the repo picker. The
+Open `?islands` or press **G** in Creative mode, a custom scenario or a
+town opened from the repo picker. The
 starting repository sits in the middle of four empty tiles. Each town you
 add opens a tile on every free side. Adjacent towns share empty tiles, so
 you can keep building beyond the starting four. Drop a public
@@ -102,8 +102,8 @@ running the preview. If Clover asks for a GitHub sign-in, run
 user account. Press **T**, **Up**, then **Enter** to resend the message.
 The preview checks `gh` again without a restart.
 
-Open the private **clover:** link printed by the server and choose a level
-or free play under **Scenarios**. In multiplayer,
+Open the private **clover:** link printed by the server and choose
+**Creative mode**. In multiplayer,
 room or live city mode, use **play:**, **presenter:** or **city:** instead.
 Do not share this link: it carries a fresh key for your Copilot account.
 The browser removes the key from the address bar and retains it for the
@@ -205,25 +205,40 @@ grant additional tools or permissions.
 
 ### Levels
 
-The opening screen shows a paused town and your saved progress. Choose an
-unlocked level to enter, or expand **Scenarios** for free play (`?town`) and
-other game modes. Direct level and scenario links skip the selection screen.
+Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
+for the full simulation with no goals. **RepoTown** opens the in-game menu
+with levels, theme and sound settings. Direct scenario links still work.
 
-In Level 1 (`?level=create-issue`), select **Create an issue** or press **I**,
-enter a title and choose **File issue**. Only a successful new
-filing counts, not an existing issue, an edit or an automated workflow output.
-**RepoTown → Levels** shows progress and which level to finish to unlock another.
-Other scenarios, custom configurations, live repositories and shared games
-do not earn level progress.
+Each level uses a small, simulated `octo/poem-generator` town. Use the
+level button for the next action or interact with the relevant lot or building.
+Nothing is sent to GitHub.
+
+1. **Build a poem generator** (`?level=poem-generator`). Choose an empty
+   issue lot, press **B** or select **Create agent task**. Assign the page
+   to Copilot. When its pull request is ready, select the construction or
+   **Review pull request**, then **Approve and merge**.
+2. **Add an Action for Pages** (`?level=pages-action`). Assign and merge
+   the publishing task. The Action appears when its pull request merges.
+3. **Add an Agentic Workflow** (`?level=poem-workflow`). Assign and merge
+   the workflow that looks for repeated lines.
+
+Select the completed level button to choose the next level. Only the
+current level's task counts. Creative mode, custom scenarios,
+live repositories and shared games do not earn progress.
 
 The standalone catalog in `public/levels.js` lists levels in display order.
-Each entry has a stable `id`, a player-facing `goal`, a `config` with the
-town's `data` and `game` mount options, and a `metric` with a `name` and a
-positive integer `target`. `issuesCreated` counts the viewer's `onIssue`
-callbacks. Set `requires` to an array of earlier level IDs; all must be
-complete before the level can start. Omit it for an unlocked level.
-The browser stores only the count per level in local storage, not the issue
-or town. Clearing site data resets progress.
+Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
+`config` with the town's `data` and `game` options. `features` is an allowlist:
+use `task` and `merge` for `pullsMerged`. `changes` describes the review
+and `adds` supplies the new buildings after merge. Opt into `issues`,
+`sessions`, `editor`, `minimap`
+or `clover` individually for additional tools. Use `town(grid)` for
+a single repository without an economy or extra parkland.
+
+The `metric` has a `name` and positive integer `target`. Set `requires`
+to earlier level IDs; all must be complete before the level can start.
+The browser stores only the count per level in local storage, not the
+town. Clearing site data resets progress.
 
 ### Push-to-talk dictation
 
@@ -1309,6 +1324,8 @@ call `attach(world)` and then `active(true)`.
   `fit()` frames the city between them; full screen ignores them.
 - `RepoTown.view(container, data, options)` returns a viewer with:
   - `update(data)`: animates births and state changes.
+  - `sync()` refreshes the viewer immediately after direct changes to
+    `viewer.world`, including when the animation clock is stopped.
   - `select(ref)`, `focus(ref)`, `fit()`, `rotate(steps)`, `zoom(factor)`,
     where `ref` is an id or a GitHub reference.
   - `open()`: opens the selection on GitHub; returns `false` without a link.
@@ -1366,6 +1383,9 @@ call `attach(world)` and then `active(true)`.
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
   `onIssueEdit(issue, changed)`,
+  `sessions: false` (no simulated session labs), `lotAction(lot)` (return
+  a function taking the lot and returning whether it opened, or `null` to
+  use the usual build menu; local simulations only),
   `sound` (a [sound spec](#sound), or `false`), `minimap` (`false` hides
   it, or `{ layer, open, layers }`), `game`, `map` and `world`. Pass a map either inside `game` or as `map`, not both. `viewer.world` is the running game world. Pass `world` (a connected
   client, see [Server and clients](#server-and-clients)) with `data: null`

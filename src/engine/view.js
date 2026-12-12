@@ -101,7 +101,8 @@ function view(container, input, options = {}) {
   const writing = live?.mode === "write" && !inRoom();
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
-  const simulateTasks = !live && !world.live && typeof world.startSession === "function";
+  const simulateTasks = options.sessions !== false && !live && !world.live && typeof world.startSession === "function";
+  const lotAction = !live && !world.live ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
@@ -1656,11 +1657,12 @@ function view(container, input, options = {}) {
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
     ...lot.kinds.filter(k => (k === "issue" ? !!permit : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
+  const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
   function freeLot(x, y) {
-    if (!permit && !agentTable && !chat && !simChat) return null;
+    if (!permit && !agentTable && !chat && !simChat && !lotAction) return null;
     const g = ground(basis(), x, y), lot = lotAt(plan, g.x, g.z);
-    return lot && kindsHere(lot).length ? lot : null;
+    return buildable(lot) ? lot : null;
   }
   const sameLot = (a, b) => a === b || (!!a && !!b && a.bx === b.bx && a.bz === b.bz && a.slot === b.slot);
   function hoverOn(lot) {
@@ -1676,7 +1678,7 @@ function view(container, input, options = {}) {
       const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5, d = Math.hypot(x - origin.x, z - origin.z);
       if (best && d >= best.d) continue;
       const lot = lotAt(plan, x, z);
-      if (lot && kindsHere(lot).length) best = { d, lot };
+      if (buildable(lot)) best = { d, lot };
     }
     return best?.lot || null;
   }
@@ -1688,6 +1690,8 @@ function view(container, input, options = {}) {
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
+    const action = lot && lotAction?.(lot);
+    if (action) return action(lot);
     const kinds = lot ? kindsHere(lot) : [];
     if (!kinds.length) return false;
     editor?.close(); permit?.close(false); closePick(false);
@@ -2010,7 +2014,7 @@ function view(container, input, options = {}) {
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
     else if (e.key.toLowerCase() === "i" && permit) fileAbout(selected);
-    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat)) handled = openBuild(nearestLot());
+    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.toLowerCase() === "n" && minimap) { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); }
@@ -2157,7 +2161,7 @@ function view(container, input, options = {}) {
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, pause, fullscreen, pick: (x, y) => pick(x, y),
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, pause, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen, isPaused: () => paused,
     get timeTravel() { return manual && !inRoom(); },
     /** The sound player (see sound.js), or null with options.sound false. */

@@ -59,33 +59,42 @@
   #menu p { line-height:1.6 }
   #menu nav:not([hidden]) { display:grid; gap:6px; margin:16px 0 }
   #menu h2 { margin:0; font:700 14px var(--display,system-ui,sans-serif) }
-  #menu summary { cursor:pointer; font-weight:600 }
-  #menu details div { display:grid; gap:6px; margin-top:8px }
-  #levels { display:grid; gap:6px; margin-bottom:10px }
-  #levels > * { display:flex; align-items:center; justify-content:space-between; gap:8px }
+  #levels { display:grid; gap:6px }
+  #levels > * { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:4px 10px }
+  #levels .ccity-oct { grid-row:1 / 3; width:22px; height:22px }
+  #levels :is(a,[aria-current]) .ccity-oct { color:var(--ui-accent) }
   #levels [aria-current], #levels [aria-disabled] { padding:8px 12px; border:1px solid var(--ui-line); border-radius:8px }
   #levels [aria-current], #levels .complete, main .ccity-bar .level { border-color:var(--ui-accent) }
-  #levels small { white-space:nowrap; font:12px var(--mono,monospace) }
+  #levels small { grid-column:2; font:12px var(--mono,monospace) }
   main .ccity-bar .level { background:var(--_cc-bg) }
   main .ccity-bar .settings { padding:5px }
   main .ccity-bar .settings svg { display:block; margin:auto; width:20px; height:20px }
-  #menu a, #menu button, #menu select, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
-  #menu a:hover, #menu button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
+  #menu a, #menu button, #menu select, #mission button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
+  #menu a:hover, #menu button:hover, #mission button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
   #menu select { margin-left:8px; background:var(--ui-bg,#0d1117) }
   main[inert] { opacity:.55 }
   main[inert] :is(.ccity-hud,.ccity-foot,.ccity-info,.ccity-labels) { display:none }
   #menu.admission { position:fixed; inset:0; margin:auto; width:min(416px,calc(100vw - 72px)); max-height:calc(100dvh - 80px); overflow:auto; font-family:var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
-  #menu.admission header form, #menu.admission > p { display:none }
+  #menu.admission header form, #menu.admission > p, #menu.admission .menu-foot { display:none }
+  #menu.admission nav { margin-bottom:0 }
   #menu.admission h1 { display:flex; align-items:center; gap:10px; font:700 26px var(--display,system-ui,sans-serif); letter-spacing:normal }
-  #menu.admission h1::before { content:""; width:42px; height:42px; background:url("engine/assets/avatars/mona.jpg") center/cover; border-radius:50% }
+  #menu.admission h1::before { content:""; width:42px; height:42px; background:url("engine/assets/avatars/clover.jpg") center/cover; border-radius:50% }
   #menu.admission h2 { margin:8px 0 4px; font-size:18px }
-  #menu.admission #levels > * { padding:14px; flex-wrap:wrap; gap:6px 12px }
+  #menu.admission #levels > * { padding:10px 14px; grid-template-columns:auto 1fr auto; gap:6px 12px }
   #menu.admission #levels a { border-color:var(--ui-accent) }
   #menu.admission #levels a:hover, #menu.admission #levels a:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
-  #menu.admission #levels strong { flex-basis:100%; font-size:16px }
+  #menu.admission #levels strong { grid-column:2 / -1; font-size:16px }
+  #menu.admission #levels [aria-disabled] small { grid-column:2 / -1 }
   #menu .menu-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
   #menu .menu-foot a { border:0; padding:8px 4px; text-decoration:underline; text-underline-offset:3px }
-  #menu.admission .menu-foot { border-top:1px solid var(--ui-line); padding-top:14px }
+  #menu #creative { display:grid; gap:4px; margin-top:6px; padding:12px 14px }
+  #creative small { font-weight:400; font-size:14px }
+  #mission { font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
+  #mission h2 { margin:4px 0; font:700 20px var(--display,system-ui,sans-serif) }
+  #mission form { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px }
+  #mission button[type=submit] { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 16%,var(--ui-bg)) }
+  main.campaign :is(.ccity-stats,.ccity-legend) { display:none }
+  main.campaign .ccity-bar { max-width:100% }
   /* Settings: a Copilot app style dialog with a divided settings list, a toggle switch and volume rows. */
   #settings { box-sizing:border-box; width:min(440px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border-radius:12px;
     box-shadow:0 8px 24px #01040966; font-family:var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
@@ -153,25 +162,24 @@
   <nav aria-label="Start a new game">
     <h2>Levels</h2>
     <div id="levels"></div>
-    <details open>
-      <summary>Scenarios</summary>
-      <div>
-        <a href="?town">Simulated town</a>
-        <a href="?islands">Repository islands</a>
-        <a href="?picker">Open or save a repository</a>
-        <a href="?build">Build feature towers</a>
-        <a href="?review">Review a pull request</a>
-        <a href="?story">Follow an issue to merge</a>
-        <a href="?history">Replay repository history</a>
-        <a href="?demo">Watch a simulated workday</a>
-      </div>
-    </details>
+    <a id="creative" href="?creative">Creative mode<small>Full town, all tools, no goals</small></a>
   </nav>
   <div class="menu-foot">
     <label>Theme <select id="theme"></select></label>
     <a id="source">Source</a>
     <button type="button" id="open-settings" aria-haspopup="dialog">Settings</button>
   </div>
+</dialog>
+<dialog id="mission" aria-labelledby="mission-title">
+  <strong></strong>
+  <h2 id="mission-title"></h2>
+  <p></p>
+  <small>Simulation only. Nothing is sent to GitHub.</small>
+  <div role="alert"></div>
+  <form>
+    <button type="button">Cancel</button>
+    <button type="submit"></button>
+  </form>
 </dialog>
 <dialog id="settings" aria-labelledby="settings-title">
   <header>
