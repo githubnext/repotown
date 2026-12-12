@@ -495,11 +495,12 @@ Sites published from a Pages branch can appear even without a recent deployment.
 
 Every town has a river along its northern edge. The Shipyard stands on
 the near bank and launches one boat at a time from its right end.
-Choose **Releases** to focus a dock and replay its launch. With reduced
-motion, the boat stays by the quay. Click the boat, click its dock even
-after it sails away, or press **Enter** on the selected dock to read the
-release notes. The tag links to the release on GitHub. A green tag
-marks a published release and an amber hourglass marks a prerelease.
+Choose **Releases** to focus a dock and replay its launch. Hover over the
+boat to see its label. With reduced motion, the boat stays by the quay.
+Click the boat, click its dock even after it sails away, or press
+**Enter** on the selected dock to read the release notes. The tag links
+to the release on GitHub. A green tag marks a published release and an
+amber hourglass marks a prerelease.
 Each ship carries one crate per uploaded asset, up to four; the details
 show the full count. Releases are read-only, separate from deployments
 and Actions runs.
