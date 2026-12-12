@@ -34,7 +34,8 @@ run checks on the fix.
 - [Bring your own repository](https://githubnext.github.io/repotown/?picker) · Explore a public repo read-only, start an empty town, or reopen a save.
 - [Watch a workday](https://githubnext.github.io/repotown/?demo) or [replay repository history](https://githubnext.github.io/repotown/?history) · Sit back and watch the city change.
 
-Open **RepoTown** in the game to switch scenarios or themes.
+Click the **RepoTown** version at the bottom right to switch scenarios or
+themes. Use the **Settings** gear in the toolbar to adjust music and sound effects.
 Press **B** to build, **P** to pause, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
 
