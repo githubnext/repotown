@@ -160,19 +160,23 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 
 ## City protocol models
 
-Keep `spec/city.proto`, `test/net.test.mjs` and `spec/` aligned.
-`CityReplication` checks predicted writes, revisions, ordered deltas and
-convergence. `CityRoom` checks participant identity, sequence numbers and
-transaction authority over one connection. These are bounded models, not
-proof of the implementation. Reproduce counterexamples in the Node tests.
-CI runs both on main. To run them locally with Java 17+ and `TLA_JAR` set
-to the absolute path of the TLC jar pinned in CI:
+Keep the [City server specification](skills/repotown/references/city-server-spec.md),
+[wire schema](spec/city.proto), `test/net.test.mjs` and TLA+ models aligned.
+[CityReplication](spec/CityReplication.tla) checks predicted writes and decisions,
+[CityWatch](spec/CityWatch.tla) checks credit, ordered delivery, deletion,
+reconnection and convergence, and [CityRoom](spec/CityRoom.tla) checks
+participant and transaction authority. These are bounded models, not proof
+of the implementation. Reproduce counterexamples in the Node tests.
+
+City CI runs TLC on pull requests, pushes to `main` and release checks.
+To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
+`tla2tools.jar` after verifying the [CI-pinned download and SHA-256](.github/workflows/ci.yml):
 
 ```sh
 (
   set -e
   cd spec
-  for model in CityReplication CityRoom; do
+  for model in CityReplication CityWatch CityRoom; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

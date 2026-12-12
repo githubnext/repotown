@@ -1,0 +1,348 @@
+# RepoTown City Server and Replication 1.0
+
+## Editor's Draft, 12 December 2026
+
+- **Short name:** repotown-city-v1
+- **Editors:** RepoTown contributors
+- **Feedback:** repository issues and pull requests
+- **Implementation:** `src/engine/net/` and `src/server/multiplayer.mjs`
+- **Service:** `cracktro.city.v1.City` in `spec/city.proto`
+
+## Abstract
+
+One server decides all changes to a simulated repository. A client can
+display its own edits immediately, but only a server snapshot or delta can
+confirm them. This document defines what a replica knows at each point,
+how a slow reader catches up without an unbounded queue, and when clients
+can expect to agree.
+
+## Status of This Document
+
+This is a project request for comments in W3C specification style, not a
+W3C Recommendation or an IETF RFC. It describes the implemented v1 protocol.
+It does not specify GitHub synchronization, hosted sign-in, local saves,
+or the separate `city-play` phone controls.
+
+## Table of Contents
+
+1. [Conformance](#1-conformance)
+2. [Authority and state](#2-authority-and-state)
+3. [Connections and RPC](#3-connections-and-rpc)
+4. [Transactions and simulation updates](#4-transactions-and-simulation-updates)
+5. [Watch and flow control](#5-watch-and-flow-control)
+6. [Replica reconciliation](#6-replica-reconciliation)
+7. [Consistency and failure](#7-consistency-and-failure)
+8. [Example execution](#8-example-execution)
+9. [Temporal contract and verification](#9-temporal-contract-and-verification)
+10. [References](#10-references)
+
+## 1. Conformance
+
+Sections 1-7 are normative. Examples, verification notes and references
+are informative. The key words **MUST**, **MUST NOT**, **SHOULD** and **MAY**
+have the BCP 14 meanings in [RFC 2119] and [RFC 8174] only in capitals.
+
+The *server* owns one in-memory city. A *replica* is a client of one
+`Watch` stream. An *endpoint* carries calls between the two; an *adapter*
+maps a transport to an endpoint. Implementations MUST follow the rules for
+their roles. The proto describes payload shapes; this document defines the
+JSON representation, omitted fields, ordering and lifecycle. No binary
+protobuf or HTTP/2 implementation is required.
+
+## 2. Authority and state
+
+The server MUST own the game, simulation clock, scripts, NPCs, economy,
+layout and committed document. Neither a prediction, a roster change nor a
+transport acknowledgment changes that document. The initial repository
+data is a seed, not a continuing upstream authority. A commit is in memory;
+it is not a GitHub write or a promise of persistence across restarts.
+
+| State | Meaning and scope |
+| --- | --- |
+| `revision` | Global document revision, initially 1. |
+| Row `{key, ord, rev, value, lot}` | `ord` is insertion order; `rev` is the global revision of the last value or lot change. `lot` is `[blockX, blockZ, slot]` or `null`. |
+| Tombstone | Key and deletion revision, not a live row. |
+| `seq`, `Delta.ack` | Per-client request number and highest number decided, initially no decisions (`ack: 0`). |
+| `sent` | Per-Watch revision captured for sending, not the client's last applied revision. |
+| `time`, `frame` | Simulation seconds and step count, independent of document revisions. |
+| Credit | Per-stream permission to send another delta, unrelated to transaction decisions or AI Credits. |
+
+The singleton keys are `repo` (name and host), `branch` and `events` (an
+array of repository data, **not** the live event stream). Collection keys
+are `<collection>/<id>` for `features`, `issues`, `pulls`, `runs`, `agents`,
+`dependencies`, `memories`, `queues` and `people`. IDs in operation keys
+MUST be nonempty, trimmed and at most 120 UTF-16 code units. A flow key
+is `flows/<from>><to>` (for example `flows/a>b`), with nonempty trimmed
+endpoints. The key determines the stored identity, not fields supplied
+in the value. See [repository data](city.md#data) for model constraints.
+
+## 3. Connections and RPC
+
+An adapter MUST preserve frame order in each direction and isolate calls
+of different connections. It MUST NOT silently resume a broken delta chain:
+the protocol has no replay request, base checksum or gap-repair exchange.
+An endpoint provides `post(text)` and `listen(callback)` returning an
+unsubscribe function, or equivalent `MessagePort` operations.
+
+| Profile | Establishment and lifetime |
+| --- | --- |
+| Direct or worker | `createServer().serve` accepts an endpoint. `spawn` initializes a worker and transfers a port per client. Worker readiness is not replica readiness. Unbound ports are for trusted callers. |
+| [Shared multiplayer](city.md#shared-multiplayer) | The browser sends the join token as the first WebSocket message at `/.repotown/multiplayer/socket`. Admission checks the token and player cap. `hello` supplies an assigned ID, player count and invitation. The server binds that ID; roster and keepalive messages are not deltas. |
+| [Room](room.md#pipe) | `hostRoom` binds each `city` pipe link to the participant ID supplied by the room. `roomEndpoint` uses an existing connection or WebSocket with SSE/long-poll fallbacks. Leave/reset releases links. The adapter MUST detach from borrowed connections, not close them. |
+
+`clientId` MUST be a string of 1-64 UTF-16 code units. A bound server
+MUST supply the bound ID when omitted and reject a different claim with
+`PERMISSION_DENIED` before dispatch. An ID is not an authentication
+mechanism. Adapters SHOULD protect join links and use encrypted transports
+outside trusted local environments. Identity binding does not confer row
+ownership: admitted replicas can propose edits to the same document.
+
+Frames are [RFC 8259] JSON text beginning literally with `{"cs":1`.
+Payloads use lower camel case and JSON numbers, not stringified `uint64`
+values. Counters MUST stay within JavaScript's safe integer range. `id`
+is a numeric call ID unique among outstanding calls on this endpoint,
+not a participant ID, sequence number or revision.
+
+| `k` | Direction | Fields in addition to `cs`, `k` |
+| --- | --- | --- |
+| `call` | client to server | `id`, `m` = `/cracktro.city.v1.City/Transact` or `/cracktro.city.v1.City/Watch`, `p` request, `t` timeout in ms (0 disables it) |
+| `msg` | server to client | `id`, `p` = one Watch delta |
+| `end` | server to client | `id`, `s` = `{code, message}`, optional unary result `p` |
+| `ack` | client to server | `id` of Watch, `n` credits returned |
+| `cancel` | client to server | `id` of call to abandon |
+| `fatal` | adapter/server to client | `s` failing all calls on the channel |
+
+The receiver ignores non-protocol frames. The server ignores a second
+call with an outstanding call ID. Unknown methods end with `UNIMPLEMENTED`
+(12). Other status codes include `OK` (0), `CANCELLED` (1),
+`INVALID_ARGUMENT` (3), `DEADLINE_EXCEEDED` (4), `ALREADY_EXISTS` (6),
+`PERMISSION_DENIED` (7), `ABORTED` (10) and `UNAVAILABLE` (14).
+Cancellation releases call resources without requiring a reply.
+
+## 4. Transactions and simulation updates
+
+The server MUST serialize `Transact({clientId, seq, ops})` in arrival
+order, not timestamp order. `Watch` is not a prerequisite for the raw
+method. A predicting client MUST wait for its first full image and use
+one increasing sequence per identity, starting at 1 for a fresh identity.
+
+1. Validate identity and positive safe integer `seq`. Failure here MUST
+   NOT advance the decision counter. Synchronize simulation changes.
+2. If `seq <= ack`, return `{seq, revision, duplicate: true}` with the
+   **current** revision, without applying the request. This is not a
+   replay of the original result. Gaps are permitted; skipped lower
+   numbers cannot subsequently be applied under this counter.
+3. Set the sender's `ack` to `seq` **before** validating the batch.
+   Stage the operations in order. Each optional non-null `rev` MUST be a
+   nonnegative safe integer matching the row **before the batch** (0
+   for absence). In contrast, a merge reads earlier writes in this batch.
+4. Discard net no-ops (the implementation compares JSON serializations).
+   If writes remain, validate the entire resulting world, including
+   references and script names, before committing. A failed precondition
+   or missing merge target is `ABORTED`; invalid operations or resulting
+   data are `INVALID_ARGUMENT` over RPC. On rejection the server MUST
+   discard **all** staged writes and emits, but retain the decision.
+5. Commit the net writes, then enqueue staged events in order, overwriting
+   `client` with the sender ID. Return `{seq, revision}`. A successful
+   unary response does not mean a replica has received the change.
+
+`ops` MUST be an array of at most 4,096 operations. Empty batches are valid.
+
+| Operation | Effect |
+| --- | --- |
+| `put` | Create or replace `key` with `value` (object, except `events` requires an array). |
+| `merge` | Apply an object [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to an existing object row. `null` removes a member; arrays replace. |
+| `delete` | Remove a collection row; absent is a no-op. Singletons cannot be deleted. |
+| `emit` | Queue a world event with `type` of 1-60 UTF-16 code units and optional object `detail`. `*`, `model:changed`, `tx:rejected` and `disconnected` are reserved. |
+
+Each nonempty commit MUST increment `revision` once, stamp changed rows
+and changed building lots with it, and mark deletions at it. Existing
+rows retain `ord`; newly inserted rows append in staged order. Recreating
+a key after a committed deletion assigns a fresh `ord` and supersedes its
+tombstone. A delete and put within **one** batch are a single net write.
+Rejections, duplicates, no-ops and emit-only batches do not themselves
+increment `revision`.
+
+Simulation changes MUST enter the same revision stream. `syncWorld`
+compares exports of the previous and current world models before a
+`data()` or `revision` read, a validly addressed transaction, a new Watch
+or a broadcast with watchers. It preserves unrelated raw fields and row
+revisions. Simulation-only people are represented by NPCs, not new
+`people` rows. Several steps can become one commit; a simulation commit
+can precede even a rejected client write. Event dispatch on a later step
+can itself cause further changes.
+
+## 5. Watch and flow control
+
+The core server MUST reject a second active Watch for one ID with
+`ALREADY_EXISTS`. The room adapter handles takeover **before** this check:
+a new Watch from the participant replaces its previous watching link.
+Registration starts at the current live event cursor with four credits.
+The first message MUST consume one credit and contain a full image.
+
+Every delta carries `revision`, the recipient's `ack`, `time` and `frame`.
+Absent lists represent no entries. The following rules define one capture:
+
+| Field | First image (`full: true`) | Subsequent delta |
+| --- | --- | --- |
+| `game`, `map`, `step`, `interval` | Game ID, map input or `null`, step seconds and snapshot interval seconds | Omitted |
+| `rows` | All live rows in document order | Complete live rows with `rev > sent`, in document order |
+| `removed` | Omitted | Keys with deletion revision greater than `sent` |
+| `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |
+| `economy` | Whole economy or `null` | Whole replacement only on change; `null` disables it |
+| `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
+
+NPC samples include position rounded to thousandths, direction, activity,
+script and presentation state, including optional `carrying`. A person
+without a row has `avatar` and `label` on its sample. The live ring holds
+256 dispatched events. Unserializable events and events whose serialized
+text exceeds 4,096 UTF-16 code units never enter the ring and do not count
+toward `dropped`. A transaction acknowledgment is not an event receipt.
+
+On a flush the server MUST capture all eligible deltas from one snapshot
+before invoking delivery callbacks. A changed decision alone requires a
+delta; a clock tick alone does not. The server MUST NOT send without
+credit. Each send consumes one credit and advances the stream's sent
+cursors at capture, **not** on receipt. A blocked stream retains its
+cursors. The next eligible flush coalesces intervening edits into the
+latest values or removals; it need not reproduce intermediate revisions.
+
+The server MAY collect a tombstone once every active Watch has been sent
+at least its deletion revision, or if there are no watchers. A stream
+without credit still counts. This is safe before receipt because earlier
+messages remain ordered on that connection. A new connection gets a full
+image instead.
+
+The consumer MUST return credit only for consumed messages. The RPC client
+returns one in a later task after handling each message; a direct watcher
+uses `handle.ack(n)`. Credit is capped at four. Returning credit does not
+itself flush. `start()` schedules 1-120 snapshots/s (default 20), skips
+missed ticks and schedules an early flush for new decisions. Manual hosts
+MUST keep calling `flush()` for progress. Pausing simulation steps does
+not revoke a Watch or prevent transactions.
+
+## 6. Replica reconciliation
+
+The replica MUST keep confirmed rows separate from the visible prediction.
+`update(data)` validates a whole input document but sends only changed
+puts and deletions relative to the **visible** document, with no implicit
+revision guard. It does not send an unchanged document or reorder existing
+rows. An unseen concurrent addition is therefore not an implied deletion.
+
+1. Validate a proposed transaction against the visible view, using
+   confirmed revisions for guards. On local failure, do not send it or
+   allocate a sequence number. Otherwise enqueue a copy and predict its
+   row effects immediately. Do not execute scripts or predict emits.
+2. Apply Watch messages in order, including equal-revision messages. On
+   `full`, clear confirmed rows, NPCs and prior layout first. Replace
+   supplied rows, reinserting a key whose `ord` changed, and remove the
+   keys in `removed`. Use authoritative lots for confirmed buildings.
+3. Retire all pending requests through `ack`. Rebuild the visible view
+   by replaying the remaining requests in sequence against confirmed
+   state, skipping any batch that no longer applies. A successful unary
+   response alone MUST NOT retire a prediction. On RPC rejection remove
+   that prediction if still pending, rebuild and report `tx:rejected`.
+4. Replace supplied economy and NPC state, remove `gone` NPCs and deliver
+   live events. `ready` resolves only after the first image is installed.
+   Renderers MAY interpolate between samples (default delay: two
+   intervals); displayed positions are not committed rows.
+
+## 7. Consistency and failure
+
+**Safety.** Within one stream, confirmed rows after a complete message
+MUST equal the committed document at that message's revision. Revisions
+and decision counters never decrease within the stream. They need not
+advance together. Concurrent unguarded replacements resolve in server
+order; merges on independent fields can both survive. A stale guarded
+batch cannot partially commit. Different replicas need not agree at the
+same wall-clock time.
+
+**Progress.** If document changes and submissions cease, outstanding
+requests are decided, the Watch stays live, eligible flushes continue,
+and messages and returned credits eventually arrive in order, confirmed
+and visible rows MUST eventually equal the final document, with no pending
+predictions. There is no latency bound, event-history guarantee or
+requirement for interpolated positions to agree. During continuous writes
+replicas can skip revisions. Loss of credit or a stopped manual host can
+stall a stream indefinitely.
+
+**Termination.** Cancellation, failed delivery or endpoint shutdown MUST
+release the affected Watch, not another stream reusing its ID. The server
+forgets that Watch's client decision counter. A failing watcher MUST NOT
+prevent delivery to others. Manual `flush()` reports delivery failures
+after the batch; timed delivery logs them. Reentrant flushes run after
+the current delivery pass. `stop()` stops timers; `close()` also tears
+down served calls and clears Watch and client state.
+
+A replica treats unexpected stream end as disconnection, not confirmation.
+After loss, establish a fresh endpoint and Watch, discard stale frames and
+predictions, and wait for the full image. A timeout or lost response
+does not undo a commit. **There is no exactly-once guarantee across
+connections.** Do not blindly replay ambiguous requests, especially emits.
+A raw caller that used `Transact` before subscribing may already have a
+nonzero counter; it SHOULD use a fresh ID for a new predicting replica.
+
+## 8. Example execution
+
+Alice and Bob start at revision 1. Bob receives a full image and three
+NPC-only deltas without returning credit. The following operations concern
+a single issue:
+
+| Step | Server decision | Effect |
+| --- | --- | --- |
+| Alice merges with `rev: 1`, `seq: 1` | Commit at 2 | Alice can receive the changed row and `ack: 1`. |
+| Bob merges with `rev: 1`, `seq: 1` | `ABORTED` at 2 | Bob rolls back; his decision counter is 1 despite rejection. |
+| Alice deletes, then recreates in separate calls | Commit at 3, then 4 | The live row has a new `ord` and `rev: 4`. |
+| Bob returns one credit; host flushes | No new commit | Bob receives the new row and `ack: 1`, not a deletion followed by a put. |
+| Bob reconnects after Watch removal | Full image at 4 | A fresh counter starts at 0; no earlier live events are replayed. |
+
+## 9. Temporal contract and verification
+
+The following Temporal Logic of Actions (TLA) formulas summarize the
+executable TLA+ modules in the source checkout. `[]` means always, `<>`
+eventually, `[Next]_vars` permits a stuttering step, and `WF_vars(A)`
+requires progress if action `A` remains continuously enabled.
+
+```tla
+Spec == Init /\ [][Next]_vars /\ WF_vars(Flush)
+        /\ \A c \in Clients : WF_vars(Receive(c)) /\ WF_vars(ReturnCredit(c))
+
+Safety == [](StreamSafety /\ DeletionSafety)
+Convergence == \A c \in Clients : (<>[]Live(c)) =>
+    <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].credit = Window)
+```
+
+This is the **row-only Watch projection**: changes are bounded, so the
+document eventually stops changing. `Live(c)` means a Watch is registered,
+not that its first image has arrived. No fairness assumption forces a
+connection to open or stay open. `history` records snapshots for the
+checker only; neither the server nor the wire stores this history.
+
+| TLC model and bounds | Implementation correspondence and obligations |
+| --- | --- |
+| `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
+| `spec/CityWatch.tla`: two clients, two keys, three single-key changes, two credits | `Open`, `Close`, `Change`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
+| `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2 | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits and successful writes against `Authority`. |
+
+Each adjacent `.cfg` selects the finite domain and properties. The smaller
+Watch window exercises exhaustion and coalescing without four initial
+sends. Its abstract row value is the last write revision; zero means
+absence. It omits same-revision traffic, modeled decisions in the other
+modules, payload validation, timers, NPCs, economy and event retention.
+These checks do not prove JavaScript conformance. `test/net.test.mjs`
+exercises the real four-credit window, prediction, simulation changes,
+reentrant delivery and room takeover. `test/multiplayer.test.mjs` covers
+socket admission and shared state. See `CONTRIBUTING.md` in the checkout
+for the TLC command and pinned toolchain.
+
+## 10. References
+
+- [RFC 2119] and [RFC 8174]: BCP 14 requirement terminology.
+- [RFC 8259]: JSON. [RFC 7396](https://www.rfc-editor.org/rfc/rfc7396):
+  JSON Merge Patch (obsoletes RFC 7386).
+- [Server and clients](city.md#server-and-clients) and [Rooms](room.md):
+  API usage and transport setup.
+
+[RFC 2119]: https://www.rfc-editor.org/rfc/rfc2119
+[RFC 8174]: https://www.rfc-editor.org/rfc/rfc8174
+[RFC 8259]: https://www.rfc-editor.org/rfc/rfc8259

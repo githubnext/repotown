@@ -271,6 +271,42 @@ test("watch deltas carry only changed rows, tombstones and acks", t => {
   server.close();
 });
 
+test("a stalled Watch retains deletions but receives only the newest incarnation of a recreated row", () => {
+  const server = C.createServer(state()), slow = [], fast = [];
+  try {
+    const blocked = server.watch({ clientId: "slow" }, d => slow.push(d));
+    server.watch({ clientId: "fast" }, d => fast.push(d));
+    const original = slow[0].rows.find(r => r.key === "issues/i2");
+    // The full image and three decision-only deltas consume the whole window.
+    for (let seq = 1; seq <= 3; seq++) {
+      server.transact({ clientId: "slow", seq, ops: [] });
+      server.flush();
+    }
+    server.transact({ clientId: "fast", seq: 1, ops: [
+      { op: "delete", key: "issues/i2" }, { op: "delete", key: "issues/i3" },
+    ] });
+    server.flush();
+    assert.deepEqual(fast[1].removed, ["issues/i2", "issues/i3"]);
+    server.transact({ clientId: "fast", seq: 2, ops: [{ op: "put", key: "issues/i2", value: { title: "back" }, rev: 0 }] });
+    server.flush();
+    assert.equal(slow.length, 4);
+    blocked.ack();
+    server.flush();
+    assert.deepEqual(slow[4].removed, ["issues/i3"]);
+    assert.deepEqual(slow[4].rows, fast[2].rows);
+    const recreated = slow[4].rows.find(r => r.key === "issues/i2");
+    assert.ok(recreated.ord > original.ord);
+    assert.equal(recreated.value.title, "back");
+
+    blocked.close();
+    server.watch({ clientId: "slow" }, d => slow.push(d));
+    assert.equal(slow[5].full, true);
+    assert.equal(slow[5].ack, 0);
+    assert.equal(slow[5].removed, undefined);
+    assert.deepEqual(slow[5].rows.filter(r => r.key.startsWith("issues/")).map(r => r.key), ["issues/i1", "issues/i2"]);
+  } finally { server.close(); }
+});
+
 test("a rejected batch advances only its sender's ack and cannot be replayed", () => {
   const server = C.createServer(state()), a = [], b = [];
   try {

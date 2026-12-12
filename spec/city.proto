@@ -1,6 +1,7 @@
+// See skills/repotown/references/city-server-spec.md for the City v1 JSON profile and consistency rules.
 // The city server contract (src/engine/net/server.js). test/net.test.mjs checks the service and rpc names
 // against RepoTown.protocol. Transport: JSON text frames over a Web Worker MessagePort (src/engine/net/rpc.js),
-// or relayed through the live room pipe (src/engine/net/room.js), not HTTP/2; fields travel as the JSON names below.
+// a shared multiplayer WebSocket or the live room pipe, not HTTP/2. JSON uses lowerCamelCase and numeric counters.
 // A connection bound to an authenticated client id (a room participant) fails requests that carry another client_id
 // with PERMISSION_DENIED. See city.md "Server and clients".
 syntax = "proto3";
@@ -13,7 +14,7 @@ service City {
   // Applies one client transaction atomically, in server arrival order. Fails with ABORTED when a merge targets a
   // missing row or a rev precondition does not hold, INVALID_ARGUMENT when the ops or resulting state are invalid.
   rpc Transact(TransactRequest) returns (TransactResponse);
-  // A full Delta first, then a Delta whenever rows, NPCs, events or this client's ack change. Credit-based flow
+  // A full Delta first, then deltas for rows, NPCs, economy, events or this client's ack. Credit-based flow
   // control: the server sends at most 4 unacknowledged deltas and coalesces the rest into the next one. Fails with
   // ALREADY_EXISTS while another client with the same client_id is watching.
   rpc Watch(WatchRequest) returns (stream Delta);
@@ -21,7 +22,7 @@ service City {
 
 message Op {
   string op = 1;                        // put, merge, delete or emit
-  string key = 2;                       // repo, branch, events, issues/<id>, pulls/<id>, runs/<id>, agents/<id>, people/<id>, flows/<from>><to>
+  string key = 2;                       // singleton or collection key; see City server specification section 2
   google.protobuf.Value value = 3;      // put: the new row; merge: a JSON Merge Patch (RFC 7386)
   optional uint64 rev = 4;              // compare-and-set: the row's committed revision (0: must not exist)
   string type = 5;                      // emit: world event type
@@ -30,7 +31,7 @@ message Op {
 
 message TransactRequest {
   string client_id = 1;
-  uint64 seq = 2;                       // per client, increasing; a repeated seq is answered with duplicate = true
+  uint64 seq = 2;                       // per client, increasing; seq <= ack returns duplicate = true
   repeated Op ops = 3;
 }
 
@@ -67,6 +68,7 @@ message Npc {
   optional string avatar = 12;          // only for people the simulation added (coding agents), which have no row
   optional string label = 13;
   optional string seated = 14;          // the lot whose tile the NPC sits on (a coding agent on its issue's plot)
+  google.protobuf.Struct carrying = 15; // optional delivery in progress
 }
 
 message Delta {
@@ -85,4 +87,5 @@ message Delta {
   repeated google.protobuf.Struct events = 13;
   uint64 dropped = 14;                  // events lost to the server's 256-event ring
   string game = 15;                     // full only: the predefined game id (see RepoTown.games)
+  google.protobuf.Value economy = 16;   // full or changed only: whole AI Credits state, null when disabled
 }

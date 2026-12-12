@@ -1274,6 +1274,9 @@ tooltip shows the error.
 
 ## Server and clients
 
+See the [City server specification](city-server-spec.md) for the v1
+connection, transaction and delta rules and the limits of convergence.
+
 The engine can run as an authoritative server in a Web Worker, with any number
 of clients that keep an eventually consistent replica. This is the classic
 authoritative-server model with client-side prediction and reconciliation, as
@@ -1301,7 +1304,7 @@ in Quake and Source:
   [coding agent](#coding-agents), has no row; its NPC record carries its
   `avatar` and `label` instead.
 
-Ops, by row key (`repo`, `branch`, `events`, `issues/<id>`, `pulls/<id>`,
+Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
 `runs/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
@@ -1416,9 +1419,9 @@ const client = RepoTown.connect(RepoTown.roomEndpoint({ url: joinOrigin, token }
   `createServer().serve(endpoint, { clientId })` are the building blocks:
   they serve any `{ post, listen }` endpoint bound to an authenticated id.
 
-The wire protocol is the `cracktro.city.v1.City` gRPC service in
+The wire protocol is the `cracktro.city.v1.City` gRPC-style service in
 `spec/city.proto`: unary `Transact` and server-streaming `Watch`. Messages
-carry plain objects shaped like the proto messages over `postMessage`, and
+carry JSON text frames with payloads shaped like the proto messages, and
 errors use gRPC status codes (`RepoTown.Code`). Another transport, such as
 gRPC-Web, can carry the same service. Clients never run scripts; NPC state
 comes only from the server.
