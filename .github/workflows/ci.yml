@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
+      - name: Build engine modules for typecheck
+        run: npm run build
       - name: ESLint (zero warnings)
         run: npm run lint
       - name: TypeScript (JavaScript and JSDoc)
