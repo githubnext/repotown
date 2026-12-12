@@ -595,6 +595,7 @@ function view(container, input, options = {}) {
   }
   function buildDynamic(time, still) {
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
+    boatMarkers.length = 0;
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
@@ -605,7 +606,13 @@ function view(container, input, options = {}) {
       if (e.kind === "hall") continue;
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
-      if (sign && e.kind !== "agent") addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025), z, Math.max(0.2, 9 / camera.k), t0);
+      if (sign && e.kind !== "agent") {
+        const y = signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
+        const img = ownerPhotos.get(e.ownerAvatar);
+        if (img?.naturalWidth) {
+          boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
+        } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
+      }
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -673,10 +680,11 @@ function view(container, input, options = {}) {
       npcAt.set(n.id, { x, y, z });
     }
   }
+  const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
     if (spriteCount + 6 > spriteData.length / 6) { const d = new Float32Array(spriteData.length * 2); d.set(spriteData); spriteData = d; }
     // Sprites appear once their building has grown in.
-    const alpha = t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
+    const alpha = growthAlpha(t0);
     if (alpha <= 0) return;
     const u0 = (cell % ATLAS_COLS) / ATLAS_COLS, u1 = u0 + 1 / ATLAS_COLS;
     const v0 = Math.floor(cell / ATLAS_COLS) / ATLAS_ROWS, v1 = v0 + 1 / ATLAS_ROWS;
@@ -785,26 +793,37 @@ function view(container, input, options = {}) {
     drawLabels(b, still);
   }
   function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
-  // Room photos are transient and don't occupy slots in the fixed building and mascot atlas.
-  const portraits = new WeakMap();
-  function portrait(ctx, n, p, color) {
-    let img = portraits.get(n);
-    if (!img) {
-      img = h("img", { alt: "", decoding: "async", referrerpolicy: "no-referrer" });
-      img.crossOrigin = "anonymous";
-      img.onload = schedule;
-      img.src = n.person.photo;
-      portraits.set(n, img);
+  // Keep remote images out of the fixed atlas and preserve origin-clean snapshot exports.
+  const portraits = new WeakMap(), ownerPhotos = new Map(), boatMarkers = [];
+  const ownerRadius = () => clamp(camera.k * 0.24, 11, 23);
+  function loadPhoto(url) {
+    const img = h("img", { alt: "", decoding: "async", referrerpolicy: "no-referrer" });
+    img.crossOrigin = "anonymous";
+    img.onload = schedule;
+    img.src = url;
+    return img;
+  }
+  function syncOwnerPhotos() {
+    if (!gl) return;
+    const urls = new Set();
+    for (const { ownerAvatar } of model.entities) if (ownerAvatar) {
+      urls.add(ownerAvatar);
+      if (!ownerPhotos.has(ownerAvatar)) ownerPhotos.set(ownerAvatar, loadPhoto(ownerAvatar));
     }
-    const r = Math.max(11, camera.k * 0.26);
+    for (const url of ownerPhotos.keys()) if (!urls.has(url)) ownerPhotos.delete(url);
+  }
+  function portrait(ctx, img, p, color, r, initial = "") {
     ctx.save();
     ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke(); ctx.clip();
-    if (img.naturalWidth) ctx.drawImage(img, p.x - r, p.y - r, 2 * r, 2 * r);
-    else {
+    if (img.naturalWidth) {
+      // Transparent organization logos often have dark lettering, even in dark mode.
+      ctx.fillStyle = "#ffffff"; ctx.fill();
+      ctx.drawImage(img, p.x - r, p.y - r, 2 * r, 2 * r);
+    } else {
       ctx.fillStyle = hex(theme.bg); ctx.fill();
       ctx.fillStyle = color; ctx.font = `bold ${r}px ${theme.sans}`;
-      ctx.fillText(n.person.label.slice(1, 2).toUpperCase(), p.x, p.y);
+      ctx.fillText(initial, p.x, p.y);
     }
     ctx.restore();
   }
@@ -833,6 +852,16 @@ function view(container, input, options = {}) {
       }
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
+    for (const { e, img, p, r, alpha } of boatMarkers) {
+      ctx.save(); ctx.globalAlpha = alpha;
+      portrait(ctx, img, p, hex(stateColor(e)), r);
+      if (e.state !== "healthy") {
+        const cell = ATLAS_SLOTS.indexOf(signOf(e)), size = Math.max(16, r * 1.2);
+        ctx.drawImage(atlas, cell % ATLAS_COLS * ATLAS_CELL, Math.floor(cell / ATLAS_COLS) * ATLAS_CELL,
+          ATLAS_CELL, ATLAS_CELL, p.x + r * 0.8 - size / 2, p.y + r * 0.65 - size / 2, size, size);
+      }
+      ctx.restore();
+    }
     if (camera.k >= 20 && plan.river.docks.length) {
       const { bank, docks } = plan.river, p = project(b, lotOf(docks[0]).x, 0, bank + 0.4);
       tag("Shipyard", p.x, p.y, fg, true, "tag");
@@ -848,7 +877,7 @@ function view(container, input, options = {}) {
         ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = "#ffffff"; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
       const health = healthOf(e), t0 = still ? -1000 : (born.get(e.id) ?? -1000);
-      const alpha = t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
+      const alpha = growthAlpha(t0);
       if (health != null && alpha > 0) {
         // Building health as a HUD progress bar above its sign, coloured like the walls: sound, worn, then shoddy.
         const top = project(b, lot.x + signShift(e), signHeight(e), lot.z), w = clamp(camera.k * 0.8, 22, 40), hh = 5;
@@ -887,7 +916,10 @@ function view(container, input, options = {}) {
     for (const n of world.npcs) {
       const at = npcAt.get(n.id);
       if (!at) continue;
-      if (n.person.photo) portrait(ctx, n, project(b, at.x, at.y, at.z), hex(T.accent));
+      if (n.person.photo) {
+        if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
+        portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
+      }
       if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34, fg); }
     }
     const tagged = chat ? new Set([...live.tasks.map(t => t.id), hovered, selected]) : [hovered, selected];
@@ -896,7 +928,8 @@ function view(container, input, options = {}) {
       if (!e || e.kind === "hall") continue;
       if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - 10, hex(T.accent)); } continue; }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
-      tag(short(e.label, 34), top.x, top.y - signSize - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
+      tag(short(e.label, 34), top.x, top.y - radius - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
@@ -922,6 +955,9 @@ function view(container, input, options = {}) {
   }
   function pick(x, y) {
     const b = basis();
+    for (const { e, p, r, alpha } of boatMarkers) {
+      if (alpha && model.byId.has(e.id) && Math.hypot(p.x - x, p.y - y) <= r) return e.id;
+    }
     for (const [id, at] of npcAt) {
       if (!model.byId.has(id)) continue;
       const p = project(b, at.x, 0.3, at.z);
@@ -1208,6 +1244,7 @@ function view(container, input, options = {}) {
     }
     if (e.kind === "queue") fields.push(["Waiting", String(e.count)]);
     if (e.kind === "dependency") {
+      if (e.upstream) fields.push(["Upstream", e.upstream]);
       if (e.ecosystem) fields.push(["Ecosystem", e.ecosystem]);
       if (e.version) fields.push(["Version", e.version]);
       if (e.latest && e.latest !== e.version) fields.push(["Latest", e.latest]);
@@ -1911,7 +1948,7 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); rebuildRoutes(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildRoutes(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
   resize(); Object.assign(camera, fitCamera()); pause(paused);
 
   function update(state) {
@@ -1945,6 +1982,7 @@ function view(container, input, options = {}) {
       } else if (old.state !== e.state || old.checks !== e.checks || old.review !== e.review) flash.set(e.id, clock());
     }
     seedBirths(before);
+    syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) selected = null;
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.

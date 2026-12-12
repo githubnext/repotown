@@ -260,7 +260,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
   queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
-  dependencies: [{ id, name, version, latest, ecosystem,   // docked boats, see "Dependency boats"
+  dependencies: [{ id, name, version, latest, ecosystem, upstream, upstreamOwnerId, // see "Dependency boats"
                    severity: "low" | "moderate" | "high" | "critical", number, repo, url, // Dependabot alert
                    state: "healthy" | "outdated" | "alert" }], // optional, derived when left out
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
@@ -382,11 +382,20 @@ bank to the left of the Shipyard. Berths fill in `dependencies[]` order, clear
 of the release channel. `entity.line` still gives the `{ prev, next }`
 dependency ids within each `ecosystem` (or `""` at either end).
 
+Set `upstream` to the package's GitHub.com `owner/name` (for example,
+`react/react`) to show the owner's avatar over the boat. GitHub Actions
+dependencies can use their `owner/name` package name directly. When known,
+set `upstreamOwnerId` to the numeric GitHub owner ID (for example, `102812`).
+It takes precedence over the login when loading from `avatars.githubusercontent.com`.
+Without an owner or if loading fails, the boat keeps its state symbol.
+`repo` and `number` still identify the
+consuming repository's Dependabot alert, not the upstream project.
+
 When `state` is left out it is derived:
 `alert` when a Dependabot alert is given (`severity` or `number`), else
 `outdated` when `latest` differs from `version`, else `healthy`.
 
-- `healthy`: green cargo and a package sign.
+- `healthy`: green cargo and an owner avatar or package sign.
 - `outdated`: amber cargo and an hourglass sign.
 - `alert`: a sinking bow, a red alert sign and an oil slick. More severe
   alerts leak more droplets.

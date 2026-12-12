@@ -5,7 +5,7 @@ cityTest("clicking a sinking boat keeps its Dependabot details open beside the S
   const at = await evaluate(`(async () => {
     const v = town.viewer;
     v.update({ name: "octo/harbor", releases: [{ id: "ship", tag: "v1" }],
-      dependencies: [{ id: "pkg", version: "1", latest: "2", number: 12, severity: "high" }] });
+      dependencies: [{ id: "pkg", version: "1", latest: "2", upstream: "vendor/pkg", number: 12, severity: "high" }] });
     v.fit();
     await frames2();
     const r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate("pkg");
@@ -16,35 +16,59 @@ cityTest("clicking a sinking boat keeps its Dependabot details open beside the S
     const dialog = town.viewer.el.querySelector(".ccity-details[open]");
     return [dialog.textContent, dialog.querySelector("a").href];
   })()`);
-  assert.match(details[0], /Dependabot.*high severity/);
+  assert.match(details[0], /Upstreamvendor\/pkg.*Dependabot.*high severity/);
   assert.equal(details[1], "https://github.com/octo/harbor/security/dependabot/12");
 });
 
-cityTest("dependency updates sail out and back once, with picking tracking the moving boat", async ({ send, evaluate }) => {
+cityTest("dependency updates sail out and back once, with the owner avatar and picking tracking the boat", async ({ send, evaluate }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  const result = await evaluate(`(() => {
+  const result = await evaluate(`(async () => {
     history.replaceState(null, "", "?cityTime");
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src"), photos = [];
+    Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(url) {
+      if (url.startsWith("https://avatars.githubusercontent.com/")) {
+        photos.push({ url, cors: this.crossOrigin, policy: this.referrerPolicy, img: this });
+        url = "/engine/assets/avatars/mona.jpg";
+      }
+      src.set.call(this, url);
+    } });
     const box = document.createElement("div");
     box.style.cssText = "width:900px;height:600px"; document.body.append(box);
-    const data = { name: "octo/town", dependencies: [{ id: "pkg", version: "1", latest: "2", number: 12 }] };
+    const data = { name: "octo/town", dependencies: [{ id: "pkg", upstream: "vendor/pkg", version: "1", latest: "2", number: 12 }] };
     const v = RepoTown.view(box, data, { id: "boats", paused: true });
     try {
+      await Promise.all(photos.map(o => o.img.decode()));
+      const ctx = box.querySelector(".ccity-labels").getContext("2d"), draw = ctx.drawImage.bind(ctx);
+      let marker;
+      ctx.drawImage = (img, ...args) => {
+        if (img === photos[0]?.img) marker = { x: args[0] + args[2] / 2, y: args[1] + args[3] / 2 };
+        draw(img, ...args);
+      };
       function sample(game) {
+        marker = null;
         RepoTown.advanceTime("boats", { game });
         const { x, y } = v.locate("pkg");
-        return { x, y, picked: v.pick(x, y) };
+        return { x, y, picked: v.pick(x, y), marker: marker.x, ownerPick: v.pick(marker.x, marker.y) };
       }
       const dock = sample(2);
+      const png = v.snapshot().startsWith("data:image/png;base64,");
       v.world.upgrade("pkg");
       const away = sample(1.8), returning = sample(1.5), back = sample(2);
-      v.update({ dependencies: [{ id: "pkg", version: "3" }] });
+      v.update({ dependencies: [{ id: "pkg", upstream: "vendor/pkg", version: "3" }] });
       const refreshed = sample(1.8);
-      v.update({ dependencies: [{ id: "pkg", version: "3" }] });
-      return { dock, away, returning, back, refreshed, settled: sample(4) };
-    } finally { v.destroy(); box.remove(); }
+      v.update({ dependencies: [{ id: "pkg", upstream: "vendor/pkg", version: "3" }] });
+      return { png, photos: photos.map(({ url, cors, policy }) => [url, cors, policy]),
+        positions: { dock, away, returning, back, refreshed, settled: sample(4) } };
+    } finally { Object.defineProperty(HTMLImageElement.prototype, "src", src); v.destroy(); box.remove(); }
   })()`);
-  const { dock, away, returning, back, refreshed, settled } = result;
-  for (const p of Object.values(result)) assert.equal(p.picked, "pkg");
+  assert.ok(result.png);
+  assert.deepEqual(result.photos, [["https://avatars.githubusercontent.com/vendor?s=96", "anonymous", "no-referrer"]]);
+  const { dock, away, returning, back, refreshed, settled } = result.positions;
+  for (const p of Object.values(result.positions)) {
+    assert.equal(p.picked, "pkg");
+    assert.equal(p.ownerPick, "pkg");
+    assert.equal(p.marker, p.x);
+  }
   assert.ok(away.x > returning.x && returning.x > dock.x);
   assert.deepEqual(back, dock);
   assert.deepEqual(refreshed, away);

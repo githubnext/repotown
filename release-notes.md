@@ -12,6 +12,9 @@ Dependencies now have derived river berths (`slot: -1`) instead of land lots.
 Existing `d` tiles and dependency zone settings still load, but pins and saved
 land lots no longer place dependencies. Use `viewer.locate(id)` for the
 boat's current screen position or `layout.lots.get(id)` for its berth.
+Set `upstream` (`owner/name`) or `upstreamOwnerId` (numeric GitHub owner
+ID) to display the dependency owner's avatar. Keep `repo` for the repository
+where Dependabot reported the alert.
 
 ## v0.0.2
 

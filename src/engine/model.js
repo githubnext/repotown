@@ -1,6 +1,6 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
-import { REPO, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
+import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
 import { issueBody, issueTimeline } from "./issues.js";
@@ -178,11 +178,19 @@ function normalize(input) {
   });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;
+    const label = text(o.name, `${where} name`) || id, ecosystem = text(o.ecosystem, `${where} ecosystem`, 40);
+    // repo belongs to the consumer's alert. Only Actions package names directly name a GitHub repository.
+    const candidate = o.upstream ?? (/^(?:actions|github[-_]actions)$/i.test(ecosystem) ? label : "");
+    const upstream = typeof candidate === "string" && REPO.test(candidate) && GITHUB_LOGIN.test(candidate.split("/")[0]) ? candidate : "";
+    if (o.upstream != null && !upstream) fail(`${where}: upstream must look like owner/name`);
+    const upstreamOwnerId = o.upstreamOwnerId ?? 0;
+    if (o.upstreamOwnerId != null && (!Number.isSafeInteger(upstreamOwnerId) || upstreamOwnerId < 1)) fail(`${where}: upstreamOwnerId must be a positive integer`);
+    const owner = upstreamOwnerId || upstream.split("/")[0];
     const version = text(o.version, `${where} version`, 40), latest = text(o.latest, `${where} latest`, 40), gh = github(o, where);
     const severity = o.severity == null ? "" : oneOf(o.severity, SEVERITIES, `${where} severity`);
     const state = o.state != null ? oneOf(o.state, STATES.dependency, `${where} state`)
       : severity || gh.number ? "alert" : latest && latest !== version ? "outdated" : "healthy";
-    add({ id, kind: "dependency", label: text(o.name, `${where} name`) || id, state, ecosystem: text(o.ecosystem, `${where} ecosystem`, 40),
+    add({ id, kind: "dependency", label, state, ecosystem, upstream, upstreamOwnerId, ownerAvatar: owner ? avatarURL(owner) : "",
       version, latest, severity, url: link(o.url, `${where} url`), ...gh });
   });
   // Repo memory: one data center per branch, declared in memories[] (with its files) or implied by an agent whose

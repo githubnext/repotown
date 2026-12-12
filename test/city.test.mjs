@@ -288,6 +288,23 @@ test("dependencies keep their versions, ecosystem neighbours and Dependabot link
     m.entities.filter(e => e.kind === "dependency").map(e => [e.id, e.state, e.version, e.latest, e.severity, e.line.next]));
 });
 
+test("dependency upstream repositories do not change the consuming repository's alert identity", () => {
+  const m = C.normalize({ name: "octo/town", dependencies: [
+    { id: "vendor", upstream: "vendor/project", upstreamOwnerId: 123, repo: "consumer/app", number: 12 },
+    { id: "unknown", name: "@scope/package", ecosystem: "npm", repo: "consumer/app", number: 13 },
+    { id: "action", name: "actions/checkout", ecosystem: "actions" },
+  ] });
+  const back = C.normalize(C.toState(m));
+  assert.equal(back.byId.get("vendor").upstream, "vendor/project");
+  assert.equal(back.byId.get("vendor").ownerAvatar, "https://avatars.githubusercontent.com/u/123?s=96&v=4");
+  assert.equal(back.byId.get("vendor").url, "https://github.com/consumer/app/security/dependabot/12");
+  assert.equal(back.byId.get("unknown").ownerAvatar, "");
+  assert.equal(back.byId.get("action").upstream, "actions/checkout");
+  assert.equal(back.byId.get("action").ownerAvatar, "https://avatars.githubusercontent.com/actions?s=96");
+  assert.throws(() => C.normalize({ dependencies: [{ id: "bad", upstream: "../avatar" }] }), /upstream/);
+  assert.throws(() => C.normalize({ dependencies: [{ id: "bad", upstreamOwnerId: -1 }] }), /upstreamOwnerId/);
+});
+
 test("dependency berths and turning boats stay off land and out of the Shipyard channel", () => {
   const dependencies = Array.from({ length: 25 }, (_, i) => ({ id: `pkg-${i}` }));
   const map = { grid: "Hd1", ring: 0, pins: { 1: "pkg-0" } };

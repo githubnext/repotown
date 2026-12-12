@@ -8,6 +8,7 @@ import { CSS, HTML, JS } from "./phone/page.mjs";
 import { encodeQR, qrPath } from "./qr.mjs";
 import { acceptSocket } from "./socket.mjs";
 import roomTransport from "../engine/net/transport.js";
+import { GITHUB_LOGIN, avatarURL } from "../engine/refs.js";
 
 export const LIMITS = Object.freeze({
   body: 1024, commandBody: 8192,
@@ -16,15 +17,12 @@ export const LIMITS = Object.freeze({
   pipeBody: 1024 * 1024, pipeSend: 16 * 1024, pipeBacklog: 256 * 1024, pipeFrames: 64, pipeChannels: 4,
 });
 export const PRESENTER_PREFIX = "/.repotown/room/api/";
-/** A github.com username: 1-39 letters, digits or single inner hyphens. */
-export const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+export { GITHUB_LOGIN, avatarURL };
 /**
  * Anonymous names: anyone may join as one of the GitHub mascots instead of a username, as many times as they like.
  * They skip the GitHub lookup and show the mascot (assets/avatars/<name>.jpg) instead of a GitHub avatar.
  */
 export const ANONYMOUS = Object.freeze(["mona", "ducky"]);
-/** Avatar image for a validated login; phones and the host load it straight from GitHub. */
-export const avatarURL = login => `https://avatars.githubusercontent.com/${login}?s=96`;
 const PIPE = /^[a-z][a-z0-9_.-]{0,31}$/;
 /**
  * Short join code people can type: CODE.length characters from A-Z and 0-9, 36^6 ≈ 2.2e9 codes. It can only be
