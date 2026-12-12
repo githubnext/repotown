@@ -2,6 +2,10 @@ import { elements } from "./dom.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
+import { townGuide } from "./guide.js";
+
+const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
+const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
 const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|${githubUrl.source}|:([a-z][a-z0-9-]*):`, "gi");
@@ -42,35 +46,43 @@ export function parseCloverMessage(text, format = true) {
   });
 }
 
+// Without a key (no Copilot SDK connection), Clover still offers local commands such as Town Guide.
 export async function cloverConsole(viewer, key, footer) {
   const headers = { Authorization: `Bearer ${key}` };
-  const response = await fetch("/.repotown/clover", { headers, mode: "same-origin", redirect: "error" });
-  const catalog = await response.json();
-  if (!response.ok) throw new Error(catalog.error);
+  let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [] };
+  if (key) {
+    const response = await fetch("/.repotown/clover", { headers, mode: "same-origin", redirect: "error" });
+    catalog = await response.json();
+    if (!response.ok) throw new Error(catalog.error);
+  }
   const host = viewer.el;
   const h = elements(host.ownerDocument);
   const canvas = host.querySelector(".ccity-gl");
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
+  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.`;
   const builtins = new Map([
-    ["/help", `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${sdk.join(" · ")} · /controls for shortcuts · /skills for commands and skills`],
+    ["/help", key
+      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
+      : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
     ["/controls", "T: chat · /: commands · Tab/Shift+Tab: complete · Enter: send · Esc: close\n↑/↓: history · Page Up/Down: scroll · B: build on a free lot · R: rotate"],
     ["/skills", [
-      `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
+      `On-device skill: ${GUIDE} ${GUIDE_SKILL}`,
+      key && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
-      !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
+      key && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
       "Type a command or skill followed by your request, then press Enter.",
     ].filter(Boolean).join("\n")],
   ]);
-  const commands = [...new Set([...builtins.keys(), ...sdk, ...extraSkills])];
+  const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills])];
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: "Chat with Clover (T) or use a skill (/)", "aria-keyshortcuts": "T /" },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   footer.prepend(toggle);
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
-  const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover",
-    placeholder: "Ask Clover about GitHub or type / for skills" });
+  const placeholder = key ? "Ask Clover about GitHub or type / for skills" : `Type ${GUIDE} to search GitHub activity in this town`;
+  const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder });
   const send = h("button", { type: "submit" }, "Send");
   const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
   const suggestions = h("div", { class: "clover-suggestions" });
@@ -79,7 +91,9 @@ export async function cloverConsole(viewer, key, footer) {
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
-  let chatId, cursor, draft, matches = [], completion = -1, busy = false;
+  let chatId, cursor, draft, matches = [], completion = -1, busy = false, guiding = false;
+  const guide = townGuide(host, text => { if (busy) thinking.lastChild.textContent = text; });
+  let thinking = null;
 
   function renderPart(part) {
     if (typeof part === "string") return part;
@@ -133,7 +147,8 @@ export async function cloverConsole(viewer, key, footer) {
     log.inert = false;
     cursor = history.length;
     input.value = prefix;
-    if (!log.childElementCount) message("Clover", `Hi! Ask me about this town or ${catalog.repo} on GitHub. Read-only · Copilot Fusion uses credits.`);
+    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town or ${catalog.repo} on GitHub. Read-only · Copilot Fusion uses credits.`
+      : `Hi! ${guideHelp} It runs on this device.`);
     suggest();
     log.scrollTop = log.scrollHeight;
     input.focus();
@@ -198,6 +213,28 @@ export async function cloverConsole(viewer, key, footer) {
     } else return;
     event.preventDefault();
   };
+  // The /clover skill: a local model picks one of the viewer's searches or places; the viewer validates and runs it.
+  async function navigate(text, request) {
+    message("You", text);
+    thinking = message("Clover", request ? "Thinking…" : "Checking the local model…", false);
+    busy = send.disabled = true;
+    try {
+      if (!request) {
+        if (await guide.prepare()) message("Clover", `Ready. ${GUIDE_SKILL} It runs on this device.`);
+        else message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
+        return;
+      }
+      const action = await guide.choose(request, viewer.guideActions());
+      if (action === undefined) message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
+      else if (!action || !viewer.guide(action.id)) message("Clover", "I couldn’t match that to anything in town. Try a number, a name or a state such as failing.");
+      else message("Clover", action.label);
+    } catch (error) {
+      message("Clover", error.message);
+    } finally {
+      thinking.remove();
+      busy = send.disabled = false;
+    }
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     const text = input.value.trim();
@@ -209,6 +246,15 @@ export async function cloverConsole(viewer, key, footer) {
     if (history.length > 100) history.shift();
     if (local) {
       message("Clover", local);
+      return;
+    }
+    const request = guideRequest(text);
+    if (request !== null) guiding = true;
+    else if (text.startsWith("/")) guiding = false;
+    if (request !== null || (guiding && !text.startsWith("/"))) return navigate(text, request ?? text);
+    if (!key) {
+      message("You", text);
+      message("Clover", `Chat about GitHub needs the local preview with the Copilot SDK. ${guideHelp}`);
       return;
     }
     message("You", text);

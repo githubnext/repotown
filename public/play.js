@@ -367,7 +367,8 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
-      if (clover && viewer.world.plan.features?.clover !== false && (!active || active.enabled("clover"))) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
+      // Clover's local /clover skill works without the Copilot SDK; the clover key adds GitHub chat.
+      if (viewer.world.plan.features?.clover !== false && (!active || active.enabled("clover"))) cloverConsole(viewer, clover || null, footer).catch(error => console.error("Clover:", error));
       const version = document.createElement("button");
       version.className = "version";
       version.textContent = revision ? `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}` : "RepoTown";

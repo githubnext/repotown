@@ -254,7 +254,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
   assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/research", "/review", "/plan", "/triage"]);
+    ["/help", "/controls", "/skills", "/research", "/review", "/plan", "/clover", "/triage"]);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
@@ -795,7 +795,8 @@ test("two browsers play one shared city without a room", {
     for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
     return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
   })()`));
-  assert.ok(await b(`!document.querySelector(".clover-toggle") && !sessionStorage.getItem("repotown-clover")`));
+  // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
+  assert.ok(await b(`!sessionStorage.getItem("repotown-clover")`));
   await a(`(() => {
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });

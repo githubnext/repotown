@@ -187,3 +187,47 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
     ],
   });
 });
+
+cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match as a no-op", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    window.commands = [];
+    window.Worker = class {
+      constructor() { window.worker = this; }
+      postMessage(data) {
+        commands.push(data.action + ":" + data.model);
+        if (data.action === "check") this.reply({ cached: false });
+        if (data.action === "download") this.reply({ ready: true });
+        if (data.action === "run") window.prompt = data.messages.at(-1).content;
+      }
+      reply(data) { this.onmessage({ data }); }
+      terminate() {}
+    };
+    for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+    const input = document.querySelector(".clover-console input"), log = document.querySelector(".clover-log");
+    const say = async text => {
+      document.querySelector(".clover-toggle").click();
+      input.value = text;
+      input.form.requestSubmit();
+      await frames2();
+    };
+    await say("/clover show me the PR with failing checks");
+    const dialog = document.querySelector(".ccity-download[open]");
+    if (!dialog?.textContent.includes("Qwen") || !dialog.textContent.includes("Clover")) throw Error("Expected the shared Qwen download dialog");
+    dialog.querySelector("button:last-child").click();
+    await frames2();
+    const id = /^(A\\d+): Search pull requests with failing checks$/m.exec(prompt)[1];
+    worker.reply({ choice: id });
+    await frames2();
+    const picked = [document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
+    await say("and the one that bakes bread");
+    worker.reply({ choice: "none" });
+    await frames2();
+    const none = log.lastElementChild.textContent;
+    return { commands, picked, none, dialogs: document.querySelectorAll(".ccity-download[open]").length };
+  })()`), {
+    commands: ["check:commands", "download:commands", "run:commands", "run:commands"],
+    picked: ["Pull requests with failing checks", "<Clover> Search pull requests with failing checks"],
+    none: "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+    dialogs: 0,
+  });
+});
