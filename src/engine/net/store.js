@@ -1,7 +1,7 @@
 // The replicated document: a repository state stored as keyed rows, and the transaction ops both the server (to
 // commit) and clients (to predict) apply. A row is one issue, pull request, run, agent, person or flow, plus three
 // singletons: "repo" ({ name, host, stars }), "branch" and "events". Keys are "features/<id>", "issues/<id>", "pulls/<id>", "runs/<id>",
-// "deployments/<id>", "agents/<id>", "dependencies/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
+// "deployments/<id>", "releases/<id>", "agents/<id>", "dependencies/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
 //   { op: "put", key, value, rev? }     create or replace a row
 //   { op: "merge", key, value, rev? }   JSON Merge Patch (RFC 7386) an existing row; null removes a field
 //   { op: "delete", key, rev? }         remove a row (idempotent)
@@ -11,13 +11,13 @@ import { fail, isObject } from "../util.js";
 import { normalize } from "../model.js";
 import { Code, CityError } from "./rpc.js";
 
-const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "agents", "dependencies", "memories", "queues", "people", "flows"];
+const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "releases", "agents", "dependencies", "memories", "queues", "people", "flows"];
 const SINGLETONS = ["repo", "branch", "events"];
-const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" };
+const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" };
 const MAX_OPS = 4096, MAX_ID = 120;
 // Events each client raises itself; a world event with one of these names would reach other replicas as if local.
 const LOCAL_EVENTS = ["model:changed", "tx:rejected", "disconnected"];
-const KEY = /^(features|issues|pulls|runs|deployments|agents|dependencies|memories|queues|people|flows)\/(.+)$/s;
+const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|memories|queues|people|flows)\/(.+)$/s;
 
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -74,7 +74,7 @@ function splitRows(data) {
 
 /** Joins rows (an iterable of [key, value] in document order) back into a repository state. */
 function dataOf(entries) {
-  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: [] };
+  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: [] };
   for (const [key, value] of entries) {
     if (key === "repo") Object.assign(data, repoFields(value));
     else if (key === "branch") data.branch = value;

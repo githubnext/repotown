@@ -4,6 +4,7 @@
 import { isPages } from "./deployments.js";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const validReleaseTag = tag => typeof tag === "string" && tag.length > 0 && tag.length <= 1024 && !/[\s\p{Surrogate}]|^\.{1,2}$/u.test(tag);
 const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot)\/(\d+))?\/?(?:[?#].*)?$/i;
 const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"] };
 
@@ -45,6 +46,7 @@ function urlOf(e, host, repo) {
   repo = e.repo || repo;
   if (!host || !repo) return "";
   const base = `${host}/${repo}`;
+  if (e.kind === "release") return `${base}/releases/tag/${encodeURIComponent(e.tag)}`;
   if (e.kind === "deployment" && isPages(e.environment) && host === "https://github.com") {
     const [owner, project] = repo.split("/"), domain = `${owner.toLowerCase()}.github.io`;
     if (/^[a-z0-9-]+$/i.test(owner) && !/^\.{1,2}$/.test(project)) return `https://${domain}/${project.toLowerCase() === domain ? "" : `${project}/`}`;
@@ -56,6 +58,7 @@ function urlOf(e, host, repo) {
 
 /** The short label of a reference: "#12" in the city's repository, "owner/repo#12" elsewhere, "run 123" for runs and "alert 4" for Dependabot alerts. */
 function refOf(e, repo) {
+  if (e.kind === "release") return e.tag;
   if (!e.number) return "";
   if (e.kind === "issue" || e.kind === "pull") return `${e.repo && e.repo !== repo ? e.repo : ""}#${e.number}`;
   return `${e.repo && e.repo !== repo ? `${e.repo} ` : ""}${e.kind === "dependency" ? "alert" : "run"} ${e.number}`;
@@ -83,4 +86,4 @@ function linkOf(model, e) {
   return { url: base, text: repo, title: repo, exact: false };
 }
 
-export { REPO, parseRef, resolveRef, urlOf, refOf, linkOf };
+export { REPO, validReleaseTag, parseRef, resolveRef, urlOf, refOf, linkOf };

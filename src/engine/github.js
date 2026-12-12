@@ -1,15 +1,17 @@
 // A public GitHub repository read anonymously from the REST API (no token, no cookies): the "public repository"
 // choice of the city's repo picker (see city.md, Repo picker). publicRepo() returns a read-only client with the same
 // shape as a for-real client (see real.js), so the viewer follows it like --city-read. Anonymous REST calls share a
-// limit of 60 requests an hour per address and one poll makes six to ten, so it polls rarely and keeps the last snapshot in
+// limit of 60 requests an hour per address and one poll makes seven to eleven, so it polls rarely and keeps the last snapshot in
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
-import { githubCloseReason, issueActivity } from "./issues.js";
+import { validReleaseTag } from "./refs.js";
+import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
 
 const HOST = "https://github.com", API = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4 });
 const CACHE = "github";
+const RELEASES_PATH = "/releases?per_page=6";
 const root = globalThis;
 let logger = null;
 const log = (...args) => {
@@ -69,8 +71,18 @@ const isAgentic = path => /\.lock\.ya?ml$/i.test(String(path || ""));
 // Closing keywords in a pull request body: GitHub's list, for this repository's issues only.
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
 
+// Both readers use the same REST list. Never forward unpublished drafts, asset URLs or author data.
+function cityReleases(releases) {
+  return (releases ?? []).filter(r => r && !r.draft && Number.isSafeInteger(r.id) && r.id > 0 && validReleaseTag(r.tag_name)).map(r => {
+    const body = String(r.body ?? "").replace(/\r\n?/g, "\n");
+    return { id: `release-${r.id}`, tag: r.tag_name, name: clip(r.name, 160) || r.tag_name,
+      state: r.prerelease ? "prerelease" : "published", publishedAt: r.published_at || "", assets: r.assets?.length ?? 0,
+      notes: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}\u2026` : body };
+  });
+}
+
 /**
- * Turns one anonymous REST poll ({ repo, issues, pulls, runs, workflows, deployments, pages }) into city
+ * Turns one anonymous REST poll ({ repo, issues, pulls, runs, workflows, deployments, pages, releases }) into city
  * data (see city.md, Data). Logins never reach the data: Copilot is the copilot engine, maintainers (owner, member or
  * collaborator) are Mona and everyone else is Ducky. The REST lists carry no pull request sizes, checks or reviews, so
  * open pull requests show pending reviews and no checks; merged ones show green checks and an approval.
@@ -136,12 +148,12 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
   return { name: repo, host, stars: raw.repo.stargazers_count, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
-    issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), agents: cityAgents, people, events };
+    issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), releases: cityReleases(raw.releases), agents: cityAgents, people, events };
 }
 
 /**
  * Follows a public repository read only, anonymously. options: { fetch, store (a saved.js store: the last snapshot is
- * read from and written to its "github" key), interval (ms between polls, at least 60000, default 600000), timer,
+ * read from and written to its "github" key), interval (ms between polls, at least 60000, default 720000), timer,
  * now, host (web origin), api (REST base override) }. The client has the for-real client's shape (see real.js) in read mode:
  * { mode: "read", anonymous: true, repo, url, data, updated, error, version, ready, labels, on, start, stop, refresh,
  * act (always rejects), confirmed, confirm }. A cached snapshot younger than interval opens without a request.
@@ -151,7 +163,7 @@ function publicRepo(name, options = {}) {
   const get = options.fetch ?? (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
   if (!get) throw new Error("publicRepo needs fetch");
   const timer = options.timer ?? root, now = options.now ?? Date.now, store = options.store ?? null;
-  const interval = Math.max(60000, Number(options.interval) || 600000);
+  const interval = Math.max(60000, Number(options.interval) || 720000);
   const listeners = new Set();
   let state = { version: -1, updated: "", fetched: 0, error: "", data: null }, attempted = 0, handle = 0, running = false, pending = null, cached = null;
 
@@ -184,14 +196,15 @@ function publicRepo(name, options = {}) {
   };
   async function poll() {
     const meta = await call("");
-    const [issues, pulls, workflows, runs, sites] = await Promise.all([
+    const [issues, pulls, workflows, runs, sites, releases] = await Promise.all([
       call("/issues?state=all&sort=updated&direction=desc&per_page=100"),
       call("/pulls?state=all&sort=updated&direction=desc&per_page=40"),
       call("/actions/workflows?per_page=100", true),
       call("/actions/runs?per_page=50", true),
       readDeployments(path => call(path, true), !!meta.has_pages),
+      call(RELEASES_PATH, true),
     ]);
-    return fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [], ...sites }, { host });
+    return fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [], ...sites, releases }, { host });
   }
   function refresh(force = true) {
     return (pending ||= (async () => {
@@ -247,4 +260,4 @@ function publicRepo(name, options = {}) {
   return client;
 }
 
-export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS };
+export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH };

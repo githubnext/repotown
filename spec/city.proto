@@ -50,7 +50,7 @@ message Row {
   uint64 ord = 2;                       // document order
   uint64 rev = 3;                       // revision that last changed the row (or its lot)
   google.protobuf.Value value = 4;      // repo: { name, host, stars? }; stars is a non-negative count
-  repeated uint32 lot = 5;              // [block x, block z, slot] for buildings, including deployments/<id>
+  repeated uint32 lot = 5;              // [block x, block z, slot] for grid buildings; releases/<id> use derived riverbank docks
 }
 
 message Npc {

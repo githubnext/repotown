@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
-import { STRUCTURES, EFFECTS, feederRoute } from "../src/engine/render/buildings.js";
+import { STRUCTURES, EFFECTS, feederRoute, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot } from "../src/engine/render/lots.js";
 import { signOf } from "../src/engine/render/atlas.js";
-import { heightOf } from "../src/engine/layout.js";
+import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -52,8 +52,62 @@ test("normalize validates the state and keeps the town hall reserved", () => {
 
 test("summarize counts what the HUD shows", () => {
   assert.deepEqual(C.summarize(C.normalize(state())), {
-    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
+    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, releases: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
   });
+});
+
+test("the river spans the town and the Shipyard stays on land outside buildable lots", () => {
+  const empty = C.layout({}, null, { grid: "H", ring: 0 });
+  assert.ok(empty.river.x0 <= roadAt(0) && empty.river.x1 >= roadAt(1));
+  assert.ok(empty.river.z0 < empty.river.z1 && empty.river.z1 < roadAt(0));
+  const releases = Array.from({ length: 12 }, (_, i) => ({ id: `ship-${i}`, tag: `v${i}` }));
+  const small = C.layout({ releases }, empty);
+  const grown = C.layout(state({ releases }), small);
+  for (const plan of [small, grown]) {
+    const { river, bounds } = plan;
+    assert.ok(river.z1 < roadAt(bounds.minBz));
+    assert.ok(river.x0 <= roadAt(bounds.minBx) && river.x1 >= roadAt(bounds.maxBx + 1));
+    const positions = new Set();
+    for (const { id } of releases) {
+      const { x, z } = plan.lots.get(id);
+      assert.ok(x > river.x0 && x < river.x1 && z - 0.77 > river.z1 && z + 0.49 < river.bank);
+      assert.equal(lotAt(plan, x, z), null);
+      positions.add(`${x},${z}`);
+    }
+    assert.equal(positions.size, releases.length);
+    assert.equal(C.route(plan, "branch", "ship-0").at(-2).z, roadAt(bounds.minBz));
+  }
+  assert.equal(small.blocks.size, 1);
+  assert.ok(grown.river.bank < small.river.bank);
+});
+
+test("one release boat at a time launches on the right and leaves the docks behind", () => {
+  assert.equal(releaseBoat(C.layout({}).river, 0), null);
+  const releases = [{ id: "a", tag: "v2" }, { id: "b", tag: "v1" }];
+  const { river, lots } = C.layout({ releases }, null, { grid: "H", ring: 0 });
+  const start = releaseBoat(river, 0), sailing = releaseBoat(river, 4), end = releaseBoat(river, 8.9);
+  assert.equal(start.id, "a");
+  assert.ok(start.x > lots.get("b").x && start.x < sailing.x && sailing.x < end.x);
+  assert.ok(sailing.z < start.z && end.opacity < sailing.opacity);
+  for (const { x, z } of [start, sailing, end]) {
+    assert.ok(x - 0.62 > river.x0 && x + 0.68 < river.x1 && z - 0.31 > river.z0 && z + 0.31 < river.z1);
+  }
+  assert.equal(releaseBoat(river, 9.5), null);
+  assert.equal(releaseBoat(river, 10).id, "b");
+});
+
+test("release tags, notes and asset counts survive edits and link to the repository host", () => {
+  const releases = [{ id: "v", tag: "cli/v2+rc", name: "Preview", state: "prerelease", notes: "One\r\nTwo", assets: 5 }];
+  const m = C.normalize(state({ releases, host: "https://git.example.org" }));
+  assert.equal(C.summarize(m).releases, 1);
+  const ship = C.normalize(C.toState(m)).byId.get("v");
+  assert.equal(signOf(ship), "release:prerelease");
+  assert.equal(ship.notes, "One\nTwo");
+  assert.equal(ship.assets, 5);
+  assert.equal(C.linkOf(m, ship).url, "https://git.example.org/octo-org/hello-city/releases/tag/cli%2Fv2%2Brc");
+  assert.equal(C.normalize(state({ releases, host: false })).byId.get("v").url, "");
+  assert.throws(() => C.normalize({ releases: [{ id: "v", tag: ".." }] }), /valid tag/);
+  assert.throws(() => C.normalize({ releases: [{ id: "v", tag: "v1", assets: -1 }] }), /assets/);
 });
 
 test("an issue closed as not planned keeps its distinct sign until reopened", () => {

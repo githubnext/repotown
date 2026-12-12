@@ -1,6 +1,6 @@
 // The repository data model: validates a repository state into entities, people, flows and events.
 import { fail, text, oneOf, link } from "./util.js";
-import { REPO, resolveRef, urlOf, refOf } from "./refs.js";
+import { REPO, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
@@ -159,6 +159,15 @@ function normalize(input) {
     add({ id, kind: "deployment", environment, label: isPages(environment) ? "GitHub Pages" : environment,
       state: oneOf(status ?? "unknown", STATES.deployment, `${where} status`), url });
   });
+  list("releases").forEach((o, i) => {
+    const id = idOf(o, `releases[${i}]`), where = `release ${id}`;
+    const tag = o.tag, assets = o.assets ?? 0;
+    if (!validReleaseTag(tag)) fail(`${where} needs a valid tag`);
+    if (!Number.isSafeInteger(assets) || assets < 0) fail(`${where} assets must be a non-negative integer`);
+    add({ id, kind: "release", tag, label: text(o.name, `${where} name`) || tag, assets,
+      state: oneOf(o.state ?? "published", STATES.release, `${where} state`), publishedAt: text(o.publishedAt, `${where} publishedAt`, 40),
+      notes: issueBody(o.notes, `${where} notes`), url: link(o.url, `${where} url`) });
+  });
   list("agents").forEach((o, i) => {
     const id = idOf(o, `agents[${i}]`), where = `agent ${id}`;
     // A workflow's engine: field picks the agent's engine.
@@ -256,7 +265,7 @@ function normalize(input) {
   }
   stack(entities, byId);
   wire(entities);
-  for (const p of people) p.visits = p.visits.map(v => ref(v, ["hall", ...KINDS, "feature"], `person ${p.id} visits`));
+  for (const p of people) p.visits = p.visits.map(v => ref(v, ["hall", ...KINDS, "feature", "release"], `person ${p.id} visits`));
   list("flows").forEach((o, i) => {
     if (!o || typeof o !== "object") fail(`flows[${i}] must be an object`);
     if (flows.length >= MAX_FLOWS) fail(`more than ${MAX_FLOWS} flows`);
@@ -279,12 +288,13 @@ function normalize(input) {
 
 /** Counts for the HUD and the screen-reader summary. */
 function summarize(model) {
-  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0, people: model.people.length };
+  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0, people: model.people.length };
   for (const e of model.entities) {
     if (e.kind === "issue") s[e.state === "open" ? "openIssues" : "closedIssues"]++;
     else if (e.kind === "pull") { if (e.state === "open") s.openPulls++; else if (e.state === "draft") s.drafts++; else if (e.state === "merged") s.merged++; if (e.stack?.blocked) s.blocked++; }
     else if (e.kind === "feature") s.features++;
     else if (e.kind === "deployment") s.deployments++;
+    else if (e.kind === "release") s.releases++;
     else if (e.kind === "run") { if (e.state === "running") s.running++; else if (e.state === "failure") s.failing++; else if (e.state === "queued") s.queued++; }
     else if (e.kind === "agent") { s.agents++; if (e.state === "running") s.activeAgents++; }
     else if (e.kind === "memory") s.memories++;

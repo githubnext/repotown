@@ -1215,7 +1215,7 @@ test("publicRepo keeps Enterprise REST requests, links and cached snapshots on t
     await client.refresh();
     client.stop();
     assert.equal(client.error, "");
-    assert.deepEqual(calls.map(url => url.split("?")[0]), ["", "/issues", "/pulls", "/actions/workflows", "/actions/runs", "/deployments"]
+    assert.deepEqual(calls.map(url => url.split("?")[0]), ["", "/issues", "/pulls", "/actions/workflows", "/actions/runs", "/deployments", "/releases"]
       .map(path => `${base}/repos/octo/pub${path}`));
     assert.equal(client.data.branch.url, `${host}/octo/pub/tree/main`);
     assert.throws(() => C.parseRepo("https://github.com/octo/pub", { host }), /owner\/name/);
@@ -1243,7 +1243,7 @@ test("public deployments use the latest environment status, prioritize Pages and
   await client.refresh();
   assert.equal(client.error, "");
   assert.deepEqual(paths.filter(p => p.endsWith("/statuses")).sort(), ["/deployments/2/statuses", "/deployments/4/statuses", "/deployments/6/statuses"]);
-  assert.equal(paths.length, 10);
+  assert.equal(paths.length, 11);
   assert.deepEqual(client.data.deployments, [
     { id: "deployment-github-pages", environment: "github-pages", status: "success", url: "https://docs.example.org/" },
     { id: "deployment-preview", environment: "Preview", status: "running" },
@@ -1262,7 +1262,8 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
     assert.equal(init.headers.Authorization, undefined, "no token");
     if (limited) return { ok: false, status: 403, headers: { get: k => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "0" })[k] ?? null }, json: async () => ({}) };
     const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
-    const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs }, "/deployments": [] }[path];
+    const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs }, "/deployments": [],
+      "/releases": [{ id: 88, tag_name: "v1", body: "Changes", assets: [{ name: "bundle" }], published_at: "2026-01-02T00:00:00Z" }] }[path];
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
   };
   let clock = 1_000_000;
@@ -1276,7 +1277,8 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   await client.ready;
   await client.refresh();
   assert.equal(client.data.name, "octo/pub");
-  assert.equal(calls.length, 6, "a poll without deployments costs six requests, and a refresh during it joins it");
+  assert.equal(calls.length, 7, "a poll without deployments costs seven requests, and a refresh during it joins it");
+  assert.deepEqual(client.data.releases, [{ id: "release-88", tag: "v1", name: "v1", state: "published", notes: "Changes", assets: 1, publishedAt: "2026-01-02T00:00:00Z" }]);
   client.stop();
   assert.equal((await store.get("github")).data.name, "octo/pub", "the snapshot is saved");
 
@@ -1288,6 +1290,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   await again.refresh();
   assert.equal(again.data.name, "octo/pub");
   assert.equal(again.data.stars, 42);
+  assert.deepEqual(again.data.releases, client.data.releases);
   assert.equal(calls.length, 0, "a fresh snapshot costs no request");
 
   // Once the anonymous rate limit is used up, the city keeps the snapshot and says why.

@@ -152,6 +152,17 @@ test("simulation edits participate in revisions and survive concurrent client wr
   } finally { close(); }
 });
 
+test("release rows sync with derived Shipyard docks on the riverbank", async () => {
+  const { server, clients: [a, b], sync, close } = await setup({ data: state({ releases: [{ id: "ship", tag: "v1", state: "prerelease" }] }) });
+  try {
+    await a.transact([{ op: "merge", key: "releases/ship", value: { state: "published", assets: 2 } }]);
+    await sync();
+    assert.equal(b.model.byId.get("ship").state, "published");
+    assert.equal(b.model.byId.get("ship").assets, 2);
+    assert.deepEqual(b.plan.lots.get("ship"), server.world.plan.lots.get("ship"));
+  } finally { close(); }
+});
+
 test("deployment rows sync stadium lots and updated site links", async () => {
   const { server, clients: [a, b], sync, close } = await setup({ data: state({ deployments: [{ id: "site", environment: "github-pages", status: "running" }] }) });
   try {

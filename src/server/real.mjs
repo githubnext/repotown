@@ -28,6 +28,7 @@ import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
+import { cityReleases, RELEASES_PATH } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -323,7 +324,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
   const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
-    issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), agents: cityAgents, people, events };
+    issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), releases: cityReleases(raw.releases), agents: cityAgents, people, events };
   return { data, dispatch, branch };
 }
 
@@ -598,25 +599,27 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     await checkLimits();
     const R = `--repo=${repo}`;
     login ??= (await run(["api", "user", "--jq", ".login"])).trim();
-    const [info, issues, pulls, runs, workflows, labels, sites] = await Promise.all([
+    const optionalRead = async path => {
+      try {
+        const response = await json(["api", `repos/${repo}${path}`]);
+        if (path !== "/pages" && !Array.isArray(response)) throw new Error("expected a list");
+        return response;
+      }
+      catch (e) { debug.poll("data unavailable for %s: %s", path, e.message); return null; }
+    };
+    const [info, issues, pulls, runs, workflows, labels, sites, releases] = await Promise.all([
       json(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
       json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
       json(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
       json(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),
       json(["workflow", "list", R, "--all", "--limit=100", `--json=${WORKFLOW_FIELDS}`]),
       json(["label", "list", R, "--limit=100", "--json=name,color"]),
-      readDeployments(async path => {
-        try {
-          const response = await json(["api", `repos/${repo}${path}`]);
-          if (path !== "/pages" && !Array.isArray(response)) throw new Error("expected a deployment list");
-          return response;
-        }
-        catch (e) { debug.poll("deployment data unavailable for %s: %s", path, e.message); return null; }
-      }, null),
+      readDeployments(optionalRead, null),
+      optionalRead(RELEASES_PATH),
     ]);
     const triggers = await triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId));
     await labs?.poll(pulls);
-    return { repo: info, login, issues, pulls, runs, workflows, labels, triggers, ...sites };
+    return { repo: info, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases };
   }
   // Serialize layout changes with presenter actions: a poll must not fill a
   // selected lot while GitHub is starting its task, or race a PR conversion.
