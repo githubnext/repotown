@@ -18,6 +18,55 @@ window.citySim = citySim;
     agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }],
     people: [{ id: "m", avatar: "mona", visits: ["triage", "fix"] }, { id: "d", avatar: "ducky", visits: ["bug"] }],
   };
+  // Settings: turn sound on or off and set the music and sound-effect levels of the mounted town's player.
+  const settings = /** @type {HTMLDialogElement} */ (document.querySelector("#settings"));
+  const soundToggle = /** @type {HTMLButtonElement} */ (settings.querySelector("#sound-toggle"));
+  const sliders = [...settings.querySelectorAll(".volume")];
+  for (const slider of sliders) {
+    slider.querySelector(".blocks").append(...Array.from({ length: 10 }, (_, i) => {
+      const block = document.createElement("i");
+      block.style.setProperty("--level", `${40 + i * 6.5}%`);
+      return block;
+    }));
+  }
+  const townSound = () => window.town?.viewer?.sound || null;
+  function showSettings() {
+    const sound = townSound();
+    soundToggle.disabled = !sound;
+    soundToggle.setAttribute("aria-pressed", String(!!sound && !sound.muted));
+    soundToggle.querySelector("span").textContent = !sound ? "Unavailable" : sound.muted ? "Off" : "On";
+    for (const slider of sliders) {
+      const input = slider.querySelector("input"), value = sound ? Math.round(sound.volume[input.name] * 100) : Number(input.value);
+      input.disabled = !sound;
+      input.value = String(value);
+      const text = value ? `${value}%` : "Off";
+      slider.querySelector("output").textContent = text;
+      input.setAttribute("aria-valuetext", text);
+      slider.querySelectorAll(".blocks i").forEach((block, i) => block.classList.toggle("on", value >= (i + 1) * 10));
+    }
+  }
+  soundToggle.addEventListener("click", () => {
+    const sound = townSound();
+    if (sound) window.town.viewer.setSound(sound.muted);
+    showSettings();
+  });
+  for (const slider of sliders) {
+    const input = slider.querySelector("input");
+    input.addEventListener("input", () => {
+      const sound = townSound();
+      if (!sound) return;
+      const value = Number(input.value) / 100;
+      sound.setVolume({ [input.name]: value });
+      // Turning a level up is a request to hear it; otherwise preview the new effects level with a click.
+      if (value > 0 && sound.muted) window.town.viewer.setSound(true);
+      else if (input.name === "effects") sound.ui("select");
+      showSettings();
+    });
+  }
+  document.querySelector("#open-settings").addEventListener("click", () => {
+    showSettings();
+    settings.showModal();
+  });
   function failed(error) {
     trace.hidden = false;
     output.setAttribute("role", "alert");
