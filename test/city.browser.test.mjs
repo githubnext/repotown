@@ -587,3 +587,74 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   })()`);
   assert.deepEqual(sound, { muted: true, button: true, playing: true, cue: true, stored: "on", after: false, off: true });
 });
+
+cityTest("the minimap switches data layers, recentres the camera and selects buildings", async ({ send, evaluate }) => {
+  await evaluate(`town.viewer.minimap(true); town.viewer.minimapLayer("status"); frames2()`);
+  const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
+    return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
+  assert.equal(panel.open, true);
+  assert.deepEqual(panel.layers, ["status", "activity", "attention"]);
+  assert.ok(panel.width > 0 && panel.rect.w > 0, "the minimap canvas is drawn");
+
+  const layer = await evaluate(`(() => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; })()`);
+  assert.deepEqual(layer, { out: "attention", pressed: "attention" });
+  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="activity"]').click(); frames2()`);
+  assert.equal(await evaluate(`town.viewer.minimapLayer()`), "activity");
+
+  // A game designer's layer: a query whose rows project to title, url and status, drawn like the built-in ones.
+  const custom = await evaluate(`(async () => {
+    const pulls = town.viewer.minimapQuery("SELECT title, url, state AS status FROM pulls");
+    const listed = town.viewer.minimapLayers({ reviews: { name: "Reviews", query: "SELECT title, url, state AS status FROM pulls WHERE state IN ('open', 'draft')", tones: { draft: "warn" }, empty: "No reviews" } });
+    town.viewer.minimapLayer("reviews"); await frames2();
+    const m = town.viewer.el.querySelector(".ccity-minimap"), open = town.viewer.model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft"));
+    const out = { pulls: pulls.length, ids: listed.map(l => l.id), ghql: listed.at(-1).ghql, caption: m.querySelector(".ccity-minimap-caption").textContent, open: open.length,
+      pressed: m.querySelector("[aria-pressed=true]").dataset.layer };
+    try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT title FROM pulls" } }); } catch (error) { out.missing = error.message; }
+    try { town.viewer.minimapLayers({ broken: { name: "Broken", query: "SELECT workflow AS status FROM agents" } }); } catch (error) { out.object = error.message; }
+    out.after = town.viewer.minimapLayers({ reviews: false, attention: false }).map(l => l.id);
+    out.fallback = town.viewer.minimapLayer();
+    town.viewer.minimapLayers({ attention: { name: "Attention", query: "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL" } });
+    town.viewer.minimapLayer("activity");
+    return out;
+  })()`);
+  assert.ok(custom.pulls > 0 && custom.open > 0, "the city has pull requests to query");
+  assert.deepEqual(custom.ids, ["status", "activity", "attention", "reviews"]);
+  assert.match(custom.ghql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
+  assert.equal(custom.caption, `Reviews: ${custom.open} building${custom.open === 1 ? "" : "s"}`);
+  assert.equal(custom.pressed, "reviews");
+  assert.match(custom.missing, /select a status column from pulls/);
+  assert.match(custom.object, /status \(workflow\) is an object/);
+  assert.deepEqual(custom.after, ["status", "activity"]);
+  assert.equal(custom.fallback, "status", "removing the active layer falls back to the first one");
+
+  const click = async (x, y) => {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+  };
+  const target = await evaluate(`(() => { const e = town.viewer.model.entities.find(e => town.viewer.minimapLocate(e.id)); return { id: e.id, at: town.viewer.minimapLocate(e.id) }; })()`);
+  assert.ok(target.at, "a building has a minimap dot");
+  await click(panel.rect.x + target.at.x, panel.rect.y + target.at.y);
+  await evaluate(`frames2()`);
+  assert.equal(await evaluate(`RepoTown.diagnostics().cities.find(c => c.selected)?.selected ?? null`), target.id, "clicking a dot selects its building");
+
+  await evaluate(`town.viewer.select(null); frames2()`);
+  const before = await evaluate(`town.viewer.camera()`);
+  const free = await evaluate(`(() => { const r = town.viewer.el.querySelector(".ccity-minimap canvas").getBoundingClientRect(); const ids = town.viewer.model.entities.map(e => town.viewer.minimapLocate(e.id)).filter(Boolean);
+    for (const [fx, fy] of [[0.1, 0.9], [0.9, 0.9], [0.1, 0.1], [0.5, 0.95]]) { const x = r.width * fx, y = r.height * fy; if (ids.every(p => Math.hypot(p.x - x, p.y - y) > 10)) return { x: r.left + x, y: r.top + y }; } })()`);
+  await click(free.x, free.y);
+  await evaluate(`new Promise(r => setTimeout(r, 900))`);
+  const after = await evaluate(`town.viewer.camera()`);
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 1, "clicking the ground recentres the camera");
+
+  await evaluate(`town.viewer.el.querySelector("canvas.ccity-gl").focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", text: "n" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "n", code: "KeyN" });
+  assert.equal(await evaluate(`town.viewer.minimap()`), false, "N hides the minimap");
+  assert.equal(await evaluate(`town.viewer.minimap(true)`), true);
+
+  const small = await evaluate(`(async () => {
+    const boxes = [0, 1].map(() => { const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px"; return document.body.appendChild(box); });
+    const [v, off] = [RepoTown.view(boxes[0], { name: "octo-org/small" }), RepoTown.view(boxes[1], { name: "octo-org/off" }, { minimap: false })]; await frames2();
+    try { return { hidden: v.el.querySelector(".ccity-minimap").hidden, off: off.minimap() }; } finally { v.destroy(); off.destroy(); boxes.forEach(b => b.remove()); }
+  })()`);
+  assert.deepEqual(small, { hidden: true, off: false }, "small viewers leave the minimap out and minimap: false disables it");
+});

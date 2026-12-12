@@ -16,6 +16,7 @@ import { drawFreeLot, drawRiver } from "./render/lots.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
+import { createMinimap } from "./minimap.js";
 import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
@@ -64,7 +65,7 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link. Use the building list to navigate with a keyboard.` });
+  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link, N to show or hide the minimap. Use the building list to navigate with a keyboard.` });
   // Keep native Shift-click, middle-click and context menus; plain clicks select and Ctrl/Cmd-click inspects.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
@@ -255,9 +256,10 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
+  const foot = h("div", { class: "ccity-foot" }, legend, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
-    h("div", { class: "ccity-foot" }, legend, ticker), tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
+    foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = live?.tasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
       sync();
@@ -273,6 +275,24 @@ function view(container, input, options = {}) {
 
   const listeners = [dictation(host)];
   const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
+  if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
+  // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
+  const minimap = options.minimap === false ? null : createMinimap(h, on, {
+    theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
+    at: e => lotOf(e.id) ?? null,
+    people: () => world.npcs.flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
+    selected: () => selected, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
+    district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
+    center(x, z, animate) {
+      hideTooltip();
+      if (animate) moveTo({ x, z }); else { camera.x = x; camera.z = z; motion = null; schedule(); }
+    },
+    choose: id => { select(id, true); },
+    hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
+    zoom: f => zoom(f), changed: () => schedule(),
+  }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
+  if (minimap) foot.append(minimap.el);
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
@@ -339,15 +359,17 @@ function view(container, input, options = {}) {
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
   }
-  const stateColor = (e) => {
+  // The tone (a theme colour's name) a building's state is drawn in.
+  const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return theme[SIGNS[signOf(e)][1]];
-    if (s === "closed") return theme.fail;
-    if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
-    if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
-    if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
-    return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return SIGNS[signOf(e)][1];
+    if (s === "closed") return "fail";
+    if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
+    if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
+    if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
+    return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
   };
+  const stateColor = e => theme[toneOf(e)];
   const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
 
   // ----- WebGL -----
@@ -793,6 +815,7 @@ function view(container, input, options = {}) {
     }
     drawLabels(b, still);
     islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
+    minimap?.draw();
   }
   function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
   // Keep remote images out of the fixed atlas and preserve origin-clean snapshot exports.
@@ -1966,7 +1989,8 @@ function view(container, input, options = {}) {
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
-    else if (e.key.startsWith("Arrow") && e.target === canvas) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
+    else if (e.key.toLowerCase() === "n" && minimap) { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); }
+    else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
     else handled = false;
     if (handled) { hideTooltip(); e.preventDefault(); }
   });
@@ -1980,6 +2004,8 @@ function view(container, input, options = {}) {
     width = Math.max(1, canvas.clientWidth || r.width); height = Math.max(1, canvas.clientHeight || r.height);
     ratio = Math.min(2, win.devicePixelRatio || 1);
     for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
+    // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
+    if (minimap) minimap.el.hidden = width < 560 || height < 420;
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
@@ -2151,6 +2177,19 @@ function view(container, input, options = {}) {
     closeVital: () => closePick(false),
     /** The vital sign whose picker is open, or null. */
     pickingVital: () => pickKey,
+    /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
+    minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
+    /** Reads or switches the minimap's data layer by id ("status", "activity", "attention" or a custom one); null with options.minimap false. */
+    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
+    /**
+     * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
+     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
+     */
+    minimapLayers: defs => minimap?.layers(defs) ?? [],
+    /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */
+    minimapQuery: sql => minimap?.query(sql) ?? [],
+    /** Where an item is drawn on the minimap, in CSS pixels from its top-left corner, or null when it is not drawn. */
+    minimapLocate: id => { const e = resolveRef(model, id); return (e && minimap?.locate(e.id)) ?? null; },
     /** The id of the item glowing after the view centred on it, or null once the glow has faded. */
     glowing: () => beaconState()?.id ?? null,
     /** Whether the issue permit is open. */

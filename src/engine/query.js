@@ -1,0 +1,197 @@
+// RepoTown's query language: a tiny SQL dialect over the city's "database" that compiles to ghql (ghql.js), a read-only GraphQL subset.
+//
+//   SELECT title, url, tone AS status FROM pulls WHERE state IN ('open', 'draft') AND NOT busy ORDER BY number DESC LIMIT 20
+//
+// query := select (UNION select)*; select := SELECT column, ... FROM table [WHERE condition] [ORDER BY field [ASC|DESC], ...]
+// [LIMIT n]; column := field [AS name]. A condition combines comparisons with AND, OR, NOT and parentheses: field = value,
+// != or <>, <, <=, >, >=, [NOT] IN (values), IS [NOT] NULL, [NOT] LIKE 'pattern' (% any text, _ one character, ignoring
+// case), or a bare field meaning field = TRUE. A field may name a nested one with dots (stack.blocked). Values are
+// 'strings' (quote ' by doubling it), numbers, TRUE, FALSE and NULL; keywords ignore case. Each select becomes one root
+// field with Hasura-style arguments (where: { field: { _eq: value } }, order_by, limit), and every row also selects id.
+import { parse, execute } from "./ghql.js";
+
+const KEYWORDS = new Set(["SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "AS", "ORDER", "BY", "ASC", "DESC", "LIMIT", "UNION", "TRUE", "FALSE"]);
+const COMPARE = { "=": "_eq", "!=": "_neq", "<>": "_neq", "<": "_lt", "<=": "_lte", ">": "_gt", ">=": "_gte" };
+const MAX_LENGTH = 2000, MAX_LIMIT = 10000;
+
+const syntax = (message, at) => new Error(`query syntax error at ${at}: ${message}`);
+
+function tokenize(source) {
+  if (typeof source !== "string") throw new Error("a query must be a string");
+  if (source.length > MAX_LENGTH) throw new Error(`a query must be at most ${MAX_LENGTH} characters`);
+  const tokens = [];
+  for (let i = 0; i < source.length;) {
+    const rest = source.slice(i);
+    let m;
+    if (/^\s/.test(rest)) { i++; continue; }
+    if (rest.startsWith("--")) { while (i < source.length && source[i] !== "\n") i++; continue; }
+    if ((m = /^(<=|>=|<>|!=|[=<>(),.*])/.exec(rest))) { tokens.push({ t: m[1], at: i }); i += m[1].length; continue; }
+    if (source[i] === "'") {
+      let j = i + 1, v = "";
+      for (;;) {
+        if (j >= source.length) throw syntax("unterminated string", i);
+        if (source[j] === "'") { if (source[j + 1] === "'") { v += "'"; j += 2; continue; } break; }
+        v += source[j++];
+      }
+      tokens.push({ t: "value", v, at: i }); i = j + 1; continue;
+    }
+    if ((m = /^-?\d+(?:\.\d+)?/.exec(rest))) { tokens.push({ t: "value", v: Number(m[0]), at: i }); i += m[0].length; continue; }
+    if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))) {
+      const upper = m[0].toUpperCase();
+      tokens.push(KEYWORDS.has(upper) ? { t: upper, at: i } : { t: "name", v: m[0], at: i });
+      i += m[0].length; continue;
+    }
+    throw syntax(`unexpected ${JSON.stringify(source[i])}`, i);
+  }
+  tokens.push({ t: "end", at: source.length });
+  return tokens;
+}
+
+/** A ghql literal for a JavaScript value; object keys and enums (order_by directions) stay bare. */
+function literal(v) {
+  if (v === null) return "null";
+  if (typeof v === "string") return /^(asc|desc)$/.test(v) ? v : JSON.stringify(v);
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  return `{${Object.entries(v).map(([k, x]) => `${k}: ${literal(x)}`).join(", ")}}`;
+}
+
+/**
+ * Compiles a query. options.tables, when given, lists the tables it may read. Returns { ghql (the ghql document),
+ * selects: [{ alias (its root field), table, columns }] }; throws a syntax error naming the offending position.
+ * @param {string} source
+ * @param {{ tables?: string[] }} [options]
+ */
+function compile(source, { tables } = {}) {
+  const tokens = tokenize(source);
+  let p = 0;
+  const peek = (...ts) => ts.includes(tokens[p].t);
+  const take = (t, what = t) => {
+    const tok = tokens[p];
+    if (tok.t !== t) throw syntax(`expected ${what}, found ${tok.t === "name" ? tok.v : tok.t === "value" ? JSON.stringify(tok.v) : tok.t === "end" ? "the end" : tok.t}`, tok.at);
+    p++; return tok;
+  };
+  const skip = t => (peek(t) ? (p++, true) : false);
+  const ident = what => String(take("name", what).v);
+  const field = () => { const path = [ident("a field")]; while (skip(".")) path.push(ident("a field")); return path; };
+  const value = () => {
+    if (skip("TRUE")) return true;
+    if (skip("FALSE")) return false;
+    if (skip("NULL")) return null;
+    return take("value", "a value").v;
+  };
+  const nest = (path, test) => path.reduceRight((inner, k) => ({ [k]: inner }), test);
+  function primary() {
+    if (skip("(")) { const e = or(); take(")"); return e; }
+    const path = field();
+    if (skip("IS")) { const not = skip("NOT"); take("NULL"); return nest(path, { _is_null: !not }); }
+    const not = skip("NOT");
+    if (skip("IN")) {
+      take("("); const list = [value()]; while (skip(",")) list.push(value()); take(")");
+      return nest(path, { [not ? "_nin" : "_in"]: list });
+    }
+    if (skip("LIKE")) { const v = value(); if (typeof v !== "string") throw syntax("LIKE needs a 'pattern'", tokens[p - 1].at); return nest(path, { [not ? "_nlike" : "_like"]: v }); }
+    if (not) throw syntax("expected IN or LIKE after NOT", tokens[p].at);
+    const op = tokens[p].t;
+    if (COMPARE[op]) { p++; return nest(path, { [COMPARE[op]]: value() }); }
+    return nest(path, { _eq: true });
+  }
+  function not() { return skip("NOT") ? { _not: not() } : primary(); }
+  function and() { const list = [not()]; while (skip("AND")) list.push(not()); return list.length > 1 ? { _and: list } : list[0]; }
+  function or() { const list = [and()]; while (skip("OR")) list.push(and()); return list.length > 1 ? { _or: list } : list[0]; }
+
+  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string }[] }[]} */
+  const selects = [];
+  do {
+    take("SELECT");
+    const columns = [];
+    do {
+      const tok = tokens[p], name = ident("a column");
+      const as = skip("AS") ? ident("a column name") : name;
+      if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
+      columns.push({ name, as });
+    } while (skip(","));
+    take("FROM");
+    const tableTok = tokens[p], table = ident("a table");
+    if (tables && !tables.includes(table)) throw syntax(`unknown table ${table}; expected one of ${tables.join(", ")}`, tableTok.at);
+    const args = {};
+    if (skip("WHERE")) args.where = or();
+    if (skip("ORDER")) {
+      take("BY");
+      args.order_by = [];
+      do { const path = field(); args.order_by.push(nest(path, skip("DESC") ? "desc" : (skip("ASC"), "asc"))); } while (skip(","));
+    }
+    if (skip("LIMIT")) {
+      const tok = tokens[p], n = /** @type {number} */ (take("value", "a number").v);
+      if (!Number.isInteger(n) || n < 0 || n > MAX_LIMIT) throw syntax(`LIMIT must be a whole number from 0 to ${MAX_LIMIT}`, tok.at);
+      args.limit = n;
+    }
+    if (!columns.some(c => c.as === "id")) columns.push({ name: "id", as: "id" });
+    selects.push({ table, args, columns });
+  } while (skip("UNION"));
+  take("end", "the end of the query");
+
+  const used = new Map(selects.map(s => [s.table, selects.filter(o => o.table === s.table).length]));
+  const lines = selects.map((s, i) => {
+    s.alias = used.get(s.table) > 1 ? `${s.table}_${i}` : s.table;
+    const args = Object.keys(s.args).length ? `(${Object.entries(s.args).map(([k, v]) => `${k}: ${literal(v)}`).join(", ")})` : "";
+    const cols = s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
+    return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
+  });
+  return { ghql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns }) => ({ alias, table, columns: columns.map(c => c.as) })) };
+}
+
+const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const like = pattern => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "is");
+const ordered = (a, b) => (typeof a === "number" && typeof b === "number") || (typeof a === "string" && typeof b === "string");
+
+/** Whether item passes a Hasura-style where condition. */
+function test(item, where) {
+  for (const [k, cond] of Object.entries(where)) {
+    if (k === "_and" ? !cond.every(c => test(item, c)) : k === "_or" ? !cond.some(c => test(item, c)) : k === "_not" ? test(item, cond) : false) return false;
+    if (k.startsWith("_")) continue;
+    const v = item?.[k] ?? null;
+    for (const [op, want] of Object.entries(cond)) {
+      if (!op.startsWith("_")) { if (!isObject(v) || !test(v, { [op]: want })) return false; continue; }
+      const pass = op === "_eq" ? v === want : op === "_neq" ? v !== want
+        : op === "_in" ? want.includes(v) : op === "_nin" ? !want.includes(v)
+        : op === "_is_null" ? (v === null) === want
+        : op === "_like" ? typeof v === "string" && like(want).test(v) : op === "_nlike" ? typeof v === "string" && !like(want).test(v)
+        : ordered(v, want) && (op === "_lt" ? v < want : op === "_lte" ? v <= want : op === "_gt" ? v > want : op === "_gte" ? v >= want : false);
+      if (!pass) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Applies a root field's where, order_by and limit arguments to a table's rows.
+ * @param {any[]} rows
+ * @param {{ where?: any, order_by?: any[], limit?: number }} [args]
+ */
+function table(rows, { where, order_by: order, limit } = {}) {
+  let out = where ? rows.filter(r => test(r, where)) : rows.slice();
+  if (order?.length) {
+    const keys = order.map(o => { const path = []; let x = o; while (isObject(x)) { const [k, v] = Object.entries(x)[0]; path.push(k); x = v; } return { path, dir: x === "desc" ? -1 : 1 }; });
+    const at = (r, path) => path.reduce((v, k) => v?.[k], r) ?? null;
+    out.sort((a, b) => {
+      for (const { path, dir } of keys) {
+        const x = at(a, path), y = at(b, path);
+        if (x === y) continue;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return (ordered(x, y) ? (x < y ? -1 : 1) : String(x) < String(y) ? -1 : 1) * dir;
+      }
+      return 0;
+    });
+  }
+  return limit == null ? out : out.slice(0, limit);
+}
+
+/** Runs a compiled query's ghql over a database root and returns the rows of all its selects. */
+function rows(compiled, root) {
+  const data = execute(parse(compiled.ghql), root);
+  return compiled.selects.flatMap(s => data[s.alias] ?? []);
+}
+
+export { compile, table, rows };
