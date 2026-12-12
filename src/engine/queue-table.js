@@ -32,7 +32,7 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
     el.setAttribute("aria-label", `Work queue: ${pool.label}`);
     count.textContent = `Work queue · ${pool.count} waiting`;
     const choice = agent.value || pool.agent;
-    const agents = world.model.entities.filter(e => e.kind === "agent");
+    const agents = world.model.entities.filter(e => e.kind === "agent" && !e.lab);
     if (agent.options.length !== agents.length || agents.some((e, i) => agent.options[i].value !== e.id || agent.options[i].textContent !== e.label)) {
       agent.replaceChildren(...agents.map(e => h("option", { value: e.id }, e.label)));
       if (choice) agent.value = choice;

@@ -6,12 +6,19 @@ import { guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
+import { lotAt } from "./layout.js";
 
 const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
 const CODER = "coder", NEAR = 3;
 const copilotTask = npc => npc?.person.avatar === "copilot" &&
   (npc.script === CODER && npc.memory.coding || npc.script === "agent" && npc.person.visits.length > 0);
+const SESSION_PROMPT_LIMIT = 4000, SESSION_SECONDS = 4;
+function defineSessionPrompt(value) {
+  if (typeof value !== "string" || !value.trim() || value.length > SESSION_PROMPT_LIMIT)
+    fail(`Enter a prompt of up to ${SESSION_PROMPT_LIMIT} characters`);
+  return value.trim();
+}
 const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, SCHEDULE_EVERY = 20, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
 const NONE = Object.freeze([]);
 const DEFAULT = Object.freeze({ on: "workflow_dispatch", tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
@@ -133,7 +140,7 @@ function toState(model) {
       ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature"]), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
-    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory"]), ...base });
+    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt"]), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
     else if (e.kind === "queue") out.queues.push({ id: e.id, name: e.label, ...pick(e, ["agent"]), items: e.items.map(item => ({ ...item })) });
@@ -162,12 +169,12 @@ function toState(model) {
 function createRunner(host) {
   const economy = host.economy || createEconomy(host, null);
   const quality = host.quality || QUALITY, rng = host.random || (() => 0.5);
-  const runs = new Map(), overrides = new Map(), createdBy = new Map();
+  const runs = new Map(), overrides = new Map(), createdBy = new Map(), sessionEnds = new Map();
   // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
   // with their latest raw state so a data update that does not mention them carries them over.
   const owned = new Map();
   let created = 0, serial = 0, editing = false, broken = false;
-  const agents = () => host.model.entities.filter(e => e.kind === "agent");
+  const agents = () => host.model.entities.filter(e => e.kind === "agent" && !e.lab);
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
   const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
 
@@ -387,10 +394,46 @@ function createRunner(host) {
     });
   }
 
+  function startSession(value, at) {
+    const prompt = defineSessionPrompt(value), lot = lotAt(host.plan, at?.x, at?.z);
+    if (!lot) fail("Choose an empty lot");
+    const name = text(prompt.split("\n", 1)[0], "session title");
+    let id;
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
+      id = uid(state, "session");
+      state.agents.push({ id, name, engine: "copilot", status: "running", lab: true, sessionPrompt: prompt });
+      own(id, "agent", state);
+      host.want(id, lot);
+      say(state, `Copilot started a simulated session: ${name}`);
+    });
+    sessionEnds.set(id, host.time + SESSION_SECONDS);
+    return id;
+  }
+  function tickSessions(now) {
+    for (const id of sessionEnds.keys()) {
+      const e = host.model.byId.get(id);
+      if (!e?.sessionPrompt || e.state !== "running") sessionEnds.delete(id);
+    }
+    const done = new Set();
+    for (const { id, sessionPrompt, state } of host.model.entities) {
+      if (!sessionPrompt || state !== "running") continue;
+      if (!sessionEnds.has(id)) sessionEnds.set(id, now + SESSION_SECONDS);
+      if (now >= sessionEnds.get(id)) done.add(id);
+    }
+    if (done.size) edit(state => {
+      for (const session of state.agents) if (done.has(session.id)) {
+        session.status = "success";
+        say(state, `Copilot finished a simulated session: ${session.name}`);
+      }
+    });
+  }
+
   function tick() {
     if (live) return;
     const now = host.time;
     actions.tick();
+    tickSessions(now);
     for (const id of [...runs.keys()]) if (host.model.byId.get(id)?.kind !== "agent") { runs.delete(id); economy.forget(id); }
     if (economy.clock() && broken) { broken = false; refill(); }
     adopt();
@@ -449,9 +492,13 @@ function createRunner(host) {
     if (!touched) return model;
     return { ...model, entities, byId: new Map([...model.byId].map(([id, e]) => [id, entities.find(x => x.id === id) || e])) };
   }
-  function set(id, spec) {
+  function factory(id, action) {
     const agent = host.model.byId.get(String(id));
-    if (agent?.kind !== "agent") fail(`setWorkflow: unknown agent ${id}`);
+    if (agent?.kind !== "agent" || agent.lab) fail(`${action}: unknown agent ${id}`);
+    return agent;
+  }
+  function set(id, spec) {
+    const agent = factory(id, "setWorkflow");
     const workflow = defineWorkflow(spec, `agent ${agent.id} workflow`);
     overrides.set(agent.id, workflow);
     runs.get(agent.id) && (runs.get(agent.id).next = null);
@@ -478,8 +525,7 @@ function createRunner(host) {
     return id;
   }
   function dispatch(id, target) {
-    const agent = host.model.byId.get(String(id));
-    if (agent?.kind !== "agent") fail(`dispatch: unknown agent ${id}`);
+    const agent = factory(id, "dispatch");
     const t = target == null ? agent.for : host.model.byId.get(String(target))?.id ?? "";
     return trigger(agent, t, 0, true);
   }
@@ -496,7 +542,8 @@ function createRunner(host) {
   }
   const status = id => {
     const s = runs.get(String(id));
-    const f = economy.snapshot(host.model.byId.get(String(id))?.kind === "agent" ? [host.model.byId.get(String(id))] : [])?.factories[String(id)];
+    const e = host.model.byId.get(String(id));
+    const f = economy.snapshot(e?.kind === "agent" && !e.lab ? [e] : [])?.factories[String(id)];
     return { running: !!s?.run, queued: s?.queue.length || 0, until: s?.run?.until ?? null, target: s?.run?.target ?? "",
       stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
   };
@@ -571,7 +618,7 @@ function createRunner(host) {
   function steer(id, body, by = "") {
     const task = host.model.byId.get(id), line = text(body, "guidance", 80);
     if (!line) return false;
-    if (task?.kind === "agent" && task.engine === "copilot" && task.state === "running") {
+    if (task?.kind === "agent" && !task.lab && task.engine === "copilot" && task.state === "running") {
       const run = runs.get(id)?.run;
       if (run) run.guidance = line;
     } else {
@@ -746,14 +793,14 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, markReady, comment, steer, build, code, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, markReady, comment, steer, build, code, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {
   return lab !== true && workflow.on === "schedule" && workflow.outputs.some(out => out === "create-issue" || out === "create-pull-request");
 }
 
-export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports };
+export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, defineSessionPrompt, SESSION_PROMPT_LIMIT };
