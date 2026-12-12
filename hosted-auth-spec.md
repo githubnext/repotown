@@ -4,7 +4,7 @@
 
 - **Short name:** repotown-hosted-auth
 - **Document type:** repository specification / request for comments
-- **Implementation:** `serve.mjs` and `hosted.mjs`
+- **Implementation:** `serve.mjs` and `src/hosted.mjs`
 - **Editors:** RepoTown contributors
 - **Feedback:** repository issues and pull requests
 
@@ -343,15 +343,16 @@ or perform live GitHub writes.
 
 | Evidence | Covered behavior |
 | --- | --- |
-| `hosted.test.mjs` | Configuration rejection, capability isolation, protected assets/APIs, Host checks, headers, state/cookie binding, PKCE, one-time code flow, identity-only output, session rotation, ID authorization, expiry, logout Origin/methods, request bounds, throttling and upstream failures |
-| `hosted.browser.test.mjs` | Real Chrome sign-in navigation with intercepted GitHub authorization, session cookies, WebGL UI under CSP and browser form sign-out |
-| `serve.test.mjs` | Existing loopback/simulation/live/presenter behavior remains separate |
+| `test/hosted.test.mjs` | Configuration rejection, capability isolation, protected assets/APIs, Host checks, headers, state/cookie binding, PKCE, one-time code flow, identity-only output, session rotation, ID authorization, expiry, logout Origin/methods, request bounds, throttling and upstream failures |
+| `test/hosted.browser.test.mjs` | Real Chrome sign-in navigation with intercepted GitHub authorization, session cookies, WebGL UI under CSP and browser form sign-out |
+| `test/serve.test.mjs` | Existing loopback/simulation/live/presenter behavior remains separate |
 | `.github/scripts/runtime-bundle.test.mjs` | Released archive includes imported server modules and remains runnable |
 
 Run:
 
 ```sh
-node --test hosted.test.mjs hosted.browser.test.mjs serve.test.mjs .github/scripts/runtime-bundle.test.mjs
+node scripts/build.mjs
+node --test test/hosted.test.mjs test/hosted.browser.test.mjs test/serve.test.mjs .github/scripts/runtime-bundle.test.mjs
 ```
 
 Browser tests explicitly report a skip when Chrome/Chromium is unavailable.

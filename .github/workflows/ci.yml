@@ -19,8 +19,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node city/build.mjs --check
-      - run: node --test ./*.test.mjs city/*.test.mjs room/*.test.mjs .github/scripts/*.test.mjs
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
@@ -38,7 +40,7 @@ jobs:
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           echo 'f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a  tla2tools.jar' | sha256sum -c -
       - name: Check replication and room authority
-        working-directory: city/spec
+        working-directory: spec
         run: |
           for model in CityReplication CityRoom; do
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"

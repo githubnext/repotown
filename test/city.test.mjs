@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const C = createRequire(import.meta.url)("../public/engine/city.js");
+const require = createRequire(import.meta.url);
+const { ARCHITECTURES, architectureOf } = require("../src/engine/architecture.js");
+const { STRUCTURES, EFFECTS, feederRoute } = require("../src/engine/render/buildings.js");
+const { buffer, STRIDE } = require("../src/engine/render/mesh.js");
+const { LOT_SCENES, lotSceneOf, drawFreeLot } = require("../src/engine/render/lots.js");
+const { signOf } = require("../src/engine/render/atlas.js");
+const { heightOf } = require("../src/engine/layout.js");
+
+const state = (extra = {}) => ({
+  name: "octo-org/hello-city",
+  branch: { name: "main", status: "running" },
+  issues: [{ id: "i1", title: "Flaky test" }, { id: "i2", state: "closed" }, { id: "i3", assignee: "copilot" }],
+  pulls: [{ id: "p1", state: "open", size: 420, checks: "failure", closes: "i1" }, { id: "p2", state: "draft", size: 12 }, { id: "p3", state: "merged", size: 80 }],
+  runs: [{ id: "r1", name: "CI", status: "running", for: "p1" }, { id: "r2", status: "failure", for: "branch" }, { id: "r3", status: "queued" }],
+  agents: [{ id: "a1", name: "Issue triage", engine: "copilot", status: "running", for: "i3" }, { id: "a2", engine: "claude" }],
+  people: [{ id: "m", avatar: "mona", visits: ["p1", "branch"] }, { id: "d", avatar: "ducky", visits: ["i1"] }],
+  flows: [{ from: "i3", to: "a1" }, { from: "a1", to: "p1", active: false }],
+  events: [{ time: "09:12", text: "CI failed on p1" }],
+  ...extra,
+});
+
+test("normalize validates the state and keeps the town hall reserved", () => {
+  const input = state(), before = JSON.stringify(input), m = C.normalize(input);
+  assert.equal(JSON.stringify(input), before);
+  assert.equal(m.branch.id, C.HALL);
+  assert.equal(m.branch.kind, "hall");
+  assert.equal(m.entities.length, 12);
+  assert.equal(m.people.length, 2);
+  assert.equal(m.people[0].label, "Maintainer");
+  assert.equal(m.people[1].label, "Contributor");
+  assert.equal(m.byId.get("r1").state, "running");
+  assert.equal(m.flows[1].active, false);
+  assert.equal(m.byId.get("i1").label, "Flaky test");
+  assert.equal(m.byId.get("i2").label, "i2");
+  const bad = [
+    [{ issues: [{ id: "branch" }] }, /"branch" is reserved/],
+    [{ issues: [{ id: "x" }], pulls: [{ id: "x" }] }, /duplicate id x/],
+    [{ pulls: [{ id: "p", state: "approved" }] }, /pull p state is "approved"/],
+    [{ agents: [{ id: "a", engine: "gpt" }] }, /agent a engine/],
+    [{ flows: [{ from: "branch", to: "nope" }] }, /to references unknown id nope/],
+    [{ flows: [{ from: "branch", to: "branch" }] }, /loops on branch/],
+    [{ runs: [{ id: "r", for: "r" }] }, /run r for references unknown pull or hall r/],
+    [{ people: [{ id: "x", avatar: "octocat" }] }, /person x avatar/],
+    [{ issues: [{ id: "i", url: "javascript:alert(1)" }] }, /http\(s\) URL/],
+    [{ pulls: [{ id: "p", size: -1 }] }, /size must be a non-negative/],
+  ];
+  for (const [input, error] of bad) assert.throws(() => C.normalize(input), error);
+  assert.throws(() => C.normalize([]), /^Error: RepoTown: state must be an object$/);
+});
+
+test("summarize counts what the HUD shows", () => {
+  assert.deepEqual(C.summarize(C.normalize(state())), {
+    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
+  });
+});
+
+test("feature constructions keep dependency order, and closed PRs break out", () => {
+  const m = C.normalize({
+    features: [{ id: "f", title: "Search" }, { id: "g", title: "Empty" }],
+    pulls: [
+      { id: "m", feature: "f", state: "merged", health: 90 }, { id: "o", feature: "f", state: "open", review: "approved", health: 64 },
+      { id: "d", feature: "f", state: "draft", size: 10 }, { id: "x", feature: "f", state: "closed" }, { id: "solo", state: "open" },
+    ],
+  });
+  const f = m.byId.get("f"), floor = id => m.byId.get(id).stack;
+  assert.deepEqual(f.stack.floors, ["m", "o", "d"]);
+  assert.deepEqual(["m", "o", "d"].map(id => floor(id).floor), [0, 1, 2]);
+  assert.equal(floor("m").top, floor("o").base, "floors stack on each other");
+  assert.equal(floor("x").floor, -1, "a closed pull request broke out");
+  assert.deepEqual([floor("d").last, floor("m").last], [true, false]);
+  assert.equal(floor("o").ready, true, "approved, green and every floor below merged");
+  assert.deepEqual([f.state, f.stack.health, m.byId.get("g").state], ["building", 90, "planned"]);
+  assert.equal(floor("solo").blocked, true, "an unapproved open pull request blocks its building");
+  assert.equal(m.byId.get("o").health, 64);
+  assert.throws(() => C.normalize({ pulls: [{ id: "p", health: 101 }] }), /health must be a number from 0 to 100/);
+  assert.throws(() => C.normalize({ pulls: [{ id: "p", feature: "nope" }] }), /nope/);
+
+  const blocked = C.normalize({ features: [{ id: "f" }], pulls: [{ id: "a", feature: "f", state: "open" }, { id: "b", feature: "f", state: "open", review: "approved" }] });
+  assert.equal(blocked.byId.get("f").state, "blocked");
+  assert.equal(blocked.byId.get("b").stack.ready, false, "a floor cannot merge before the blocked floor below it");
+  assert.equal(blocked.byId.get("b").stack.conflict, true);
+  assert.equal(signOf(blocked.byId.get("b")), "pull:conflict");
+  assert.deepEqual(C.summarize(blocked).blocked, 2);
+
+  const p = C.layout(m), lot = p.lots.get("f");
+  for (const id of ["m", "o", "d", "x"]) assert.deepEqual([p.lots.get(id).x, p.lots.get(id).z], [lot.x, lot.z], "floors stand on the feature's lot");
+  assert.notDeepEqual([p.lots.get("solo").x, p.lots.get("solo").z], [lot.x, lot.z]);
+});
+
+test("draft foundations cannot be bypassed and conflicts clear only after earlier PRs merge", () => {
+  const data = {
+    features: [{ id: "f" }],
+    pulls: [{ id: "base", feature: "f", state: "draft", checks: "success" },
+      { id: "discarded", feature: "f", state: "closed" },
+      { id: "upper", feature: "f", state: "open", review: "approved", checks: "success" }],
+  };
+  const world = C.createWorld(data, { economy: false, defaultScript: "idle" });
+  const before = world.model.byId.get("upper").stack;
+  assert.deepEqual(world.model.byId.get("f").stack.floors, ["base", "upper"]);
+  assert.equal(before.conflict, true);
+  assert.equal(world.merge("upper"), false, "green checks and approval do not bypass the foundation");
+  assert.equal(world.model.byId.get("upper").state, "open");
+  assert.equal(world.markReady("base"), true);
+  assert.equal(world.approve("base"), true);
+  assert.equal(world.merge("base"), true);
+  const after = world.model.byId.get("upper").stack;
+  assert.equal(after.conflict, false);
+  assert.equal(after.ready, true);
+  assert.equal(after.base, before.base, "merging does not move constructions");
+  assert.equal(world.merge("upper"), true);
+  assert.equal(world.model.byId.get("f").state, "shipped");
+  assert.deepEqual(C.normalize(C.toState(world.model)).byId.get("f").stack.floors, ["base", "upper"]);
+});
+
+test("only daily issue and PR producers become farms, including after workflow edits", () => {
+  const world = C.createWorld({ agents: [{ id: "a", engine: "copilot" }] });
+  const edit = (on, ...outputs) => {
+    world.setWorkflow("a", { on, outputs });
+    return world.model.byId.get("a");
+  };
+  assert.equal(edit("issues", "create-pull-request").farm, false);
+  assert.equal(edit("schedule", "add-comment", "create-issue").farm, true);
+  assert.equal(edit("schedule", "create-pull-request-review-comment").farm, false);
+  const agent = edit("schedule", "create-pull-request");
+  assert.equal(agent.farm, true);
+  assert.equal(C.normalize(C.toState(world.model)).byId.get("a").farm, true);
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const draw = e => {
+    const solid = buffer();
+    STRUCTURES.agent({ T, solid, c: rgb => rgb }, e, { x: 0, z: 0 }, 0);
+    const vertices = solid.view();
+    assert.ok(vertices.every(Number.isFinite));
+    for (let i = 0; i < vertices.length; i += STRIDE) {
+      assert.ok(Math.abs(vertices[i]) <= 0.5 && Math.abs(vertices[i + 2]) <= 0.5);
+    }
+    return vertices;
+  };
+  assert.notDeepEqual(draw(agent), draw(edit("schedule", "create-discussion")));
+});
+
+test("the PR architecture library gives every identity a stable, bounded construction in each state", () => {
+  const T = Object.fromEntries(["building", "roof", "road", "bg", "fg", "info", "accent", "done", "fail", "warn", "line", "run"].map((k, i) => [k, [0.1 + i * 0.03, 0.3, 0.5]]));
+  const mesh = (id, state, feature = false) => {
+    const m = C.normalize({ features: feature ? [{ id: "f" }] : [], pulls: [
+      { id, state, size: 100, review: "approved", ...(feature ? { feature: "f" } : {}) },
+      ...(feature ? [{ id: "next", feature: "f", state: "draft" }] : []),
+    ] });
+    const e = m.byId.get(id), solid = buffer(), lines = buffer();
+    STRUCTURES.pull({ T, solid, lines, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow] }, e, { x: 2, z: 3 }, -1000);
+    for (const data of [solid.view(), lines.view()]) {
+      assert.ok(data.every(Number.isFinite), `${id} ${state}: finite mesh`);
+      for (let i = 0; i < data.length; i += STRIDE) {
+        assert.ok(Math.abs(data[i] - 2) <= 0.65 && Math.abs(data[i + 2] - 3) <= 0.65, "fits its lot");
+        assert.ok(data[i + 1] >= 0 && data[i + 1] <= e.stack.top + 1e-6, "fits its picking span");
+      }
+    }
+    return { e, solid: solid.view(), lines: lines.view() };
+  };
+  assert.deepEqual(ARCHITECTURES.map(a => a.label), ["House", "Apartment", "High rise", "Empire State Building"]);
+  assert.equal(ARCHITECTURES.filter(a => a.group === "basic").length, 3);
+  assert.equal(ARCHITECTURES.filter(a => a.group === "landmark").length, 1);
+  const ids = Array.from({ length: 120 }, (_, i) => `pr-${i}`);
+  assert.deepEqual(new Set(ids.map(id => architectureOf({ id }).id)), new Set(ARCHITECTURES.map(a => a.id)));
+  const signatures = new Set(), glows = new Set(), lights = new Set();
+  for (const id of ids) {
+    const open = mesh(id, "open"), merged = mesh(id, "merged"), draft = mesh(id, "draft");
+    const positions = data => Array.from(data).filter((_, i) => i % STRIDE < 3);
+    assert.deepEqual(positions(open.solid), positions(merged.solid), "merging preserves the architecture");
+    assert.ok(draft.lines.length > open.lines.length, "drafts outline their distinctive architecture");
+    assert.deepEqual(mesh(id, "open").solid, open.solid, "deterministic geometry and finishes");
+    assert.equal(architectureOf(open.e), architectureOf(mesh(id, "open", true).e), "same design when stacked");
+    mesh(id, "closed");
+    signatures.add(JSON.stringify(positions(open.solid)));
+    for (let i = 0; i < merged.solid.length; i += STRIDE) if (merged.solid[i + 10] > 0) {
+      glows.add(merged.solid[i + 10].toFixed(3));
+      lights.add(Array.from(merged.solid.subarray(i + 6, i + 9), v => v.toFixed(3)).join());
+    }
+  }
+  assert.ok(glows.size >= 20 && lights.size >= 20, `merged windows vary in light (${glows.size} glows, ${lights.size} colours)`);
+  assert.equal(signatures.size, ids.length, "individual proportions and orientations distinguish PRs");
+  assert.equal(STRUCTURES.hall, undefined, "the default branch has no building mesh");
+  assert.equal(EFFECTS.hall, undefined, "the default branch has no flag or building effects");
+});
+
+const deps = () => C.normalize({
+  name: "octo-org/power",
+  dependencies: [
+    { id: "react", version: "18.2.0", latest: "18.2.0", ecosystem: "npm" },
+    { id: "lodash", version: "4.17.20", latest: "4.17.21", ecosystem: "npm" },
+    { id: "requests", version: "2.25.0", ecosystem: "pip" },
+    { id: "axios", version: "0.21.0", severity: "critical", number: 12, ecosystem: "npm" },
+    { id: "minimist", version: "1.2.5", severity: "low", ecosystem: "npm" },
+    { id: "pinned", version: "1.0.0", latest: "2.0.0", state: "healthy" },
+    { id: "cobra", ecosystem: "go" }, { id: "viper", ecosystem: "go" },
+  ],
+});
+
+test("dependencies are power towers: outdated ones break down, Dependabot alerts spark, lines string each ecosystem", () => {
+  const m = deps(), dep = id => m.byId.get(id);
+  assert.deepEqual(["react", "lodash", "requests", "axios", "minimist", "pinned"].map(id => dep(id).state), ["healthy", "outdated", "healthy", "alert", "alert", "healthy"]);
+  assert.deepEqual(["react", "lodash", "axios", "minimist"].map(id => dep(id).line), [{ prev: "", next: "lodash" }, { prev: "react", next: "axios" }, { prev: "lodash", next: "minimist" }, { prev: "axios", next: "" }]);
+  assert.deepEqual([dep("requests").line, dep("pinned").line], [{ prev: "", next: "" }, { prev: "", next: "" }], "a lone tower of its ecosystem has no lines");
+  const s = C.summarize(m);
+  assert.deepEqual([s.dependencies, s.outdated, s.alerts], [8, 1, 2]);
+  assert.equal(dep("axios").url, "https://github.com/octo-org/power/security/dependabot/12");
+  assert.equal(dep("axios").ref, "alert 12");
+  assert.equal(C.resolveRef(m, "https://github.com/octo-org/power/security/dependabot/12")?.id, "axios");
+  assert.throws(() => C.normalize({ dependencies: [{ id: "x", severity: "urgent" }] }), /dependency x severity/);
+  assert.throws(() => C.normalize({ dependencies: [{ id: "x", state: "broken" }] }), /dependency x state/);
+  const back = C.normalize(C.toState(m));
+  assert.deepEqual(back.entities.filter(e => e.kind === "dependency").map(e => [e.id, e.state, e.version, e.latest, e.severity, e.line.next]),
+    m.entities.filter(e => e.kind === "dependency").map(e => [e.id, e.state, e.version, e.latest, e.severity, e.line.next]));
+  const p = C.layout(m);
+  for (const e of m.entities.filter(e => e.kind === "dependency")) {
+    const lot = p.lots.get(e.id);
+    assert.equal(p.blocks.get(`${lot.bx},${lot.bz}`).kind, "dependency");
+    assert.ok(lot.z > 0, `${e.id} stands in the dependency district south of the hall`);
+  }
+});
+
+test("free lots vary between a lawn, trees, a pond, a garden and a parking lot, each inside its lot", () => {
+  const T = new Proxy({}, { get: (_, k) => (k === "light" ? false : [0.4, 0.5, 0.6]) });
+  const seen = new Set();
+  for (let i = 0; i < 100; i++) seen.add(lotSceneOf(i / 100));
+  assert.deepEqual([...seen].sort(), [...LOT_SCENES].sort(), "every scene has a share of lots");
+  const meshes = new Set();
+  for (const scene of LOT_SCENES) {
+    const solid = buffer(), shown = drawFreeLot({ T, solid, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow], born: -1000 }, 3, -2, 0.1, scene);
+    assert.equal(shown, scene);
+    const v = solid.view();
+    assert.ok(v.every(Number.isFinite), `${scene}: finite mesh`);
+    for (let j = 0; j < v.length; j += STRIDE) assert.ok(Math.abs(v[j] - 3) <= 0.48 + 1e-5 && Math.abs(v[j + 2] + 2) <= 0.48 + 1e-5 && v[j + 1] >= 0, `${scene}: fits its lot`);
+    meshes.add(solid.count);
+  }
+  assert.equal(meshes.size, LOT_SCENES.length, "each scene draws something different");
+});
+
+test("power towers fit their lot, sag when outdated and throw more sparks the more severe their alert", () => {
+  const m = deps(), p = C.layout(m), T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const draw = (id, time = 1.3, still = false, lotOf = k => p.lots.get(k)) => {
+    const e = m.byId.get(id), lot = lotOf(id), solid = buffer(), lines = buffer(), alpha = buffer();
+    const ctx = { T, solid, lines, alpha, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow], lotOf, entityOf: k => m.byId.get(k), time, still, pulse: 1 };
+    STRUCTURES.dependency(ctx, e, lot, -1000);
+    const tower = solid.view().slice(), wires = lines.view().slice();
+    solid.reset();
+    EFFECTS.dependency(ctx, e, lot, -1000);
+    return { e, lot, tower, wires, fx: solid.count, glow: alpha.count };
+  };
+  for (const id of ["react", "lodash", "requests", "axios"]) {
+    const { e, lot, tower, wires } = draw(id);
+    assert.ok(tower.every(Number.isFinite) && wires.every(Number.isFinite), `${id}: finite mesh`);
+    for (let i = 0; i < tower.length; i += STRIDE) {
+      assert.ok(Math.abs(tower[i] - lot.x) <= 0.65 && Math.abs(tower[i + 2] - lot.z) <= 0.65, `${id}: fits its lot`);
+      assert.ok(tower[i + 1] >= 0 && tower[i + 1] <= heightOf(e) + 1e-6, `${id}: fits its picking span`);
+    }
+  }
+  // Each tower strings five wires (four conductors and the earth wire) to the next tower of its ecosystem.
+  // Spans of equal length: the tower at the origin, its neighbours two lots east.
+  const lowest = id => { const w = draw(id, 0, true, k => (k === id ? { x: 0, z: 0 } : { x: 2, z: 0 })).wires; let y = Infinity; for (let i = 0; i < w.length; i += STRIDE) if (Math.abs(w[i] - 1) < 0.25) y = Math.min(y, w[i + 1]); return y; };
+  assert.ok(draw("react").wires.length > draw("requests").wires.length, "a span runs to the next tower");
+  assert.ok(lowest("cobra") > lowest("react") + 0.1, "lines sag once an outdated tower breaks down");
+  const healthy = draw("react"), critical = draw("axios"), low = draw("minimist");
+  assert.equal(healthy.glow, 0, "a healthy tower throws no sparks");
+  assert.ok(critical.glow > low.glow && low.glow > healthy.glow, "sparks scale with the alert's severity");
+  assert.ok(draw("axios", 0, true).fx > healthy.fx, "reduced motion still shows the sparks");
+});
+
+test("each ecosystem's first tower takes a feeder line on roadside poles from outside the map", () => {
+  const m = deps(), p = C.layout(m), T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] }), { minBx, maxBx, minBz, maxBz } = p.bounds;
+  const edge = { x0: 3 * minBx - 1.5, x1: 3 * maxBx + 1.5, z0: 3 * minBz - 1.5, z1: 3 * maxBz + 1.5 };
+  const draw = (id, withEdge) => {
+    const lines = buffer(), solid = buffer(), lotOf = k => p.lots.get(k);
+    STRUCTURES.dependency({ T, solid, lines, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow], lotOf, entityOf: k => m.byId.get(k), ...(withEdge && { edge }) }, m.byId.get(id), lotOf(id), -1000);
+    return lines.view().slice();
+  };
+  const outside = w => { for (let i = 0; i < w.length; i += STRIDE) if (w[i] < edge.x0 - 1 || w[i] > edge.x1 + 1 || w[i + 2] < edge.z0 - 1 || w[i + 2] > edge.z1 + 1) return true; return false; };
+  const towers = m.entities.filter(e => e.kind === "dependency"), heads = towers.filter(e => !e.line.prev);
+  assert.ok(heads.length >= 1);
+  for (const e of heads) {
+    assert.ok(outside(draw(e.id, true)), `${e.id}: its feeder leaves the map`);
+    for (const pole of feederRoute(p.lots.get(e.id), edge).poles)
+      for (const lot of p.lots.values()) assert.ok(Math.abs(pole.x - lot.x) > 0.5 || Math.abs(pole.z - lot.z) > 0.5, `${e.id}: a feeder pole stands clear of ${lot.id}`);
+  }
+  for (const e of towers.filter(e => e.line.prev)) assert.deepEqual(draw(e.id, true), draw(e.id, false), `${e.id}: only the first tower takes a feeder`);
+});
+
+const plan = n => C.layout(C.normalize({
+  issues: Array.from({ length: n }, (_, i) => ({ id: `i${i}` })),
+  pulls: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, size: i * 10 })),
+  runs: Array.from({ length: n }, (_, i) => ({ id: `r${i}` })),
+  agents: Array.from({ length: n }, (_, i) => ({ id: `a${i}`, engine: C.engines[i % C.engines.length] })),
+}));
+
+test("layout is deterministic, never overlaps and grows each district toward its own quadrant", () => {
+  const a = plan(30), b = plan(30);
+  assert.deepEqual([...a.lots], [...b.lots]);
+  const cells = new Set();
+  for (const lot of a.lots.values()) {
+    if (lot.kind === "hall") { assert.deepEqual([lot.x, lot.z], [0, 0]); continue; }
+    const key = `${lot.x},${lot.z}`;
+    assert.ok(!cells.has(key), `overlap at ${key}`);
+    cells.add(key);
+    assert.ok(!(lot.bx === 0 && lot.bz === 0), `${lot.id} built on the town hall block`);
+    assert.equal(a.blocks.get(`${lot.bx},${lot.bz}`).kind, lot.kind);
+  }
+  const mean = kind => {
+    const lots = [...a.lots.values()].filter(lot => lot.kind === kind);
+    return [lots.reduce((n, l) => n + l.x, 0) / lots.length, lots.reduce((n, l) => n + l.z, 0) / lots.length];
+  };
+  const quadrants = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1] };
+  for (const [kind, [sx, sz]] of Object.entries(quadrants)) {
+    const [x, z] = mean(kind);
+    assert.ok(Math.sign(x) === sx && Math.sign(z) === sz, `${kind} centroid ${x},${z}`);
+  }
+  const { minBx, maxBx, minBz, maxBz } = a.bounds;
+  for (const block of a.blocks.values()) assert.ok(block.bx > minBx && block.bx < maxBx && block.bz > minBz && block.bz < maxBz);
+});
+
+test("layout keeps surviving buildings in place and refills their district first", () => {
+  const before = C.layout(C.normalize(state()));
+  const next = state();
+  next.issues = next.issues.filter(issue => issue.id !== "i2").concat([{ id: "i9" }]);
+  const after = C.layout(C.normalize(next), before);
+  for (const [id, lot] of before.lots) if (id !== "i2") assert.deepEqual(after.lots.get(id), lot, id);
+  assert.equal(after.lots.has("i2"), false);
+  const i9 = after.lots.get("i9");
+  assert.equal(`${i9.bx},${i9.bz}`, `${before.lots.get("i1").bx},${before.lots.get("i1").bz}`);
+});
+
+test("routes run along the roads between lot centres", () => {
+  const p = plan(9), onRoad = v => Math.abs((((v + 1.5) % 3) + 3) % 3) < 1e-9;
+  const ids = [...p.lots.keys()];
+  for (const from of ids.slice(0, 12)) for (const to of ids.slice(-12)) {
+    if (from === to) continue;
+    const path = C.route(p, from, to), a = p.lots.get(from), b = p.lots.get(to);
+    assert.deepEqual(path[0], { x: a.x, z: a.z });
+    assert.deepEqual(path[path.length - 1], { x: b.x, z: b.z });
+    for (let i = 1; i < path.length; i++) {
+      const s = path[i - 1], t = path[i];
+      assert.ok(s.x === t.x || s.z === t.z, `diagonal step ${from}→${to}`);
+      if (i > 1 && i < path.length - 1) assert.ok(s.x === t.x ? onRoad(s.x) : onRoad(s.z), `off-road segment ${from}→${to} ${JSON.stringify([s, t])}`);
+    }
+  }
+  assert.throws(() => C.route(p, "branch", "nope"), /unknown lot nope/);
+});

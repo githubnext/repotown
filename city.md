@@ -11,7 +11,9 @@ Human and agent hand-offs glide along the roads as packets.
 
 ## Standalone play
 
-Run `node serve.mjs` from the repository root. Open
+Run `npm start` from a source checkout or `node serve.mjs` from an unpacked
+runtime release. Before using direct Node commands from source, build once
+with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation, or use **RepoTown** to
@@ -203,7 +205,7 @@ const town = RepoTown.mount(document.querySelector("#game"), {
 });
 ```
 
-The same bundle exports `require("./engine/city.js")` in Node and runs as
+The same bundle exports `require("./public/engine/city.js")` in Node and runs as
 the Web Worker for `RepoTown.spawn()`. No other browser library is needed.
 
 The mascot pictures resolve relative to `city.js`
@@ -670,8 +672,8 @@ whether the factory is stalled or broken. The result slot runs the workflow.
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
 only. It uses the viewer's theme tokens. New blocks join the
-catalog in `engine/city/catalog.js`, and new recipes the `RECIPES` list in
-`engine/city/editor.js`.
+catalog in `src/engine/catalog.js`, and new recipes the `RECIPES` list in
+`src/engine/editor.js`.
 
 ### Actions crafting table
 
@@ -711,7 +713,7 @@ failed, jobs: [{ id, state }] }`, where `reason` is `"trigger"`, `"busy"` or
 `workflow:changed`. `RepoTown.defineActions(spec)` validates a spec (a job
 is a job id or `{ id, needs, steps }`), `toYaml(run, branch)` exports the
 workflow file, and `RepoTown.actions` lists the trigger, job, step,
-permission and runner ids. Recipes live in `engine/city/actions-table.js`.
+permission and runner ids. Recipes live in `src/engine/actions-table.js`.
 
 ### Filing issues
 
@@ -791,7 +793,7 @@ A game can replace the `coder` script to change what coding agents do.
 
 ## Sound
 
-The city has a declarative sound system, `engine/city/sound.js`. It plays an
+The city has a declarative sound system, `src/engine/sound.js`. It plays an
 endless background tune and short cues for world events and viewer
 interactions. Every note is synthesized with WebAudio oscillators, filters and
 noise: there are no samples or recordings, and the default score is original.
@@ -1028,8 +1030,8 @@ the read-only `repotown_city_state` and `repotown_city_query` tools.
 From a source checkout, run these against a local server with Chrome installed:
 
 ```sh
-node city/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
-node city/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
+node scripts/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node scripts/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
 
 #### Time travel
@@ -1085,7 +1087,7 @@ follows common sim-game patterns:
 - **Systems.** A game can carry systems, `(world, dt)` functions run on every
   step, before scripts (see [Game files](#game-files)).
 - **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
-  the renderer's registry (`engine/city/render/buildings.js`), with a static
+  the renderer's registry (`src/engine/render/buildings.js`), with a static
   structure and per-frame effects.
 
 Each step does the following, in order:
@@ -1228,11 +1230,11 @@ A game file is a reviewed JavaScript source file. It calls
 `RepoTown.registerGame(id, definition)` once at its top level. Load it with
 a `<script src>` after `engine/city.js`, then pick the game by id. A server in
 a Web Worker (`spawn`) loads the same file by its URL. Start from
-[`city/examples/game.js`](city/examples/game.js):
+[`public/examples/game.js`](public/examples/game.js):
 
 ```html
 <script src="engine/city.js"></script>
-<script src="city/examples/game.js"></script>
+<script src="examples/game.js"></script>
 ```
 
 ```js
@@ -1452,7 +1454,7 @@ const client = RepoTown.connect(RepoTown.roomEndpoint({ url: joinOrigin, token }
   they serve any `{ post, listen }` endpoint bound to an authenticated id.
 
 The wire protocol is the `cracktro.city.v1.City` gRPC service in
-`engine/city.proto`: unary `Transact` and server-streaming `Watch`. Messages
+`spec/city.proto`: unary `Transact` and server-streaming `Watch`. Messages
 carry plain objects shaped like the proto messages over `postMessage`, and
 errors use gRPC status codes (`RepoTown.Code`). Another transport, such as
 gRPC-Web, can carry the same service. Clients never run scripts; NPC state
@@ -1511,7 +1513,7 @@ node serve.mjs --city-read --city-repo octo/city --city-interval 60
 
 - `--city-read` follows the repository read only. `--city-write` implies
   read. The repository is the current checkout's GitHub repository (see
-  `city/repo.mjs`), or `--city-repo owner/name`. `gh` must be installed and
+  `src/server/repo.mjs`), or `--city-repo owner/name`. `gh` must be installed and
   signed in, and writes run as that account. For GitHub Enterprise, sign in
   with `gh auth login --hostname git.example.org` and export `GH_HOST=git.example.org`
   before running the preview or history miner. At startup the preview server
@@ -1536,7 +1538,7 @@ node serve.mjs --city-read --city-repo octo/city --city-interval 60
   reset; with neither available, `rateLimits` is `null`.
 - `serve.mjs` prints a `city:` URL. It is the preview URL with
   `#city=<token>`, like the room's presenter URL, so do not share it. Open it
-  once. `engine/city/real.js` moves the token to the tab's `sessionStorage` and
+  once. `src/engine/real.js` moves the token to the tab's `sessionStorage` and
   removes it from the address bar. The API lives under `/.repotown/city/api/`
   on the loopback preview server. It checks the bearer token, and writes also
   need same-origin JSON requests.
@@ -1615,7 +1617,7 @@ endpoint and do not enable ordinary writes:
   "read only (room)" or "R&D (presenter)".
 
 Before each `gh` write the server asserts its invariants (`checkWrite` in
-`city/real.mjs`):
+`src/server/real.mjs`):
 
 - write mode with no room, and a loaded snapshot, and at most four commands
 - a known write command (`issue create`, `edit`, `close` or `reopen`,
@@ -1697,9 +1699,9 @@ the edited file, so references to other files don't resolve. A workflow that
 doesn't compile still gets its pull request, which says why and asks you to
 run `gh aw compile` on the branch.
 
-`engine/city/source.js` reads and writes the files. It is a small line-based
+`src/engine/source.js` reads and writes the files. It is a small line-based
 reader for the YAML workflow files use, not a general YAML parser: anything
-it doesn't understand is kept as written. `engine/city/live-table.js` holds
+it doesn't understand is kept as written. `src/engine/live-table.js` holds
 the drafts and adapts the two table profiles.
 
 ## Repo picker
@@ -1798,8 +1800,8 @@ To replay a repository's history:
 2. Run the miner. It only reads the repository:
 
    ```sh
-   node city/history.mjs --out history.json
-   node city/history.mjs --source github --since 2026-01-01 --bucket week \
+   node src/server/history.mjs --out history.json
+   node src/server/history.mjs --source github --since 2026-01-01 --bucket week \
      --out history.json
    ```
 
@@ -1888,9 +1890,9 @@ Octicon.
 
 ## Source layout
 
-`engine/city.js` is generated. Edit the modules under `engine/city/`, then run
-`node city/build.mjs` from the repository root to rebuild the bundle.
-`node city/build.mjs --check` fails when the bundle is stale. The modules are
+`public/engine/city.js` is generated and not tracked. Edit the modules under `src/engine/`, then run
+`node scripts/build.mjs` from the repository root to rebuild the bundle.
+`node scripts/build.mjs --check` fails when the bundle is stale. The modules are
 CommonJS with relative `require`s only:
 
 | Module | Owns |

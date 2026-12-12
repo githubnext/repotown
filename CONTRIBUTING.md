@@ -1,19 +1,26 @@
 # Contributing to RepoTown
 
 Use Node.js 22.12+ and a current Chrome or Chromium for browser tests.
-There is no package manager setup. Run commands from the repository root.
+Run commands from the repository root. The game and build use only browser
+APIs and Node built-ins. npm dependencies are for development checks only.
 
 ## Build and test
 
 ```sh
-node city/build.mjs
-node city/build.mjs --check
-node --test ./*.test.mjs city/*.test.mjs room/*.test.mjs .github/scripts/*.test.mjs
-node --test city/bench.mjs
+npm ci
+npm run lint
+npm run typecheck
+npm test
 ```
 
-The last command is the opt-in 1/8/32-repository replication benchmark.
-For a focused check use, for example, `node --test city/net.test.mjs`.
+ESLint checks JavaScript sources and tests. TypeScript checks runtime and
+tooling JavaScript using JSDoc without emitting code. `npm test` and `npm start`
+build `public/engine/city.js` first. It is ignored by Git; never commit it. Before
+running Node directly, build with `node scripts/build.mjs` and repeat after
+engine edits. `node scripts/build.mjs --check` checks the local output.
+
+For a focused check use `node --test test/net.test.mjs`. Run the opt-in
+1/8/32-repository replication benchmark with `node --test test/bench.mjs`.
 Browser tests use the local Chrome DevTools pipe, skip if no browser is found
 and accept `CHROME_PATH`. Run `node serve.mjs --port 0` for manual play.
 Use `?config=%7B%7D` to compare traces before and after a player action.
@@ -21,23 +28,25 @@ Keep real GitHub and billable operations mocked.
 
 ## Source map
 
-- `index.html`, `play.js` and `city/examples/`: game shell, controls and
+- `public/`: game shell, controls, assets and example
   scenarios. The server allowlist in `serve.mjs` also drives release packaging.
-- `engine/city/`: [game modules](city.md#source-layout). The generated
-  `engine/city.js` runs as a classic script, CommonJS module and named worker.
-  Keep its imports relative. Use `city/examples/game.js` as a game template.
-- `serve.mjs`, `city/real.mjs`, `city/tasks.mjs` and `city/history.mjs`:
+- `src/engine/`: [game modules](city.md#source-layout). The generated
+  `public/engine/city.js` runs as a classic script, CommonJS module and named worker.
+  Keep its imports relative. Use `public/examples/game.js` as a game template.
+- `serve.mjs`, `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:
   local server, optional GitHub operations and playlist miner.
-- `hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
+- `src/hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
   Keep hosted tests synthetic; see the [authentication specification](hosted-auth-spec.md).
-- `engine/room.js`, `room/` and `engine/city/net/`: host, phone page,
+- `public/engine/room.js`, `src/room/` and `src/engine/net/`: host, phone page,
   relay, simulation authority and clients. The [room](room.md) is optional.
-- `city/multiplayer.mjs` and `engine/city/net/join.js`: shared multiplayer
+- `src/server/multiplayer.mjs` and `src/engine/net/join.js`: shared multiplayer
   without a room (`--multiplayer`), with the simulation hosted in Node.
+- `test/` holds tests and fixtures; `scripts/` holds the build, browser,
+  diagnostics and release-note tools. `skills/repotown/` ships instructions only.
 
 ## City protocol models
 
-Keep `engine/city.proto`, `city/net.test.mjs` and `city/spec/` aligned.
+Keep `spec/city.proto`, `test/net.test.mjs` and `spec/` aligned.
 `CityReplication` checks predicted writes, revisions, ordered deltas and
 convergence. `CityRoom` checks participant identity, sequence numbers and
 transaction authority over one connection. These are bounded models, not
@@ -48,7 +57,7 @@ to the absolute path of the TLC jar pinned in CI:
 ```sh
 (
   set -e
-  cd city/spec
+  cd spec
   for model in CityReplication CityRoom; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
@@ -61,7 +70,7 @@ Set **Settings → Pages → Build and deployment → Source** to **GitHub Actio
 On each push to `main`, **Game Pages** rebuilds the engine, uploads the
 public game files and license as a Pages artifact, then deploys it to the
 `github-pages` environment. To stage the same static site locally, run
-`node city/build.mjs` followed by `node .github/scripts/pages.mjs _site`
+`node scripts/build.mjs` followed by `node .github/scripts/pages.mjs _site`
 with a new `_site` directory. Server modes still require `node serve.mjs`.
 
 Daily City Playtest and Daily City Performance can propose draft PRs. Edit
@@ -71,9 +80,12 @@ github/gh-aw` if needed. The repository is already initialized.
 
 The manual **Release** action on `main` runs CI, increments the highest stable
 version tag (patch, minor or major), files [release notes](release-notes.md)
-and publishes an attested runtime archive and `SHA256SUMS`. The archive
+and builds the engine in the release job before publishing an attested
+runtime archive and `SHA256SUMS`. The archive
 contains the page, engine, examples and Node server. Extract it into an empty
 folder and run `node serve.mjs`. The packaged `RepoTown.release` identifies
 the release; source builds return `null`. To preview packaging without
-creating a tag or publishing, run
-`node .github/scripts/runtime-bundle.mjs v0.0.1 dist`.
+creating a tag or publishing, run `npm run build` followed by
+`node .github/scripts/runtime-bundle.mjs v0.0.1 dist`. The
+[RepoTown skill](skills/repotown/SKILL.md) resolves the latest release at
+download time and verifies the runtime archive against that release's `SHA256SUMS`.
