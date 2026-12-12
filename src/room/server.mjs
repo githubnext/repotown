@@ -110,7 +110,7 @@ function limiter(burst, rate, now, cap = 10_000) {
  * Room state and HTTP handlers, independent of any listener. `join` is the public base URL phones open. `lookup(login)`
  * resolves a GitHub username for phones that could not reach api.github.com themselves (rate limited): it resolves to
  * `{ login, type }` with the canonical login, to null when no such user exists, and rejects when GitHub can't be asked.
- * serve.mjs passes room/github.mjs, which asks `gh api`; without it, such joins get 503. `mascots` maps ANONYMOUS
+ * serve.mjs passes room/github.mjs, which uses the public API; without it, such joins get 503. `mascots` maps ANONYMOUS
  * names to their JPEG bytes, served to phones at /avatars/<name>.jpg (serve.mjs reads them; this server never does).
  * @param {{ join?: string, max?: number, now?: () => number, lookup?: ((login: string) => Promise<{ login: string, type?: string } | null>) | null, mascots?: Record<string, Buffer> }} options
  */
@@ -127,7 +127,7 @@ export function createRoom({ join, max = 500, now = Date.now, lookup = null, mas
   const presenterStreams = new Set();
   let participantStreamCount = 0;
   const joinLimit = limiter(20, 2, now), globalJoin = bucket(200, 50, now);
-  // server-side GitHub lookups spend the presenter's gh quota: room-wide budget, cached and coalesced per login
+  // Public GitHub lookups share an anonymous quota: room-wide budget, cached and coalesced per login.
   const lookupLimit = bucket(30, 2, now), lookups = new Map();
   const mascotFiles = new Map(ANONYMOUS.filter(name => Buffer.isBuffer(mascots[name])).map(name => [`/avatars/${name}.jpg`, mascots[name]]));
   // The pipe: opaque frames on named channels between one presenter stream per channel (its owner) and participants.

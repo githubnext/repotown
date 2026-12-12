@@ -178,4 +178,16 @@ const OCTICONS = {
   ],
 };
 
-export { OCTICONS };
+function octiconSvg(doc, paths, color, label = "") {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(ns, "svg");
+  for (const [k, v] of [["class", "ccity-oct"], ["viewBox", "0 0 24 24"], ["width", "14"], ["height", "14"], ["fill", color], ["focusable", "false"]]) svg.setAttribute(k, v);
+  if (label) {
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+  } else svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) { const path = doc.createElementNS(ns, "path"); path.setAttribute("d", d); svg.appendChild(path); }
+  return svg;
+}
+
+export { OCTICONS, octiconSvg };

@@ -15,6 +15,39 @@
   main footer a { padding:8px 12px; color:var(--_cc-muted); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; text-decoration:none; pointer-events:auto }
   main footer a:hover, main footer a:focus-visible { text-decoration:underline }
   main .ccity-foot { bottom:42px }
+  main .clover-toggle { display:flex; align-items:center; gap:6px; pointer-events:auto; margin:4px 0 4px 6px; padding:2px 8px }
+  .clover-toggle img { width:19px; height:19px; border-radius:50% }
+  .clover-toggle kbd { font:12px var(--mono,monospace); color:var(--_cc-muted) }
+  .clover-console { position:absolute; z-index:6; inset:auto 8px 42px; font:14px/1.55 var(--mono,ui-monospace,monospace); pointer-events:none; font-variant-ligatures:none }
+  .clover-console:has(form:not([hidden])) { bottom:8px; max-height:calc(100% - 16px); display:flex; flex-direction:column }
+  main:has(.clover-console form:not([hidden])) :is(footer,.ccity-foot), body:has(.clover-console form:not([hidden])) #trace { visibility:hidden }
+  .clover-log { max-height:30dvh; width:min(100%,78ch); overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap }
+  .clover-console:has(form:not([hidden])) .clover-log { max-height:none; overflow:auto; pointer-events:auto; overscroll-behavior:contain }
+  .clover-log>div,.clover-line,.clover-suggestions:not(:empty) { background:color-mix(in srgb,var(--_cc-bg) 84%,transparent); padding:3px 9px }
+  .clover-log strong,.clover-log li::marker,.clover-line span { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
+  .clover-log a { color:inherit }
+  .clover-log :is(ul,ol) { margin:0; padding-inline-start:3ch }
+  .clover-log .ccity-oct { margin:0 }
+  .clover-log li>.ccity-oct:first-child + .clover-ref { max-width:calc(100% - 1em - 1ch) }
+  .clover-ref { display:inline-flex; max-width:100%; vertical-align:bottom; white-space:pre }
+  .clover-ref span { max-width:32ch; overflow:hidden; text-overflow:ellipsis }
+  .clover-ref strong { flex:none }
+  .clover-plan:not([hidden]) { pointer-events:auto; width:min(100%,58ch); margin-top:4px; padding:10px 12px; border-left:3px solid var(--_cc-accent); background:color-mix(in srgb,var(--_cc-bg) 90%,transparent) }
+  .clover-plan strong { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
+  .clover-steps { max-height:24dvh; overflow:auto; overscroll-behavior:contain; white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 }
+  .clover-actions { display:flex; gap:8px; margin-top:8px }
+  main .clover-actions button:first-child:not(:disabled) { border-color:var(--_cc-accent); background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg)) }
+  .clover-console:has(form[hidden]):has(.clover-plan:not([hidden])) .clover-log { max-height:20dvh }
+  main:has(.clover-plan:not([hidden])) .ccity-foot { visibility:hidden }
+  .clover-console:has(form[hidden]) .past { display:none }
+  .clover-console form { pointer-events:auto }
+  .clover-suggestions:not(:empty) { display:flex; gap:4px; overflow:auto; width:fit-content; max-width:100%; margin:4px 0 }
+  main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
+  .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
+  .clover-line input { flex:1; min-width:0; padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
+  .clover-line input:focus-visible { outline:none }
+  .clover-line input::placeholder { color:color-mix(in srgb,var(--_cc-muted) 60%,var(--_cc-fg)); opacity:1 }
+  .clover-line button:disabled { opacity:.6 }
   body:has(.crr-pill) .ccity-hud { right:140px }
   #trace:not([hidden]) { position:fixed; bottom:0; left:0; max-width:100%; background:var(--ui-bg,#0d1117); z-index:6 }
   pre { margin:0; max-height:35dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }

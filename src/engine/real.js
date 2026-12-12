@@ -90,8 +90,8 @@ function live(options = {}) {
     log("#%d %s %s", n, method, path);
     let res;
     try {
-      res = await get(`${base}${PREFIX}${path}`, { ...init, cache: "no-store", credentials: "same-origin",
-        headers: { ...(init.headers || {}), Authorization: `Bearer ${secret}` } });
+      res = await get(`${base}${PREFIX}${path}`, { ...init, cache: "no-store", mode: "same-origin", redirect: "error",
+        headers: { ...(init.headers || {}), ...(!root.location && method === "POST" ? { Origin: base } : {}), Authorization: `Bearer ${secret}` } });
     } catch (e) { log("#%d %s %s failed in %d ms: %s", n, method, path, Date.now() - t0, e?.message); throw e; }
     let body = null;
     try { body = await res.json(); } catch {}

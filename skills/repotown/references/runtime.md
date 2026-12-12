@@ -16,7 +16,14 @@ node src/runtime/serve.mjs --port 0
 
 For the v0.0.1 layout, which has `serve.mjs` at the archive root, run
 `node serve.mjs --port 0` instead. Open the printed `preview:` loopback URL
-in a WebGL browser.
+in a WebGL browser. For local `gh aw` model discovery, use the private
+`models:` link when available. Never share links containing local keys.
+
+The default game needs no npm install. If `--help` lists `--copilot-sdk`,
+follow the [Clover console setup](city.md#clover-console) to add the optional
+local GitHub assistant. Open the private `clover:` link rather than the
+plain preview URL and do not share it. The archive does not bundle the
+Copilot SDK.
 
 ## Embed in another project
 

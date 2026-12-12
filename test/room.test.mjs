@@ -1,6 +1,6 @@
 // Join rate limits on the participant listener (one address gets a small burst, while a --room-url tunnel, where every
 // phone arrives from loopback, falls back to the room-wide limit only), the typed join code and its wrong-guess budget,
-// the preview's token-free room status, kicking, GitHub usernames (resolved by the phone or by the gh lookup, never
+// the preview's token-free room status, kicking, GitHub usernames (resolved by the phone or by a public lookup, never
 // twice in the room), the anonymous mascot names, the pipe that relays opaque frames between the presenter and
 // participants, and the room server's lack of file-system access.
 import assert from "node:assert/strict";
@@ -130,7 +130,7 @@ test("kicking a participant renews the join key and code so the kicked phone can
   }
 });
 
-test("participants join with a GitHub username, resolved by the phone or the gh lookup, and only once", async () => {
+test("participants join with a GitHub username, resolved by the phone or a public lookup, and only once", async () => {
   assert.equal(normalizeLogin(" @Octo-Cat "), "Octo-Cat");
   for (const bad of ["", "-a", "a-", "a--b", "a_b", "<img src=x>", "a".repeat(40)]) assert.equal(normalizeLogin(bad), "", bad);
   const asked = [];
@@ -391,9 +391,20 @@ test("the pipe relays frames between the presenter window that owns a channel an
   }
 });
 
-test("the gh lookup rejects when gh can't run and skips malformed logins", async () => {
-  const { ghLookup } = await import("../src/room/github.mjs");
-  const lookup = ghLookup({ gh: "/nonexistent/gh" });
-  assert.equal(await lookup("a--b"), null);
-  await assert.rejects(lookup("octocat"), /not installed/);
+test("phone username fallback reads only the public GitHub API without presenter credentials", async t => {
+  const { publicLookup } = await import("../src/room/github.mjs");
+  const request = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.github.com/users/octocat");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    assert.equal(new Headers(options.headers).has("authorization"), false);
+    return Response.json({ login: "Octocat", type: "User", id: 123 });
+  });
+  assert.equal(await publicLookup("a--b"), null);
+  assert.equal(request.mock.callCount(), 0);
+  assert.deepEqual(await publicLookup("octocat"), { login: "Octocat", type: "User" });
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 404 }));
+  assert.equal(await publicLookup("unknown"), null);
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 429 }));
+  await assert.rejects(publicLookup("octocat"), /HTTP 429/);
 });

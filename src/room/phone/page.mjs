@@ -125,7 +125,7 @@ function phone() {
   }
 
   // The canonical login from api.github.com, or null when GitHub can't answer here (rate limited, offline, blocked):
-  // the room server then looks it up with gh.
+  // the room server then tries the public GitHub API without credentials.
   async function resolveLogin(login) {
     let res;
     try {

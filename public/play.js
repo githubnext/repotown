@@ -1,5 +1,6 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
+import { cloverConsole } from "./engine/modules/clover.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels } from "./levels.js";
 
@@ -73,6 +74,22 @@ window.citySim = citySim;
     output.textContent = `City could not start: ${error.message}`;
     console.error(error);
   }
+  function localKey(name) {
+    const id = `repotown-${name}`;
+    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
+    if (fresh !== null) {
+      hash.delete(name);
+      history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
+    }
+    if (!document.querySelector(`meta[name="${id}"]`)) return null;
+    try {
+      if (fresh) sessionStorage.setItem(id, fresh);
+      return fresh || sessionStorage.getItem(id);
+    } catch {
+      console.warn(`${name}: tab storage unavailable. Reopen the private link after reloading.`);
+      return fresh;
+    }
+  }
   // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
@@ -85,6 +102,7 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
+    const clover = localKey("clover"), modelsKey = localKey("models");
     const params = new URLSearchParams(location.search);
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -207,6 +225,7 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
+      if (clover) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
       const revision = RepoTown.commit || RepoTown.release?.tag;
       if (revision) {
         const link = document.createElement("a");
@@ -257,7 +276,7 @@ window.citySim = citySim;
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
-        id: "town", ...rest, onReady: controls, nativeFullscreen: true,
+        id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
         onIssue() { if (active?.record("issuesCreated")) showLevels(); },
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
