@@ -4,7 +4,7 @@ Use Node.js 24+ and a current Chrome or Chromium for browser tests.
 Run commands from the repository root. The game and build use only browser
 APIs and Node built-ins. npm dependencies are for development checks only.
 
-## Run locally
+## Play GitHub
 
 For a quick game, [play on GitHub Pages](https://githubnext.github.io/repotown/).
 To play offline or use server features, choose one of these local setups.
