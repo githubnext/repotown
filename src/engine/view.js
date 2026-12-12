@@ -523,7 +523,7 @@ function view(container, input, options = {}) {
     Object.assign(camera, { yaw, x: 0, z: 0, k: 1 });
     const b = basis(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const overview = islands?.overview;
-    const roof = overview ? 0 : model.entities.reduce((top, item) => Math.max(top, heightOf(item) + 0.9), 2.5);
+    const roof = overview ? 0 : model.entities.reduce((top, item) => Math.max(top, heightOf(item, plan.lots.get(item.id)) + 0.9), 2.5);
     const areas = overview ? islands.tiles.map(t => ({ x0: t.x - t.w, x1: t.x + t.w, z0: t.z - t.h, z1: t.z + t.h })) : [e];
     for (const area of areas) for (const x of [area.x0, area.x1]) for (const z of [area.z0, area.z1]) for (const y of [0, roof]) {
       const p = project(b, x, y, z); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
@@ -563,6 +563,7 @@ function view(container, input, options = {}) {
 
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
+  const hallName = () => plan.lots.get(HALL).hall.name;
   function rebuildDistricts() {
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
@@ -630,8 +631,9 @@ function view(container, input, options = {}) {
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
-      const hgt = heightOf(entity), r = entity.kind === "hall" ? 0.82 : 0.4, sx = hgt * 0.32, sz = hgt * 0.2;
-      const x0 = lot.x - r, x1 = lot.x + r, z0 = lot.z - r, z1 = lot.z + r, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
+      const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
+      const rx = lot.hall ? lot.hall.width * 0.41 : 0.4, rz = lot.hall ? lot.hall.depth * 0.41 : 0.4;
+      const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
     }
@@ -650,7 +652,7 @@ function view(container, input, options = {}) {
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
       if (!islands?.overview && sign && e.kind !== "agent") {
-        const y = signHeight(e) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
+        const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
         if (img?.naturalWidth) {
           boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
@@ -672,12 +674,14 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
-      const lot = lotOf(id), r = (id === HALL ? 1 : lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5) + (id === selected && !still ? 0.03 * Math.sin(time * 5) : 0), w = 0.05, y = 0.025;
+      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = 0.025;
+      const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
+      const rx = (lot.hall ? lot.hall.width / 2 : r) + offset, rz = (lot.hall ? lot.hall.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
-      flat(dynSolid, lot.x - r, lot.z - r, lot.x + r, lot.z - r + w, y, col, ALWAYS);
-      flat(dynSolid, lot.x - r, lot.z + r - w, lot.x + r, lot.z + r, y, col, ALWAYS);
-      flat(dynSolid, lot.x - r, lot.z - r, lot.x - r + w, lot.z + r, y, col, ALWAYS);
-      flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
+      flat(dynSolid, lot.x - rx, lot.z - rz, lot.x + rx, lot.z - rz + w, y, col, ALWAYS);
+      flat(dynSolid, lot.x - rx, lot.z + rz - w, lot.x + rx, lot.z + rz, y, col, ALWAYS);
+      flat(dynSolid, lot.x - rx, lot.z - rz, lot.x - rx + w, lot.z + rz, y, col, ALWAYS);
+      flat(dynSolid, lot.x + rx - w, lot.z - rz, lot.x + rx, lot.z + rz, y, col, ALWAYS);
     }
     for (const [lot, strength] of [[hoverLot, 0.45], [menuLot, 0.8]]) {
       if (!lot) continue;
@@ -1020,15 +1024,18 @@ function view(container, input, options = {}) {
     }
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
-      const spans = spansOf(e);
-      if (e.kind === "agent") spans[0][1] += 0.35;
       const lot = lotOf(e.id);
       if (e.kind === "hall") {
-        const sign = project(b, lot.x, signHeight(e), lot.z);
+        const { width, depth, eaves, height, tower } = lot.hall;
+        const sign = project(b, lot.x, signHeight(e, lot), lot.z);
         if (Math.hypot(sign.x - x, sign.y - y) <= Math.max(10, camera.k * 0.23)) return e.id;
-        consider(lot, [[0, 0.88]], 0.82, 0.82);
-        consider(lot, [[0.88, heightOf(e)]], 0.32, 0.32);
-      } else if (e.kind === "dependency") {
+        consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
+        consider(lot, [[eaves, height]], tower, tower);
+        continue;
+      }
+      const spans = spansOf(e);
+      if (e.kind === "agent") spans[0][1] += 0.35;
+      if (e.kind === "dependency") {
         const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
         consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
       } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
@@ -1193,7 +1200,7 @@ function view(container, input, options = {}) {
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], "Town Hall: default-branch CI (click for repository stars and details)"),
+      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `${hallName()}: default-branch CI (click for repository stars and details)`),
       row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`, "issues"),
       row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order", "features"),
       row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model", "pulls"),
@@ -1212,7 +1219,7 @@ function view(container, input, options = {}) {
       ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       ...(features.people === false ? [] : [h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)") ])));
-    const groups = [["hall", "Town Hall"], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
+    const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
@@ -1369,7 +1376,7 @@ function view(container, input, options = {}) {
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.kind === "hall" ? "Town Hall" : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
+      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
       title.heading,
       ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
       fieldList(itemFields(e)),
@@ -1412,7 +1419,7 @@ function view(container, input, options = {}) {
     // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    const kind = e.kind === "hall" ? "Town Hall" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
+    const kind = e.kind === "hall" ? hallName() : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const hint = e.kind === "hall" ? "Click" : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
@@ -2231,7 +2238,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id)) : lotOf(e.id);
       if (!at) return null;
-      const p = project(basis(), at.x, e.kind === "person" ? 0.3 : heightOf(e) / 2, at.z);
+      const p = project(basis(), at.x, e.kind === "person" ? 0.3 : heightOf(e, at) / 2, at.z);
       return { x: p.x, y: p.y };
     },
     /** The health bars drawn in the last frame: `{ id, health, x, y, width }` in unscaled canvas pixels. */

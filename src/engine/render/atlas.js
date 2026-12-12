@@ -33,7 +33,7 @@ function signOf(e) {
 }
 // Height of the sign floating over a building: above the roof, crane or smoke stack. A floor's sign hangs beside it
 // at mid-storey (signShift), except on the top floor, which carries the crane.
-function signHeight(e) {
+function signHeight(e, lot = null) {
   if (e.kind === "agent") return 1.32;
   if (e.kind === "run") return 0.86;
   if (e.kind === "pull" && e.stack?.feature) {
@@ -43,7 +43,7 @@ function signHeight(e) {
     return s.top + (e.state === "merged" ? 0.3 : 0.78);
   }
   if (e.kind === "pull" && e.state === "open") return heightOf(e) + 0.78;
-  return heightOf(e) + 0.3;
+  return heightOf(e, lot) + 0.3;
 }
 
 const signShift = e => e.kind === "run" ? -0.08 : e.kind === "pull" && e.stack?.feature && !e.stack.last ? 0.6 : 0;

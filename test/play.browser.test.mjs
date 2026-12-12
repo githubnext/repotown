@@ -48,6 +48,7 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), "false");
   const applied = waitForNavigation();
   await evaluate(`document.querySelector('[data-feature="releases"]').click();
+    document.querySelector("#town-hall").value = "city";
     document.querySelector("#feature-settings form").requestSubmit()`);
   await applied;
   assert.deepEqual(await evaluate(`[
@@ -55,8 +56,15 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     town.viewer.layout.river,
     town.viewer.world.game.features.dependencies,
     town.viewer.world.game.features.releases,
-    town.viewer.world.game.cast.get("mona")
-  ]`), [true, null, false, false, "reviewer"]);
+    town.viewer.world.game.cast.get("mona"),
+    document.querySelector("#town-hall").value,
+    town.viewer.layout.lots.get("branch").hall.name
+  ]`), [true, null, false, false, "reviewer", "city", "City Hall"]);
+  const automatic = waitForNavigation();
+  await evaluate(`document.querySelector("#town-hall").value = "";
+    document.querySelector("#feature-settings form").requestSubmit()`);
+  await automatic;
+  assert.equal(await evaluate(`town.viewer.layout.lots.get("branch").hall.name`), "Capital");
   await navigate("?level=poem-generator");
   assert.deepEqual(await evaluate(`(() => {
     const legend = document.querySelector(".ccity-legend").textContent;
@@ -64,12 +72,13 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     const b = town.viewer.layout.bounds;
     return [
       document.querySelector("#feature-settings").hidden,
+      legend.includes("Village Hall:"),
       town.viewer.layout.river,
       b.minBx <= -1 && b.maxBx >= 1 && b.minBz <= -1 && b.maxBz >= 1,
       legend.includes("Issue plot:"), legend.includes("PR:"),
       ["Docked boat:", "Shipyard:", "Agent factory:", "Factory:", "Feature:", "Data center:"].some(text => legend.includes(text))
     ];
-  })()`), [true, null, true, true, true, false]);
+  })()`), [true, true, null, true, true, true, false]);
   const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
   await navigate(`?creative&config=${config}`);
   assert.deepEqual(await evaluate(`(() => {
@@ -683,6 +692,64 @@ test("the presenter can build R&D and reopen its cloud conversation without runn
   await key(".ccity-chat textarea", "Enter");
   await find(".ccity-chat[open] .ccity-chat-log > div:nth-child(4)");
   assert.deepEqual(tasks[1], { prompt: "Add a parser test", head_ref: "copilot/test", base_ref: "main", create_pull_request: false });
+});
+
+cityTest("missing levels offer accessible themed recovery and capture startup traces without a viewer", async ({ evaluate, navigate, send }) => {
+  const missing = '<img src=x onerror="window.injected=true">';
+  for (const theme of ["night", "daylight"]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 700, deviceScaleFactor: 1, mobile: false });
+    await navigate(`?level=${encodeURIComponent(missing)}&theme=${theme}`);
+    const result = await evaluate(`(() => {
+      const failure = document.querySelector("#startup-error");
+      document.querySelector("#trace button").click();
+      const first = document.querySelector("#trace pre").textContent;
+      document.querySelector("#trace button").click();
+      return {
+        title: document.title,
+        heading: document.activeElement.id,
+        scheme: document.documentElement.dataset.scheme,
+        mounted: !!window.town || !!document.querySelector("canvas"),
+        safe: !window.injected && !failure.querySelector("pre img"),
+        details: failure.querySelector("pre").textContent,
+        links: [...failure.querySelectorAll("a")].map(a => a.search),
+        overflow: document.documentElement.scrollWidth > innerWidth || failure.scrollWidth > failure.clientWidth,
+        trace: JSON.parse(first),
+        repeat: first === document.querySelector("#trace pre").textContent,
+      };
+    })()`);
+    assert.deepEqual(result, {
+      title: "Level not found · RepoTown", heading: "error-title", scheme: theme === "night" ? "dark" : "light",
+      mounted: false, safe: true, details: `Unknown level: ${missing}`,
+      links: theme === "night" ? ["", "?creative="] : ["?theme=daylight", "?creative=&theme=daylight"],
+      overflow: false,
+      trace: {
+        state: null, events: { total: 0, items: [] },
+        errors: { total: 1, items: [{ phase: "startup", message: `Unknown level: ${missing}` }] },
+        entities: { total: 0, items: [] },
+      },
+      repeat: true,
+    });
+  }
+  await navigate(await evaluate(`document.querySelector("#startup-error a").search`));
+  assert.ok(await evaluate(`!!document.querySelector("#menu.admission[open]")`));
+  await navigate("?level=create-issue&theme=daylight");
+  await navigate(await evaluate(`document.querySelector("#startup-error a:nth-child(2)").search`));
+  assert.ok(await evaluate(`!!window.town?.viewer && document.documentElement.dataset.scheme === "light"`));
+});
+
+cityTest("invalid config JSON still offers recovery and a working startup trace", async ({ evaluate, navigate }) => {
+  await navigate("?config=not-json&theme=daylight");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("#trace button").click();
+    const trace = JSON.parse(document.querySelector("#trace pre").textContent);
+    return [
+      document.querySelector("#error-title").textContent,
+      document.querySelector(".error-map span").textContent,
+      document.documentElement.dataset.scheme,
+      trace.state, trace.errors.items[0].phase,
+      trace.errors.items[0].message === document.querySelector("#startup-error pre").textContent,
+    ];
+  })()`), ["This town couldn't open.", "!", "light", null, "startup", true]);
 });
 
 test("standalone City traces the configured game and reports invalid games", {

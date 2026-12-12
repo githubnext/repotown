@@ -4,9 +4,9 @@ import { fail } from "./util.js";
 import { HALL, KINDS, zoneOf } from "./catalog.js";
 import { normalize, LOBBY } from "./model.js";
 import { constructionHeight } from "./architecture.js";
-import { defineMap, DEFAULT_MAP } from "./map.js";
+import { defineMap, DEFAULT_MAP, HALLS } from "./map.js";
 import { resolveRef } from "./refs.js";
-import { KIND_FEATURE } from "./features.js";
+import { FEATURES, KIND_FEATURE } from "./features.js";
 
 const PITCH = 3;
 const BERTH = 1.7;
@@ -30,7 +30,9 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   const { zoned, terrain, zones } = map;
   const lots = new Map(), blocks = new Map();
   blocks.set(keyOf(0, 0), { kind: "hall", bx: 0, bz: 0, slots: [HALL, HALL, HALL, HALL] });
-  lots.set(HALL, { id: HALL, kind: "hall", bx: 0, bz: 0, slot: -1, x: 0, z: 0 });
+  const featureCount = Object.keys(FEATURES).filter(key => features?.[key] !== false).length;
+  const hall = HALLS[map.townHall ?? (featureCount <= 5 ? "village" : featureCount <= 10 ? "city" : "capital")];
+  lots.set(HALL, { id: HALL, kind: "hall", bx: 0, bz: 0, slot: -1, x: 0, z: 0, hall });
   // Zoned map cells are empty blocks from the start, so their district fills them before it sprawls.
   for (const [key, kind] of zoned) { const [bx, bz] = key.split(",").map(Number); blocks.set(key, { kind, bx, bz, slots: [null, null, null, null] }); }
   // Pinned blocks hold exactly the items their map cell names; the first resolved item sets the block's district.
@@ -202,8 +204,8 @@ function sample(path, d) {
 }
 
 // Height of a building's roof (a floor's ceiling), for picking, labels and the camera fit.
-function heightOf(e) {
-  if (e.kind === "hall") return 1.85;
+function heightOf(e, lot = null) {
+  if (e.kind === "hall") return (lot?.hall ?? HALLS.capital).height;
   if (e.kind === "issue") return 0.2;
   if (e.kind === "run") return 1.1;
   if (e.kind === "deployment") return 0.55;

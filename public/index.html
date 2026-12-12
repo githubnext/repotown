@@ -52,6 +52,23 @@
   #trace:not([hidden]) { position:fixed; bottom:0; left:0; max-width:100%; background:var(--ui-bg,#0d1117); z-index:6 }
   pre { margin:0; max-height:35dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
   pre:not(:empty) { padding:12px }
+  main.failed { box-sizing:border-box; display:grid; place-items:center; overflow:auto; padding:48px 24px 120px; font-family:var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
+  main.failed:has(~ #trace pre:not(:empty)) { padding-bottom:calc(35dvh + 100px) }
+  #startup-error { width:min(100%,520px) }
+  #startup-error .error-map { display:flex; align-items:center; gap:20px; margin-bottom:32px; color:var(--ui-accent); font:700 clamp(64px,18vw,96px)/1 var(--mono,monospace) }
+  #startup-error .error-map img { width:80px; height:80px; border-radius:50%; border:1px solid var(--ui-line) }
+  #startup-error .error-code { color:var(--ui-fg); font:12px var(--mono,monospace) }
+  #startup-error h1 { margin:12px 0; font:700 clamp(28px,6vw,36px)/1.2 var(--display,system-ui,sans-serif); letter-spacing:normal }
+  #startup-error h1:focus { outline:none }
+  #startup-error p { font-size:16px; line-height:1.65 }
+  #startup-error nav { display:flex; flex-wrap:wrap; gap:12px; margin:28px 0 }
+  #startup-error a, #trace button { display:inline-block; padding:10px 16px; border:1px solid var(--ui-line); border-radius:6px; background:var(--ui-bg); color:var(--ui-hi); font:600 14px var(--sans,system-ui,sans-serif); text-decoration:none; cursor:pointer }
+  #startup-error a:first-child { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 15%,var(--ui-bg)) }
+  #startup-error a:hover, #trace button:hover { border-color:var(--ui-accent) }
+  #startup-error a:focus-visible, #trace button:focus-visible, #startup-error summary:focus-visible { outline:2px solid var(--ui-accent); outline-offset:3px }
+  #startup-error details { border-top:1px solid var(--ui-line); padding-top:16px; font-size:13px }
+  #startup-error summary { width:fit-content; color:var(--ui-fg); cursor:pointer }
+  #startup-error pre { margin-top:12px; padding:12px; border:1px solid var(--ui-line); border-radius:6px; font:12px/1.6 var(--mono,monospace) }
   dialog { color:inherit; background:var(--ui-bg,#0d1117); border:1px solid var(--ui-line,#3d444d); border-radius:16px; padding:20px; width:min(360px,80vw) }
   dialog::backdrop { background:#01040999 }
   #menu header { display:flex; align-items:center; justify-content:space-between }
@@ -113,9 +130,10 @@
   #settings h3 { margin:0 0 8px; font:600 14px var(--sans,system-ui,sans-serif) }
   #settings header form { margin:0 }
   #settings section { padding:16px 20px 20px }
-  #settings button { color:var(--ui-hi,#f0f6fc); font:600 14px var(--sans,system-ui,sans-serif); background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:6px; padding:5px 16px; cursor:pointer }
+  #settings :is(button,select) { color:var(--ui-hi,#f0f6fc); font:600 14px var(--sans,system-ui,sans-serif); background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:6px; padding:5px 16px; cursor:pointer }
+  #settings select { min-width:0; padding-inline:8px; background:var(--ui-bg,#0d1117) }
   #settings button:not(:disabled):hover { background:color-mix(in srgb,var(--ui-hi,#f0f6fc) 8%,transparent) }
-  #settings button:focus-visible, #settings .volume:has(input:focus-visible) { outline:2px solid var(--ui-accent,#3fb950); outline-offset:-2px }
+  #settings :is(button,select):focus-visible, #settings .volume:has(input:focus-visible) { outline:2px solid var(--ui-accent,#3fb950); outline-offset:-2px }
   #settings .close { display:grid; place-items:center; width:32px; height:32px; padding:0; border-color:transparent; color:var(--ui-fg,#9198a1) }
   #settings .close svg { width:16px; height:16px; fill:currentColor }
   #settings .setting-list { border:1px solid var(--ui-line,#3d444d); border-radius:8px; overflow:hidden }
@@ -166,6 +184,17 @@
 </head>
 <body>
 <main aria-label="RepoTown"></main>
+<section id="startup-error" aria-labelledby="error-title" hidden>
+  <div class="error-map" aria-hidden="true"><img src="engine/assets/avatars/clover.jpg" alt=""> <span>404</span></div>
+  <div class="error-code"></div>
+  <h1 id="error-title" tabindex="-1"></h1>
+  <p class="error-description"></p>
+  <nav aria-label="Get back to town">
+    <a href="?">Choose a level</a>
+    <a href="?creative">Explore Creative mode</a>
+  </nav>
+  <details><summary>Technical details</summary><pre></pre></details>
+</section>
 <dialog id="menu" aria-labelledby="game-title">
   <header><h1 id="game-title">RepoTown</h1><form method="dialog"><button>Close</button></form></header>
   <p>Drag to pan, scroll to zoom. Select buildings to inspect them, or choose an empty lot to build. Press B to build, I to file an issue, M for sound and F for full screen.</p>
@@ -198,7 +227,17 @@
   <section id="feature-settings" aria-labelledby="features-title" hidden>
     <h3 id="features-title">Creative features</h3>
     <p>Choose the features for this world. Applying restarts the town.</p>
-    <div class="setting-list"></div>
+    <div class="setting-list">
+      <label class="setting">
+        <strong>Town hall size</strong>
+        <select id="town-hall">
+          <option value="">Auto (by features)</option>
+          <option value="village">Village Hall (1×1)</option>
+          <option value="city">City Hall (2×1)</option>
+          <option value="capital">Capital (2×2)</option>
+        </select>
+      </label>
+    </div>
     <form class="actions"><button type="submit">Apply features</button></form>
   </section>
   <section aria-labelledby="sound-title">

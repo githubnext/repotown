@@ -21,6 +21,36 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Level features and town hall
+
+For a [catalog lesson](city.md#levels), `features` is an allowlist.
+Start with `["task", "merge"]` for a first pull request. Add tools only
+as you teach them.
+Omit the hall size to scale it with the number of distinct features:
+up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
+5 or more **Capital** (2×2). To override, use `config: town("Hi", "city")`.
+
+For a [standalone scenario](city.md#standalone-play), `game.features` is
+instead a set of boolean switches. Omitted switches are **on**. Use
+`game.map.townHall` to set the size explicitly, especially when creating a
+small tutorial without changing all the switches:
+
+```json
+{
+  "data": { "name": "octo/poem-generator", "host": false },
+  "game": {
+    "features": { "dependencies": false, "releases": false, "minimap": false },
+    "map": { "grid": "Hi", "ring": 0, "townHall": "village" }
+  }
+}
+```
+
+Use `"village"`, `"city"` or `"capital"`, or omit `townHall` for
+[automatic sizing](city.md#maps). In Creative, try the same choices in
+**Settings > Creative features > Town hall size**, then **Apply features**.
+Check that the lesson's first action is available and the hall's CI icon
+opens repository details.
+
 ## Modify the engine
 
 Use Node.js 24+. If you are not already in a RepoTown source checkout,

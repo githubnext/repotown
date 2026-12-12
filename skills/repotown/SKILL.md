@@ -12,6 +12,7 @@ Use Node.js 24+. Choose the path that matches the work:
   and the downloader below.
 - **Design a scenario or modify the engine:** start with the
   [design guide](references/design.md) and [engine manual](references/city.md).
+  When creating a level, [choose its features and town hall size](references/design.md#level-features-and-town-hall).
   See [GitHub branding](references/branding.md) for visuals and
   [rooms](references/room.md) for multiplayer.
 - **Report what got in the way:** follow the

@@ -315,15 +315,22 @@ test("Town Hall uses the Actions signs for default-branch CI", () => {
   }
 });
 
-test("Town Hall fills the central block without spilling into the streets", () => {
+test("each hall fits its selected lot footprint and the clock tower reaches its advertised height", () => {
   const T = { building: [0.3, 0.3, 0.3], roof: [0.4, 0.4, 0.4], bg: [0, 0, 0], fg: [1, 1, 1], accent: [0, 1, 0] };
-  const solid = buffer(), hall = C.normalize(state()).branch;
-  STRUCTURES.hall({ T, solid, c: rgb => rgb }, hall, { x: 0, z: 0 }, -1000);
-  const vertices = solid.view();
-  assert.ok(vertices.every(Number.isFinite));
-  const extent = axis => Math.max(...vertices.filter((_, i) => i % STRIDE === axis).map(Math.abs));
-  for (const axis of [0, 2]) assert.ok(extent(axis) > 0.5 && extent(axis) <= 1);
-  assert.ok(extent(1) > 1 && Math.abs(extent(1) - heightOf(hall)) < 1e-6);
+  const model = C.normalize(state());
+  let lastHeight = 0;
+  for (const [townHall, [width, depth]] of Object.entries({ village: [1, 1], city: [2, 1], capital: [2, 2] })) {
+    const plan = C.layout(model, null, { townHall }), lot = plan.lots.get(C.HALL), solid = buffer();
+    STRUCTURES.hall({ T, solid, c: rgb => rgb }, model.branch, lot, -1000);
+    const vertices = solid.view();
+    assert.ok(vertices.every(Number.isFinite));
+    const extent = axis => Math.max(...vertices.filter((_, i) => i % STRIDE === axis).map(Math.abs));
+    assert.ok(extent(0) > width * 0.4 && extent(0) <= width / 2);
+    assert.ok(extent(2) > depth * 0.4 && extent(2) <= depth / 2);
+    assert.ok(extent(1) > lastHeight && Math.abs(extent(1) - heightOf(model.branch, lot)) < 1e-6);
+    lastHeight = extent(1);
+    assert.equal(lotAt(plan, 0.8, 0.8), null, "unused plaza space stays reserved");
+  }
 });
 
 const deps = () => C.normalize({

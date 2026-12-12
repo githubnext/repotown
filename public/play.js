@@ -13,6 +13,26 @@ window.citySim = citySim;
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
+  let theme = "night";
+  class MissingLevelError extends Error {}
+  let startupError;
+  button.addEventListener("click", () => {
+    try {
+      const viewer = window.town?.viewer;
+      const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
+      output.setAttribute("role", "status");
+      output.textContent = JSON.stringify({
+        state: viewer ? query("state") : null,
+        events: viewer ? query("events") : { total: 0, items: [] },
+        errors: viewer ? query("errors") : { total: 1, items: [{ phase: "startup", message: startupError.message }] },
+        entities: viewer ? query("entities") : { total: 0, items: [] },
+      }, null, 2);
+    } catch (error) {
+      output.setAttribute("role", "alert");
+      output.textContent = `City trace could not be captured: ${error.message}`;
+      console.error(error);
+    }
+  });
   const sample = {
     name: "sample/playtest",
     issues: [{ id: "bug", number: 1, title: "Fix the station clock", state: "open" }],
@@ -77,9 +97,33 @@ window.citySim = citySim;
   source.rel = "noopener noreferrer";
   if (revision) source.title = `Open RepoTown commit ${revision} on GitHub`;
   function failed(error) {
+    startupError = error;
+    const missing = error instanceof MissingLevelError;
+    const failure = document.getElementById("startup-error");
+    failure.hidden = false;
+    failure.querySelector(".error-map span").textContent = missing ? "404" : "!";
+    failure.querySelector(".error-code").textContent = missing ? "404 / LEVEL NOT FOUND" : "CITY UNAVAILABLE";
+    const heading = failure.querySelector("h1");
+    heading.textContent = missing ? "This level is off the map." : "This town couldn't open.";
+    failure.querySelector(".error-description").textContent = missing ?
+      "That level may have moved, or the link took a wrong turn. Choose a level to get back into town." :
+      "Something stopped the city from starting. Try another level, or explore a fresh town in Creative mode.";
+    failure.querySelector("pre").textContent = error.message;
+    for (const link of failure.querySelectorAll("a")) {
+      const query = new URLSearchParams(link.getAttribute("href"));
+      if (theme !== "night") query.set("theme", theme);
+      link.setAttribute("href", `?${query}`);
+    }
+    const main = document.querySelector("main");
+    main.inert = false;
+    main.classList.add("failed");
+    main.replaceChildren(failure);
+    if (menu.open) menu.close();
+    document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
+    heading.focus();
     trace.hidden = false;
-    output.setAttribute("role", "alert");
-    output.textContent = `City could not start: ${error.message}`;
+    button.disabled = false;
+    output.textContent = "";
     console.error(error);
   }
   function localKey(name) {
@@ -110,8 +154,11 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const clover = localKey("clover"), modelsKey = localKey("models");
     const params = new URLSearchParams(location.search);
+    const requested = params.get("theme");
+    if (Object.hasOwn(citySim.skins, requested)) theme = requested;
+    citySim.skin(theme);
+    const clover = localKey("clover"), modelsKey = localKey("models");
     const configured = params.has("config");
     const creative = params.has("creative");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -149,7 +196,7 @@ window.citySim = citySim;
       const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");
       if (id !== null && !freePlay) {
         const level = campaign.find(level => level.id === id);
-        if (!level) throw new Error(`Unknown level: ${id}`);
+        if (!level) throw new MissingLevelError(`Unknown level: ${id}`);
         if (!level.blockedBy) {
           active = level;
           return {
@@ -171,7 +218,9 @@ window.citySim = citySim;
     featureSettings.hidden = !creative || !!live || !!shared;
     if (!featureSettings.hidden) {
       const switches = featureSettings.querySelector(".setting-list");
-      const enabled = RepoTown.defineGame(options.game).features;
+      const { features: enabled, map } = RepoTown.defineGame(options.game);
+      const hall = featureSettings.querySelector("select");
+      hall.value = map?.townHall ?? "";
       for (const [key, title] of Object.entries(RepoTown.features)) {
         const row = document.createElement("div");
         row.className = "setting";
@@ -198,7 +247,8 @@ window.citySim = citySim;
         const features = Object.fromEntries([...switches.querySelectorAll("button")].map(toggle => [toggle.dataset.feature, toggle.getAttribute("aria-pressed") === "true"]));
         const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
         const query = new URLSearchParams(location.search);
-        query.set("config", JSON.stringify({ ...config, game: { ...game, features } }));
+        const map = { ...game.map, townHall: hall.value || undefined };
+        query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
         location.search = query.toString();
       };
     }
@@ -206,8 +256,6 @@ window.citySim = citySim;
       night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
       contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
     };
-    const requested = params.get("theme");
-    let theme = Object.hasOwn(citySim.skins, requested) ? requested : "night";
     for (const [name, palette] of Object.entries(citySim.skins)) {
       const label = document.createElement("label"), input = document.createElement("input");
       label.title = palette.title;
@@ -220,7 +268,6 @@ window.citySim = citySim;
       label.append(input, octiconSvg(document, themeIcons[name], "currentColor"));
       themes.append(label);
     }
-    citySim.skin(theme);
     /** @type {HTMLButtonElement} */
     let goal;
     function showLevels() {
@@ -389,12 +436,6 @@ window.citySim = citySim;
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();
-    button.addEventListener("click", () => {
-      const query = what => RepoTown.query(window.town.viewer.debugId, { what, limit: 12 });
-      output.textContent = JSON.stringify({
-        state: query("state"), events: query("events"), errors: query("errors"), entities: query("entities"),
-      }, null, 2);
-    });
   } catch (error) {
     failed(error);
   }

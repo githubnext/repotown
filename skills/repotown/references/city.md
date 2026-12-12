@@ -27,8 +27,8 @@ full screen. Reload to reset the local simulation. The **Settings** gear in
 the toolbar opens the music and sound controls directly.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. In Creative, open **Settings > Creative features** to
-turn any feature on or off, then choose **Apply features**. Applying restarts
-the town; the switches are kept in the URL. Levels keep their predefined
+turn features on or off and choose **Town hall size**, then **Apply features**.
+Applying restarts the town; the choices are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
 or enter Creative. Choose a theme with the moon (Night shift), sun
@@ -53,7 +53,11 @@ station clock playtest repository. For a custom scenario, encode an object like:
 
 `data` replaces the sample [repository data](#data). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
-URLs can appear in logs. Invalid configurations show a startup error.
+URLs can appear in logs. Missing level links show a 404 recovery page with
+links to the level chooser and Creative mode, preserving the selected theme.
+Invalid configurations show a startup recovery page with technical details.
+Both pages offer **Capture City trace** even when no city could mount; in
+that case the trace has `state: null` and a startup error under `errors.items`.
 With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
@@ -243,9 +247,12 @@ Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 use `task` and `merge` for `pullsMerged`. `changes` describes the review
 and `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `minimap`
-or `clover` individually for additional tools. use `town(grid)` for
+or `clover` individually for additional tools. Use `town(grid)` for
 a single repository without an economy or extra parkland beyond the minimum
-3 by 3 blocks around Town Hall.
+3 by 3 blocks around Town Hall. The hall scales with the number of distinct
+entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
+for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
+or `town(grid, "capital")`.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
@@ -1707,6 +1714,13 @@ are `false`. Shipyard docks and dependency boats follow the river as the town
 grows and can't be pinned to the grid. The `~` tile still adds water inside the grid.
 Every town includes at least one block on each side of Town Hall (a minimum
 3 by 3 footprint), even with `ring: 0` or an asymmetric grid.
+
+Set `game.map.townHall` to `"village"` (Village Hall, 1×1 lot), `"city"`
+(City Hall, 2×1) or `"capital"` (Capital, 2×2). All three sit in the
+center of the same reserved `H` plaza. Omit the setting for Auto: up to 5
+enabled `game.features` switches select Village Hall, 6–10 select City Hall
+and 11 or more select Capital. [Catalog levels](#levels) use their shorter
+feature allowlist instead. Repository activity never resizes the hall.
 
 ```js
 RepoTown.defineMap({
