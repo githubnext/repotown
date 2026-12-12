@@ -1352,11 +1352,21 @@ function view(container, input, options = {}) {
   on(canvas, "pointerleave", e => { if (e.pointerType !== "touch") { hideTooltip(); coverOn(null); } if (hovered) { hovered = null; schedule(); } hoverOn(null); });
   on(canvas, "dblclick", e => { const p = position(e); zoom(1.6, p.x, p.y); });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
-  const button = (text, hint, action) => { const b = h("button", { type: "button", title: hint, "aria-label": hint }, text); on(b, "click", action); bar.appendChild(b); return b; };
-  button("\u27F2", "Rotate left (Shift+R)", () => rotate(-1));
-  button("\u27F3", "Rotate right (R)", () => rotate(1));
-  button("\u2212", "Zoom out (-)", () => zoom(1 / 1.4));
-  button("+", "Zoom in (+)", () => zoom(1.4));
+  const button = (content, hint, action) => { const b = h("button", { type: "button", title: hint, "aria-label": hint }, content); on(b, "click", action); bar.appendChild(b); return b; };
+  const iconButton = (d, hint, action, mirror = false) => {
+    const svg = doc.createElementNS(SVG, "svg"), path = doc.createElementNS(SVG, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", d);
+    if (mirror) path.setAttribute("transform", "translate(24 0) scale(-1 1)");
+    svg.appendChild(path);
+    button(svg, hint, action).classList.add("ccity-camera-icon");
+  };
+  const arrow = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
+  iconButton(arrow, "Rotate left (Shift+R)", () => rotate(-1));
+  iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
+  iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
+  iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
   button("Fit", "Fit the city (0)", () => fit());
   const pauseButton = button("Pause", "Pause the simulation (P)", () => pause(!paused));
   // ----- building on empty lots -----
