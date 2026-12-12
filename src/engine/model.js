@@ -70,13 +70,15 @@ function wire(entities) {
 }
 
 /**
- * Validates a repository state and returns { name, repo, host, url, branch, entities, people, flows, events, byId }.
+ * Validates a repository state and returns { name, repo, host, stars, url, branch, entities, people, flows, events, byId }.
  * Entities with a number link back to GitHub; closes, for, feature, visits and flow ends accept ids or GitHub
  * references. Features are buildings whose floors are the pull requests that name them (see stack()).
  */
 function normalize(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("state must be an object");
   const name = text(input.name, "name", 100) || "repository";
+  const stars = input.stars;
+  if (stars != null && (!Number.isSafeInteger(stars) || stars < 0)) fail("stars must be a non-negative integer");
   const repo = REPO.test(name) ? name : "";
   const host = input.host === false ? "" : (link(input.host ?? "https://github.com", "host") || "https://github.com").replace(/\/+$/, "");
   const byId = new Map(), entities = [], people = [], flows = [], events = [];
@@ -259,7 +261,7 @@ function normalize(input) {
     const value = text(o.text, `events[${i}] text`, 140);
     if (value) events.push({ time: text(o.time, `events[${i}] time`, 40), text: value });
   });
-  return { name, repo, host, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
+  return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
 }
 
 /** Counts for the HUD and the screen-reader summary. */

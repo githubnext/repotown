@@ -1,6 +1,52 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the Star button confirms GitHub writes and follows the signed-in account", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const writes = [];
+    const state = { mode: "write", repo: "octo/repo", data: { name: "octo/repo", stars: 5801 }, starred: false, version: 1 };
+    const client = RepoTown.live({ token: "t".repeat(32), fetch: async (_, init) => {
+      if (init.method !== "POST") return Response.json(state);
+      const action = JSON.parse(init.body);
+      writes.push(action);
+      if (writes.length === 3) return Response.json({ error: "Star refused" }, { status: 403 });
+      state.starred = action.starred;
+      state.data.stars += action.starred ? 1 : -1;
+      state.version++;
+      return Response.json({ ok: true, changed: true, state });
+    } });
+    await client.refresh();
+    const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    const button = box.querySelector(".ccity-stars");
+    const settled = async () => {
+      for (let i = 0; i < 100 && button.getAttribute("aria-disabled") === "true"; i++) await frames2();
+    };
+    const out = { initial: button.textContent, exact: button.title.includes((5801).toLocaleString()), writes };
+    button.click();
+    out.asked = !box.querySelector(".ccity-real").hidden;
+    box.querySelector(".ccity-real-actions button:first-child").click(); await settled();
+    out.cancelled = writes.length === 0;
+    button.click(); box.querySelector(".ccity-real-yes").click(); button.click(); await settled();
+    out.added = [button.textContent, button.getAttribute("aria-pressed"), v.model.stars];
+    button.click(); await settled();
+    out.removed = [button.textContent, button.getAttribute("aria-pressed"), v.model.stars];
+    button.click(); await settled();
+    out.failed = [button.textContent, box.querySelector(".ccity-info").textContent];
+    v.destroy();
+    state.mode = "read"; state.version++; await client.refresh();
+    const reader = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    const readButton = box.querySelector(".ccity-stars");
+    readButton.click(); await frames2();
+    out.readOnly = readButton.disabled;
+    reader.destroy(); box.remove();
+    return out;
+  })()`);
+  assert.deepEqual(result, { initial: "Star 5.8k", exact: true, asked: true, cancelled: true, readOnly: true,
+    writes: [true, false, true].map(starred => ({ type: "repo.star", starred })),
+    added: ["Starred 5.8k", "true", 5802], removed: ["Star 5.8k", "false", 5801], failed: ["Star 5.8k", "GitHub said no: Star refused"] });
+});
+
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
   const budget = await evaluate(`(() => {
     const box = document.createElement("div"); document.body.append(box);
@@ -22,6 +68,26 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.equal(budget.points, 5);
   assert.match(budget.alert, /GraphQL low: polling slowed/);
   assert.equal(budget.recovered, "");
+
+  const stars = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
+    const counts = [0, 1, 999, 5801, 1200000, undefined].map(stars => {
+      v.update({ name: "octo/repo", stars });
+      const badge = v.el.querySelector(".ccity-title .ccity-stars");
+      return badge && badge.textContent;
+    });
+    v.update({ name: "octo/repo", stars: 0 });
+    const button = v.el.querySelector(".ccity-stars");
+    button.click();
+    v.update({ name: "octo/repo", stars: 0 });
+    counts.push(button.textContent);
+    button.click();
+    counts.push(button.textContent);
+    v.destroy(); box.remove();
+    return counts;
+  })()`);
+  assert.deepEqual(stars, ["Star 0", "Star 1", "Star 999", "Star 5.8k", "Star 1.2M", null, "Starred 1", "Star 0"]);
 
   const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
     octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
