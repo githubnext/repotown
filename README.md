@@ -14,12 +14,15 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 ## Your first day in town
 
-Choose **Level 1: Create an issue** on the opening screen. Select **Create an
-issue** or press **I** and file an issue to complete the level. This browser
-remembers your progress even when the town resets.
+Choose **Level 1: Build a poem generator**. Select **Create agent task** or
+press **B**, assign the task to Copilot, then review and merge its pull
+request. The next two levels add an Action for Pages and an Agentic
+Workflow to improve the poems. This browser remembers
+which levels you've completed.
 
 Drag to explore, scroll to zoom, and select a building to see what's happening
-inside. Pick an empty lot to build. The starting town is a simulation.
+inside. Choose **Creative mode** for the full town with all tools and no
+level goals. Pick an empty lot to build. The starting town is a simulation.
 Nothing you do there changes GitHub.
 
 For a guided tour, [follow a dark mode bug from report to merge](https://githubnext.github.io/repotown/?story).
@@ -34,7 +37,7 @@ run checks on the fix.
 - [Bring your own repository](https://githubnext.github.io/repotown/?picker) · Explore a public repo read-only, start an empty town, or reopen a save.
 - [Watch a workday](https://githubnext.github.io/repotown/?demo) or [replay repository history](https://githubnext.github.io/repotown/?history) · Sit back and watch the city change.
 
-Open **RepoTown** in the game to switch scenarios or themes.
+Open **RepoTown** in the game to switch levels or themes.
 Press **B** to build, **P** to pause, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
 

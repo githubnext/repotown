@@ -1,8 +1,9 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, levels } from "./levels.js";
+import { createLevels, levels, playLevel } from "./levels.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
 window.RepoTown = RepoTown;
@@ -118,6 +119,8 @@ window.citySim = citySim;
     let campaign = live || shared ? [] : createLevels(levels);
     /** @type {typeof campaign[number]} */
     let active;
+    /** @type {ReturnType<typeof playLevel>} */
+    let mission;
     let admission = false, steps, timer, unfollow;
     function scenario() {
       if (live) return { live };
@@ -135,13 +138,17 @@ window.citySim = citySim;
         return { data: steps[0].data, links: false };
       }
       const id = params.get("level");
-      const freePlay = params.has("demo") || params.has("town") || params.has("islands");
+      const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");
       if (id !== null && !freePlay) {
         const level = campaign.find(level => level.id === id);
         if (!level) throw new Error(`Unknown level: ${id}`);
         if (!level.blockedBy) {
           active = level;
-          return level.config;
+          return {
+            ...level.config,
+            lotAction: lot => mission?.canBuild(lot) ? openMission : null,
+            onSelect: item => { if (mission?.selects(item?.id)) openMission(); },
+          };
         }
         admission = true;
       } else {
@@ -160,6 +167,7 @@ window.citySim = citySim;
     /** @type {HTMLButtonElement} */
     let goal;
     function showLevels() {
+      document.getElementById("creative").setAttribute("href", theme.selectedIndex > 0 ? `?creative&theme=${encodeURIComponent(theme.value)}` : "?creative");
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -177,6 +185,7 @@ window.citySim = citySim;
         else if (complete) status.textContent = `Complete · ${progress}`;
         else status.textContent = admission ? `Progress ${progress}` : progress;
         row.classList.toggle("complete", complete);
+        row.append(octiconSvg(document, OCTICONS[level.icon], "currentColor"));
         if (admission) {
           const title = document.createElement("strong");
           title.textContent = `Level ${level.number}: ${level.goal}`;
@@ -187,16 +196,53 @@ window.citySim = citySim;
             row.append(action);
           }
         } else row.append(`${level.number}. ${level.goal}`, status);
-        if (current) goal.textContent = `${complete ? `Level ${level.number} complete` : level.goal} · ${progress}`;
+        if (current) {
+          const action = mission.action();
+          goal.replaceChildren(octiconSvg(document, OCTICONS[level.icon], "currentColor"),
+            action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`);
+          goal.disabled = mission.busy;
+        }
         return row;
       }));
+    }
+    const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
+    dialog.querySelector("button").onclick = () => dialog.close();
+    function openMission(lot = null) {
+      const action = mission.action();
+      if (!action) { if (!lot) menu.showModal(); return false; }
+      if (!action.run) return false;
+      dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
+      dialog.querySelector("h2").textContent = action.title;
+      dialog.querySelector("p").textContent = action.text;
+      dialog.querySelector("[type=submit]").textContent = action.submit;
+      const error = dialog.querySelector("[role=alert]");
+      error.textContent = "";
+      dialog.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        try {
+          action.run(lot);
+        } catch (err) {
+          error.textContent = err.message;
+          return;
+        }
+        dialog.close();
+        const viewer = window.town.viewer;
+        // Reduced motion stops the viewer's clock. Resolve the finite task without animating it.
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          for (let i = 0; i < 30 / viewer.world.game.step && mission.busy; i++) viewer.world.step();
+        }
+        viewer.sync();
+        viewer.select(null);
+        showLevels();
+      };
+      dialog.showModal();
+      return true;
     }
     function controls(viewer) {
       if (admission) {
         document.querySelector("main").inert = true;
         menu.classList.add("admission");
         menu.querySelector("h2").textContent = "Choose a level";
-        menu.querySelector("details").open = false;
         showLevels();
         menu.show();
         window.addEventListener("pageshow", event => {
@@ -214,10 +260,10 @@ window.citySim = citySim;
       };
       add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
       if (active) {
-        goal = add("", () => {
-          if (!active.complete && active.metric.name === "issuesCreated") viewer.newIssue();
-          else menu.showModal();
-        });
+        document.querySelector("main").classList.add("campaign");
+        menu.querySelector("p").textContent = active.brief;
+        mission = playLevel(active, viewer.world, showLevels);
+        goal = add("", () => openMission());
         goal.className = "level";
         goal.setAttribute("aria-live", "polite");
         goal.setAttribute("aria-haspopup", "dialog");
@@ -227,7 +273,7 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
-      if (clover) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
+      if (clover && (!active || active.enabled("clover"))) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
       const revision = RepoTown.commit || RepoTown.release?.tag;
       if (revision) {
         const link = document.createElement("a");
@@ -283,7 +329,6 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
-        onIssue() { if (active?.record("issuesCreated")) showLevels(); },
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };
