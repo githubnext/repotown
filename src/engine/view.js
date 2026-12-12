@@ -326,7 +326,7 @@ function view(container, input, options = {}) {
     t.road = rgb(token("--city-road"), hex(mix(bg, fg, light ? 0.16 : 0.12)));
     t.building = rgb(token("--city-building"), hex(mix(bg, fg, light ? 0.3 : 0.22)));
     t.roof = rgb(token("--city-roof"), hex(mix(t.building, light ? [0, 0, 0] : fg, 0.18)));
-    t.park = rgb(token("--city-park"), hex(mix(t.ground, t.ok, light ? 0.22 : 0.16)));
+    t.park = rgb(token("--city-park"), hex(mix(t.ground, t.ok, light ? 0.1 : 0.075)));
     t.mono = token("--mono") || "ui-monospace, SFMono-Regular, Menlo, monospace";
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
@@ -544,14 +544,14 @@ function view(container, input, options = {}) {
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) flat(staticSolid, e.x0, roadAt(k) - 0.5, e.x1, roadAt(k) + 0.5, 0.001, c(T.road), ALWAYS);
-    const dash = c(mix(T.road, T.fg, 0.35));
+    const dash = c(mix(T.road, T.fg, 0.2));
     for (let k = minBx; k <= maxBx + 1; k++) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(((z - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, roadAt(k) - 0.025, z, roadAt(k) + 0.025, z + 0.22, 0.004, dash, ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) for (let x = e.x0; x < e.x1; x += 0.5) if (Math.abs(((x - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, x, roadAt(k) - 0.025, x + 0.22, roadAt(k) + 0.025, 0.004, dash, ALWAYS);
     // Parks: every free lot in the map gets a lawn, trees, a meadow, a garden or a parking lot, so the city reads as a
     // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
     // are always wooded.
     const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
-    const ground = { water: c(mix(T.info, T.ground, 0.6)), plaza: c(mix(T.road, T.fg, 0.12)) };
+    const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
       if (block?.kind === "hall") { flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS); continue; }

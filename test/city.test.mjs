@@ -273,6 +273,20 @@ test("free lots vary between a lawn, trees, a meadow, a garden and a parking lot
   assert.equal(meshes.size, LOT_SCENES.length, "each scene draws something different");
 });
 
+test("empty-lot decorations keep a hint of colour without competing with status signs", () => {
+  const grey = [0.5, 0.5, 0.5], accent = [1, 0, 0];
+  const T = { park: grey, ground: grey, road: grey, building: grey, bg: grey, fg: grey,
+    ok: accent, run: accent, done: accent, warn: accent, fail: accent, info: accent, idle: accent };
+  for (const scene of ["trees", "meadow", "garden", "parking"]) {
+    const solid = buffer();
+    drawFreeLot({ T, solid, c: rgb => rgb, born: -1000 }, 0, 0, 0.9, scene);
+    const v = solid.view();
+    let peak = 0;
+    for (let j = 6; j < v.length; j += STRIDE) peak = Math.max(peak, v[j] - v[j + 1]);
+    assert.ok(peak > 0 && peak < 0.5, `${scene}: less than half the status colour's channel spread (${peak})`);
+  }
+});
+
 test("a meadow keeps its wildflowers in place across redraws", () => {
   const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
   const draw = r => {

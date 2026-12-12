@@ -2020,7 +2020,8 @@ Override per game or skin with these variables:
 
 The defaults are GitHub Primer state colours: green open, purple merged or
 closed, red failing, amber running and gray draft. Buildings carry the matching
-Octicon.
+Octicon. Terrain and empty lots use muted tints so buildings and their status
+icons stand out in both light and dark themes.
 
 ## Source layout
 
