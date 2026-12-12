@@ -15,8 +15,8 @@ account or network connection.
 **From a [runtime release](https://github.com/githubnext/repotown/releases/latest)**,
 download `repotown-runtime-<tag>.tar.gz` and `SHA256SUMS`, not the generated
 source archive. Verify the checksum and extract into an empty directory.
-The game is already built. Use the README included in the archive for
-that version's commands: v0.0.1 starts with `node serve.mjs`.
+The game is already built. For v0.0.1, run `node serve.mjs` from the
+extracted directory. For the newer layout, use the command below.
 
 **From a source checkout**, run `npm run build` once and again after engine
 changes. Alternatively, `npm run start` builds and starts the server in one step.
@@ -46,9 +46,9 @@ to change themes or start another scenario:
 
 ## Inspect a city
 
-The runtime includes a diagnostics CLI. Leave the server running and open
-a second terminal in the same directory. Substitute the printed `preview:`
-URL if you chose a different port:
+If your runtime includes `src/runtime/diagnose.mjs`, leave the server
+running and open a second terminal in the same directory. Substitute the
+printed `preview:` URL if you chose a different port:
 
 ```sh
 npm run diagnose -- http://127.0.0.1:4329/ city town state
@@ -59,7 +59,8 @@ JSON. Set `CHROME_PATH` if the browser is not detected.
 
 To [inspect the game already open](skills/repotown/references/city.md#debugging) in a WebMCP browser,
 call `repotown_city_state` to list viewers, then `repotown_city_query` with
-`{"what":"entities","kind":"pull"}`. Both tools are read-only and need no URL flag.
+`{"what":"entities","kind":"pull"}`. Both tools are read-only. In v0.0.1,
+add `?diagnose` to expose them; that release does not include the Chrome CLI.
 
 ## Multiplayer and live repositories
 
@@ -100,28 +101,30 @@ exposes local live/room capabilities. See
 [hosted setup](skills/repotown/references/city.md#hosted-github-app-sign-in)
 and the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 
-See the [engine manual](skills/repotown/references/city.md) for game authoring,
-history and live modes, and the [design guide](skills/repotown/references/design.md)
-for modifying and contributing to the engine.
+## Design, modify, and give feedback
 
-## Agent skill
-
-The [RepoTown skill](skills/repotown/SKILL.md) ships the design, engine, room
-and branding manuals, a runtime downloader, and a
-[reflection guide](skills/repotown/references/reflection.md) for upstream feedback.
-The game and server ship separately in the runtime release. To change the
-engine, use a RepoTown source checkout. To install the skill into another
-project's workspace:
+Install the RepoTown agent skill from the project where you want to use it:
 
 ```sh
 gh skills install githubnext/repotown repotown --pin main
 ```
 
-Pin `main` because GitHub CLI otherwise prefers the latest release tag,
-which may predate the skill. Pin a commit SHA for a reproducible install,
-or use `gh skills install /path/to/repotown repotown --from-local` to test a local
-checkout. The installed downloader independently resolves and verifies the
-latest published runtime; it does not need access to a RepoTown checkout.
+GitHub CLI installs it under `.agents/skills/repotown/` for Copilot. The entire design
+handbook and runtime downloader are copied there, so you can use the
+instructions without a RepoTown checkout. Ask your agent to use the installed
+skill, or follow the guides directly:
+
+| Goal | Start here |
+| --- | --- |
+| Run or embed a released game | [Download and verify the runtime](skills/repotown/SKILL.md#run-or-embed-the-latest-runtime) |
+| Design a scenario, map, or NPC cast | [Design a scenario](skills/repotown/references/design.md#design-a-scenario) and the [engine manual](skills/repotown/references/city.md) |
+| Change mechanics, rendering, or NPC behavior | [Clone, modify, and playtest the engine](skills/repotown/references/design.md#modify-the-engine). Submit a PR from your branch or fork to share a patch. |
+| Report a bug or missing guidance | [Reflect and prepare feedback](skills/repotown/references/reflection.md), then share a minimal, anonymized repro on [RepoTown Issues](https://github.com/githubnext/repotown/issues). |
+
+Pin `main` because GitHub CLI otherwise prefers a release tag that may
+predate the skill. Use a commit SHA for a reproducible install, or
+`gh skills install /path/to/repotown repotown --from-local` to test your
+checkout. The downloader independently resolves the latest runtime release.
 
 ## Credits
 
