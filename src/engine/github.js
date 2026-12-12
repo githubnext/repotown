@@ -67,6 +67,19 @@ const runState = r => {
   if (["success", "neutral", "skipped"].includes(conclusion)) return "success";
   return conclusion === "cancelled" ? "cancelled" : "failure";
 };
+// REST and gh both list newest first. A newer PR run can own the factory without replacing the branch's CI result.
+function branchStatus(runs, branch, agentIds) {
+  const latest = new Map();
+  for (const r of runs || []) {
+    const id = r.workflow_id ?? r.workflowDatabaseId;
+    if ((r.head_branch ?? r.headBranch) !== branch || agentIds.has(id) || latest.has(id)) continue;
+    latest.set(id, runState(r));
+  }
+  const states = [...latest.values()];
+  if (states.includes("running") || states.includes("queued")) return "running";
+  if (states.includes("failure")) return "failure";
+  return states.includes("success") ? "success" : "pending";
+}
 const isAgentic = path => /\.lock\.ya?ml$/i.test(String(path || ""));
 // Closing keywords in a pull request body: GitHub's list, for this repository's issues only.
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
@@ -137,8 +150,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     timeline.push({ time: r.updated_at || r.created_at, text: `${clip(r.name, 60)}${r.head_branch && r.head_branch !== branch ? ` on ${clip(r.head_branch, 40)}` : ""}: ${status}` });
     return { id: `run-${r.id}`, number: r.id, name: clip(r.name, 80) || `run-${r.id}`, status, ...(target ? { for: target } : {}), url: r.html_url };
   });
-  const onBranch = [...latest.values()].filter(r => r.head_branch === branch && !agentIds.has(r.workflow_id)).map(runState);
-  const hall = onBranch.some(s => s === "running" || s === "queued") ? "running" : onBranch.includes("failure") ? "failure" : onBranch.length ? "success" : "pending";
+  const hall = branchStatus(raw.runs, branch, agentIds);
 
   const recent = list => list.sort(byTime).slice(-limits.visits).reverse().map(v => v.id);
   const people = [
@@ -260,4 +272,4 @@ function publicRepo(name, options = {}) {
   return client;
 }
 
-export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH };
+export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH, runState, branchStatus };

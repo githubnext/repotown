@@ -2,6 +2,7 @@ import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
 import citySim from "./examples/index.js";
+import { createLevels, levels } from "./levels.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
 window.RepoTown = RepoTown;
@@ -18,6 +19,55 @@ window.citySim = citySim;
     agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }],
     people: [{ id: "m", avatar: "mona", visits: ["triage", "fix"] }, { id: "d", avatar: "ducky", visits: ["bug"] }],
   };
+  // Settings: turn sound on or off and set the music and sound-effect levels of the mounted town's player.
+  const settings = /** @type {HTMLDialogElement} */ (document.querySelector("#settings"));
+  const soundToggle = /** @type {HTMLButtonElement} */ (settings.querySelector("#sound-toggle"));
+  const sliders = [...settings.querySelectorAll(".volume")];
+  for (const slider of sliders) {
+    slider.querySelector(".blocks").append(...Array.from({ length: 10 }, (_, i) => {
+      const block = document.createElement("i");
+      block.style.setProperty("--level", `${40 + i * 6.5}%`);
+      return block;
+    }));
+  }
+  const townSound = () => window.town?.viewer?.sound || null;
+  function showSettings() {
+    const sound = townSound();
+    soundToggle.disabled = !sound;
+    soundToggle.setAttribute("aria-pressed", String(!!sound && !sound.muted));
+    soundToggle.querySelector("span").textContent = !sound ? "Unavailable" : sound.muted ? "Off" : "On";
+    for (const slider of sliders) {
+      const input = slider.querySelector("input"), value = sound ? Math.round(sound.volume[input.name] * 100) : Number(input.value);
+      input.disabled = !sound;
+      input.value = String(value);
+      const text = value ? `${value}%` : "Off";
+      slider.querySelector("output").textContent = text;
+      input.setAttribute("aria-valuetext", text);
+      slider.querySelectorAll(".blocks i").forEach((block, i) => block.classList.toggle("on", value >= (i + 1) * 10));
+    }
+  }
+  soundToggle.addEventListener("click", () => {
+    const sound = townSound();
+    if (sound) window.town.viewer.setSound(sound.muted);
+    showSettings();
+  });
+  for (const slider of sliders) {
+    const input = slider.querySelector("input");
+    input.addEventListener("input", () => {
+      const sound = townSound();
+      if (!sound) return;
+      const value = Number(input.value) / 100;
+      sound.setVolume({ [input.name]: value });
+      // Turning a level up is a request to hear it; otherwise preview the new effects level with a click.
+      if (value > 0 && sound.muted) window.town.viewer.setSound(true);
+      else if (input.name === "effects") sound.ui("select");
+      showSettings();
+    });
+  }
+  document.querySelector("#open-settings").addEventListener("click", () => {
+    showSettings();
+    settings.showModal();
+  });
   function failed(error) {
     trace.hidden = false;
     output.setAttribute("role", "alert");
@@ -63,7 +113,10 @@ window.citySim = citySim;
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     if (live || shared) menu.querySelector("nav").hidden = true;
-    let steps, timer, unfollow;
+    let campaign = live || shared ? [] : createLevels(levels);
+    /** @type {typeof campaign[number]} */
+    let active;
+    let admission = false, steps, timer, unfollow;
     function scenario() {
       if (live) return { live };
       if (shared) return null;
@@ -79,14 +132,76 @@ window.citySim = citySim;
         steps = params.has("review") ? citySim.review.map(({ focus }, i) => ({ focus, data: citySim.reviewState(i) })) : citySim.story;
         return { data: steps[0].data, links: false };
       }
-      return { data: citySim.snapshot, game: citySim.game };
+      const id = params.get("level");
+      const freePlay = params.has("demo") || params.has("town");
+      if (id !== null && !freePlay) {
+        const level = campaign.find(level => level.id === id);
+        if (!level) throw new Error(`Unknown level: ${id}`);
+        if (!level.blockedBy) {
+          active = level;
+          return level.config;
+        }
+        admission = true;
+      } else {
+        const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
+        admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
+      }
+      return { data: citySim.snapshot, game: citySim.game, paused: admission };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
     for (const [name, palette] of Object.entries(citySim.skins)) theme.add(new Option(palette.title, name));
-    theme.onchange = () => citySim.skin(theme.value);
+    const palette = params.get("theme");
+    if (Object.hasOwn(citySim.skins, palette)) theme.value = palette;
+    theme.onchange = () => { citySim.skin(theme.value); showLevels(); };
     citySim.skin(theme.value);
+    /** @type {HTMLButtonElement} */
+    let goal;
+    function showLevels() {
+      const list = document.getElementById("levels");
+      list.replaceChildren(...campaign.map(level => {
+        const current = level === active, { blockedBy, complete } = level;
+        const row = document.createElement(blockedBy || current ? "div" : "a");
+        if (current) row.setAttribute("aria-current", "step");
+        else if (blockedBy) row.setAttribute("aria-disabled", "true");
+        else {
+          const query = new URLSearchParams({ level: level.id });
+          if (theme.selectedIndex > 0) query.set("theme", theme.value);
+          row.setAttribute("href", `?${query}`);
+        }
+        const progress = `${level.count}/${level.metric.target}`;
+        const status = document.createElement("small");
+        if (blockedBy) status.textContent = `Locked · Finish Level ${blockedBy.number}`;
+        else if (complete) status.textContent = `Complete · ${progress}`;
+        else status.textContent = admission ? `Progress ${progress}` : progress;
+        row.classList.toggle("complete", complete);
+        if (admission) {
+          const title = document.createElement("strong");
+          title.textContent = `Level ${level.number}: ${level.goal}`;
+          row.append(title, status);
+          if (!blockedBy) {
+            const action = document.createElement("span");
+            action.textContent = complete ? "Play again →" : "Enter level →";
+            row.append(action);
+          }
+        } else row.append(`${level.number}. ${level.goal}`, status);
+        if (current) goal.textContent = `${complete ? `Level ${level.number} complete` : level.goal} · ${progress}`;
+        return row;
+      }));
+    }
     function controls(viewer) {
+      if (admission) {
+        document.querySelector("main").inert = true;
+        menu.classList.add("admission");
+        menu.querySelector("h2").textContent = "Choose a level";
+        menu.querySelector("details").open = false;
+        showLevels();
+        menu.show();
+        window.addEventListener("pageshow", event => {
+          if (event.persisted) { campaign = createLevels(levels); showLevels(); }
+        });
+        return;
+      }
       const bar = viewer.el.querySelector(".ccity-bar");
       const add = (label, action) => {
         const b = document.createElement("button");
@@ -96,6 +211,16 @@ window.citySim = citySim;
         return b;
       };
       add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
+      if (active) {
+        goal = add("", () => {
+          if (!active.complete && active.metric.name === "issuesCreated") viewer.newIssue();
+          else menu.showModal();
+        });
+        goal.className = "level";
+        goal.setAttribute("aria-live", "polite");
+        goal.setAttribute("aria-haspopup", "dialog");
+      }
+      showLevels();
       const info = viewer.el.querySelector(".ccity-info");
       const footer = document.createElement("footer");
       info.before(footer);
@@ -152,6 +277,7 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        onIssue() { if (active?.record("issuesCreated")) showLevels(); },
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };

@@ -29,7 +29,7 @@ import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
-import { cityReleases, RELEASES_PATH } from "../engine/github.js";
+import { branchStatus, cityReleases, RELEASES_PATH, runState } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -168,13 +168,6 @@ export function ghAwCompiler({ gh = "gh", root = null, timeout = 120000, env = p
 // ----- GitHub to city data -----------------------------------------------------------------------------------------
 
 const isAgentic = path => /\.lock\.ya?ml$/i.test(String(path || ""));
-const runState = r => {
-  const status = String(r?.status || "").toLowerCase(), conclusion = String(r?.conclusion || "").toLowerCase();
-  if (status === "in_progress") return "running";
-  if (status !== "completed") return "queued";
-  if (["success", "neutral", "skipped"].includes(conclusion)) return "success";
-  return conclusion === "cancelled" ? "cancelled" : "failure";
-};
 /** A pull request's statusCheckRollup as city checks: failure, running, pending, success, or "" with no checks. */
 export function checksOf(rollup) {
   const items = Array.isArray(rollup) ? rollup : [];
@@ -320,8 +313,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     timeline.push({ time: r.updatedAt || r.createdAt, text: `${clip(r.workflowName, 60)} on ${clip(r.headBranch, 40)}: ${status}` });
     return { id, number: r.databaseId, name: clip(r.workflowName, 80) || id, status, ...(target ? { for: target } : {}), ...(on ? { workflow: { on } } : {}), url: r.url };
   });
-  const onBranch = [...latest.values()].filter(r => r.headBranch === branch && !agentIds.has(r.workflowDatabaseId)).map(runState);
-  const hall = onBranch.some(s => s === "running" || s === "queued") ? "running" : onBranch.includes("failure") ? "failure" : onBranch.length ? "success" : "pending";
+  const hall = branchStatus(raw.runs, branch, agentIds);
 
   const recent = list => list.sort(byTime).slice(-limits.visits).reverse().map(v => v.id);
   const people = [

@@ -1185,6 +1185,16 @@ test("fromRest maps an anonymous REST poll to city data without logins", () => {
   assert.throws(() => C.parseRepo("../etc/passwd"), /owner\/name/);
 });
 
+test("public CI uses the newest default-branch run even when a PR owns the factory", () => {
+  const raw = restPoll();
+  raw.runs.unshift({ ...raw.runs[0], id: 102, head_branch: "fix", conclusion: "success" });
+  const data = C.fromRest(raw);
+  assert.equal(data.branch.status, "failure");
+  assert.equal(data.runs[0].for, "pull-4");
+  raw.runs[1].conclusion = "cancelled";
+  assert.equal(C.fromRest(raw).branch.status, "pending");
+});
+
 test("the preview host defaults the City client unless the game specifies a host", t => {
   const previous = globalThis.document;
   t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });

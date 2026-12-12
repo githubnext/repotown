@@ -24,7 +24,7 @@ const ATLAS_ROWS = Math.ceil(ATLAS_SLOTS.length / ATLAS_COLS);
 // A feature's occupied (merged) and broken-out (closed) floors carry no sign; an unapproved open pull request shows
 // that it blocks its building.
 function signOf(e) {
-  if (e.kind === "hall") return null;
+  if (e.kind === "hall") return `run:${e.state === "pending" ? "queued" : e.state}`;
   if (e.kind === "issue" && e.closeReason === "not planned") return "issue:not-planned";
   if (e.kind === "pull" && e.stack?.conflict) return "pull:conflict";
   if (e.kind === "pull" && e.stack?.feature && (e.state === "merged" || e.state === "closed")) return null;

@@ -77,9 +77,17 @@ jobs:
           persist-credentials: false
       - name: Fetch TLC 1.8.0
         working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          # tlaplus CI republishes the v1.8.0 assets on every master build, so the
+          # jar is checked against the digest GitHub records for the current asset.
+          digest=$(gh api repos/tlaplus/tlaplus/releases/tags/v1.8.0 \
+            --jq '.assets[] | select(.name == "tla2tools.jar") | .digest')
+          [[ "$digest" == sha256:* ]] || { echo "Missing tla2tools.jar digest: '$digest'"; exit 1; }
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-          echo '60f4f0a3d591b159868005c3a00c76859b4cd709a8a7817a414b6e9380f0875f  tla2tools.jar' | sha256sum -c -
+          echo "${digest#sha256:}  tla2tools.jar" | sha256sum -c -
       - name: Check replication, Watch delivery, room and Clover authority
         working-directory: spec
         run: |

@@ -7,7 +7,9 @@ and a site trailer once assigned), pull requests are distinctive architectural
 constructions, Actions runs are factories, deployments are stadiums,
 releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
-The default branch is metadata, not a building.
+Town Hall marks the central plaza. The icon above its clock tower shows
+default-branch CI. Hover over the icon or building for the repository name,
+branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
@@ -63,7 +65,8 @@ running the preview. If Clover asks for a GitHub sign-in, run
 user account. Press **T**, **Up**, then **Enter** to resend the message.
 The preview checks `gh` again without a restart.
 
-Open the private **clover:** link printed by the server. In multiplayer,
+Open the private **clover:** link printed by the server and choose a level
+or free play under **Scenarios**. In multiplayer,
 room or live city mode, use **play:**, **presenter:** or **city:** instead.
 Do not share this link: it carries a fresh key for your Copilot account.
 The browser removes the key from the address bar and retains it for the
@@ -162,6 +165,28 @@ matching lowercase name with letters, digits and hyphens. Only the Markdown
 instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
 scripts, personal skills or other project configuration. Skills do not
 grant additional tools or permissions.
+
+### Levels
+
+The opening screen shows a paused town and your saved progress. Choose an
+unlocked level to enter, or expand **Scenarios** for free play (`?town`) and
+other game modes. Direct level and scenario links skip the selection screen.
+
+In Level 1 (`?level=create-issue`), select **Create an issue** or press **I**,
+enter a title and choose **File issue**. Only a successful new
+filing counts, not an existing issue, an edit or an automated workflow output.
+**RepoTown → Levels** shows progress and which level to finish to unlock another.
+Other scenarios, custom configurations, live repositories and shared games
+do not earn level progress.
+
+The standalone catalog in `public/levels.js` lists levels in display order.
+Each entry has a stable `id`, a player-facing `goal`, a `config` with the
+town's `data` and `game` mount options, and a `metric` with a `name` and a
+positive integer `target`. `issuesCreated` counts the viewer's `onIssue`
+callbacks. Set `requires` to an array of earlier level IDs; all must be
+complete before the level can start. Omit it for an unlocked level.
+The browser stores only the count per level in local storage, not the issue
+or town. Clearing site data resets progress.
 
 ### Push-to-talk dictation
 
@@ -384,14 +409,14 @@ The mascot pictures resolve relative to `city.js`
 ## Data
 
 Every field except the ids is optional. The default branch's reserved id remains
-`"branch"` (`RepoTown.HALL`) for runs, flows and NPC visits. It is an invisible
-routing anchor in the central plaza, not a rendered or keyboard-listed building.
+`"branch"` (`RepoTown.HALL`) for runs, flows and NPC visits. Town Hall is
+also selectable in the building list, including without WebGL.
 Unknown states, engines, avatars or flow ends throw with a message that names the field.
 
 ```js
 {
   name: "octo-org/repo",
-  stars: 5800,                            // optional non-negative count shown beside the repository name
+  stars: 5800,                            // optional non-negative count shown at Town Hall
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
   issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory,
@@ -425,13 +450,20 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 }
 ```
 
-The **Stars** button shows the count before its label, like the other HUD
-counters. Hover over an abbreviated count (for example, `5.8k`) for the exact
-number. The HUD shows `0` for zero stars and hides the button when
+Click or tap Town Hall or its icon, or select it and press `Enter`, to open
+repository details. Hover over an abbreviated star count (for example, `5.8k`)
+for the exact number. The dialog shows `0` for zero stars and hides the button when
 the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
+
+The floating **CI** icon shows `branch.status`: a check for passing, a cross
+for failing, sync arrows for running or a clock for pending.
+Hover over it for the default branch name. For public and live repositories, it uses the
+newest run of each non-agentic workflow on that branch in the current poll.
+A newer pull request run can appear in the factory without changing the badge.
+If there are no matching runs or all were cancelled, CI shows pending.
 
 #### Deployment stadiums
 
@@ -1201,7 +1233,12 @@ RepoTown.mount(container, { id: "city", data, sound: {
 `viewer.sound` is the player: `muted`, `playing`, `mood`, `mute(on)`,
 `toggle()`, `ui(kind, detail)`, `cue(type, detail)` and `setMood({ intensity,
 tense })`. `viewer.setSound(on)` turns sound on or off; call it from a user
-gesture. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
+gesture. `sound.volume` is the player's `{ music, effects }` levels, each 0-1,
+and `setVolume({ music, effects })` changes either or both. These scale the
+music and the cues separately under the spec's master `volume`, and a level of 0
+silences that part. Levels persist in `localStorage` under
+`repotown-city-volume`; `createSound`'s `volume` option overrides them. The
+page's RepoTown menu opens a Settings dialog that sets them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
 `cueEvents(spec, type, detail)` are pure and run in Node, and
 `RepoTown.sound` lists the scales, voices and validated defaults.
 `createSound(spec, options)` plays a spec for a world or client of your own:
@@ -1848,7 +1885,7 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   newest runs set the town hall.
 - Every issue, pull request, run, agent factory and the branch link to their
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
-  the title shows the mode and the local time of the last poll.
+  the vital signs shows the mode and the local time of the last poll.
 - Nothing is simulated: workflows never fire and assigned issues summon no
   coding agent. Building on lots is off. People still walk.
 - Clicking an agent factory or an Actions run opens its crafting table. With

@@ -206,6 +206,61 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "running", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
+cityTest("Level 1 counts a successful issue filing and remembers it in a fresh town", async ({ evaluate, navigate }) => {
+  const goal = `document.querySelector(".ccity-bar .level")`;
+  assert.equal(await evaluate(`${goal}.textContent`), "Create an issue · 0/1");
+  assert.equal(await evaluate(`(() => {
+    const v = town.viewer;
+    v.editIssue(v.model.entities.find(e => e.kind === "issue").id);
+    const title = document.querySelector(".ccity-is-name"), file = document.querySelector(".ccity-is-file");
+    title.value = "Edited issue"; title.dispatchEvent(new Event("input")); file.click();
+    ${goal}.click();
+    file.click();
+    return v.filingIssue() && ${goal}.textContent;
+  })()`), "Create an issue · 0/1", "editing and submitting an empty title earn no progress");
+  assert.equal(await evaluate(`(() => {
+    const title = document.querySelector(".ccity-is-name");
+    title.value = "Fix the station clock"; title.dispatchEvent(new Event("input"));
+    document.querySelector(".ccity-is-file").click();
+    return ${goal}.textContent;
+  })()`), "Level 1 complete · 1/1");
+  assert.deepEqual(await evaluate("window.errors"), []);
+  await navigate();
+  assert.deepEqual(await evaluate(`(() => {
+    const menu = document.querySelector("#menu"), theme = menu.querySelector("select");
+    theme.value = "daylight"; theme.dispatchEvent(new Event("change"));
+    const link = menu.querySelector("#levels a");
+    return [menu.open, document.querySelector("main").inert, town.viewer.isPaused(),
+      link.querySelector("small").textContent, link.getAttribute("href")];
+  })()`), [true, true, true, "Complete · 1/1", "?level=create-issue&theme=daylight"]);
+  await navigate(await evaluate(`document.querySelector("#levels a").search`));
+  assert.equal(await evaluate(`document.documentElement.dataset.scheme`), "light");
+  assert.equal(await evaluate(`${goal}.textContent`), "Level 1 complete · 1/1");
+  assert.equal(await evaluate(`${goal}.click(); document.querySelector('#menu[open] #levels [aria-current] small').textContent`), "Complete · 1/1");
+  assert.equal(await evaluate(`town.viewer.model.entities.some(e => e.label === "Fix the station clock")`), false);
+});
+
+cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
+  const state = `(() => {
+    const d = document.querySelector("#settings"), s = town.viewer.sound;
+    return { open: d.open, toggle: d.querySelector("#sound-toggle").getAttribute("aria-pressed"),
+      music: d.querySelector("[name=music]").closest("label").querySelector("output").textContent,
+      effects: d.querySelector("[name=effects]").closest("label").querySelector("output").textContent,
+      lit: d.querySelector("[name=music]").closest("label").querySelectorAll(".on").length,
+      button: document.querySelector("[aria-label^='Sound']").getAttribute("aria-pressed"), muted: s.muted, volume: s.volume };
+  })()`;
+  await evaluate(`town.viewer.setSound(false); const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "100%", effects: "100%", lit: 10, button: "false", muted: true, volume: { music: 1, effects: 1 } });
+  await evaluate(`(() => { const i = document.querySelector("[name=music]"); i.value = 30; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "true", music: "30%", effects: "100%", lit: 3, button: "true", muted: false, volume: { music: 0.3, effects: 1 } }, "raising a level turns sound on");
+  await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
+  await navigate();
+  await evaluate(`const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
+  assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
+});
+
 cityTest("HUD labels keep their content width on compact screens", async ({ send, evaluate }) => {
   for (const [width, height] of [[320, 844], [390, 844], [800, 844], [1200, 500], [1200, 800]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
