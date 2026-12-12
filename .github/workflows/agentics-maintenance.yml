@@ -677,3 +677,32 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'run_validate_workflows.cjs'));
             await main();
+
+  work_queue_compaction:
+    name: Reconcile and checkpoint work queue
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    runs-on: ubuntu-slim
+    permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
+      contents: write # Create or update repository contents.
+      issues: write # Create or update issues and comments.
+    steps:
+      - name: Setup Scripts
+        uses: github/gh-aw-actions/setup@6147e7c2fba711fb36ac73c79cba401d1e213c4e # v1.4.4
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Reconcile and checkpoint work queue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":32,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-city-accessibility\",\"daily-city-backend\",\"daily-city-performance\",\"daily-city-playtest\",\"factory-code\",\"factory-dreamer\",\"factory-review\",\"factory-sous-chef\"],\"pools\":{\"coding\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":2},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":2},\"research\":{\"concurrency\":2,\"per_account_limit\":1,\"max_attempts\":2},\"review\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":2}}}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { maintenance } = require(path.join(actionsDir, 'reconcile_work_queue_run.cjs'));
+            await maintenance({ projectIssues: true });

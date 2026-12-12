@@ -194,10 +194,121 @@ public game files and license as a Pages artifact, then deploys it to the
 `node scripts/build.mjs` followed by `node .github/scripts/pages.mjs _site`
 with a new `_site` directory. Server modes still require `node src/runtime/serve.mjs`.
 
-Daily City Playtest and Daily City Performance can propose draft PRs. Edit
-their Markdown, then run `gh aw compile --no-check-update` and include the
-generated lock files. Install the optional tool with `gh extension install
-github/gh-aw` if needed. The repository is already initialized.
+### Game development factory
+
+The existing **Daily City Playtest** and **Daily City Performance** workflows
+are now assignment-only workers, not independent daily PR generators.
+**RepoTown Factory Dispatcher** runs every two hours on the default branch.
+It admits one daily research task per specialist, approved issue work and
+reviews of ready, same-repository PR heads into the native Git-backed work
+queue. No repository variable is required.
+
+| Worker | Evidence and output |
+| --- | --- |
+| Daily City Playtest | SimCity/Minecraft-informed player journeys; one reproduced bug or evidence-backed missing-feature issue |
+| Daily City Accessibility | Keyboard, focus, semantics, motion and non-color feedback; one specific accessibility issue |
+| Daily City Performance | Three identical 1/8/32-repository benchmark runs; one attributable bottleneck or measurement-gap issue |
+| Daily City Backend | Synthetic multiplayer/room/hosted tests; one reliability or scalability issue, private handoff for sensitive security findings |
+| Factory Dreamer | Bounded anonymous public run outcomes; one reversible improvement experiment, no self-modification |
+| Factory Coding Worker | One maintainer-approved issue; focused, verified draft PR |
+| Factory Design and Test Review | One advisory comment combining proposed ADR, test-quality and pinned Matt Pocock skills |
+| Factory PR Sous Chef | One bounded repair handoff on an opted-in stalled PR; no branch pushes, agent mentions or merging |
+
+This is a public, dependency-free native-ESM/WebGL game with Node development
+tools, deterministic simulation and optional authoritative multiplayer.
+Research uses the default branch and synthetic loopback fixtures, never live
+GitHub operations or deployed services. Reviewers read PR diffs as data; they
+never check out or execute PR-head code. An explicit integrity denial becomes
+"manual review needed", not a clean bill of health. Proposed ADRs are generated
+in the review comment for an author to commit under `docs/adr/`; they are not
+accepted decisions or an enforced merge gate.
+
+All roles use Pi with GitHub Copilot inference and routing (`router`, or
+`router/economy` for dispatch). The organization must separately enable
+Actions-token inference and billing for `copilot-requests: write`.
+No assignment PAT, Squad installation, external provider or cloud deployment
+is assumed. Matt Pocock skills are declarative, immutable-SHA dependencies,
+installed by GH-AW before review, never downloaded by the agent.
+
+**Before merging:** review the generated locks, create repository labels
+`factory:approved`, `factory:help` and `factory:pause`, and verify inference
+and Actions PR-creation settings.
+A writer must apply `factory:approved` to authorize an open issue; trusted
+jobs verify the latest approval-label event and that actor's current write,
+maintain or admin permission. Research findings never approve themselves.
+Apply `factory:help` to request a Sous Chef handoff. `factory:pause` excludes
+an issue or PR. Drafts and forks are excluded from review/handoff.
+
+New coding starts and publishes only on UTC weekdays. The coding pool has
+one Claim at a time and shares `repotown-coding` workflow concurrency; at most
+one open factory coding PR is allowed. Mark the draft ready manually after
+checking it. PRs made with `GITHUB_TOKEN` may leave approval-required Actions
+runs: select **Approve workflows to run** when required, and verify CI on
+the final head, including after draft-to-ready changes. Missing CI is unknown.
+Reviews/handoffs continue on weekends.
+
+The research pool permits two Claims, review one, with 32 pending items per
+pool and two attempts per Work. The dispatcher launches at most four workers
+per tick. Each worker is capped at 10,000 AI credits/run and /day; dispatcher
+at 2,000/run and 10,000/day. These are per-workflow limits, not a shared
+organization spending cap. Daily research identities and PR-head identities
+deduplicate tasks; no new research for a profile with unfinished Work.
+The Sous Chef waits for ten minutes of inactivity and allows one handoff per
+head, two heads per PR before human escalation. Cooldown is checked before
+inference and again after agent/detection completion; it never sleeps to wait.
+It intentionally advises rather than applies repairs because this deployment
+does not provide an atomic head-conditional branch writer and isolated
+PR-code execution environment.
+
+`work-queue.jsonl` on branch `work-queue` is authoritative, using GH-AW
+v1.4.4's protocol v4. Issues are findings, not queue storage; automatic task
+Issue projection is disabled. Workers require the compiler-provided Claim,
+scope effects to it and finish it explicitly. Trusted controls own all writes.
+Publication gates check the requested effect and exact comment target against
+the trusted Claim, then re-read authorization, capacity and PR head after
+agent/detection completion. The queue retains retry receipts, but
+checkpointing eventually prunes terminal identities: source-resource markers and duplicate
+searches remain necessary. Gate checks narrow races but do not make comment
+publication transactional with later PR edits.
+
+To pause new work, disable the dispatcher in GitHub Actions. Cancel any
+active dispatcher or worker runs separately if their work must stop.
+Do not delete the queue branch to pause: that loses history/deduplication.
+Inspection is read-only:
+
+```sh
+gh aw work-queue --repo githubnext/repotown state
+gh aw work-queue --repo githubnext/repotown stats --json
+gh aw work-queue --repo githubnext/repotown inspect --work-id WORK_ID
+```
+
+An operator can deliberately release an exact Dispatch or cancel available
+Work with `gh aw work-queue release --dispatch-id DISPATCH_ID` or
+`cancel-work --work-id WORK_ID`. Release/cancellation do not stop the running
+Actions process. Maintenance recovers terminal/missing runs. Do not raise
+attempt limits to hide repeated failures. A terminal coding task is not
+automatically replaced: investigate, then submit a deliberately revised
+task with a new identity using the operator CLI only with authorization.
+
+Edit workflow Markdown/shared imports, then run
+`gh aw compile --no-check-update` and include generated locks, maintenance and
+action-pin updates. Recompile **all** factory workflows after `aw.json`
+changes. Install `github/gh-aw` as a `gh` extension if needed.
+Validate deterministic gates with `node --test .github/scripts/factory.test.mjs`.
+`report-failure-as-issue` and `report-failed-jobs` are explicitly false:
+failures remain visible in Actions/queue attempts rather than opening failure
+issues. Detection enforcement stays enabled with its separate default
+`report-as-issue: true`, so detection may still create a tracking issue.
+
+Compilation is not an end-to-end live test. Before merging, verify engine
+release-age/cooldown metadata if compilation could not resolve it. In the
+first scheduled runs of the reviewed default-branch revision, check inference,
+MCP integrity policy, Claim settlement and safe-output receipts for each role.
+Authorize any additional smoke runs separately. Include duplicate, missing
+tool, stale-head, weekend and clean/noop scenarios; do not lower integrity
+to make a blocked public PR diff readable.
+
+### Releases
 
 The manual **Release** action on `main` runs CI, increments the highest stable
 version tag (patch, minor or major), files [release notes](release-notes.md)
