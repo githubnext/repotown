@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseCloverMessage } from "../src/engine/clover.js";
-import { asksForChange, commandCandidates } from "../src/engine/commands.js";
+import { asksForChange, commandCandidates, parseChoice } from "../src/engine/commands.js";
 
 const repo = "https://github.com/octo/demo";
 const pages = "https://octo.github.io/demo/";
@@ -127,6 +127,27 @@ test("Player messages keep list markers, icon codes and Markdown labels literal 
     { parts: ["- :smile: [PR](", { href: pull }, ")"] },
     { parts: ["1. See ", { href: repo }] },
   ]);
+});
+
+test("/clover keeps explicit item and island searches on target", () => {
+  const pr = { id: "entity:pr", label: "Pull request #12 Fix issue #4: open" };
+  const island = { id: "island:1", label: "Visit octo/demo (repository island)" };
+  const search = { id: "list:pulls", label: "Search open pull requests" };
+  const actions = [pr, search, island];
+  assert.deepEqual(commandCandidates("find PR 12", actions), [pr]);
+  assert.deepEqual(commandCandidates("switch to octo/demo", actions), [island]);
+  assert.equal(commandCandidates("which PRs are open?", actions)[0], search);
+  for (const request of ["PR #1", "issue #4", "issue #12", "visit octo/demo2", "explain PR 12", "hello"]) {
+    assert.deepEqual(commandCandidates(request, actions), [], request);
+  }
+});
+
+test("/clover accepts only one complete, in-range choice", () => {
+  const actions = [{ id: "map" }, { id: "list:issues" }];
+  assert.equal(parseChoice(" A2\n", actions), actions[1]);
+  for (const reply of ["none", "", "A0", "A3", "A1,A2", "A1: explanation", "A1 or none"]) {
+    assert.equal(parseChoice(reply, actions), null, reply);
+  }
 });
 
 test("/clover never offers an action for requests that would change GitHub", () => {

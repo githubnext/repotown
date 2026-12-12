@@ -294,7 +294,7 @@ Face, with one shared worker and dialog. Dictation uses Whisper Base (about
 80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
 800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
 which cleanup shares on devices without 16-bit WebGPU shaders. Qwen downloads only after you
-activate the wand and confirm **Download**. **Cancel** leaves the text
+use the wand or `/clover` and confirm **Download**. **Cancel** leaves the text
 unchanged. Hold again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
