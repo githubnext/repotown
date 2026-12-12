@@ -11,6 +11,25 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("the town keeps running after P and while the menu is open", async ({ evaluate, navigate, send }) => {
+  for (const value of ["no-preference", "reduce"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+    await navigate("?config=%7B%7D");
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
+    assert.deepEqual(await evaluate(`(async () => {
+      document.querySelector(".version").click();
+      const menu = document.querySelector("#menu"), world = town.viewer.world, start = world.frame;
+      const controls = [...document.querySelectorAll(".ccity-bar button, #menu button")]
+        .filter(b => /^(play|pause|resume)\\b/i.test(b.textContent) || /simulation \\(P\\)/.test(b.title));
+      for (let i = 0; i < 30 && world.frame === start; i++) await new Promise(requestAnimationFrame);
+      const running = menu.open && world.frame > start;
+      menu.querySelector("header button").click();
+      return [controls.length, running, menu.open];
+    })()`), [0, true, false], value);
+  }
+});
+
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
@@ -251,7 +270,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
   await key("p", "KeyP", 80, "p");
   await key("Enter", "Enter", 13, "\r");
-  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl") && town.viewer.isPaused()`));
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
   assert.match(await command("controls"), /Page Up\/Down: scroll/);
   assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
   await evaluate("window.releaseClover()");
@@ -408,10 +427,10 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
     const menu = document.querySelector("#menu");
-    return [menu.open, document.querySelector("main").inert, town.viewer.isPaused(), menu.querySelectorAll("#levels svg").length,
+    return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  })()`), [true, true, true, 3, 2, null, false, true]);
+  })()`), [true, true, 3, 2, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search`));
     assert.deepEqual(await evaluate(`(() => {
@@ -572,13 +591,13 @@ test("the full-screen story advances from filing to merge and resets on a narrow
       const source = menu.querySelector("#source");
       const open = menu.open;
       menu.querySelector("button").click();
-      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, resumed: !menu.open };
+      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, closed: !menu.open };
     })()`,
   });
   assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
   const root = new URL("../", import.meta.url);
   const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
-  assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, resumed: true,
+  assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, closed: true,
     version: sha ? `RepoTown ${sha.slice(0, 7)}` : "RepoTown",
     source: [`https://github.com/githubnext/repotown${sha ? `/commit/${sha}` : ""}`, "_blank"],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });

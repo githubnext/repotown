@@ -163,7 +163,7 @@ window.citySim = citySim;
         const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
-      return { data: citySim.snapshot, game: citySim.game, paused: admission, islands: !admission && !params.has("demo") && islands };
+      return { data: citySim.snapshot, game: citySim.game, islands: !admission && !params.has("demo") && islands };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
@@ -270,7 +270,7 @@ window.citySim = citySim;
         }
         dialog.close();
         const viewer = window.town.viewer;
-        // Reduced motion stops the viewer's clock. Resolve the finite task without animating it.
+        // Resolve the finite task immediately instead of showing the animation.
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
           for (let i = 0; i < 30 / viewer.world.game.step && mission.busy; i++) viewer.world.step();
         }
@@ -350,7 +350,7 @@ window.citySim = citySim;
       if (options.game === citySim.game && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
-          if (!viewer.isPaused() && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
+          if (!document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
         }, 2400);
       } else if (steps) {
         let step = 0;

@@ -85,7 +85,6 @@ function summary(entry) {
     frame: world.frame,
     version: world.version ?? world.revision ?? null,
     active: !!entry.active?.(),
-    paused: !!entry.paused?.(),
     selected: entry.selected?.() ?? null,
     editing: entry.editing?.() ?? null,
     entities: model?.entities.length ?? 0,

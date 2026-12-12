@@ -22,12 +22,7 @@ function mount(container, options = {}) {
   let viewer = null, islands = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
   const show = (data, client, lots) => {
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
-      label: options.title ?? options.label, lots: lots ?? options.lots,
-      onPause(paused) {
-        if (paused) player?.pause();
-        else player?.play();
-        options.onPause?.(paused);
-      } });
+      label: options.title ?? options.label, lots: lots ?? options.lots });
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
     const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
@@ -36,8 +31,8 @@ function mount(container, options = {}) {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
           game: { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
-          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, paused: islands.viewer.isPaused(), inset: options.inset,
-          onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect, onPause: options.onPause,
+          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset,
+          onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
         });
         options.onReady?.(neighbor);
         return neighbor;
@@ -47,8 +42,7 @@ function mount(container, options = {}) {
   };
   const replay = list => {
     show(list.state(options.replay?.position ?? 0));
-    player = replayHistory(viewer, list, { ...options.replay, autoplay: false });
-    if (options.replay?.autoplay !== false && !viewer.isPaused()) player.play();
+    player = replayHistory(viewer, list, options.replay);
   };
   const load = () => {
     if (typeof options.playlist !== "string") return replay(definePlaylist(options.playlist));

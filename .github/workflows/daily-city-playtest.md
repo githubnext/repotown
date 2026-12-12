@@ -23,12 +23,12 @@ either game's mechanics.
 Choose one journey using the assigned day number modulo three:
 0: file, find and rename an issue; 1: change a factory engine in the crafting
 table and verify its exported gh-aw text after reopening; 2: select the clock
-repair PR, pause, rotate, refit and resume without losing selection.
+repair PR, rotate, refit and open and close the menu without losing selection.
 Then, within the action budget, explore one adjacent affordance: discoverability,
 building feedback, resource constraints, undo/recovery or meaningful progression.
 State the player goal and expected outcome before acting.
 
-Compare visible UI with traces (frame, paused, selection, counts, events and
+Compare visible UI with traces (frame, selection, counts, events and
 errors). A bug needs repeatable divergence. A missing-feature proposal needs
 an observed player dead end, existing capability search and a small,
 testable addition aligned with Copilot terminology and town interactions.

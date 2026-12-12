@@ -64,10 +64,6 @@ const DEFAULT_SOUND = {
     "ui:rotate": { voice: "whoosh", notes: [0], dur: 0.35, vol: 0.2, gap: 0.1 },
     "ui:zoom": { voice: "blip", notes: [0], octave: 1, dur: 0.04, vol: 0.12, gap: 0.05 },
     "ui:fit": { voice: "whoosh", notes: [0], dur: 0.5, vol: 0.18 },
-    "ui:pause": [
-      { when: { paused: true }, voice: "pluck", notes: [4, 0], octave: 1, every: 0.07, dur: 0.12, vol: 0.2 },
-      { voice: "pluck", notes: [0, 4], octave: 1, every: 0.07, dur: 0.12, vol: 0.2 },
-    ],
     "ui:fullscreen": { voice: "whoosh", notes: [0], dur: 0.4, vol: 0.18 },
     "ui:editor": { voice: "bell", notes: [0, 4], octave: 1, every: 0.06, dur: 0.4, vol: 0.18 },
     "ui:dispatch": { voice: "pluck", notes: [0, 4, 7], octave: 1, every: 0.05, dur: 0.12, vol: 0.24 },
@@ -398,7 +394,7 @@ function createSound(spec, options = {}) {
     ui: (kind, detail) => cue(`ui:${kind}`, detail),
     /** Whether the host is showing the city: music only plays while active and unmuted. */
     active(next = true) { on = !!next; sync(); return api; },
-    /** Holds the music (a paused simulation) while cues for interactions still play. */
+    /** Holds the music while cues for interactions still play. */
     hold(next = true) { held = !!next; sync(); return api; },
     mute(next = true) {
       muted = !!next;

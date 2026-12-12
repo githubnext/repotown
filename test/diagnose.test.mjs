@@ -172,7 +172,7 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
     document.body.append(box);
     const check = (search, options = {}) => {
       history.replaceState(null, "", search);
-      const v = C.view(box, { name: "test" }, { id: "probe", paused: true, ...options });
+      const v = C.view(box, { name: "test" }, { id: "probe", motion: false, ...options });
       try {
         const wall = C.advanceTime("probe", { wall: 2 });
         const game = C.advanceTime("probe", { game: 1 });

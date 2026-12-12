@@ -321,9 +321,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       replay: { interval: 0.05, onFrame: f => seen.push(f.position) } });
 
     const first = s.viewer.model.entities.filter(e => e.kind === "pull").length;
-    s.viewer.pause(true);
-    const held = !s.player.playing;
-    s.viewer.pause(false);
+    const started = s.player.playing;
     await new Promise(r => setTimeout(r, 400));
     const end = { position: s.player.position, playing: s.player.playing, merged: s.viewer.model.entities.find(e => e.id === "p1")?.state };
     s.destroy();
@@ -331,10 +329,10 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     await bad.loading;
     const error = { viewer: bad.viewer, message: bad.el.querySelector(".ccity-error")?.textContent };
     bad.destroy(); box.remove();
-    return { first, held, end, seen, error, errors: window.errors };
+    return { first, started, end, seen, error, errors: window.errors };
   })()`);
   assert.deepEqual(replayed, {
-    first: 0, held: true, end: { position: 2, playing: false, merged: "merged" }, seen: [0, 1, 2, 2],
+    first: 0, started: true, end: { position: 2, playing: false, merged: "merged" }, seen: [0, 1, 2, 2],
     error: { viewer: null, message: "City history unavailable: missing/history.json: HTTP 404" }, errors: [],
   });
 
