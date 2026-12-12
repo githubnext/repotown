@@ -360,7 +360,48 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
   assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
 });
 
-cityTest("HUD labels keep their content width on compact screens", async ({ send, evaluate }) => {
+cityTest("vital signs collapse to icons and counts in a narrow city without losing their names", async ({ send, evaluate }) => {
+  const { root } = await send("DOM.getDocument");
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: '.ccity-stats [data-pick="issues"]' });
+  const issueName = async () => {
+    const { nodes: [issue] } = await send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+    assert.equal(issue.role.value, "button");
+    return issue.name.value;
+  };
+  const sample = width => evaluate(`(async () => {
+    const main = document.querySelector("main");
+    main.style.width = "${width}px";
+    await frames2();
+    const stats = main.querySelector(".ccity-stats");
+    const chip = stats.querySelector('[data-pick="issues"]');
+    const labels = [...stats.querySelectorAll(".ccity-chip-label")];
+    return { cityWidth: town.viewer.el.clientWidth, chipWidth: chip.getBoundingClientRect().width,
+      visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
+      hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
+      hint: chip.title };
+  })()`);
+  const wide = await sample(901);
+  assert.equal(wide.cityWidth, 901);
+  assert.ok(wide.visibleLabels > 0);
+  const name = await issueName();
+  assert.match(name, /\d+ open issues/i);
+
+  const compact = await sample(900);
+  assert.equal(compact.cityWidth, 900);
+  assert.equal(compact.visibleLabels, 0);
+  assert.ok(compact.chipWidth < wide.chipWidth);
+  assert.equal(compact.hasIcon, true);
+  assert.equal(compact.count, wide.count);
+  assert.match(compact.hint, /open issues/i);
+  assert.equal(await issueName(), name);
+  assert.equal(await evaluate(`(() => {
+    document.querySelector('.ccity-stats [data-pick="issues"]').click();
+    return !town.viewer.el.querySelector(".ccity-pick").hidden;
+  })()`), true);
+  assert.equal((await sample(901)).visibleLabels, wide.visibleLabels);
+});
+
+cityTest("HUD chips stay readable and reachable across screen sizes", async ({ send, evaluate }) => {
   for (const [width, height] of [[320, 844], [390, 844], [800, 844], [1200, 500], [1200, 800]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     const layout = await evaluate(`(async () => {

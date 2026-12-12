@@ -3,6 +3,7 @@ import { clamp } from "../util.js";
 
 const CSS = `
 .ccity{--_cc-bg:var(--city-bg,var(--ui-bg,#0d1117));--_cc-fg:var(--city-fg,var(--ui-hi,#f0f6fc));--_cc-muted:var(--ui-fg,#9198a1);--_cc-line:var(--city-line,var(--ui-line,#3d444d));--_cc-accent:var(--city-accent,var(--ui-accent,#3fb950));--_cc-panel:color-mix(in srgb,var(--_cc-bg) 82%,transparent);position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:220px;background:var(--_cc-bg);color:var(--_cc-fg);font:13px var(--sans,system-ui,sans-serif);overflow:hidden;box-sizing:border-box}
+.ccity{container:ccity / inline-size}
 .ccity *{box-sizing:border-box}.ccity button{font:600 12px var(--sans,system-ui,sans-serif);color:inherit;background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;min-width:32px;cursor:pointer;transition:background .16s,box-shadow .16s}
 .ccity button:hover{background:color-mix(in srgb,var(--_cc-accent) 14%,var(--_cc-bg));box-shadow:0 2px 10px color-mix(in srgb,var(--_cc-accent) 18%,transparent)}.ccity button[aria-pressed=true]{border-color:var(--_cc-accent)}
 .ccity :focus-visible{outline:2px solid var(--_cc-accent);outline-offset:-2px}
@@ -16,6 +17,7 @@ const CSS = `
 .ccity-stars .ccity-oct{color:var(--city-attention,var(--city-run,#e3b341))}.ccity-light .ccity-stars .ccity-oct{color:var(--city-attention,var(--city-run,#9a6700))}
 .ccity-stars b{text-transform:none}
 .ccity-stats{display:flex;flex-wrap:wrap;gap:5px}.ccity .ccity-chip{flex-shrink:0;min-height:0;min-width:0;padding:5px 9px;border:1px solid var(--_cc-line);border-radius:999px;background:var(--_cc-panel);backdrop-filter:blur(10px);color:var(--_cc-muted)}.ccity-chip b{color:var(--_cc-fg);font-size:12px}
+@container ccity (max-width:900px){.ccity-chip-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}

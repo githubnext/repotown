@@ -1065,9 +1065,11 @@ function view(container, input, options = {}) {
       chips.set(key, c);
     }
     const sig = `${typeof icon === "string" ? icon : key}|${color}|${value}|${text}|${theme?.info}|${theme?.ok}`;
-    if (c.sig !== sig) { c.sig = sig; c.el.replaceChildren(typeof icon === "string" ? octicon(icon, color) : icon, h("b", {}, String(value)), text); }
-    const hint = pickable ? `${title ? `${title}. ` : ""}Choose one to centre the view on it` : title;
-    if (hint) c.el.title = hint; else c.el.removeAttribute("title");
+    if (c.sig !== sig) {
+      c.sig = sig;
+      c.el.replaceChildren(typeof icon === "string" ? octicon(icon, color) : icon, h("b", {}, String(value)), h("span", { class: "ccity-chip-label" }, text));
+    }
+    c.el.title = [text, title, pickable && "Choose one to centre the view on it"].filter(Boolean).join(". ");
     if (pickable) c.el.setAttribute("aria-expanded", String(pickKey === pick));
     return c.item;
   };
