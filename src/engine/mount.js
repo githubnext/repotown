@@ -1,6 +1,7 @@
 import { fail } from "./util.js";
 import { view } from "./view.js";
 import { elements } from "./dom.js";
+import { dictation } from "./dictation/control.js";
 import { definePlaylist, play as replayHistory } from "./playlist.js";
 import { live as connectLive } from "./real.js";
 import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
@@ -68,11 +69,17 @@ function mount(container, options = {}) {
     (github.host === HOST && github.api === API ? dbName() : `${dbName()}:${github.host}:${github.api}`) };
   const unload = () => saver?.flush();
   const win = el.ownerDocument.defaultView;
+  let stopDictation;
+  const hidePicker = () => {
+    stopDictation?.(); stopDictation = null;
+    shown?.el.remove(); shown = null;
+  };
   const showPicker = error => {
     const doc = el.ownerDocument, sample = typeof options.data === "function" ? options.data() : options.data;
     shown = renderPicker(doc, h, { empty: picker.empty, sample: sample?.name || null, repos: picker.repos, github, error,
       saved: listSaved(savedIn) }, choose, forget);
     el.appendChild(shown.el);
+    stopDictation = dictation(shown.el);
     shown.focus();
   };
   const forget = async repo => {
@@ -100,7 +107,7 @@ function mount(container, options = {}) {
   };
   async function choose(choice) {
     const mine = ++turn;
-    shown?.el.remove(); shown = null;
+    hidePicker();
     const db = await openSaved(choice.repo, savedIn);
     const saved = await db?.get("state").catch(() => null) ?? null;
     if (mine !== turn || destroyed) { db?.close(); return; }
@@ -117,6 +124,7 @@ function mount(container, options = {}) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    hidePicker();
     player?.cancel();
     unpick();
     el.remove();
@@ -144,7 +152,7 @@ function mount(container, options = {}) {
     pick(choice) {
       if (!picker || destroyed) fail("pick needs an active picker");
       if (choice.kind === "github") choice = { ...choice, repo: parseRepo(choice.repo, github) };
-      unpick(); shown?.el.remove(); shown = null; return choose(choice);
+      unpick(); return choose(choice);
     },
     /** With picker: writes the open city's save now. */
     save() { return saver?.flush() ?? Promise.resolve(); },

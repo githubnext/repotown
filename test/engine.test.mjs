@@ -1026,7 +1026,7 @@ test("players build on free lots in any district: lotAt finds them, and new issu
 });
 
 test("an issue is a low zoned plot: its Octicon on the ground, stakes while open, cones and a trailer once assigned", () => {
-  const rgb = [0.5, 0.5, 0.5], T = Object.fromEntries(["road", "fg", "bg", "park", "building", "roof", "open", "done", "warn"].map(k => [k, rgb]));
+  const rgb = [0.5, 0.5, 0.5], T = Object.fromEntries(["road", "fg", "bg", "park", "building", "roof", "open", "done", "idle", "warn"].map(k => [k, rgb]));
   const draw = e => {
     const g = buffer(); STRUCTURES.issue({ T, solid: g, c: (col, a = 1, glow = 0) => [...col, a, glow] }, e, { x: 0, z: 0 }, 0);
     const v = g.view(), ys = []; for (let i = 1; i < v.length; i += STRIDE) ys.push(v[i]);
@@ -1035,6 +1035,8 @@ test("an issue is a low zoned plot: its Octicon on the ground, stakes while open
   const open = draw({ state: "open", assignee: null }), assigned = draw({ state: "open", assignee: "copilot" }), closed = draw({ state: "closed", assignee: "copilot" });
   for (const d of [open, assigned, closed]) assert.ok(d.top <= 0.2 + 1e-6, `no house: the plot stays low (${d.top})`);
   assert.ok(assigned.count > open.count && open.count > closed.count, "cones and a trailer once assigned; a closed plot drops its stakes");
+  const notPlanned = draw({ state: "closed", closeReason: "not planned" });
+  assert.ok(notPlanned.count < closed.count, "the slash replaces both strokes of the checkmark");
 });
 
 test("the issue tool prefills a permit from its target and links GitHub's new issue page", () => {
@@ -1150,7 +1152,7 @@ const restPoll = () => ({
   issues: [
     { number: 1, title: "Open bug", state: "open", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", labels: [{ name: "bug" }], assignees: [{ login: "Copilot" }], user: { login: "alice" }, author_association: "NONE", html_url: "https://github.com/octo/pub/issues/1" },
     { number: 2, title: "A pull request in the issues list", state: "open", pull_request: {}, created_at: "2026-01-01T00:00:00Z" },
-    { number: 3, title: "Done", state: "closed", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-03T00:00:00Z", labels: [], assignees: [], user: { login: "octo" }, author_association: "OWNER" },
+    { number: 3, title: "Old idea", state: "closed", state_reason: "not_planned", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-03T00:00:00Z", labels: [], assignees: [], user: { login: "octo" }, author_association: "OWNER" },
   ],
   pulls: [
     { number: 4, title: "Fix the bug", state: "open", draft: false, body: "Fixes #1", head: { ref: "fix" }, user: { login: "octo" }, author_association: "OWNER", updated_at: "2026-01-04T00:00:00Z", html_url: "https://github.com/octo/pub/pull/4" },
@@ -1170,6 +1172,7 @@ test("fromRest maps an anonymous REST poll to city data without logins", () => {
   assert.equal(d.name, "octo/pub");
   assert.deepEqual(d.branch, { name: "main", status: "failure", url: "https://github.com/octo/pub/tree/main" }, "the default branch's newest CI run sets the hall");
   assert.deepEqual(d.issues.map(i => [i.id, i.state, i.assignee ?? ""]), [["issue-1", "open", "copilot"], ["issue-3", "closed", ""]], "pull requests leave the issues list");
+  assert.equal(C.normalize(d).byId.get("issue-3").closeReason, "not planned");
   assert.deepEqual(d.pulls.map(p => [p.id, p.state, p.author ?? "", p.closes ?? "", p.review ?? ""]),
     [["pull-4", "open", "mona", "issue-1", "pending"], ["pull-5", "merged", "", "", "approved"], ["pull-6", "draft", "ducky", "", ""]]);
   assert.deepEqual(d.runs.map(r => [r.id, r.status, r.for]), [["run-100", "failure", "branch"]], "each workflow's newest run");

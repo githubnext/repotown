@@ -72,6 +72,7 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       toggle.click(); key("ArrowDown"); document.activeElement.click();
       const selected = menu.hidden && action.textContent === "Close as not planned" && v.model.byId.get("i").state === "open";
       action.click();
+      const description = box.querySelector('.ccity-sr [data-id="i"]').textContent;
       v.editIssue("i");
       const saved = body.value;
       const activity = [...timeline.querySelectorAll("li > span")].map(el => el.textContent);
@@ -82,13 +83,47 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       const unrelated = timeline.textContent;
       v.newIssue();
       const filingUnchanged = timeline.hidden && body.parentElement.hidden && action.parentElement.hidden && !save.hidden;
-      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, unrelated, filingUnchanged };
+      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filingUnchanged };
     } finally { v.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result, { prefilled: "Original description", inline: true, empty: "No activity recorded yet.",
     fits: true, dismissed: true, selected: true, closed: true, reopened: true, saved: "## Steps\n\n- Check the gears",
+    description: "Issue Repair the clock: closed as not planned",
     activity: ["You closed this issue as not planned (description)"],
     unrelated: "No activity recorded yet.", filingUnchanged: true });
+});
+
+cityTest("Close as not planned confirms the reason and sends one live edit", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [];
+    const live = {
+      mode: "write", repo: "example/town", data: { issues: [{ id: "issue-1", number: 1 }] },
+      on() { return () => {}; }, start() {}, stop() {}, confirm() { this.confirmed = true; },
+      async act(action) { sent.push(action); return { changed: true }; }
+    };
+    const v = RepoTown.view(box, null, { live, renderer: "none" });
+    try {
+      v.editIssue("issue-1");
+      const dialog = box.querySelector(".ccity-is"), confirm = box.querySelector(".ccity-real");
+      const close = async () => {
+        dialog.querySelector(".ccity-is-toggle").click();
+        [...dialog.querySelectorAll("[role=menuitemradio]")].find(b => b.textContent === "Close as not planned").click();
+        dialog.querySelector(".ccity-is-state").click();
+        await frames2();
+      };
+      dialog.querySelector(".ccity-is-body").value = "New description";
+      await close();
+      const prompted = !confirm.hidden && confirm.textContent.includes("close #1 as not planned") && !sent.length;
+      confirm.querySelector(".ccity-real-actions button:first-child").click(); await frames2();
+      const cancelled = !dialog.hidden && !sent.length;
+      await close();
+      confirm.querySelector(".ccity-real-yes").click(); await frames2();
+      return { prompted, cancelled, sent, closed: dialog.hidden };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { prompted: true, cancelled: true, closed: true,
+    sent: [{ type: "issue.edit", id: "issue-1", body: "New description", state: "closed", closeReason: "not planned" }] });
 });
 
 cityTest("posting an issue comment preserves unsaved edits and isolates drafts between issues", async ({ evaluate }) => {

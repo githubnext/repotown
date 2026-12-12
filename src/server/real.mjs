@@ -29,14 +29,14 @@ import { cloudTasks } from "./tasks.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { cityReleases, RELEASES_PATH } from "../engine/github.js";
-import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE } from "../engine/issues.js";
+import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
 
 export const CITY_PREFIX = "/.repotown/city/api/";
 export const MODES = Object.freeze(["read", "write"]);
 export const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4, title: 256, body: MAX_BODY, labels: 8, label: 50, source: 64 * 1024, lock: 1024 * 1024, bytes: 160 * 1024 });
-export const ISSUE_FIELDS = "number,title,state,assignees,labels,url,updatedAt,createdAt";
+export const ISSUE_FIELDS = "number,title,state,stateReason,assignees,labels,url,updatedAt,createdAt";
 export const PULL_FIELDS = "number,title,state,isDraft,additions,deletions,statusCheckRollup,reviewDecision,author,url,closingIssuesReferences,headRefName,updatedAt,mergedAt";
 export const RUN_FIELDS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headBranch,event,url,createdAt,updatedAt";
 export const WORKFLOW_FIELDS = "id,name,path,state";
@@ -272,11 +272,12 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
 
   const cityIssues = issues.map(i => {
     const id = `issue-${i.number}`, state = i.state === "CLOSED" ? "closed" : "open";
+    const closeReason = state === "closed" && githubCloseReason(i.stateReason);
     const assignee = who((i.assignees || []).map(a => a.login), me);
     const labels = (i.labels || []).map(l => clip(l.name ?? l, 40)).filter(Boolean).slice(0, 8);
-    timeline.push({ time: i.updatedAt || i.createdAt, text: `Issue #${i.number} ${state === "closed" ? "closed" : i.updatedAt === i.createdAt ? "opened" : "updated"}: ${clip(i.title, 100)}` });
+    timeline.push({ time: i.updatedAt || i.createdAt, text: `Issue #${i.number} ${issueActivity(state, closeReason, i.createdAt, i.updatedAt)}: ${clip(i.title, 100)}` });
     if (state === "open") visit(id, assignee || "ducky", i.updatedAt);
-    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(assignee ? { assignee } : {}), url: i.url };
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.url };
   });
   const cityPulls = pulls.map(p => {
     const id = `pull-${p.number}`;
@@ -713,10 +714,10 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const after = refuse();
     if (after) throw after;
     if (typeof issue?.body !== "string") throw fail(502, `GitHub returned no body for issue #${n}`);
+    const closeReason = githubCloseReason(issue.stateReason);
     const events = [
       { time: issue.createdAt, text: "Issue opened" },
-      { time: issue.closedAt, text: issue.stateReason === "NOT_PLANNED" ? "Issue closed as not planned"
-        : issue.stateReason === "COMPLETED" ? "Issue closed as completed" : "Issue closed" },
+      { time: issue.closedAt, text: closeReason ? `Issue closed as ${closeReason}` : "Issue closed" },
       ...(issue.comments || []).map(c => ({ time: c.createdAt, text: c.body ? `Comment: ${clip(c.body, 180)}` : "Comment added" })),
     ];
     if (issue.updatedAt && !events.some(event => event.time === issue.updatedAt)) events.push({ time: issue.updatedAt, text: "Issue last updated" });
