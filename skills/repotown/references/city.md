@@ -4,7 +4,8 @@
 WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
-constructions, Actions runs are factories, and agentic workflows are farms or agent factories.
+constructions, Actions runs are factories, deployments are stadiums, and
+agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Human and agent hand-offs glide along the roads as packets.
@@ -250,6 +251,8 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
             health }],                    // optional floor quality, 0 to 100
   runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
            workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
+  deployments: [{ id, environment, url,   // published site, not the API or workflow log
+                  status: "queued" | "pending" | "running" | "success" | "failure" | "inactive" | "unknown" }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
              memory,                      // optional stored memory entries, 0 to 8
@@ -275,6 +278,32 @@ the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
+
+#### Deployment stadiums
+
+Each deployment environment gets a stadium. Choose **Deployments** to find
+one, or click a stadium to see its status and follow **View site**. The
+toolbar link and **O** open the same destination. For example:
+
+```js
+deployments: [
+  { id: "docs", environment: "github-pages", status: "success" },
+  { id: "preview", environment: "staging", status: "running", url: "https://staging.example.org/" }
+]
+```
+
+Keep the same `id` across updates to keep the lot. The environment defaults
+to the id and status to `unknown`. GitHub's `in_progress` and `error` states
+appear as `running` and `failure`. An explicit HTTP(S) site URL wins. For
+`github-pages` on GitHub.com, the default is `https://owner.github.io/repo/`
+or `https://owner.github.io/` for the owner's `owner.github.io` repository.
+Without a known site, a linked repository opens its Deployments page instead.
+
+Both the public picker and live mode show the newest deployment per
+environment from the last 30 deployments, up to three environments with
+priority for GitHub Pages. They use the latest status's `environment_url`,
+then the Pages site's `html_url` when available, including custom domains.
+Sites published from a Pages branch can appear even without a recent deployment.
 
 #### Features and floors
 
@@ -413,7 +442,8 @@ That covers `closes`, `for`, `visits`, flow ends, map pins, `select`, `focus`,
 `RepoTown.parseRef(ref)` and `RepoTown.resolveRef(model, ref)` expose
 the parser and resolver.
 
-Every item leads back to GitHub. An item with a `url` opens its own page; the
+Deployments can lead directly to the published site. Other items lead back
+to GitHub. An item with a `url` opens its own page; the
 rest open the closest one: a GitHub search for the title (issues, pull requests
 and features without a `number`), the repository's Actions tab (runs and
 agentic workflows without one) or the repository (people).
@@ -778,7 +808,9 @@ workflow. Clicking the result slot dispatches the run when the workflow has
 the `workflow_dispatch` trigger and the run is not queued or running: the run
 queues, then runs its jobs in `needs` order, step by step, and passes or fails
 (seeded); a failed job skips the jobs that need it. The status shows each
-job's state while it runs and the job that failed after.
+job's state while it runs and the job that failed after. A job containing
+`deploy-pages` creates or updates the GitHub Pages stadium as it runs. A
+skipped job leaves the stadium unchanged. This simulation never publishes a site.
 
 The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
 survives later `update(data)` calls), `dispatchRun(id)` (`false` without
@@ -1017,7 +1049,7 @@ call `attach(world)` and then `active(true)`.
     opened.
   - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
     `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
-    `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
+    `"deployments"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
     lists nothing). `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
   - `glowing()` returns the id of the item whose locator glow is playing
@@ -1255,6 +1287,7 @@ The default legend is:
 | `i` | Issues |
 | `p` | Pull requests |
 | `r` | Actions runs |
+| `s` | Deployment stadiums (an existing `s` pin takes precedence) |
 | `a` | Agentic workflows |
 | `d` | Dependencies |
 | `q` | Work queues (an existing `q` pin takes precedence) |
@@ -1380,7 +1413,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |
@@ -1566,7 +1599,7 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   picker. Restart the server to change hosts. History's `--host URL` overrides
   links only.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
-  polls: issues and pull requests (the newest 50 and 40), Actions runs, workflows
+  polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
   minutes per workflow. It polls only while a browser asked for state in the last four
@@ -1789,7 +1822,8 @@ come from `.lock.yml` workflows. Logins never show: maintainers become Mona,
 everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
-limit of 60 requests an hour per address and one poll makes five, so it
+limit of 60 requests an hour per address and one poll makes six to ten
+depending on the [deployment environments](#deployment-stadiums), so it
 polls every 10 minutes by default (at least every minute). When the limit is
 used up, the picker says when it resets. A repository that does not exist or
 is private shows "Could not open" on the picker.
@@ -1970,5 +2004,5 @@ fails when a required output is missing or stale.
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
-| `picker.js`, `github.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; the deployment's IndexedDB store of saved cities |
+| `picker.js`, `github.js`, `deployments.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; shared deployment and Pages reads; the deployment's IndexedDB store of saved cities |
 | `source.js`, `live-table.js` | For real mode: reading real workflow files into crafting table blocks and writing changed blocks back, keeping the rest as written; the drafts and live table profiles |

@@ -48,6 +48,8 @@ function fakeGh(raw = fixture()) {
     calls.push(args);
     if (args[0] === "api" && args[1] === "rate_limit") return JSON.stringify({ resources: raw.resources });
     const [a, b] = args;
+    if (a === "api" && b.startsWith(`repos/${REPO}/deployments`)) return "[]";
+    if (a === "api" && b === `repos/${REPO}/pages`) throw new Error("HTTP 404");
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
       return JSON.stringify(path in raw.files ? { type: "file", sha: BLOB, content: Buffer.from(raw.files[path]).toString("base64") } : {});
@@ -100,6 +102,27 @@ test("either low API budget throttles polls; exhaustion preserves the snapshot u
   assert.equal(city.state().rateLimits.graphql.low, false);
   t += 1000; await city.poll();
   assert.equal(city.state().updated, new Date(t).toISOString());
+});
+
+test("live deployments link to the environment, not its REST endpoint, and optional reads do not block the city", async () => {
+  const gh = fakeGh();
+  let allowed = true;
+  const run = async args => {
+    if (args[0] === "api" && args[1].startsWith(`repos/${REPO}/deployments`)) {
+      if (!allowed) throw new Error("HTTP 403");
+      if (args[1].startsWith(`repos/${REPO}/deployments/42/statuses?`)) return JSON.stringify([{ state: "success", environment_url: "https://city.example.org/" }]);
+      return JSON.stringify([{ id: 42, environment: "github-pages", url: "https://api.github.com/repos/octo/city/deployments/42" }]);
+    }
+    return gh.run(args);
+  };
+  const city = createRealCity({ repo: REPO, run });
+  await city.poll();
+  assert.equal(city.state().data.deployments[0].url, "https://city.example.org/");
+  allowed = false;
+  await city.poll();
+  assert.equal(city.state().error, "");
+  assert.deepEqual(city.state().data.deployments, []);
+  assert.ok(city.state().data.issues.length);
 });
 
 test("live stars come from the existing repository metadata request", async () => {

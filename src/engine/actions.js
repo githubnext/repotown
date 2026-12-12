@@ -183,7 +183,7 @@ const QUEUED = 1, SETUP = 0.6, STEP = 0.5, FAIL = 0.2;
  * The Actions simulation inside a world's runner. dispatch() queues a run whose workflow has the workflow_dispatch
  * trigger; tick() starts it, runs its jobs in needs: order (jobs without a path between them run in parallel) and
  * finishes it as success, or failure when a job fails (seeded) and skips the jobs that need it.
- * host: { model, time, edit(fn), emit(type, detail), random }.
+ * host: { model, time, edit(fn), deployPages(state, status), emit(type, detail), random }.
  */
 function createActions(host) {
   const rng = host.random || (() => 0.5);
@@ -195,7 +195,7 @@ function createActions(host) {
     return order(spec.jobs, "workflow").map(j => {
       const start = Math.max(0, ...j.needs.map(n => end[n]));
       end[j.id] = start + SETUP + STEP * j.steps.length;
-      return { id: j.id, needs: j.needs, start, end: end[j.id] };
+      return { id: j.id, needs: j.needs, start, end: end[j.id], pages: j.steps.includes("deploy-pages") };
     });
   }
   // The failed job and every job that needs it, directly or not.
@@ -208,10 +208,11 @@ function createActions(host) {
   }
   const phase = (r, t) => (t < r.start + QUEUED ? "queued" : t < r.until ? "running" : r.failed ? "failure" : "success");
   const jobState = (r, j, t) => {
-    const at = t - r.start - QUEUED;
-    if (r.skip.has(j.id)) return at >= r.plan.find(p => p.id === r.failed).end ? "skipped" : "queued";
-    if (at < j.start) return "queued";
-    if (at < j.end) return "running";
+    // Compare in the same time base as r.until so the last job finishes exactly with the run.
+    const start = r.start + QUEUED;
+    if (r.skip.has(j.id)) return t >= start + r.plan.find(p => p.id === r.failed).end ? "skipped" : "queued";
+    if (t < start + j.start) return "queued";
+    if (t < start + j.end) return "running";
     return j.id === r.failed ? "failure" : "success";
   };
 
@@ -253,7 +254,8 @@ function createActions(host) {
     if (!status(run.id).dispatchable) return false;
     const plan = schedule(run.workflow), failed = rng() < FAIL ? plan[Math.floor(rng() * plan.length)].id : null, skip = skipped(plan, failed);
     const last = Math.max(...plan.filter(j => !skip.has(j.id)).map(j => j.end));
-    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, phase: "queued", done: false };
+    const pages = plan.find(j => j.pages && !skip.has(j.id));
+    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, pageState: "queued", phase: "queued", done: false };
     runs.set(run.id, r);
     host.edit(state => {
       const o = state.runs.find(x => x.id === run.id);
@@ -270,16 +272,19 @@ function createActions(host) {
       if (e?.kind !== "run") { runs.delete(id); overrides.delete(id); continue; }
       if (r.done) continue;
       const next = phase(r, t);
-      if (next === r.phase) continue;
+      const pageState = r.pages ? jobState(r, r.pages, t) : "queued";
+      const phaseChanged = next !== r.phase;
+      if (!phaseChanged && pageState === r.pageState) continue;
       r.phase = next;
       const finished = next === "success" || next === "failure";
       if (finished) r.done = true;
       host.edit(state => {
         const o = state.runs.find(x => x.id === id);
         if (o) o.status = next;
+        if (pageState !== r.pageState) { host.deployPages(state, pageState); r.pageState = pageState; }
         if (finished) state.events.push({ time: "", text: `${e.label}: ${next === "success" ? "passed" : `failed in ${r.failed}`}`.slice(0, 140) });
       });
-      host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });
+      if (phaseChanged) host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });
     }
     for (const id of overrides.keys()) if (host.model.byId.get(id)?.kind !== "run") overrides.delete(id);
   }
