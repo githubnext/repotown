@@ -267,9 +267,10 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 }
 ```
 
-The **Star** button abbreviates large counts (for example, `5.8k`). Hover for
-the exact count. The HUD shows `0` for zero stars and hides the button when
-the count is unknown. In a simulation, click **Star** to add a star for this
+The **Stars** button shows the count before its label, like the other HUD
+counters. Hover over an abbreviated count (for example, `5.8k`) for the exact
+number. The HUD shows `0` for zero stars and hides the button when
+the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
@@ -1566,7 +1567,7 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 
 With `--city-write`, and only then:
 
-- **Star** and **Starred** add or remove the signed-in `gh` account's star
+- **Stars** and **Starred** add or remove the signed-in `gh` account's star
   on GitHub. The button uses that account's star status from the repository
   query, separate from the shared count.
 - `I` opens the permit to file an issue in the issues district. Clicking an

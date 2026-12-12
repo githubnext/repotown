@@ -1003,20 +1003,21 @@ function view(container, input, options = {}) {
     stats.replaceChildren(...items);
     if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
   }
-  const starButton = h("button", { class: "ccity-stars", type: "button" });
+  const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false;
   function refreshStars() {
     if (model.stars == null) return;
     const starred = live ? live.starred : simulatedStar === model.name;
     const count = model.stars + (!live && starred ? 1 : 0);
-    const total = `${count.toLocaleString()} ${count === 1 ? "star" : "stars"}`;
+    const label = count === 1 ? "Star" : "Stars";
+    const total = `${count.toLocaleString()} ${label.toLowerCase()}`;
     const action = starred ? "Unstar" : "Star";
     starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || world.live);
     starButton.setAttribute("aria-pressed", String(!!starred));
     starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
     starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
     starButton.setAttribute("aria-label", starButton.title);
-    starButton.replaceChildren(octicon("star-fill", "currentColor"), starred ? "Starred " : "Star ", h("span", {}, STAR_COUNT.format(count).replace("K", "k")));
+    starButton.replaceChildren(octicon("star-fill", "currentColor"), h("b", {}, STAR_COUNT.format(count).replace("K", "k")), starred ? " Starred" : ` ${label}`);
   }
   on(starButton, "click", async () => {
     if (starring || starButton.disabled || model.stars == null) return;
