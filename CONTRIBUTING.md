@@ -21,6 +21,9 @@ engine edits. `node scripts/build.mjs --check` checks the local output.
 
 For a focused check use `node --test test/net.test.mjs`. Run the opt-in
 1/8/32-repository replication benchmark with `node --test test/bench.mjs`.
+City CI runs lint and type checking alongside four test shards. Reproduce
+one shard with `NODE_OPTIONS=--test-shard=1/4 npm test` (replace `1` with
+the shard number). Node splits by file; `npm test` alone runs all tests.
 Browser tests use the local Chrome DevTools pipe, skip if no browser is found
 and accept `CHROME_PATH`. Run `node serve.mjs --port 0` for manual play.
 Use `?config=%7B%7D` to compare traces before and after a player action.
