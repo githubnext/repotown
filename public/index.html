@@ -8,6 +8,8 @@
 <style>
   body { margin:0; background:var(--ui-bg,#0d1117); color:var(--ui-hi,#f0f6fc); font:14px system-ui,sans-serif }
   main { position:fixed; inset:0 }
+  /* The camera fits the map before onReady moves the status line into the footer. */
+  main .ccity > .ccity-info { position:absolute }
   main footer { position:absolute; bottom:0; width:100%; display:flex; align-items:center; background:var(--_cc-panel); border-top:1px solid var(--_cc-line); pointer-events:none }
   main .ccity-info { flex:1; min-height:0; border:0 }
   main footer a { padding:8px 12px; color:var(--_cc-muted); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; text-decoration:none; pointer-events:auto }
