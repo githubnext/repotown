@@ -16,6 +16,10 @@ Set `upstream` (`owner/name`) or `upstreamOwnerId` (numeric GitHub owner
 ID) to display the dependency owner's avatar. Keep `repo` for the repository
 where Dependabot reported the alert.
 
+`--copilot-sdk` enables the optional [Clover console](skills/repotown/references/city.md#clover-console)
+on the local preview. Press **T** for chat or **/** for skills. Existing
+starts without the flag need no new dependencies or account.
+
 ## v0.0.2
 
 ### Native JavaScript modules and built-in games

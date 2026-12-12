@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
@@ -8,6 +11,201 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
+  assert.ok(await evaluate(`(async () => {
+    const button = document.querySelector('button[aria-label="Chat with Clover"]');
+    const avatar = button.querySelector("img");
+    await avatar.decode();
+    const box = button.getBoundingClientRect(), footer = button.closest("footer").getBoundingClientRect();
+    return avatar.src.endsWith("/avatars/clover.jpg") && button.textContent === "/" &&
+      box.top > footer.top + 1 && box.bottom < footer.bottom;
+  })()`));
+  const key = async (key, code, windowsVirtualKeyCode, text = "") => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
+  };
+  const command = async text => {
+    await key("/", "Slash", 191, "/");
+    await send("Input.insertText", { text });
+    await key("Enter", "Enter", 13, "\r");
+    return evaluate(`document.querySelector(".clover-log").lastElementChild.textContent`);
+  };
+  await evaluate(`{
+    const request = window.fetch;
+    window.cloverRequests = [];
+    window.fetch = async (url, options) => {
+      if (url === "/.repotown/clover") {
+        window.cloverRequests.push(JSON.parse(options.body).prompt);
+        await new Promise(resolve => { window.releaseClover = resolve; });
+      }
+      return request(url, options);
+    };
+  }`);
+  assert.match(await command("help   "), /<Clover> .*octo\/demo.*\n.*Tab.*Enter/);
+  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/research \/review \/plan\nAdditional local skills: \/triage/);
+  assert.deepEqual(await evaluate("window.cloverRequests"), []);
+  await key("/", "Slash", 191, "/");
+  assert.equal(await evaluate("document.activeElement.value"), "/");
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
+    ["/help", "/controls", "/skills", "/research", "/review", "/plan", "/triage"]);
+  await send("Input.insertText", { text: "tr" });
+  await key("Tab", "Tab", 9);
+  assert.equal(await evaluate("document.activeElement.value"), "/triage ");
+  await key("p", "KeyP", 80, "p");
+  await key("Enter", "Enter", 13, "\r");
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl") && town.viewer.isPaused()`));
+  assert.match(await command("controls"), /Page Up\/Down: scroll/);
+  assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
+  await evaluate("window.releaseClover()");
+  const answer = await evaluate(`(async () => {
+    const log = document.querySelector(".clover-log");
+    for (let i=0; i<60 && !log.textContent.includes("Reply:"); i++) await frames2();
+    return [log.textContent, log.querySelector("b") === null, log.querySelector("a")?.href];
+  })()`);
+  assert.match(answer[0], /Reply: <b>\/triage p<\/b> deployment/);
+  assert.deepEqual(answer.slice(1), [true, "https://github.com/octo/demo/issues/1"]);
+  await key("t", "KeyT", 84, "t");
+  assert.equal(await evaluate("document.activeElement.value"), "");
+  await send("Input.insertText", { text: "draft" });
+  await key("ArrowUp", "ArrowUp", 38);
+  assert.equal(await evaluate("document.activeElement.value"), "/controls");
+  await key("ArrowUp", "ArrowUp", 38);
+  assert.equal(await evaluate("document.activeElement.value"), "/triage p");
+  await key("ArrowDown", "ArrowDown", 40);
+  await key("ArrowDown", "ArrowDown", 40);
+  assert.equal(await evaluate("document.activeElement.value"), "draft");
+  await key("Escape", "Escape", 27);
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl") && document.querySelector(".clover-console form").hidden`));
+  await command("help with failing checks");
+  assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p", "/help with failing checks"]);
+  await evaluate("window.releaseClover()");
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-console-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const skill = join(cwd, ".repotown", "skills", "triage");
+  await mkdir(skill, { recursive: true });
+  await writeFile(join(skill, "SKILL.md"), "---\nname: triage\ndescription: Find bugs\n---\nFind open bugs.");
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+    async send(prompt, town) { return { answer: `Reply: <b>${prompt}</b> ${town.items.find(e => e.kind === "deployment").kind} https://github.com/octo/demo/issues/1` }; },
+    async close() {},
+  }) };
+});
+
+const repo = "https://github.com/octo/demo";
+function cloverReply(answer) {
+  return async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { answer }; }, async close() {} }) });
+}
+const issueTitle = "Show deployment status on the stadium and open details on click";
+const citations = `[A game to play GitHub](${repo}) ([PR #41](${repo}/pull/41), [#36](${repo}/pull/36)).\n` +
+  `[${issueTitle}](${repo}/issues/112#issuecomment-1) and [<b>play</b>](https://octo.github.io/demo/). ` +
+  `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`;
+cityTest("Clover shortens GitHub citations without hiding item IDs or interpreting HTML", async ({ send, evaluate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
+  const reply = await evaluate(`(async () => {
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "Recent work?";
+    document.querySelector(".clover-console form").requestSubmit();
+    const log = document.querySelector(".clover-log");
+    for (let i=0; i<60 && !log.querySelector("a"); i++) await frames2();
+    document.querySelector(".clover-toggle").click();
+    const row = log.lastElementChild;
+    const links = [...row.querySelectorAll("a")];
+    const title = links[3].querySelector("span"), id = links[3].querySelector("strong");
+    return {
+      text: row.textContent, urls: links.map(a => a.href), fullTitle: links[3].title,
+      clipped: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === "ellipsis",
+      visible: id.textContent.trim() === "#112" && id.getBoundingClientRect().right <= log.getBoundingClientRect().right,
+      safe: !row.querySelector("b") && links.every(a => a.target === "_blank" && a.rel === "noopener noreferrer"),
+    };
+  })()`);
+  assert.deepEqual(reply, {
+    text: `<Clover> A game to play GitHub (PR #41, #36).\n${issueTitle} #112 and <b>play</b>. ` +
+      `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`,
+    urls: [repo, `${repo}/pull/41`, `${repo}/pull/36`, `${repo}/issues/112#issuecomment-1`, "https://octo.github.io/demo/", `${repo}/issues/1`],
+    fullTitle: issueTitle, clipped: true, visible: true, safe: true,
+  });
+}, cloverReply(citations));
+
+cityTest("Clover renders flat lists and named Octicons only in replies", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "- :smile: Any updates?";
+    document.querySelector(".clover-console form").requestSubmit();
+    const log = document.querySelector(".clover-log");
+    for (let i=0; i<60 && !log.querySelector("ol"); i++) await frames2();
+    const reply = log.lastElementChild, prompt = reply.previousElementSibling;
+    return {
+      prompt: prompt.textContent,
+      bullets: [...reply.querySelectorAll("ul > li")].map(li => li.textContent.trim()),
+      steps: [...reply.querySelectorAll("ol > li")].map(li => li.textContent.trim()),
+      start: reply.querySelector("ol").start,
+      icons: [...reply.querySelectorAll("svg[role=img]:has(path)")].map(icon => icon.getAttribute("aria-label")),
+      urls: [...reply.querySelectorAll("li a")].map(a => a.href),
+      trailing: reply.lastChild.textContent,
+    };
+  })()`);
+  assert.deepEqual(result, {
+    prompt: "<You> - :smile: Any updates?",
+    bullets: ["Review #41", ":unknown: :constructor: **literal**"],
+    steps: ["Check the build", `Read ${repo}/issues/2.`], start: 3,
+    icons: ["smile", "git pull request", "check circle"],
+    urls: [`${repo}/pull/41`, `${repo}/issues/2`], trailing: "Done.",
+  });
+}, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
+  `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
+
+const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
+cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+  const sizes = await evaluate(`(async () => {
+    const chat = document.querySelector(".clover-console"), log = chat.querySelector("[role=log]");
+    const toggle = document.querySelector(".clover-toggle"), form = chat.querySelector("form");
+    toggle.click();
+    const compact = chat.clientHeight < innerHeight / 2;
+    form.querySelector("input").value = "Suggest a task";
+    form.requestSubmit();
+    const card = chat.querySelector(".clover-plan");
+    for (let i=0; i<60 && card.hidden; i++) await frames2();
+    const transient = log.clientHeight <= innerHeight * 0.3;
+    toggle.click();
+    const fits = () => log.getBoundingClientRect().top === 8 && form.getBoundingClientRect().bottom === innerHeight - 8 &&
+      log.scrollHeight > log.clientHeight && chat.scrollHeight <= chat.clientHeight + 1;
+    const withPlan = fits() && !card.hidden;
+    const before = log.clientHeight;
+    card.querySelector("button:last-child").click();
+    return { compact, transient, withPlan, withoutPlan: fits() && log.clientHeight > before };
+  })()`);
+  assert.deepEqual(sizes, { compact: true, transient: true, withPlan: true, withoutPlan: true });
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send() { return { answer: "Station update.\n".repeat(60), plan }; }, async close() {},
+}) }));
+
+cityTest("Clover proposes a plan without placing a lab until the player accepts", async ({ send, evaluate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+  const suggest = () => evaluate(`(async () => {
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "Suggest a task";
+    document.querySelector(".clover-console form").requestSubmit();
+    const card = document.querySelector(".clover-plan");
+    for (let i=0; i<60 && card.hidden; i++) await frames2();
+    return [card.querySelector(".clover-steps").textContent, !card.querySelector("b"),
+      card.scrollWidth <= card.clientWidth, !town.viewer.model.entities.some(e => e.lab)];
+  })()`);
+  assert.deepEqual(await suggest(), [plan, true, true, true]);
+  await evaluate(`document.querySelector(".clover-actions button:last-child").click()`);
+  assert.deepEqual(await suggest(), [plan, true, true, true]);
+  const button = await evaluate(`(() => {
+    const b = document.querySelector(".clover-actions button"), r = b.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, labs = v.model.entities.filter(e => e.lab), lab = labs[0];
+    return [labs.length, lab?.sessionPrompt, lab?.state, v.layout.lots.has(lab?.id), v.glowing() === lab?.id,
+      document.querySelector(".clover-plan").hidden];
+  })()`), [1, plan, "running", true, true, true]);
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
+
 cityTest("Level 1 counts a successful issue filing and remembers it in a fresh town", async ({ evaluate, navigate }) => {
   const goal = `document.querySelector(".ccity-bar .level")`;
   assert.equal(await evaluate(`${goal}.textContent`), "Create an issue · 0/1");
@@ -40,6 +238,27 @@ cityTest("Level 1 counts a successful issue filing and remembers it in a fresh t
   assert.equal(await evaluate(`${goal}.textContent`), "Level 1 complete · 1/1");
   assert.equal(await evaluate(`${goal}.click(); document.querySelector('#menu[open] #levels [aria-current] small').textContent`), "Complete · 1/1");
   assert.equal(await evaluate(`town.viewer.model.entities.some(e => e.label === "Fix the station clock")`), false);
+});
+
+cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
+  const state = `(() => {
+    const d = document.querySelector("#settings"), s = town.viewer.sound;
+    return { open: d.open, toggle: d.querySelector("#sound-toggle").getAttribute("aria-pressed"),
+      music: d.querySelector("[name=music]").closest("label").querySelector("output").textContent,
+      effects: d.querySelector("[name=effects]").closest("label").querySelector("output").textContent,
+      lit: d.querySelector("[name=music]").closest("label").querySelectorAll(".on").length,
+      button: document.querySelector("[aria-label^='Sound']").getAttribute("aria-pressed"), muted: s.muted, volume: s.volume };
+  })()`;
+  await evaluate(`town.viewer.setSound(false); const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "100%", effects: "100%", lit: 10, button: "false", muted: true, volume: { music: 1, effects: 1 } });
+  await evaluate(`(() => { const i = document.querySelector("[name=music]"); i.value = 30; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "true", music: "30%", effects: "100%", lit: 3, button: "true", muted: false, volume: { music: 0.3, effects: 1 } }, "raising a level turns sound on");
+  await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
+  assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
+  await navigate();
+  await evaluate(`const m = document.querySelector("#menu"); if (!m.open) m.showModal(); document.querySelector("#open-settings").click()`);
+  assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
+  assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
 });
 
 cityTest("HUD labels keep their content width on compact screens", async ({ send, evaluate }) => {
@@ -218,7 +437,8 @@ test("standalone City traces the configured game and reports invalid games", {
 test("two browsers play one shared city without a room", {
   skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
 }, async t => {
-  const { server, play, multiplayer } = await startPreview({ port: 0, multiplayer: { host: "127.0.0.1", port: 0 } });
+  const { server, play, multiplayer } = await startPreview({ port: 0, copilotSdk: true, env: { REPO: "octo/demo" },
+    multiplayer: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   const browser = launch(chrome, []);
   t.after(() => browser.close());
@@ -250,6 +470,11 @@ test("two browsers play one shared city without a room", {
   const joined = { hash: "", stored: true, nav: true, name: "repotown/shared" };
   assert.deepEqual(await a(ready), joined);
   assert.deepEqual(await b(ready), joined);
+  assert.ok(await a(`(async () => {
+    for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
+    return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
+  })()`));
+  assert.ok(await b(`!document.querySelector(".clover-toggle") && !sessionStorage.getItem("repotown-clover")`));
   await a(`(() => {
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });

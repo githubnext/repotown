@@ -5,7 +5,7 @@ import C from "../public/engine/city.js";
 // A WebAudio stand-in that counts the nodes a player creates.
 function mockAudio() {
   const made = [];
-  const param = () => ({ value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const param = () => ({ value: 1, setValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime() {}, linearRampToValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
   const node = (kind, params) => {
     const n = { kind, connect() {}, disconnect() {}, start() {}, stop() {} };
     for (const p of params) n[p] = param();
@@ -127,4 +127,30 @@ test("createSound stays silent until unmuted, then plays music and rate-limited 
   assert.equal(C.createSound(true, { audio: () => ctx, timer: clock, storage }).muted, false, "the preference persists");
   player.destroy();
   assert.equal(ctx.closed, true);
+});
+
+test("createSound sets separate music and effects levels, remembers them and silences a level at 0", () => {
+  const { ctx, made } = mockAudio(), clock = timer(), store = new Map();
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const world = C.createWorld({ name: "octo/levels", issues: [{ id: "i1" }] });
+  const player = C.createSound(true, { audio: () => ctx, timer: clock, storage }).attach(world).active(true);
+  assert.deepEqual(player.volume, { music: 1, effects: 1 });
+  player.setVolume({ music: 0.3 }).mute(false);
+  const [, cues, music] = made.filter(n => n.kind === "gain");
+  assert.equal(music.gain.value, 0.3, "the music bus plays at the music level");
+  assert.equal(cues.gain.value, 1);
+  player.setVolume({ effects: 0.6 });
+  assert.equal(cues.gain.value, 0.6, "the effects level glides the cue bus");
+  assert.deepEqual(JSON.parse(store.get("repotown-city-volume")), { music: 0.3, effects: 0.6 });
+
+  player.setVolume({ music: 0 });
+  assert.equal(player.playing, false, "music at 0 stops scheduling");
+  assert.equal(player.ui("select"), true, "cues still play");
+  player.setVolume({ effects: 0, music: 2 });
+  assert.equal(player.ui("select"), false, "effects at 0 are silent");
+  assert.equal(player.playing, true, "levels clamp to 1 and music resumes");
+  assert.deepEqual(C.createSound(true, { audio: () => ctx, timer: clock, storage }).volume, { music: 1, effects: 0 }, "levels persist");
+  store.set("repotown-city-volume", "not json");
+  assert.deepEqual(C.createSound(true, { audio: () => ctx, timer: clock, storage }).volume, { music: 1, effects: 1 }, "bad stored levels fall back");
+  player.destroy();
 });

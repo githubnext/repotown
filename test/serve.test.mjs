@@ -24,17 +24,22 @@ test("model discovery deduplicates local inventory and aliases, caches calls and
   assert.deepEqual(calls, Array(2).fill(["aw", "models", "--json", "--refresh-observed=false"]));
 });
 
-test("model discovery is advertised only on the local preview and refuses cross-origin requests", async t => {
-  const { url } = await preview(t, { cwd: tmpdir() });
-  assert.match(await (await fetch(url)).text(), /<meta name="repotown-models" content="\/.repotown\/models">/);
+test("model discovery requires the local model key and a direct same-origin request", async t => {
+  const { url, modelsUrl } = await preview(t, { cwd: tmpdir(), env: { PATH: "" } });
+  const key = new URLSearchParams(new URL(modelsUrl).hash.slice(1)).get("models");
+  const html = await (await fetch(url)).text();
+  assert.ok(key && !html.includes(key));
+  assert.match(html, /<meta name="repotown-models" content="\/.repotown\/models">/);
+  const authorization = `Bearer ${key}`;
+  assert.equal((await get(url, "/.repotown/models")).status, 401);
+  assert.equal((await get(url, "/.repotown/models", { headers: { authorization, forwarded: "for=127.0.0.1" } })).status, 403);
   assert.equal((await get(url, "/.repotown/models", { method: "POST" })).status, 405);
   assert.equal((await get(url, "/.repotown/models", { headers: { origin: "https://evil.example" } })).status, 403);
   assert.equal((await get(url, "/.repotown/models", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   const room = await preview(t, { cwd: tmpdir(), room: { host: "127.0.0.1", port: 0 } });
   assert.doesNotMatch(await (await fetch(room.url)).text(), /repotown-models/);
   assert.equal((await fetch(new URL("/.repotown/models", room.url))).status, 404);
-  const missing = await preview(t, { cwd: tmpdir(), env: { PATH: "" } });
-  const response = await fetch(new URL("/.repotown/models", missing.url));
+  const response = await fetch(new URL("/.repotown/models", url), { headers: { authorization } });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /use a router block/);
 });
@@ -115,25 +120,49 @@ test("cloud tasks are an explicit presenter capability, never a participant or o
   const state = await (await fetch(`${base}state`, { headers })).json();
   assert.deepEqual(state.tasks, []);
   assert.equal(state.mode, "read");
-  const post = { method: "POST", headers, body: "{}" };
+  const post = { method: "POST", headers: { ...headers, origin: base.origin }, body: "{}" };
   assert.equal((await fetch(`${base}action`, post)).status, 403);
-  assert.equal((await fetch(`${base}task`, { ...post, headers: { ...headers, authorization: "Bearer participant" } })).status, 401);
+  assert.equal((await fetch(`${base}task`, { ...post, headers: { ...post.headers, authorization: "Bearer participant" } })).status, 401);
+  assert.equal((await fetch(`${base}task`, { ...post, headers: { ...post.headers, "x-real-ip": "127.0.0.1" } })).status, 403);
   assert.equal((await fetch(`${base}task`, { ...post, headers: { ...headers, origin: "https://example.com" } })).status, 403);
 });
 
 test("the for-real city API rides the loopback preview behind the token in the printed URL", async t => {
   const cwd = tmpdir();
+  let time = 0, calls = 0;
   const run = async args => {
+    calls++;
     if (args[0] === "api") return "octocat";
     if (args[0] === "repo") return JSON.stringify({ nameWithOwner: "octo/city", url: "https://github.com/octo/city", defaultBranchRef: { name: "main" } });
     return "[]";
   };
   await assert.rejects(startPreview({ cwd, port: 0, room: {}, city: { mode: "read", repo: "octo/city", run } }), /single player only/);
-  const { url, city, cityUrl } = await preview(t, { cwd, city: { mode: "read", repo: "octo/city", interval: 60000, run } });
-  assert.equal(cityUrl, `${url}#city=${city.token}`);
+  const { url, city, cityUrl } = await preview(t, { cwd, copilotSdk: true, env: { PATH: "" },
+    city: { mode: "read", repo: "octo/city", interval: 60000, run, now: () => time } });
+  const keys = new URLSearchParams(new URL(cityUrl).hash.slice(1));
+  assert.equal(keys.get("city"), city.token);
+  assert.ok(keys.get("models") && keys.get("clover"));
+  const auth = { authorization: `Bearer ${city.token}` };
+  for (const name of ["clover", "models"]) {
+    assert.equal((await get(url, `/.repotown/${name}`, { headers: auth })).status, 401);
+    assert.equal((await get(url, "/.repotown/city/api/state", { headers: { authorization: `Bearer ${keys.get(name)}` } })).status, 401);
+  }
   assert.equal((await get(url, "/.repotown/city/api/state")).status, 401);
-  const res = await get(url, "/.repotown/city/api/state", { headers: { Authorization: `Bearer ${city.token}` } });
+  for (const path of ["state", "issue?id=issue-1", "workflow?id=agent-1"]) {
+    for (const headers of [{ origin: "https://example.org" }, { "x-forwarded-for": "127.0.0.1" }, { "sec-fetch-site": "cross-site" }])
+      assert.equal((await get(url, `/.repotown/city/api/${path}`, { headers: { ...auth, ...headers } })).status, 403);
+  }
+  assert.equal(calls, 0, "startup and refused requests must not start polling");
+  const res = await get(url, "/.repotown/city/api/state", { headers: auth });
   assert.equal(res.status, 200);
   assert.equal(JSON.parse(res.body).data.name, "octo/city");
+  const first = calls;
+  assert.ok(first > 0);
+  await get(url, "/.repotown/city/api/state", { headers: auth });
+  time += 60000;
+  assert.equal((await get(url, "/.repotown/city/api/state")).status, 401);
+  assert.equal(calls, first);
+  await get(url, "/.repotown/city/api/state", { headers: auth });
+  assert.ok(calls > first, "an authorized state request refreshes an expired snapshot");
   assert.equal((await get(url, "/.repotown/city/api/state", { headers: { Host: "evil.example", Authorization: `Bearer ${city.token}` } })).status, 403);
 });

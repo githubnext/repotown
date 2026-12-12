@@ -2,7 +2,7 @@
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
-import { OCTICONS } from "./octicons.js";
+import { OCTICONS, octiconSvg } from "./octicons.js";
 import { summarize } from "./model.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
@@ -31,6 +31,7 @@ import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js
 // Where a synthetic city's items would live if they were real.
 const GITHUB = "https://github.com";
 const STAR_COUNT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const RELEASE_BOAT_HEIGHT = 0.8, RELEASE_BOAT_RX = 0.68, RELEASE_BOAT_RZ = 0.31;
 
 const root = globalThis;
 
@@ -81,11 +82,9 @@ function view(container, input, options = {}) {
   const SVG = "http://www.w3.org/2000/svg";
   // Inline Octicons and engine marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
-    const svg = doc.createElementNS(SVG, "svg");
-    for (const [k, v] of [["class", "ccity-oct"], ["viewBox", "0 0 24 24"], ["width", "14"], ["height", "14"], ["fill", color], ["aria-hidden", "true"], ["focusable", "false"]]) svg.setAttribute(k, v);
     const mark = icons[name];
+    const svg = octiconSvg(doc, mark ?? OCTICONS[name], color);
     if (mark) svg.setAttribute("fill-rule", "evenodd");
-    for (const d of mark ?? OCTICONS[name]) { const path = doc.createElementNS(SVG, "path"); path.setAttribute("d", d); svg.appendChild(path); }
     return svg;
   };
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
@@ -101,8 +100,9 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
-    models: doc.querySelector('meta[name="repotown-models"]') ? async () => {
-      const res = await win.fetch("/.repotown/models", { credentials: "same-origin", cache: "no-store" });
+    models: options.modelsKey ? async () => {
+      const res = await win.fetch("/.repotown/models", { mode: "same-origin", redirect: "error", cache: "no-store",
+        headers: { Authorization: `Bearer ${options.modelsKey}` } });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || `Model discovery failed: HTTP ${res.status}`);
       if (!Array.isArray(body.models) || !body.models.every(m => typeof m === "string")) throw new Error("The server sent an invalid model list");
@@ -265,10 +265,8 @@ function view(container, input, options = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }) : null;
-  const simChat = simulateTasks ? simulatedTaskDialog({
-    h, octicon, world, sync,
-    selected(id) { sync(); select(id, true); sound?.ui("build", { id }); },
-  }) : null;
+  function sessionStarted(id) { sync(); select(id, true); sound?.ui("build", { id }); }
+  const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted }) : null;
   const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
@@ -302,7 +300,7 @@ function view(container, input, options = {}) {
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
-  let selected = null, hovered = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
+  let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -922,10 +920,15 @@ function view(container, input, options = {}) {
       }
       if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34, fg); }
     }
+    // The dock and the moving boat share an id, so check the pointer against the boat itself.
+    if (overReleaseBoat(b, hoverPoint)) {
+      const e = entityOf(boat.id), top = project(b, boat.x, RELEASE_BOAT_HEIGHT, boat.z);
+      tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+    }
     const tagged = chat ? new Set([...live.tasks.map(t => t.id), hovered, selected]) : [hovered, selected];
     for (const id of tagged) {
       const e = id && model.byId.get(id);
-      if (!e || e.kind === "hall") continue;
+      if (!e || e.kind === "hall" || e.kind === "release") continue;
       if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - 10, hex(T.accent)); } continue; }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
@@ -953,8 +956,13 @@ function view(container, input, options = {}) {
     }
     return poly.length > 2;
   }
-  function pick(x, y) {
-    const b = basis();
+  function hitSpan(b, x, y, lot, [y0, y1], rx, rz) {
+    const corners = [];
+    for (const cx of [lot.x - rx, lot.x + rx]) for (const cz of [lot.z - rz, lot.z + rz]) for (const cy of [y0, y1]) corners.push(project(b, cx, cy, cz));
+    return inside(hull(corners), x, y);
+  }
+  const overReleaseBoat = (b, p) => !!(boat && p && hitSpan(b, p.x, p.y, boat, [0, RELEASE_BOAT_HEIGHT], RELEASE_BOAT_RX, RELEASE_BOAT_RZ));
+  function pick(x, y, b = basis()) {
     for (const { e, p, r, alpha } of boatMarkers) {
       if (alpha && model.byId.has(e.id) && Math.hypot(p.x - x, p.y - y) <= r) return e.id;
     }
@@ -966,16 +974,12 @@ function view(container, input, options = {}) {
     let best = null, depth = Infinity;
     function consider(lot, spans, rx, rz) {
       // A feature's floors share its lot: each is picked by its own storey.
-      const hit = spans.find(([y0, y1]) => {
-        const corners = [];
-        for (const cx of [lot.x - rx, lot.x + rx]) for (const cz of [lot.z - rz, lot.z + rz]) for (const cy of [y0, y1]) corners.push(project(b, cx, cy, cz));
-        return inside(hull(corners), x, y);
-      });
+      const hit = spans.find(span => hitSpan(b, x, y, lot, span, rx, rz));
       if (!hit) return;
       const d = project(b, lot.x, (hit[0] + hit[1]) / 2, lot.z).depth;
       if (d < depth) { depth = d; best = lot.id; }
     }
-    if (boat && model.byId.has(boat.id)) consider(boat, [[0, 0.8]], 0.68, 0.31);
+    if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
       const spans = spansOf(e);
       if (e.kind === "agent") spans[0][1] += 0.35;
@@ -1501,16 +1505,19 @@ function view(container, input, options = {}) {
   on(canvas, "pointermove", e => {
     const p = position(e);
     if (!pointers.has(e.pointerId)) {
-      const id = pick(p.x, p.y);
-      if (e.pointerType !== "touch") { showTooltip(id, { x: e.clientX, y: e.clientY }); coverOn(id); }
-      if (hovered !== id) { hovered = id; schedule(); }
+      const b = basis(), id = pick(p.x, p.y, b), nextHoverPoint = e.pointerType === "touch" ? null : p;
+      if (nextHoverPoint) { showTooltip(id, { x: e.clientX, y: e.clientY }); coverOn(id); }
+      if (hovered !== id || overReleaseBoat(b, hoverPoint) !== overReleaseBoat(b, nextHoverPoint)) {
+        hovered = id; schedule();
+      }
+      hoverPoint = nextHoverPoint;
       hoverOn(id ? null : freeLot(p.x, p.y));
       return;
     }
     pointers.set(e.pointerId, p);
     const ps = [...pointers.values()], center = ps.length > 1 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 } : p;
     if (!moved && Math.hypot(center.x - gesture.center.x, center.y - gesture.center.y) < 4 && ps.length < 2) return;
-    moved = true; hideTooltip(); canvas.classList.add("ccity-drag");
+    moved = true; hoverPoint = null; hideTooltip(); canvas.classList.add("ccity-drag");
     Object.assign(camera, gesture.camera); motion = null;
     if (ps.length > 1 && gesture.distance > 0) zoom(Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) / gesture.distance, gesture.center.x, gesture.center.y);
     pan(center.x - gesture.center.x, center.y - gesture.center.y);
@@ -1545,7 +1552,11 @@ function view(container, input, options = {}) {
     if (item) showDetails(item);
   });
   on(cover, "auxclick", e => { if (moved || e.button !== 1) e.preventDefault(); });
-  on(canvas, "pointerleave", e => { if (e.pointerType !== "touch") { hideTooltip(); coverOn(null); } if (hovered) { hovered = null; schedule(); } hoverOn(null); });
+  on(canvas, "pointerleave", e => {
+    if (e.pointerType !== "touch") { hideTooltip(); coverOn(null); }
+    if (hovered || hoverPoint) { hovered = hoverPoint = null; schedule(); }
+    hoverOn(null);
+  });
   on(canvas, "dblclick", e => { const p = position(e); zoom(1.6, p.x, p.y); });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
   const button = (content, hint, action) => { const b = h("button", { type: "button", title: hint, "aria-label": hint }, content); on(b, "click", action); bar.appendChild(b); return b; };
@@ -2074,6 +2085,13 @@ function view(container, input, options = {}) {
     lotAt: (x, y) => freeLot(x, y),
     /** Opens the build menu on a free lot (default: the one nearest the centre of the view); returns whether it opened. */
     buildMenu: lot => openBuild(lot === undefined ? nearestLot() : lot && lotAt(plan, lot.x, lot.z)),
+    /** Place a simulated lab near the camera, or let the presenter review a cloud task before submitting. */
+    createSession: simChat || chat ? prompt => {
+      const lot = nearestLot();
+      if (!lot) fail("No empty lot available.");
+      if (chat) chat.open(lot, null, null, prompt);
+      else sessionStarted(world.startSession(prompt, lot));
+    } : null,
     /**
      * Opens the picker for a vital sign ("issues", "pulls", "merged", "features", "blocked", "running", "failing",
      * "deployments", "releases", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
