@@ -618,7 +618,7 @@ function createRunner(host) {
     host.emit("pull:repaired", { id: pull.id, health, by });
     return true;
   }
-  /** A developer updates an outdated or alerting dependency to its latest release: its tower is repaired and its sparks stop. */
+  /** A developer updates an outdated or alerting dependency to its latest release. */
   function upgrade(id, by = "") {
     const dep = host.model.byId.get(String(id));
     if (dep?.kind !== "dependency") fail(`upgrade: unknown dependency ${id}`);

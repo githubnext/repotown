@@ -8,6 +8,7 @@ import { defineMap, DEFAULT_MAP } from "./map.js";
 import { resolveRef } from "./refs.js";
 
 const PITCH = 3;
+const BERTH = 1.7;
 const roadAt = k => PITCH * k - 1.5;
 const keyOf = (bx, bz) => `${bx},${bz}`;
 // A pull request that names a feature is a floor of that feature's building, not a building of its own.
@@ -38,15 +39,16 @@ function layout(model, previous, map, wanted) {
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
-      if (!e || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
       if (!block) { block = { kind: zoneOf(e.kind), bx, bz, slots: [null, null, null, null], pinned: true }; blocks.set(key, block); }
       const slot = block.slots.indexOf(null);
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
     }
   }
-  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [];
+  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [];
   for (const e of model.entities) {
     if (e.kind === "release") { docks.push(e); continue; }
+    if (e.kind === "dependency") { boats.push(e); continue; }
     if (e.kind === "hall" || pinnedIds.has(e.id) || floorOf(e)) continue;
     const old = previous?.lots?.get(e.id), zone = zoneOf(e.kind), hint = !old && wanted?.get(e.id);
     if (hint && Number.isInteger(hint.bx) && Number.isInteger(hint.bz) && [0, 1, 2, 3].includes(hint.slot)) { hinted.push([e, hint]); continue; }
@@ -114,13 +116,22 @@ function layout(model, previous, map, wanted) {
   const x0 = roadAt(bounds.minBx), x1 = roadAt(bounds.maxBx + 1), bank = roadAt(bounds.minBz) - 0.6;
   const columns = (x1 - x0) / 1.5, rows = Math.ceil(docks.length / columns);
   const z1 = bank - rows * 1.5;
-  const launch = (x0 + x1) / 2 + (Math.min(columns, docks.length) - 1) * 0.75 + 0.45;
-  const river = { x0: x0 - 1, x1: docks.length ? Math.max(x1 + 1, launch + 4) : x1 + 1,
-    z0: z1 - 2.4, z1, bank, launch, docks: docks.map(e => e.id) };
+  // Share the town quay: dependencies on the left, the Shipyard and its launch lane on the right.
+  const yardWidth = Math.min(columns, docks.length) * 1.5, pierWidth = boats.length * BERTH;
+  const gap = boats.length && docks.length ? 1.2 : 0;
+  const center = (x0 + x1) / 2, yard = center + Math.min(pierWidth + gap, x1 - x0 - yardWidth) / 2;
+  const pier = docks.length ? yard - yardWidth / 2 - gap - pierWidth : center - pierWidth / 2;
+  const launch = yard + yardWidth / 2 - 0.3;
+  const river = { x0: Math.min(x0, pier) - 1, x1: docks.length ? Math.max(x1 + 1, launch + 4) : Math.max(x1, pier + pierWidth) + 1,
+    z0: z1 - (boats.length ? 3.5 : 2.4), z1, bank, launch, docks: docks.map(e => e.id) };
   docks.forEach(({ id, kind }, i) => {
     const row = Math.floor(i / columns), count = Math.min(columns, docks.length - row * columns);
-    const x = (x0 + x1) / 2 + (i % columns - (count - 1) / 2) * 1.5;
+    const x = yard + (i % columns - (count - 1) / 2) * 1.5;
     lots.set(id, { id, kind, bx: Math.round(x / PITCH), bz: bounds.minBz, slot: -1, x, z: z1 + 0.8 + row * 1.5 });
+  });
+  boats.forEach(({ id, kind }, i) => {
+    const x = pier + (i + 0.5) * BERTH;
+    lots.set(id, { id, kind, bx: Math.round(x / PITCH), bz: bounds.minBz, slot: -1, x, z: z1 - 0.98 });
   });
   return { lots, blocks, bounds, river, terrain, map };
 }
@@ -146,9 +157,10 @@ function lotAt(plan, x, z) {
   return { bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5, kinds: [...BUILDABLE], district };
 }
 
+const waterfront = lot => lot.kind === "release" || lot.kind === "dependency";
 const doorOf = (lot, toward) => lot.kind === "hall"
   ? { x: toward.x >= 0 ? 1.5 : -1.5, z: 0 }
-  : lot.kind === "release" ? { x: lot.x, z: roadAt(lot.bz) }
+  : waterfront(lot) ? { x: lot.x, z: roadAt(lot.bz) }
   : { x: roadAt(lot.bx + (lot.slot % 2)), z: lot.z };
 const rowNear = (z, target) => {
   const r0 = roadAt(Math.floor((z + 1.5) / PITCH)), r1 = r0 + PITCH;
@@ -161,7 +173,7 @@ function route(plan, from, to) {
   return routeBetween(a, b);
 }
 function routeBetween(a, b) {
-  const da = doorOf(a, b), db = doorOf(b, a), row = b.kind === "release" ? db.z : rowNear(da.z, db.z);
+  const da = doorOf(a, b), db = doorOf(b, a), row = waterfront(b) ? db.z : rowNear(da.z, db.z);
   const points = [{ x: a.x, z: a.z }, da, { x: da.x, z: row }, { x: db.x, z: row }, db, { x: b.x, z: b.z }];
   const out = [];
   for (const p of points) {
@@ -199,7 +211,7 @@ function heightOf(e) {
   if (e.kind === "deployment") return 0.55;
   if (e.kind === "release") return 1.05;
   if (e.kind === "agent") return 1.15;
-  if (e.kind === "dependency") return 1.05;
+  if (e.kind === "dependency") return 0.8;
   if (e.kind === "memory") return 0.55;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
@@ -215,4 +227,4 @@ function spansOf(e) {
 }
 const baseOf = e => (e.kind === "pull" && e.stack?.feature && e.stack.floor >= 0 ? e.stack.base : 0);
 
-export { PITCH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pointAt, pathAt, heightOf, baseOf, spansOf };
+export { PITCH, BERTH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pointAt, pathAt, heightOf, baseOf, spansOf };

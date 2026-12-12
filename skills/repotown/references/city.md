@@ -5,7 +5,7 @@ WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
 constructions, Actions runs are factories, deployments are stadiums,
-releases launch cargo boats from the Shipyard, and
+releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
@@ -260,7 +260,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
   queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
-  dependencies: [{ id, name, version, latest, ecosystem,   // power towers, see "Dependencies and power lines"
+  dependencies: [{ id, name, version, latest, ecosystem,   // docked boats, see "Dependency boats"
                    severity: "low" | "moderate" | "high" | "critical", number, repo, url, // Dependabot alert
                    state: "healthy" | "outdated" | "alert" }], // optional, derived when left out
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
@@ -375,33 +375,28 @@ the health of the floors it builds from its own seeded normal distribution
 careful, `pi` the most erratic). Tune it with the game's `quality` option.
 `summarize` counts `blocked` floors and `features`.
 
-#### Dependencies and power lines
+#### Dependency boats
 
-Each dependency is a lattice electrical pylon in the dependency district, south
-of the town hall. Power lines string the towers of each `ecosystem` (`npm`,
-`pip`, `actions`, …) together in `dependencies[]` order. Each span sags between
-the two towers' cross arms, and a lone tower of its ecosystem has none.
-`entity.line` is `{ prev, next }`, the neighbouring tower ids (or `""`).
-The first tower of each ecosystem takes its supply from the package registry
-outside the city. A feeder line on wooden poles runs from it to the nearest
-road, then along the road off the closest edge of the map. Its poles stand at
-the road's edge, clear of every lot.
+Each dependency is an external release: a cargo boat docked on the town
+bank to the left of the Shipyard. Berths fill in `dependencies[]` order, clear
+of the release channel. `entity.line` still gives the `{ prev, next }`
+dependency ids within each `ecosystem` (or `""` at either end).
 
-A tower has one of three states. When `state` is left out it is derived:
+When `state` is left out it is derived:
 `alert` when a Dependabot alert is given (`severity` or `number`), else
 `outdated` when `latest` differs from `version`, else `healthy`.
 
-- `healthy`: a straight steel tower with taut lines and a steady green beacon.
-- `outdated`: the tower starts to break down. It rusts and leans, one upper
-  arm snaps and droops, its lines sag and its amber beacon flickers.
-- `alert`: a Dependabot alert. The insulators spark and arc, one more per
-  severity step (`low` 1 to `critical` 4), the beacon blinks red, a critical
-  alert leans the tower and its lines glow red.
+- `healthy`: green cargo and a package sign.
+- `outdated`: amber cargo and an hourglass sign.
+- `alert`: a sinking bow, a red alert sign and an oil slick. More severe
+  alerts leak more droplets.
 
 A Dependabot alert `number` links to `security/dependabot/<number>`, and
-`alert 12` or that URL [resolves](#github-references) to the tower.
+`alert 12` or that URL [resolves](#github-references) to the boat.
 `world.upgrade(id, by)` updates a dependency to its `latest` version,
-clears its alert and repairs its tower. `summarize` counts `dependencies`,
+clears its alert and stops the leak. When the installed version changes or
+the dependency becomes healthy, the boat sails out, turns and returns to
+its berth. With reduced motion it stays docked. `summarize` counts `dependencies`,
 `outdated` and `alerts`, and the toolbar shows their chips when they are not 0.
 
 #### Work queues
@@ -640,9 +635,9 @@ The world adds:
   emits `pull:reviewed`, `pull:repaired`, `pull:merged`, `pull:ready` or
   `pull:built`. Scripts call the same actions on their NPC API, as that
   person.
-- `upgrade(id, by)`: updates a [dependency](#dependencies-and-power-lines) to
+- `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
-  unknown id, returns `false` when the tower is already healthy and emits
+  unknown id, returns `false` when the dependency is already healthy and emits
   `dependency:upgraded`. NPC scripts call `upgrade(ref)` as that person.
 - `code(issue, producer, by)`: a coding agent (producer: an engine id,
   `copilot` by default) opens a draft pull request that closes an open
@@ -1302,8 +1297,8 @@ A map is a grid of characters with one character per city block. The town
 hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
 or open space that any land building may fill. The river runs the full
 width of the town outside the grid and its parkland ring, even without
-releases. Shipyard docks follow the riverbank as the town grows and can't
-be pinned to the grid. The `~` tile still adds water inside the grid.
+releases. Shipyard docks and dependency boats follow the river as the town
+grows and can't be pinned to the grid. The `~` tile still adds water inside the grid.
 
 ```js
 RepoTown.defineMap({
@@ -1330,7 +1325,7 @@ The default legend is:
 | `r` | Actions runs |
 | `s` | Deployment stadiums (an existing `s` pin takes precedence) |
 | `a` | Agentic workflows |
-| `d` | Dependencies |
+| `d` | Legacy dependency zone (boats always dock on the river) |
 | `q` | Work queues (an existing `q` pin takes precedence) |
 | `*` | Park |
 | `~` | Water |

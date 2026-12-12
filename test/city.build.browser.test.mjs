@@ -1,6 +1,56 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("clicking a sinking boat keeps its Dependabot details open beside the Shipyard", async ({ send, evaluate }) => {
+  const at = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "octo/harbor", releases: [{ id: "ship", tag: "v1" }],
+      dependencies: [{ id: "pkg", version: "1", latest: "2", number: 12, severity: "high" }] });
+    v.fit();
+    await frames2();
+    const r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate("pkg");
+    return { x: r.x + p.x, y: r.y + p.y };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  const details = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-details[open]");
+    return [dialog.textContent, dialog.querySelector("a").href];
+  })()`);
+  assert.match(details[0], /Dependabot.*high severity/);
+  assert.equal(details[1], "https://github.com/octo/harbor/security/dependabot/12");
+});
+
+cityTest("dependency updates sail out and back once, with picking tracking the moving boat", async ({ send, evaluate }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const result = await evaluate(`(() => {
+    history.replaceState(null, "", "?cityTime");
+    const box = document.createElement("div");
+    box.style.cssText = "width:900px;height:600px"; document.body.append(box);
+    const data = { name: "octo/town", dependencies: [{ id: "pkg", version: "1", latest: "2", number: 12 }] };
+    const v = RepoTown.view(box, data, { id: "boats", paused: true });
+    try {
+      function sample(game) {
+        RepoTown.advanceTime("boats", { game });
+        const { x, y } = v.locate("pkg");
+        return { x, y, picked: v.pick(x, y) };
+      }
+      const dock = sample(2);
+      v.world.upgrade("pkg");
+      const away = sample(1.8), returning = sample(1.5), back = sample(2);
+      v.update({ dependencies: [{ id: "pkg", version: "3" }] });
+      const refreshed = sample(1.8);
+      v.update({ dependencies: [{ id: "pkg", version: "3" }] });
+      return { dock, away, returning, back, refreshed, settled: sample(4) };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  const { dock, away, returning, back, refreshed, settled } = result;
+  for (const p of Object.values(result)) assert.equal(p.picked, "pkg");
+  assert.ok(away.x > returning.x && returning.x > dock.x);
+  assert.deepEqual(back, dock);
+  assert.deepEqual(refreshed, away);
+  assert.deepEqual(settled, dock);
+});
+
 cityTest("the Releases picker focuses a Shipyard dock and clicking it opens safe release notes", async ({ send, evaluate }) => {
   const at = await evaluate(`(async () => {
     const v = town.viewer;

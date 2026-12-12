@@ -55,11 +55,8 @@ function stack(entities, byId) {
   }
 }
 
-/**
- * Strings each ecosystem's dependencies on one power line, in source order: sets dependency.line to
- * { prev, next } (the neighbouring towers' ids, "" at the ends of the line).
- */
-function wire(entities) {
+/** Keep the previous and next dependency ids within each ecosystem in source order. */
+function linkDependencies(entities) {
   const last = new Map();
   for (const e of entities) {
     if (e.kind !== "dependency") continue;
@@ -183,7 +180,6 @@ function normalize(input) {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;
     const version = text(o.version, `${where} version`, 40), latest = text(o.latest, `${where} latest`, 40), gh = github(o, where);
     const severity = o.severity == null ? "" : oneOf(o.severity, SEVERITIES, `${where} severity`);
-    // Without a state, a Dependabot alert (a severity or an alert number) throws sparks; a newer release breaks the tower down.
     const state = o.state != null ? oneOf(o.state, STATES.dependency, `${where} state`)
       : severity || gh.number ? "alert" : latest && latest !== version ? "outdated" : "healthy";
     add({ id, kind: "dependency", label: text(o.name, `${where} name`) || id, state, ecosystem: text(o.ecosystem, `${where} ecosystem`, 40),
@@ -263,7 +259,7 @@ function normalize(input) {
     }
   }
   stack(entities, byId);
-  wire(entities);
+  linkDependencies(entities);
   for (const p of people) p.visits = p.visits.map(v => ref(v, ["hall", ...KINDS, "feature", "release"], `person ${p.id} visits`));
   list("flows").forEach((o, i) => {
     if (!o || typeof o !== "object") fail(`flows[${i}] must be an object`);

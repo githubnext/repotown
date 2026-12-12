@@ -179,7 +179,7 @@ export default (() => {
       agents: sim.agents.map(a => ({ id: a.id, name: a.name, engine: a.engine, status: a.status, for: has(a.for), memory: a.memory, workflow: WORKFLOWS[a.id] })),
       memories: [{ id: "memory/docs", files: [{ path: "notes.md", content: `${sim.notes.join("\n")}\n` }, { path: "style.md", content: "Use sentence case for headings.\nKeep examples runnable.\n" }] }],
       queues: [{ id: "triage-pool", name: "Triage backlog", agent: "aw-triage", items: waiting.filter(item => has(item.target)) }],
-      // Power towers strung by ecosystem: healthy, outdated (breaking down) and Dependabot alerts (sparking).
+      // Docked dependencies: healthy, outdated and sinking with a Dependabot alert.
       dependencies: [
         { id: "dep-react", name: "react", version: "18.3.1", latest: "18.3.1", ecosystem: "npm" },
         { id: "dep-lodash", name: "lodash", version: "4.17.20", latest: "4.17.21", ecosystem: "npm" },

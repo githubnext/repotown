@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+Dependencies now have derived river berths (`slot: -1`) instead of land lots.
+Existing `d` tiles and dependency zone settings still load, but pins and saved
+land lots no longer place dependencies. Use `viewer.locate(id)` for the
+boat's current screen position or `layout.lots.get(id)` for its berth.
+
 ## v0.0.2
 
 ### Native JavaScript modules and built-in games

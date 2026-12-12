@@ -6,7 +6,7 @@ const STATES = {
   deployment: ["queued", "pending", "running", "success", "failure", "inactive", "unknown"],
   release: ["published", "prerelease"],
   agent: ["idle", "running", "success", "failure"],
-  // A dependency's power tower: healthy, outdated (a newer version exists, the tower breaks down) or a Dependabot alert (sparks).
+  // Dependency boats carry external releases; a Dependabot alert sinks the bow.
   dependency: ["healthy", "outdated", "alert"],
   // A repo-memory branch's data center, derived: empty, stored (it holds files) or writing (a workflow using it runs).
   memory: ["empty", "stored", "writing"],
@@ -17,7 +17,7 @@ const STATES = {
 const CHECKS = ["success", "failure", "running", "pending"];
 const REVIEWS = ["approved", "changes", "pending"];
 const BRANCH_STATES = ["success", "failure", "running", "pending"];
-// Dependabot alert severities, mildest first: a worse alert throws more sparks and leans its tower further.
+// Dependabot alert severities, mildest first: a worse alert leaks more oil.
 const SEVERITIES = ["low", "moderate", "high", "critical"];
 // Offline catalog of import-based engines from github/gh-aw/.github/aw/engines.json.
 const DECLARATIVE_ENGINES = {
@@ -31,16 +31,15 @@ const AVATARS = ["mona", "ducky"];
 const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
-// Zoned districts only; release docks always occupy the riverbank.
+// Keep the dependency district for existing maps; boats and release docks ignore land zoning.
 const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
 const ZONE_OF = { feature: "pull", memory: "agent" };
 const zoneOf = kind => ZONE_OF[kind] || kind;
-// Each zone grows toward its own diagonal from the town hall: issues, pull requests, runs, agents; the dependencies'
-// power line runs straight south between runs and agents. Maps may override.
+// Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
 const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", memory: "Repo memory", queue: "Work queue", person: "Person" };
-const BUILDINGS = { hall: "routing anchor", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "power tower", memory: "data center", queue: "crate stack", person: "walker" };
+const BUILDINGS = { hall: "routing anchor", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", memory: "data center", queue: "crate stack", person: "walker" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
