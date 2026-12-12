@@ -169,7 +169,8 @@ Keep the [City server specification](skills/repotown/references/city-server-spec
 [CityWatch](spec/CityWatch.tla) checks credit, ordered delivery, deletion,
 reconnection and convergence, [CityRoom](spec/CityRoom.tla) checks
 participant and transaction authority, and [CityClover](spec/CityClover.tla)
-checks private loopback access and key rotation. These are bounded models, not proof
+checks private GitHub and Copilot access, key rotation and anonymous phone
+lookups. These are bounded models, not proof
 of the implementation. Reproduce counterexamples in the Node tests.
 
 City CI runs TLC on pull requests, pushes to `main` and release checks.

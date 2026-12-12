@@ -2,19 +2,21 @@
 import { isMain } from "../is-main.mjs";
 import { engineFiles } from "../engine-files.mjs";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { access, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ghLookup } from "../room/github.mjs";
+import { publicLookup } from "../room/github.mjs";
 import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
 import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
-import { parseRemote, resolveRepo } from "../server/repo.mjs";
+import { parseRemote, repoFromEnv } from "../server/repo.mjs";
 import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
 import { modelInventory, MODELS_PATH } from "../server/models.mjs";
+import { directLoopback, localAccessError } from "../server/local-access.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
 
@@ -175,6 +177,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   let live = null;
   const env = { ...environment };
   const models = !hostedOptions && !roomOptions && !sharedOptions ? modelInventory({ cwd, env }) : null;
+  const modelsKey = models && randomUUID();
   const serverUrl = env.GH_HOST ? `https://${env.GH_HOST}` : env.GITHUB_SERVER_URL;
   let cityHost;
   if (serverUrl) {
@@ -185,18 +188,18 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     cityHost = url.origin;
   }
   const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost) : null;
-  // Only the working directory names the repository, never the server's installation directory.
-  const inCwd = (cmd, args) => { try { return execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
-  const repo = cityOptions ? cityOptions.repo ?? resolveRepo(env, [inCwd]) : null;
+  // Resolve the checkout offline: no gh query before a private client connects.
+  const git = (...args) => { try { return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+  const here = cityOptions || copilotSdk ? parseRemote(git("remote", "get-url", "origin")) : "";
+  const repo = cityOptions?.repo ?? (repoFromEnv(env) || here);
+  if (cityOptions && !repo) throw new Error("Cannot resolve the repository; set --city-repo owner/name or run inside a GitHub checkout");
   if (copilotSdk && cityHost && cityHost !== "https://github.com") throw new Error("--copilot-sdk requires GitHub.com");
   const clover = copilotSdk && await createClover({ cwd, env,
-    repo: parseRepo(repo || env.REPO || env.GH_REPO || env.GITHUB_REPOSITORY || parseRemote(inCwd("git", ["remote", "get-url", "origin"])) || "githubnext/repotown"),
+    repo: parseRepo(repo || "githubnext/repotown"),
     open: typeof copilotSdk === "function" ? copilotSdk : undefined,
   });
   // An edited agentic workflow compiles in place in this checkout (its references resolve) when it is the city's repository.
-  let here = "";
-  if (cityOptions) try { here = resolveRepo({}, [inCwd]); } catch { /* not a GitHub checkout */ }
-  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? inCwd("git", ["rev-parse", "--show-toplevel"]) || null : null;
+  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
   // Only connect a room's task API after startRoom has issued the presenter credential.
   const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
     ...(live ? { token: live.room.hostToken } : {}) });
@@ -268,8 +271,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
       if (models && req.url === MODELS_PATH) {
         if (req.method !== "GET") throw failure(405, "Only GET is supported");
-        if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin" ||
-          req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw failure(403, "Cross-origin request rejected");
+        const denied = localAccessError(req, modelsKey);
+        if (denied) return res.writeHead(denied.status, { "Content-Type": "application/json" }).end(JSON.stringify({ error: denied.error }));
         try {
           const inventory = await models();
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -282,7 +285,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
         (clover ? clover.meta(req) : "") +
-        (models ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
+        (models && directLoopback(req) ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
         (live ? '<script type="module" src="engine/room.js"></script>' : "") +
         (real ? '<meta name="repotown-live" content="true">' : "") +
         (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
@@ -311,9 +314,10 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const bound = /** @type {import("node:net").AddressInfo} */ (server.address()).port;
   hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
   const url = hosted ? `${hosted.origin}/` : `http://127.0.0.1:${bound}/`;
-  // Only local launch links carry the Clover credential, never a shared join link.
+  // Only private launch links carry local capabilities, never shared invitations.
   function localLink(...parts) {
     if (clover) parts.push(`clover=${clover.token}`);
+    if (modelsKey) parts.push(`models=${modelsKey}`);
     return `${url}#${parts.join("&")}`;
   }
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
@@ -323,9 +327,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     return { server, url, root };
   }
   if (real) {
-    real.start();
     const close = server.close.bind(server);
-    server.close = callback => { real.close(); server.closeAllConnections(); return close(callback); };
+    server.close = callback => { server.closeAllConnections(); return close(callback); };
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
     // Like the presenter token, the city token rides in the fragment; src/engine/real.js removes it on load.
     return { server, url, root, city: real, cityUrl: localLink(`city=${real.token}`) };
@@ -355,7 +358,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     // The join token rides in the fragment; play.js moves it to session storage.
     return { server, url, root, multiplayer: shared, play: localLink(`join=${shared.token}`) };
   }
-  if (!roomOptions) return { server, url, root, cloverUrl: clover ? localLink() : undefined };
+  if (!roomOptions) return { server, url, root, cloverUrl: clover ? localLink() : undefined, modelsUrl: clover ? undefined : localLink() };
   try {
     const { cert, key, ...rest } = roomOptions;
     if (Boolean(cert) !== Boolean(key)) throw new Error("--room-cert and --room-key must be used together");
@@ -363,11 +366,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     const tls = cert ? { cert: await readFile(resolve(cwd, cert)), key: await readFile(resolve(cwd, key)) } : null;
     const mascots = Object.fromEntries(await Promise.all(ANONYMOUS.map(async name =>
       [name, await readFile(resolve(root, `engine/assets/avatars/${name}.jpg`))])));
-    live = await startRoom({ lookup: ghLookup(), mascots, ...rest, tls });
-    if (cityOptions?.tasks) {
-      real = connectCity();
-      real.start();
-    }
+    live = await startRoom({ lookup: publicLookup, mascots, ...rest, tls });
+    if (cityOptions?.tasks) real = connectCity();
   } catch (error) {
     live?.server.close();
     server.close();
@@ -379,7 +379,6 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   });
   const close = server.close.bind(server);
   server.close = callback => {
-    real?.close();
     live.server.close();
     server.closeAllConnections();
     return close(callback);
@@ -394,10 +393,11 @@ if (isMain(import.meta.url)) {
     const options = parseCLI(process.argv.slice(2));
     if ("help" in options) console.log(HELP);
     else {
-      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl } = await startPreview(options);
+      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl } = await startPreview(options);
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
       if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
       if (cloverUrl) console.log(`clover: ${cloverUrl}`);
+      else if (modelsUrl) console.log(`models: ${modelsUrl}\n  Open this private link for local gh-aw model discovery. Do not share it.`);
       if (multiplayer) {
         console.log(`play: ${play}\n  Open this URL to play the shared city yourself.`);
         console.log(`join: ${multiplayer.join}\n  Share this link with other players (up to ${options.multiplayer.max}); it carries the join token.`);

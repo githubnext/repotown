@@ -99,8 +99,9 @@ function view(container, input, options = {}) {
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
-    models: doc.querySelector('meta[name="repotown-models"]') ? async () => {
-      const res = await win.fetch("/.repotown/models", { credentials: "same-origin", cache: "no-store" });
+    models: options.modelsKey ? async () => {
+      const res = await win.fetch("/.repotown/models", { mode: "same-origin", redirect: "error", cache: "no-store",
+        headers: { Authorization: `Bearer ${options.modelsKey}` } });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || `Model discovery failed: HTTP ${res.status}`);
       if (!Array.isArray(body.models) || !body.models.every(m => typeof m === "string")) throw new Error("The server sent an invalid model list");

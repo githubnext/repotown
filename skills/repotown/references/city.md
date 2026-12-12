@@ -62,7 +62,7 @@ room or live city mode, use **play:**, **presenter:** or **city:** instead.
 Do not share this link: it carries a fresh key for your Copilot account.
 The browser removes the key from the address bar and retains it for the
 tab. A plain preview in a fresh tab has no assistant. After restarting the
-server, open the new private link. See [local Clover access](city-server-spec.md#31-local-clover-access).
+server, open the new private link. See [local GitHub access](city-server-spec.md#31-local-github-access).
 
 Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash
 and shows commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
@@ -897,7 +897,9 @@ existing defaults. Alternatively, pin a detected model or alias block. Models
 use a matching mark when their family is known, such as Codex for GPT and
 Claude for Haiku. The `auto` alias
 isn't offered; use the Automatic router instead. Existing `model: auto` values
-are kept until changed. On the local preview server, opening **Engine**
+are kept until changed. Open the private `models:` link printed by the
+local preview server (or the `city:` or `clover:` link in single-player
+mode). It includes a separate key for model discovery. Opening **Engine**
 automatically loads pinned model options from
 `gh aw models --json --refresh-observed=false`: locally cached inventories,
 observed models and built-in aliases, not a guarantee of current provider
@@ -1768,8 +1770,8 @@ preview server. Stopping it does not cancel cloud work on GitHub.
 ## For real mode
 
 In for real mode the city is the repository on GitHub right now, not a
-simulation, on real clock time. The preview server polls GitHub with `gh` in
-the background, and with `--city-write` some city actions act on GitHub for
+simulation, on real clock time. The preview server refreshes GitHub data with
+`gh` on authenticated requests, and with `--city-write` some city actions act on GitHub for
 real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 `--city-write` with `--room`.
 
@@ -1780,8 +1782,9 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
 - `--city-read` follows the repository read only. `--city-write` implies
-  read. The repository is the current checkout's GitHub repository (see
-  `src/server/repo.mjs`), or `--city-repo owner/name`. `gh` must be installed and
+  read. The server chooses `--city-repo owner/name`, `REPO`, `GH_REPO`,
+  `GITHUB_REPOSITORY` or the checkout's `origin`, in that order, without
+  querying GitHub at startup. `gh` must be installed and
   signed in, and writes run as that account. For GitHub Enterprise, sign in
   with `gh auth login --hostname git.example.org` and export `GH_HOST=git.example.org`
   before running the preview or history miner. At startup the preview server
@@ -1793,8 +1796,8 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
-  minutes per workflow. It polls only while a browser asked for state in the last four
-  intervals. The browser asks the server every 5 seconds.
+  minutes per workflow. The browser asks for state every 5 seconds. Only
+  an authorized request can trigger a scheduled refresh when it is due.
 - Before each repository poll, `gh api rate_limit` checks REST (core requests)
   and GraphQL (points). The live HUD shows remaining/limit for each available
   budget, with its reset time on hover. At 10% or less in either, the HUD
@@ -1808,8 +1811,9 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   `#city=<token>`, like the room's presenter URL, so do not share it. Open it
   once. `src/engine/real.js` moves the token to the tab's `sessionStorage` and
   removes it from the address bar. The API lives under `/.repotown/city/api/`
-  on the loopback preview server. It checks the bearer token, and writes also
-  need same-origin JSON requests.
+  on the loopback preview server. Every request requires a direct local
+  connection, a valid bearer key and matching origin information. Writes
+  require same-origin JSON requests.
 
 The mapping follows the [data](#data) model, and logins never reach the page:
 

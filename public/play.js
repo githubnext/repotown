@@ -24,18 +24,19 @@ window.citySim = citySim;
     output.textContent = `City could not start: ${error.message}`;
     console.error(error);
   }
-  function cloverKey() {
-    if (!document.querySelector('meta[name="repotown-clover"]')) return null;
-    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("clover");
-    if (fresh) {
-      hash.delete("clover");
+  function localKey(name) {
+    const id = `repotown-${name}`;
+    const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
+    if (fresh !== null) {
+      hash.delete(name);
       history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
     }
+    if (!document.querySelector(`meta[name="${id}"]`)) return null;
     try {
-      if (fresh) sessionStorage.setItem("repotown-clover", fresh);
-      return fresh || sessionStorage.getItem("repotown-clover");
+      if (fresh) sessionStorage.setItem(id, fresh);
+      return fresh || sessionStorage.getItem(id);
     } catch {
-      console.warn("Clover: tab storage unavailable. Reopen the private link after reloading.");
+      console.warn(`${name}: tab storage unavailable. Reopen the private link after reloading.`);
       return fresh;
     }
   }
@@ -51,7 +52,7 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const clover = cloverKey();
+    const clover = localKey("clover"), modelsKey = localKey("models");
     const params = new URLSearchParams(location.search);
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -150,7 +151,7 @@ window.citySim = citySim;
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
-        id: "town", ...rest, onReady: controls, nativeFullscreen: true,
+        id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };

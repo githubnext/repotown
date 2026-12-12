@@ -497,7 +497,8 @@ test("handle needs the token, same-origin JSON writes and serves state", async (
     const state = await ok.json();
     assert.equal(state.mode, "write");
     assert.equal(state.data.issues.length, 3);
-    const post = (headers, body = "{}") => fetch(`${base}action`, { method: "POST", headers: { ...auth, ...headers }, body });
+    const post = (headers, body = "{}") => fetch(`${base}action`, { method: "POST", headers: { ...auth, origin: new URL(base).origin, ...headers }, body });
+    assert.equal((await fetch(`${base}action`, { method: "POST", headers: auth })).status, 403);
     assert.equal((await post({ "content-type": "text/plain" })).status, 415);
     assert.equal((await post({ "content-type": "application/json", origin: "https://evil.example" })).status, 403);
     assert.equal((await post({ "content-type": "application/json", "sec-fetch-site": "cross-site" })).status, 403);
@@ -514,7 +515,6 @@ test("handle needs the token, same-origin JSON writes and serves state", async (
     assert.equal((await fetch(`${base}workflow?id=issue-1`, { headers: auth })).status, 404);
     assert.equal((await fetch(`${base}workflow?id=agent-11`)).status, 401);
   } finally {
-    city.close();
     await close();
   }
 });
