@@ -40,6 +40,7 @@ const { query, diagnostics, advanceTime, QUERIES } = require("./debug.js");
 
 const RELEASE = (null); // repotown-release
 const api = {
+  commit: null, // Set by the bundler when building from a checkout.
   release: RELEASE && Object.freeze({ ...RELEASE }),
   normalize, layout, route, summarize, view, mount, hostPlayers,
   defineMap, mapInput, defineGame, registerGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,

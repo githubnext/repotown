@@ -63,14 +63,29 @@
     citySim.skin(theme.value);
     function controls(viewer) {
       const bar = viewer.el.querySelector(".ccity-bar");
-      const add = (label, action) => {
+      const add = (label, action, parent = bar) => {
         const b = document.createElement("button");
         b.textContent = label;
         b.addEventListener("click", action);
-        bar.append(b);
+        parent.append(b);
         return b;
       };
-      add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
+      const brand = document.createElement("span");
+      brand.className = "repotown-brand";
+      bar.append(brand);
+      add("RepoTown", () => menu.showModal(), brand).setAttribute("aria-haspopup", "dialog");
+      const revision = RepoTown.commit || RepoTown.release?.tag;
+      if (revision) {
+        const link = document.createElement("a");
+        link.className = "ccity-gh";
+        link.textContent = RepoTown.release?.tag || revision.slice(0, 7);
+        link.href = `https://github.com/githubnext/repotown/commit/${revision}`;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.title = `Open RepoTown commit ${revision} on GitHub`;
+        link.setAttribute("aria-label", `RepoTown ${link.textContent} on GitHub`);
+        brand.append(link);
+      }
       if (options.session) {
         const { session } = options;
         const roster = add("", () => {

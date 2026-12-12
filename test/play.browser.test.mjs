@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../scripts/browser.mjs";
@@ -26,6 +28,8 @@ test("the full-screen story advances from filing to merge and resets on a narrow
       const next = buttons.find(b => b.textContent === "Next step");
       const { width, height } = document.querySelector(".ccity-gl").getBoundingClientRect();
       const compact = document.querySelector(".ccity-hud").getBoundingClientRect().bottom < height / 4;
+      const link = document.querySelector(".ccity-hud .repotown-brand a");
+      const version = link && [link.textContent, link.href, link.target, link.getBoundingClientRect().right <= width];
       const states = Array.from({ length: 5 }, () => {
         next.click();
         const entities = town.viewer.model.byId;
@@ -35,11 +39,14 @@ test("the full-screen story advances from filing to merge and resets on a narrow
       const menu = document.querySelector("#menu");
       const open = menu.open;
       menu.querySelector("button").click();
-      return { width, height, compact, states, open, resumed: !menu.open };
+      return { width, height, compact, version, states, open, resumed: !menu.open };
     })()`,
   });
   assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
+  const root = new URL("../", import.meta.url);
+  const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
   assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, resumed: true,
+    version: sha && [sha.slice(0, 7), `https://github.com/githubnext/repotown/commit/${sha}`, "_blank", true],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });
 });
 
