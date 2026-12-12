@@ -138,7 +138,9 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 ## Source map
 
 - `public/`: game shell, controls, assets and example
-  scenarios. The server allowlist in `src/runtime/serve.mjs` also drives release packaging.
+  scenarios. The server allowlist in `src/runtime/serve.mjs` also drives Pages
+  and release packaging. The game shell links to `public/favicon.ico` relative
+  to the page so the icon works under the Pages project path.
 - `src/engine/`: [game modules](skills/repotown/references/city.md#source-layout). Use native ESM with
   relative `.js` imports for Node, browsers and module workers. The runtime
   accepts only built-in games. The import map in `test/fixtures/diagnose.html`
