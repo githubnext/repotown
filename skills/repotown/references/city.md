@@ -468,8 +468,13 @@ If there are no matching runs or all were cancelled, CI shows pending.
 #### Deployment stadiums
 
 Each deployment environment gets a stadium. Choose **Deployments** to find
-one, or click a stadium to see its status and follow **View site**. The
-toolbar link and **O** open the same destination. For example:
+one. Hover over a stadium with an HTTPS site URL to preview it in a read-only
+frame. Previews require a secure browser context with credentialless iframe
+support. The sandbox allows no exceptions. The browser contacts the site
+without reusing your existing cookies or sending a referrer. Sites and hosts
+can still block embedding. Click the stadium and follow **View site** to open
+the full page; the toolbar link and **O** open the same destination even when
+a preview isn't available. For example:
 
 ```js
 deployments: [
@@ -680,8 +685,8 @@ a link in a new window, middle-click in a new tab, and the context menu can
 copy or open its address. A plain click still selects, and a drag never follows
 the link. Touch only selects. The agent, Actions and work queue crafting
 tables have the same ID and copy icon in the title, including in read-only
-mode. Pass `links: false` to the viewer to hide
-the links.
+mode. Pass `links: false` to the viewer to hide the links and disable
+deployment previews.
 
 Label synthetic data as synthetic, both in event text and in the UI. Feed
 real data from `gh` (issues, PRs, check runs and workflow runs). Use mascots
