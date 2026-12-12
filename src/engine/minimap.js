@@ -156,8 +156,8 @@ function createMinimap(h, on, host, { layer = "status", open = false, layers: cu
   const PAD = 6;
   function frame(w, hgt) {
     const plan = host.plan(), { minBx, maxBx, minBz, maxBz } = plan.bounds;
-    const x0 = Math.min(PITCH * minBx - 1.5, plan.river.x0), x1 = Math.max(PITCH * maxBx + 1.5, plan.river.x1);
-    const z0 = Math.min(PITCH * minBz - 1.5, plan.river.z0), z1 = PITCH * maxBz + 1.5;
+    const x0 = Math.min(PITCH * minBx - 1.5, plan.river?.x0 ?? Infinity), x1 = Math.max(PITCH * maxBx + 1.5, plan.river?.x1 ?? -Infinity);
+    const z0 = Math.min(PITCH * minBz - 1.5, plan.river?.z0 ?? Infinity), z1 = PITCH * maxBz + 1.5;
     const k = Math.max(0.01, Math.min((w - 2 * PAD) / (x1 - x0 || 1), (hgt - 2 * PAD) / (z1 - z0 || 1)));
     return { k, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ox: w / 2, oy: hgt / 2, x0, x1, z0, z1 };
   }
@@ -183,8 +183,11 @@ function createMinimap(h, on, host, { layer = "status", open = false, layers: cu
     const ground = mix(INK, WHITE, 0.02), road = mix(INK, WHITE, 0.07), water = mix(INK, T.info, 0.22);
     ctx.fillStyle = hex(INK); ctx.fillRect(0, 0, w, hgt);
     ctx.fillStyle = hex(ground); quad(gx0, gz0, gx1, f.z1); ctx.fill();
-    ctx.fillStyle = hex(water); quad(plan.river.x0, plan.river.z0, plan.river.x1, plan.river.z1); ctx.fill();
-    ctx.fillStyle = hex(road); quad(plan.river.x0, plan.river.z1, plan.river.x1, plan.river.bank + 0.5); ctx.fill();
+    if (plan.river) {
+      ctx.fillStyle = hex(water); quad(plan.river.x0, plan.river.z0, plan.river.x1, plan.river.z1); ctx.fill();
+      ctx.fillStyle = hex(road); quad(plan.river.x0, plan.river.z1, plan.river.x1, plan.river.bank + 0.5); ctx.fill();
+    }
+    ctx.fillStyle = hex(road);
     for (let k = minBx; k <= maxBx + 1; k++) { quad(roadAt(k) - 0.5, gz0, roadAt(k) + 0.5, f.z1); ctx.fill(); }
     for (let k = minBz; k <= maxBz + 1; k++) { quad(gx0, roadAt(k) - 0.5, gx1, roadAt(k) + 0.5); ctx.fill(); }
     const tints = { park: mix(INK, T.ok, 0.14), water, plaza: mix(INK, WHITE, 0.06) };

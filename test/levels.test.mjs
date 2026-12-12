@@ -65,6 +65,9 @@ test("additional tools are enabled only in the level that opts into them", () =>
   assert.ok(first.config.issues && first.config.minimap);
   assert.ok(!first.config.sessions && !first.config.editor);
   assert.ok(!second.config.issues && !second.config.minimap);
+  assert.equal(RepoTown.defineGame(first.config.game).features.dependencies, false);
+  assert.equal(RepoTown.defineGame(first.config.game).features.releases, false);
+  assert.equal(RepoTown.createWorld(first.config.data, first.config.game).plan.river, null);
 });
 
 test("misconfigured levels cannot silently share progress or lock themselves", () => {

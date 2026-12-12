@@ -110,6 +110,59 @@ test("worlds step deterministically from a seed", () => {
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
 });
 
+test("world feature switches filter kinds and relationships across updates without mutating input", () => {
+  const data = state({
+    features: [{ id: "feature" }],
+    pulls: [{ id: "p1", feature: "feature", closes: "i1" }],
+    dependencies: [{ id: "dep" }], releases: [{ id: "release", tag: "v1" }],
+    flows: [{ from: "i1", to: "p1" }],
+  });
+  const original = C.normalize(data);
+  const features = { features: false, issues: false, dependencies: false, releases: false, people: false, economy: false };
+  const world = C.createWorld(original, { features, map: { grid: "H", ring: 0 } });
+  for (const id of ["feature", "i1", "dep", "release", "m"]) assert.equal(world.model.byId.has(id), false, id);
+  const pull = world.model.byId.get("p1");
+  assert.equal(pull.feature, "");
+  assert.equal(pull.closes, "");
+  assert.equal(pull.stack.feature, "");
+  assert.ok(world.plan.lots.has("p1"));
+  assert.deepEqual(world.model.flows, []);
+  assert.equal(world.plan.river, null);
+  assert.equal(world.economy(), null);
+  world.update(data);
+  assert.equal(world.plan.river, null);
+  assert.equal(world.model.byId.has("i1"), false);
+  assert.equal(original.byId.get("p1").feature, "feature");
+  assert.equal(original.byId.get("p1").closes, "i1");
+  assert.equal(original.people.length, 2);
+  for (const invalid of [[], false, { unknown: true }, { releases: 0 }]) {
+    assert.throws(() => C.defineGame({ features: invalid }), /game.features/);
+  }
+});
+
+test("towns keep a tile on every side of Town Hall and only enabled waterfronts get a river", () => {
+  for (const map of [{ grid: "H", ring: 0 }, { grid: "Hii", ring: 0 }]) {
+    const world = C.createWorld({}, { map, features: { dependencies: false, releases: false } });
+    const { minBx, maxBx, minBz, maxBz } = world.plan.bounds;
+    assert.ok(minBx <= -1 && maxBx >= 1 && minBz <= -1 && maxBz >= 1);
+    assert.equal(world.plan.river, null);
+  }
+  for (const features of [{ dependencies: true, releases: false }, { dependencies: false, releases: true }, {}]) {
+    assert.ok(C.createWorld({}, { features }).plan.river);
+  }
+});
+
+test("workflows do not create disabled buildings or ship memory to a disabled data center", () => {
+  const world = C.createWorld({
+    agents: [{ id: "factory", engine: "copilot", workflow: { on: "workflow_dispatch", tools: ["repo-memory"], outputs: ["create-issue", "create-pull-request"] } }],
+  }, { features: { issues: false, pulls: false, memories: false }, economy: false });
+  assert.ok(world.dispatch("factory"));
+  run(world, 12);
+  assert.deepEqual(world.model.entities.map(e => e.kind), ["hall", "agent"]);
+  assert.deepEqual(world.errors, []);
+  assert.equal(world.npcs.length, 0);
+});
+
 test("built-in scripts react to events and data changes", () => {
   const world = C.createWorld(state(), { game: "greet", cast: { d: "reviewer" } });
   world.emit("wave", { client: "Mona" });

@@ -190,7 +190,7 @@
   <nav aria-label="Start a new game">
     <h2>Levels</h2>
     <div id="levels"></div>
-    <a id="creative" href="?creative">Creative mode<small>Full town, all tools, no goals</small></a>
+    <a id="creative" href="?creative">Creative<small>All features enabled. Customize them in Settings.</small></a>
   </nav>
   <div class="menu-foot">
     <label>Theme <select id="theme"></select></label>
@@ -214,6 +214,12 @@
     <h2 id="settings-title">Settings</h2>
     <form method="dialog"><button class="close" aria-label="Close settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg></button></form>
   </header>
+  <section id="feature-settings" aria-labelledby="features-title" hidden>
+    <h3 id="features-title">Creative features</h3>
+    <p>Choose the features for this world. Applying restarts the town.</p>
+    <div class="setting-list"></div>
+    <form class="actions"><button type="submit">Apply features</button></form>
+  </section>
   <section aria-labelledby="sound-title">
     <h3 id="sound-title">Music &amp; sounds</h3>
     <div class="setting-list">

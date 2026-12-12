@@ -6,7 +6,8 @@
 // The replica has the world interface view() draws (model, plan, npcs, npc, advance, update, on, emit, snapshot).
 import { isObject } from "../util.js";
 import { AVATARS, ENGINES } from "../catalog.js";
-import { normalize } from "../model.js";
+import { normalize, withFeatures } from "../model.js";
+import { defineFeatures } from "../features.js";
 import { layout } from "../layout.js";
 import { defineMap } from "../map.js";
 import { resolveRef } from "../refs.js";
@@ -32,6 +33,7 @@ function connect(endpoint, options = {}) {
   const ch = channel(endpoint), rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
+  let features = defineFeatures();
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -55,12 +57,12 @@ function connect(endpoint, options = {}) {
     let view = new Map(), next = null;
     for (const [key, row] of rows) view.set(key, row.value);
     for (const p of pending) { try { ({ next: view, model: next } = tryApply(view, p.ops)); } catch { /* the server will reject it */ } }
-    model = pending.length && next ? next : normalize(dataOf(view));
+    model = withFeatures(pending.length && next ? next : normalize(dataOf(view)), features);
     visible = view;
     // Confirmed buildings stand on the server's lots; predicted ones keep the lot they were given until confirmed.
     const lots = new Map(plan?.lots);
     for (const [key, row] of rows) if (row.lot) { const at = key.indexOf("/"), [bx, bz, slot] = row.lot; lots.set(key.slice(at + 1), { kind: KIND[key.slice(0, at)], bx, bz, slot }); }
-    plan = layout(model, { lots, blocks: plan?.blocks }, map);
+    plan = layout(model, { lots, blocks: plan?.blocks }, map, undefined, features);
     for (const n of npcs.values()) { const p = model.byId.get(n.id); if (p?.kind === "person") n.person = p; }
     notify("model:changed", { type: "model:changed", revision, pending: pending.length });
   }
@@ -72,6 +74,7 @@ function connect(endpoint, options = {}) {
       rows.clear(); npcs.clear(); plan = null; dirty = true;
       map = d.map ? defineMap(d.map) : null;
       game = typeof d.game === "string" ? d.game : null;
+      features = defineFeatures(d.features);
       if (d.interval > 0) interval = d.interval;
     }
     for (const r of d.rows || []) {

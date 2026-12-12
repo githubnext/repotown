@@ -160,6 +160,7 @@ window.citySim = citySim;
     citySim.skin(theme.value);
     const clover = localKey("clover"), modelsKey = localKey("models");
     const configured = params.has("config");
+    const creative = params.has("creative");
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
@@ -180,9 +181,9 @@ window.citySim = citySim;
       if (live) return { live };
       if (shared) return null;
       if (configured) {
-        const { data = sample, game = { game: "town", seed: "playtest" } } = config;
+        const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: false, islands };
+        return { data, game, links: creative, islands };
       }
       if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -213,6 +214,41 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
+    const featureSettings = /** @type {HTMLElement} */ (settings.querySelector("#feature-settings"));
+    featureSettings.hidden = !creative || !!live || !!shared;
+    if (!featureSettings.hidden) {
+      const switches = featureSettings.querySelector(".setting-list");
+      const enabled = RepoTown.defineGame(options.game).features;
+      for (const [key, title] of Object.entries(RepoTown.features)) {
+        const row = document.createElement("div");
+        row.className = "setting";
+        const label = document.createElement("strong");
+        label.textContent = title;
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "switch";
+        toggle.dataset.feature = key;
+        toggle.setAttribute("aria-label", title);
+        const text = document.createElement("span");
+        toggle.append(text, document.createElement("i"));
+        const set = on => {
+          toggle.setAttribute("aria-pressed", String(on));
+          text.textContent = on ? "On" : "Off";
+        };
+        set(enabled[key]);
+        toggle.onclick = () => set(toggle.getAttribute("aria-pressed") !== "true");
+        row.append(label, toggle);
+        switches.append(row);
+      }
+      featureSettings.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        const features = Object.fromEntries([...switches.querySelectorAll("button")].map(toggle => [toggle.dataset.feature, toggle.getAttribute("aria-pressed") === "true"]));
+        const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
+        const query = new URLSearchParams(location.search);
+        query.set("config", JSON.stringify({ ...config, game: { ...game, features } }));
+        location.search = query.toString();
+      };
+    }
     theme.onchange = () => { citySim.skin(theme.value); showLevels(); };
     /** @type {HTMLButtonElement} */
     let goal;
@@ -328,7 +364,7 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
-      if (clover && (!active || active.enabled("clover"))) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
+      if (clover && viewer.world.plan.features?.clover !== false && (!active || active.enabled("clover"))) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
       const version = document.createElement("button");
       version.className = "version";
       version.textContent = revision ? `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}` : "RepoTown";

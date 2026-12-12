@@ -241,6 +241,7 @@ Absent lists represent no entries. The following rules define one capture:
 | Field | First image (`full: true`) | Subsequent delta |
 | --- | --- | --- |
 | `game`, `map`, `step`, `interval` | Game ID, map input or `null`, step seconds and snapshot interval seconds | Omitted |
+| `features` | Immutable `game.features` boolean switches; omitted by older servers means all enabled | Omitted |
 | `rows` | All live rows in document order | Complete live rows with `rev > sent`, in document order |
 | `removed` | Omitted | Keys with deletion revision greater than `sent` |
 | `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |
