@@ -4,6 +4,42 @@ Use Node.js 24+ and a current Chrome or Chromium for browser tests.
 Run commands from the repository root. The game and build use only browser
 APIs and Node built-ins. npm dependencies are for development checks only.
 
+## Play GitHub
+
+For a quick game, [play on GitHub Pages](https://githubnext.github.io/repotown/).
+To play offline or use server features, choose one of these local setups.
+Neither needs `npm install` or a GitHub account to run the simulation.
+
+- **Source checkout:** `npm start` builds the engine and starts the server.
+  To build separately, run `npm run build` once and after each engine change,
+  then `npm run serve`.
+- **[Runtime release](https://github.com/githubnext/repotown/releases/latest):**
+  download `repotown-runtime-<tag>.tar.gz` and `SHA256SUMS`, not the source
+  archive. Verify the checksum, extract into an empty directory, and run
+  `npm run serve` there. For v0.0.1, use `node serve.mjs` instead.
+  The [skill downloader](skills/repotown/SKILL.md#run-or-embed-the-latest-runtime)
+  can download and verify the latest runtime for you.
+
+Open the printed `preview:` URL (default **http://127.0.0.1:4329/**) in a
+WebGL browser. Use `npm run serve -- --port 0` to pick an available port.
+
+## Design a level with the RepoTown skill
+
+In this checkout, use the [skill](skills/repotown/SKILL.md) directly.
+In another project, follow the [installation instructions](README.md#build-your-own-level).
+GitHub CLI copies the design handbook and runtime downloader into
+`.agents/skills/repotown/` for Copilot, not the engine.
+
+Pin `main` because GitHub CLI otherwise prefers a release tag that may
+predate the skill. Use a commit SHA for a reproducible install, or
+`gh skills install /path/to/repotown repotown --from-local` to test your
+checkout. The downloader independently resolves the latest runtime release.
+
+Use the [design guide](skills/repotown/references/design.md#design-a-scenario)
+and [engine manual](skills/repotown/references/city.md) for maps, repository
+data, and NPCs. For new mechanics, rendering, or NPC behavior, follow the
+[engine development workflow](skills/repotown/references/design.md#modify-the-engine).
+
 ## Build and test
 
 ```sh
@@ -27,9 +63,76 @@ City CI runs lint and type checking alongside four test shards. Reproduce
 one shard with `NODE_OPTIONS=--test-shard=1/4 npm test` (replace `1` with
 the shard number). Node splits by file; `npm test` alone runs all tests.
 Browser tests use the local Chrome DevTools pipe, skip if no browser is found
-and accept `CHROME_PATH`. After building, run `npm run serve -- --port 0` for manual play.
-Use `?config=%7B%7D` to compare traces before and after a player action.
-Keep real GitHub and billable operations mocked.
+and accept `CHROME_PATH`. Keep real GitHub and billable operations mocked.
+
+## Inspect a city
+
+Append `?config=%7B%7D` to the local preview URL to load the station clock
+scenario. Use **Capture City trace** before and after a player action.
+
+To [inspect the open game](skills/repotown/references/city.md#debugging) in a
+WebMCP browser, call `repotown_city_state` to list viewers, then
+`repotown_city_query` with `{"what":"entities","kind":"pull"}`. Both tools
+are read-only. In v0.0.1, add `?diagnose` to expose them.
+
+If your build includes `src/runtime/diagnose.mjs`, leave the server running
+and open a second terminal in the same directory. Substitute the printed
+`preview:` URL if you chose a different port:
+
+```sh
+npm run diagnose -- http://127.0.0.1:4329/ city town state
+```
+
+Each invocation opens a **fresh** Chrome or Chromium session and prints
+JSON. Set `CHROME_PATH` if the browser is not detected. The Chrome CLI
+is not included in v0.0.1.
+
+## Multiplayer and live repositories
+
+`npm run serve -- --multiplayer` hosts one shared city without a room. Open the
+printed `play:` URL yourself and send the `join:` link to other players on
+your network. Everyone plays the same simulation as an equal player in a
+desktop browser. See [Shared multiplayer](skills/repotown/references/city.md#shared-multiplayer).
+
+`npm run serve -- --room` starts a separate phone listener. Open the **private**
+presenter URL, click the joined count and share only the join QR or code.
+Phones can join as `mona` or `ducky` without GitHub access.
+See [Rooms](skills/repotown/references/room.md).
+
+Live access is opt-in. `npm run serve -- --city-read --city-repo OWNER/REPO`
+uses your signed-in GitHub CLI. **`--city-write` makes real changes** and
+cannot be combined with rooms. The separate `--room --city-tasks` mode
+allows the presenter to start billable cloud tasks. Keep token URLs private.
+
+For a hosted simulation behind HTTPS, `--hosted --hosted-url https://town.example`
+requires GitHub App OAuth and an explicit numeric user ID allowlist. It never
+exposes local live/room capabilities. See
+[hosted setup](skills/repotown/references/city.md#hosted-github-app-sign-in)
+and the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
+
+## Embed the game
+
+Serve `public/` as the web root, including `engine/modules/` and `engine/assets/`.
+Use a [module script](skills/repotown/references/city.md#loading) and a sized
+container. If the host already has a room, pass it directly:
+
+```js
+import RepoTown from "./engine/city.js";
+
+const game = RepoTown.mount(container, {
+  data: RepoTown.emptyCity(),
+  room: window.RepoTownRoom,
+});
+// When the host removes the game:
+game.destroy(); // releases the game channel, not the room
+```
+
+## Share a patch or report a bug
+
+Open a pull request from your branch or fork. Include the player task,
+what changed, and how to verify it. For a bug or missing guidance, use the
+[feedback guide](skills/repotown/references/reflection.md) to prepare a
+minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/repotown/issues).
 
 ## Source map
 
