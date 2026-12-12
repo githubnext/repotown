@@ -1,0 +1,733 @@
+// Agentic workflows: an agent factory runs a workflow of one trigger (WHEN), processing tools (DO) and safe outputs
+// (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
+"use strict";
+
+const { fail, isObject, hash, oneOf, text } = require("./util.js");
+const { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } = require("./catalog.js");
+const { guardrail, createEconomy } = require("./economy.js");
+const { QUALITY, SHODDY, sampleHealth } = require("./quality.js");
+const { defineIssue, aboutOf } = require("./issues.js");
+const { createActions, DEFAULT_ACTIONS } = require("./actions.js");
+
+const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", agent: "agents", dependency: "dependencies", memory: "memories", queue: "queues", person: "people" });
+// The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
+const CODER = "coder", NEAR = 3;
+const copilotTask = npc => npc?.person.avatar === "copilot" &&
+  (npc.script === CODER && npc.memory.coding || npc.script === "agent" && npc.person.visits.length > 0);
+const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, SCHEDULE_EVERY = 20, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
+const NONE = Object.freeze([]);
+const DEFAULT = Object.freeze({ on: "workflow_dispatch", tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
+  engine: null, reaction: null, stopAfter: "", timeoutMinutes: null, network: NONE, permissions: NONE, imports: NONE, memoryBranch: "" });
+// gh-aw stop-after deltas such as +30d or +1d12h; imports are workflow paths such as shared/mcp/tavily.md or owner/repo/path.md@v1.
+// gh-aw repo-memory branch-name: a namespaced branch such as memory/triage, never under memory/adaptive-routing/.
+const MEMORY_BRANCH_NAME = /^(?!memory\/adaptive-routing(\/|$))[A-Za-z0-9_-]{1,32}\/(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,86}$/;
+const STOP_AFTER = /^\+(?=\d)(\d{1,4}d)?(\d{1,4}h)?$/, IMPORT = /^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.md(@[A-Za-z0-9_.-]{1,64})?$/;
+
+const blocks = (value, catalog, where) => {
+  if (value == null) return [];
+  if (!Array.isArray(value)) fail(`${where} must be an array`);
+  const out = [];
+  for (const id of value) {
+    if (!Object.hasOwn(catalog, id)) fail(`${where} has ${JSON.stringify(id)}; expected one of ${Object.keys(catalog).join(", ")}`);
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+};
+
+/**
+ * Validates a workflow spec and returns it frozen: { on, tools, outputs, prompt, maxAic, maxDailyAic, engine,
+ * reaction, stopAfter, timeoutMinutes, network, permissions, imports }. on is one trigger; tools, outputs, network
+ * (allowed ecosystems) and permissions (read scopes) are lists of catalog ids (duplicates dropped) and prompt is the
+ * markdown body. maxAic (gh-aw max-ai-credits) caps one run and maxDailyAic (max-daily-ai-credits) one game day of
+ * runs, in AI Credits; null keeps the game's defaults. engine (null keeps the agent's), reaction (on: reaction:),
+ * stopAfter (on: stop-after:, such as "+30d"), timeoutMinutes and imports (workflow .md paths) are exported to gh-aw.
+ * memoryBranch is the repo-memory branch-name ("" for gh-aw's memory/default).
+ * A missing spec is the default: a manual run that adds a comment.
+ */
+function defineWorkflow(input, where = "workflow") {
+  if (input == null) return DEFAULT;
+  if (!isObject(input)) fail(`${where} must be an object`);
+  const on = input.on ?? DEFAULT.on;
+  if (!Object.hasOwn(TRIGGERS, on)) fail(`${where}.on is ${JSON.stringify(on)}; expected one of ${Object.keys(TRIGGERS).join(", ")}`);
+  if (input.prompt != null && typeof input.prompt !== "string") fail(`${where}.prompt must be text`);
+  const engine = input.engine ?? null, reaction = input.reaction ?? null, stopAfter = input.stopAfter ?? "", timeout = input.timeoutMinutes ?? null;
+  if (engine != null && !ENGINES.includes(engine)) fail(`${where}.engine is ${JSON.stringify(engine)}; expected one of ${ENGINES.join(", ")}`);
+  if (reaction != null && !Object.hasOwn(REACTIONS, reaction)) fail(`${where}.reaction is ${JSON.stringify(reaction)}; expected one of ${Object.keys(REACTIONS).join(", ")}`);
+  if (typeof stopAfter !== "string" || (stopAfter && !STOP_AFTER.test(stopAfter))) fail(`${where}.stopAfter must be a delta such as +30d or +1d12h`);
+  if (timeout != null && !(Number.isInteger(timeout) && timeout >= 1 && timeout <= MAX_TIMEOUT)) fail(`${where}.timeoutMinutes must be a whole number of minutes from 1 to ${MAX_TIMEOUT}`);
+  const imports = input.imports == null ? [] : input.imports;
+  if (!Array.isArray(imports) || imports.length > MAX_IMPORTS) fail(`${where}.imports must be an array of at most ${MAX_IMPORTS} paths`);
+  const memoryBranch = input.memoryBranch ?? "";
+  if (typeof memoryBranch !== "string" || (memoryBranch && !MEMORY_BRANCH_NAME.test(memoryBranch))) fail(`${where}.memoryBranch must be a namespaced branch such as memory/triage`);
+  for (const path of imports) if (typeof path !== "string" || !IMPORT.test(path)) fail(`${where}.imports has ${JSON.stringify(path)}; expected a workflow path such as shared/mcp/tavily.md`);
+  return Object.freeze({
+    on,
+    tools: Object.freeze(blocks(input.tools, TOOLS, `${where}.tools`)),
+    outputs: Object.freeze(blocks(input.outputs ?? DEFAULT.outputs, OUTPUTS, `${where}.outputs`)),
+    prompt: (input.prompt ?? "").replace(/\r\n?/g, "\n").trim().slice(0, MAX_PROMPT),
+    maxAic: guardrail(input.maxAic, `${where}.maxAic`),
+    maxDailyAic: guardrail(input.maxDailyAic, `${where}.maxDailyAic`),
+    engine, reaction, stopAfter, timeoutMinutes: timeout,
+    network: Object.freeze(blocks(input.network, NETWORK, `${where}.network`)),
+    permissions: Object.freeze(blocks(input.permissions, PERMISSIONS, `${where}.permissions`)),
+    imports: Object.freeze([...new Set(imports)]),
+    memoryBranch: memoryBranch === MEMORY_BRANCH ? "" : memoryBranch,
+  });
+}
+
+const TRIGGER_YAML = {
+  issues: ["issues:", "  types: [opened]"], pull_request: ["pull_request:", "  types: [opened]"],
+  issue_comment: ["issue_comment:", "  types: [created]"], schedule: ["schedule: daily"],
+  workflow_dispatch: ["workflow_dispatch:"], push: ["push:", "  branches: [{branch}]"],
+  pull_request_review: ["pull_request_review:", "  types: [submitted]"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"],
+  slash_command: ["slash_command:", "  name: {command}"], discussion: ["discussion:", "  types: [created]"],
+  discussion_comment: ["discussion_comment:", "  types: [created]"], release: ["release:", "  types: [published]"],
+};
+// The slash command a workflow answers to: its name as a lowercase slug, such as /issue-triage.
+const command = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "") || "agent";
+
+/** Exports an agent { label | name, engine, workflow } as a gh-aw workflow markdown file. */
+function toMarkdown(agent, branch = "main") {
+  if (!isObject(agent)) fail("toMarkdown: expects an agent");
+  const spec = defineWorkflow(agent.workflow);
+  const name = String(agent.label ?? agent.name ?? "Agentic workflow").replace(/\s+/g, " ").trim() || "Agentic workflow";
+  const engine = spec.engine ?? (ENGINES.includes(agent.engine) ? agent.engine : "copilot");
+  const lines = ["---", "on:", ...TRIGGER_YAML[spec.on].map(l => `  ${l.replace("{branch}", branch).replace("{command}", command(name))}`)];
+  if (spec.reaction) lines.push(`  reaction: ${JSON.stringify(spec.reaction)}`);
+  if (spec.stopAfter) lines.push(`  stop-after: "${spec.stopAfter}"`);
+  if (spec.permissions.length) lines.push("permissions:", ...spec.permissions.map(p => `  ${p}: read`));
+  lines.push(`engine: ${engine}`);
+  if (spec.timeoutMinutes != null) lines.push(`timeout-minutes: ${spec.timeoutMinutes}`);
+  if (spec.maxAic != null) lines.push(`max-ai-credits: ${spec.maxAic}`);
+  if (spec.maxDailyAic != null) lines.push(`max-daily-ai-credits: ${spec.maxDailyAic}`);
+  if (spec.network.length) lines.push("network:", "  allowed:", ...spec.network.map(n => `    - ${n}`));
+  if (spec.imports.length) lines.push("imports:", ...spec.imports.map(p => `  - ${p}`));
+  if (spec.tools.length) lines.push("tools:", ...spec.tools.flatMap(t => t === "repo-memory" && spec.memoryBranch ? [`  ${t}:`, `    branch-name: ${spec.memoryBranch}`] : [`  ${t}:`]));
+  const outputs = spec.outputs.filter(o => o !== "enqueue");
+  if (outputs.length) lines.push("safe-outputs:", ...outputs.map(o => `  ${o}:`));
+  if (spec.outputs.includes("enqueue")) lines.push("# City only: enqueue work");
+  lines.push("---", "", `# ${name}`, "", spec.prompt || `When ${TRIGGERS[spec.on][0].toLowerCase()}, ${spec.outputs.map(o => OUTPUTS[o][0].toLowerCase()).join(", ") || "report back"}.`, "");
+  return lines.join("\n");
+}
+
+/** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
+function toState(model) {
+  const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
+  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...(model.branch.url ? { url: model.branch.url } : {}) },
+    features: [], issues: [], pulls: [], runs: [], agents: [], dependencies: [], memories: [], queues: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+  for (const e of model.entities) {
+    const base = pick(e, ["number", "repo", "url", "commentMemory"]);
+    if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee"]), ...base });
+    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature"]), ...(e.health != null ? { health: e.health } : {}), ...base });
+    else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
+    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory"]), ...base });
+    // A data center only agents imply (no files) re-derives from them, so it is not stored.
+    else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
+    else if (e.kind === "queue") out.queues.push({ id: e.id, name: e.label, ...pick(e, ["agent"]), items: e.items.map(item => ({ ...item })) });
+    else if (e.kind === "dependency") out.dependencies.push({ id: e.id, name: e.label, state: e.state, ...pick(e, ["ecosystem", "version", "latest", "severity"]), ...base });
+  }
+  for (const p of model.people) out.people.push({ id: p.id, avatar: p.avatar, label: p.label, visits: [...p.visits], ...(p.script ? { script: p.script } : {}) });
+  return out;
+}
+
+/**
+ * The workflow simulation inside a world. Triggers queue runs on agent factories; a run keeps the factory running
+ * for a while (longer with more tools), then ships its safe outputs. Couriers apply them on arrival.
+ * Each run costs AI Credits from the economy (see economy.js): a factory over its daily cap stalls until the next
+ * game day, a run over its per-run cap fails, and an empty monthly budget breaks every factory until the next month.
+ * Floors (pull requests) a factory builds draw their health from its engine's quality distribution (see quality.js).
+ * An adopted pull request merges only once a developer approved it and every floor below it in its building merged:
+ * until then it blocks the building and its Value waits. Developers (the developer script) approve, rework, merge and
+ * build floors through review(), repair(), merge(), markReady() and build(). Actions runs run their GitHub Actions
+ * workflows (see actions.js) through setActions(), dispatchRun() and runStatus().
+ * host: { model, plan, time, npc(id), update(state), emit(type, detail), on(type, fn), want(id, lot), reserved, ship, economy, quality, random, actionsRandom, live }.
+ * A live host (a city showing a real repository, see real.js) simulates nothing: workflows never fire, assigned
+ * issues summon no coding agent, developers cannot review, merge or build, and file, edit, dispatch, run dispatch and
+ * workflow edits throw, because those changes happen on GitHub and arrive with the next poll. runStatus() reports the
+ * real run: its GitHub state and whether its real workflow has the workflow_dispatch trigger, with no simulated jobs.
+ */
+function createRunner(host) {
+  const economy = host.economy || createEconomy(host, null);
+  const quality = host.quality || QUALITY, rng = host.random || (() => 0.5);
+  const runs = new Map(), overrides = new Map(), createdBy = new Map();
+  // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
+  // with their latest raw state so a data update that does not mention them carries them over.
+  const owned = new Map();
+  let created = 0, serial = 0, editing = false, broken = false;
+  const agents = () => host.model.entities.filter(e => e.kind === "agent");
+  const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
+  const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
+
+  function trigger(agent, target, depth = 0, manual = false) {
+    const s = slot(agent.id);
+    if (s.queue.length >= MAX_QUEUE || economy.broken) return false;
+    s.queue.push({ target: target || "", depth, manual });
+    host.emit("workflow:triggered", { id: agent.id, trigger: manual ? "workflow_dispatch" : agent.workflow.on, target: target || "" });
+    return true;
+  }
+  const live = !!host.live;
+  const fire = (on, target, detail = {}) => {
+    if (live) return;
+    for (const a of agents()) {
+      if (a.workflow.on !== on || createdBy.get(target) === a.id || detail.agent === a.id) continue;
+      trigger(a, target, detail.depth ?? 0);
+    }
+  };
+  host.on("entity:added", e => {
+    if (e.kind === "issue") { fire("issues", e.id); summon(e.id); }
+    else if (e.kind === "pull") fire("pull_request", e.id);
+  });
+  host.on("entity:changed", e => {
+    const now = host.model.byId.get(e.id);
+    if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
+    if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged") fire("push", e.id);
+    if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
+    if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state)) fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
+  });
+  host.on("comment:added", e => { if ((e.depth ?? 0) < MAX_DEPTH) fire("issue_comment", e.target, { agent: e.agent, depth: (e.depth ?? 0) + 1 }); });
+
+  // Edits a copy of the repository state, then pushes it through the world's update so viewers and events follow.
+  function edit(fn) {
+    const state = toState(host.model);
+    fn(state);
+    state.events = state.events.slice(-MAX_EVENTS);
+    for (const [id, o] of owned) {
+      const raw = state[LISTS[o.kind]].find(x => x.id === id);
+      if (raw) o.raw = JSON.parse(JSON.stringify(raw));
+    }
+    editing = true;
+    try { host.update(state); } finally { editing = false; }
+  }
+  function own(id, kind, state) {
+    // Replicated buildings persist in server rows. Carrying them here would resurrect committed deletions.
+    if (host.replicated && kind !== "person") return;
+    owned.set(id, { kind, raw: JSON.parse(JSON.stringify(state[LISTS[kind]].find(x => x.id === id))) });
+  }
+  // Adds the simulation's own buildings back into raw state from a data update that left them out.
+  function carry(state) {
+    if (editing || !owned.size || !isObject(state)) return state;
+    const out = { ...state }, ids = new Set();
+    for (const key of Object.values(LISTS)) for (const o of Array.isArray(state[key]) ? state[key] : []) if (isObject(o)) ids.add(String(o.id));
+    const missing = [...owned].filter(([id]) => !ids.has(id));
+    if (!missing.length) return state;
+    for (const [id] of missing) ids.add(id);
+    for (const [, o] of missing) {
+      const raw = { ...o.raw };
+      if (raw.closes && !ids.has(raw.closes)) delete raw.closes;
+      if (raw.for && !ids.has(raw.for) && raw.for !== "branch") delete raw.for;
+      if (raw.feature && !ids.has(raw.feature)) delete raw.feature;
+      out[LISTS[o.kind]] = [...(Array.isArray(out[LISTS[o.kind]]) ? out[LISTS[o.kind]] : []), raw];
+    }
+    return out;
+  }
+  const uid = (state, prefix, items = []) => {
+    const used = new Set(Object.values(LISTS).flatMap(key => state[key].map(o => o.id)));
+    for (const item of items) used.add(item.id);
+    let id;
+    // Keep the serial inside the model's 120-character id limit so cargo and delivered rows agree.
+    do {
+      const suffix = `-${++serial}`;
+      id = prefix.slice(0, 120 - suffix.length) + suffix;
+    } while (used.has(id) || host.reserved.has(id) || id === "branch");
+    return id;
+  };
+  // Capture the note at departure, but append it to the latest branch contents at drop-off.
+  function shipMemory(agent, target, results) {
+    const about = host.model.byId.get(target || agent.for);
+    const did = results.map(r => OUTPUTS[r.output][0].toLowerCase()).join(", ") || "no safe outputs";
+    let index = results.length;
+    if (agent.workflow.tools.includes("repo-memory")) {
+      const branch = agent.workflow.memoryBranch || MEMORY_BRANCH;
+      const item = { path: `${agent.id}.md`.slice(-120), line: `- ${about ? about.label : "repository"}: ${did}`.slice(0, 160) };
+      host.ship(agent, { output: "repo-memory", target: branch, item }, index++, () => {
+        edit(state => remember(state, agent, branch, item));
+        return true;
+      });
+    }
+    if (agent.workflow.tools.includes("comment-memory")) {
+      const pull = results.find(r => r.output === "create-pull-request");
+      const id = about?.kind === "pull" ? about.id : pull?.target || (about?.kind === "issue" && about.id);
+      if (!id) return;
+      const item = { line: `- ${agent.label}: ${did}`.slice(0, 160) };
+      host.ship(agent, { output: "comment-memory", target: id, item }, index, () => {
+        const dest = host.model.byId.get(id);
+        if (!dest) return false;
+        edit(state => {
+          const row = state[LISTS[dest.kind]].find(o => o.id === id);
+          row.commentMemory = `${row.commentMemory || ""}${item.line}\n`.slice(-MAX_MEMORY_FILE);
+        });
+        return true;
+      });
+    }
+  }
+  function remember(state, agent, branch, { path, line }) {
+    let center = state.memories.find(m => m.id === branch);
+    if (!center) state.memories.push(center = { id: branch, files: [] });
+    let file = center.files.find(f => f.path === path);
+    if (!file) {
+      if (center.files.length >= MAX_MEMORY_FILES) center.files.shift();
+      center.files.push(file = { path, content: `# ${agent.label}\n` });
+    }
+    const lines = [...file.content.split("\n").filter(Boolean), line];
+    while (lines.length > 2 && lines.join("\n").length + 1 > MAX_MEMORY_FILE) lines.splice(1, 1);
+    file.content = `${lines.join("\n")}\n`;
+  }
+  const say = (state, text) => state.events.push({ time: "", text: text.slice(0, 140) });
+  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, emit: host.emit, random: host.actionsRandom });
+
+  function prepare(state, agent, target, guidance) {
+    const a = state.agents.find(o => o.id === agent.id);
+    const issue = state.issues.find(o => o.id === (target || a.for));
+    const pull = state.pulls.find(o => o.id === (target || a.for));
+    const any = issue || pull;
+    const results = [];
+    // A factory's pull request becomes a new floor of the feature it works on: its target's or its own.
+    const feature = [target, a.for].map(id => state.features.find(f => f.id === id)?.id || state.pulls.find(o => o.id === id)?.feature).find(Boolean);
+    for (const out of agent.workflow.outputs) {
+      let to = "", item;
+      if (out === "create-issue" && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+        to = uid(state, `${agent.id}-issue`);
+        item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]) };
+        host.reserved.set(to, { id: to, kind: "issue" });
+        created++;
+      } else if (out === "create-pull-request" && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+        to = uid(state, `${agent.id}-pr`);
+        item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng),
+          ...(issue?.state === "open" ? { closes: issue.id } : {}), ...(feature ? { feature } : {}) };
+        host.reserved.set(to, { id: to, kind: "pull", feature });
+        created++;
+      } else if (out === "enqueue" && created < MAX_CREATED) {
+        const pool = state.queues.find(q => q.id === target) || state.queues.find(q => q.agent === agent.id);
+        if (!pool) continue;
+        to = pool.id;
+        const id = uid(state, `${agent.id}-work`, pool.items);
+        item = { id, title: `${agent.label}: work`, target: any?.id || feature || a.for || "" };
+        created++;
+      } else if (out === "add-comment" && any) to = any.id;
+      else if (["add-labels", "close-issue", "remove-labels", "update-issue", "assign-to-agent"].includes(out) && issue) to = issue.id;
+      else if (out === "close-pull-request" && pull?.state === "open") to = pull.id;
+      else if (["add-reviewer", "create-pull-request-review-comment", "push-to-pull-request-branch"].includes(out) && pull) to = pull.id;
+      if (!to) continue;
+      results.push({ output: out, target: to, ...(item && { item }) });
+    }
+    say(state, `${agent.label}: ${results.length ? results.map(r => OUTPUTS[r.output][0].toLowerCase()).join(", ") : "finished with no output"}`);
+    return results;
+  }
+
+  // Apply only the parcel's change to the latest state, not a copy of the city from departure.
+  function deliver(agent, { output, target, item }, depth, building) {
+    const current = host.model.byId.get(target);
+    if (building ? current || host.model.entities.length >= MAX_ENTITIES : !current) return false;
+    if (output === "enqueue" && (current.kind !== "queue" || current.items.some(i => i.id === item.id))) return false;
+    if (output === "close-pull-request" && current.state !== "open") return false;
+    edit(state => {
+      if (building) {
+        const raw = { ...item };
+        if (raw.closes && host.model.byId.get(raw.closes)?.kind !== "issue") delete raw.closes;
+        if (raw.feature && host.model.byId.get(raw.feature)?.kind !== "feature") delete raw.feature;
+        state[LISTS[building.kind]].push(raw);
+        createdBy.set(target, agent.id);
+        own(target, building.kind, state);
+      } else if (output === "enqueue") {
+        const ref = host.model.byId.get(item.target);
+        state.queues.find(q => q.id === target).items.push({ ...item, target: ["issue", "pull", "feature"].includes(ref?.kind) ? ref.id : "" });
+      } else if (output === "add-comment") host.emit("comment:added", { agent: agent.id, target, depth });
+      else if (output === "close-pull-request") state.pulls.find(p => p.id === target).state = "closed";
+      else if (current.kind === "issue") {
+        const issue = state.issues.find(i => i.id === target);
+        if (output === "close-issue") issue.state = "closed";
+        if (output === "add-labels" && !issue.labels.includes("agentic-workflow") && issue.labels.length < 8) issue.labels.push("agentic-workflow");
+        if (output === "remove-labels") issue.labels = issue.labels.filter(l => l !== "agentic-workflow");
+      }
+    });
+    economy.deliver(agent, output, target);
+    return true;
+  }
+
+  // The month turned over: the budget is back, so broken factories are idle again.
+  function refill() {
+    const idle = agents().filter(a => a.state === "failure" && !runs.get(a.id)?.run);
+    if (idle.length) edit(state => { for (const a of idle) { const o = state.agents.find(x => x.id === a.id); if (o) o.status = "idle"; } });
+  }
+  // The budget ran out: every factory not mid-run breaks and its queue is dropped.
+  function breakAll() {
+    for (const s of runs.values()) s.queue.length = 0;
+    edit(state => {
+      for (const o of state.agents) if (!runs.get(o.id)?.run) o.status = "failure";
+      say(state, "Out of AI Credits: every agent factory is broken until next month");
+    });
+  }
+  // Adoption decisions that came due: a person merged or closed a workflow's pull request, or closed its issue. An
+  // adopted pull request that is not ready to merge (unapproved, checks not green, or a floor below it still open)
+  // stays pending, blocking its building, until a developer approves it.
+  const waiting = p => p.adopted && p.output === "create-pull-request" && (e => e?.kind === "pull" && e.state === "open" && !e.stack?.ready)(host.model.byId.get(p.target));
+  function adopt() {
+    const due = economy.due(p => !waiting(p)).filter(p => p.output === "create-pull-request" || p.output === "create-issue");
+    if (!due.length) return;
+    edit(state => {
+      for (const p of due) {
+        const pull = p.output === "create-pull-request" && state.pulls.find(o => o.id === p.target && o.state === "open");
+        if (pull) { pull.state = p.adopted ? "merged" : "closed"; say(state, `${pull.title}: ${p.adopted ? `merged (+${p.value} value)` : "closed unmerged"}`); }
+        const issue = p.output === "create-issue" && state.issues.find(o => o.id === p.target && o.state === "open");
+        if (issue) { issue.state = "closed"; say(state, `${issue.title}: ${p.adopted ? `completed (+${p.value} value)` : "closed as not planned"}`); }
+      }
+    });
+  }
+
+  function tick() {
+    if (live) return;
+    const now = host.time;
+    actions.tick();
+    for (const id of [...runs.keys()]) if (host.model.byId.get(id)?.kind !== "agent") { runs.delete(id); economy.forget(id); }
+    if (economy.clock() && broken) { broken = false; refill(); }
+    adopt();
+    for (const a of agents()) {
+      const s = slot(a.id);
+      if (a.workflow.on === "schedule") {
+        if (s.next == null) s.next = now + SCHEDULE_EVERY * (0.25 + hash(a.id) * 0.75);
+        if (now >= s.next) { s.next = now + SCHEDULE_EVERY; trigger(a, a.for); }
+      } else s.next = null;
+      if (s.run && now >= s.run.until) {
+        const run = s.run; s.run = null;
+        const { aic, failed } = economy.charge(a, run.cost);
+        let results = [];
+        edit(state => {
+          const o = state.agents.find(x => x.id === a.id);
+          if (o) o.status = failed ? "failure" : "success";
+          if (failed) say(state, `${a.label}: failed${run.cost.capped ? ` at its max-ai-credits (${aic} AIC)` : economy.on ? ` (${aic} AIC)` : ""}`);
+          else results = prepare(state, a, run.target, run.guidance);
+          if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
+        });
+        results.forEach((r, i) => host.ship(a, r, i, building => deliver(a, r, run.depth, building)));
+        if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results);
+        const outputs = results.map(({ output, target }) => ({ output, target }));
+        host.emit("workflow:completed", { id: a.id, target: run.target, outputs, aic, failed });
+        if (economy.broken && !broken) { broken = true; breakAll(); }
+      } else if (!s.run && s.queue.length) {
+        const gate = economy.check(a, s.queue[0].manual);
+        let next = 0;
+        if (gate === "broken") { s.queue.length = 0; continue; }
+        // A stalled factory still takes manual runs: they skip the event runs waiting for tomorrow.
+        if (gate === "stalled") { next = s.queue.findIndex(j => j.manual); if (next < 0) continue; }
+        const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
+        s.run = { ...job, until: now + 2 + 1.2 * a.workflow.tools.length, cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on) };
+        edit(state => {
+          const o = state.agents.find(x => x.id === a.id);
+          if (!o) return;
+          o.status = "running";
+          if (target && (target.kind === "issue" || target.kind === "pull")) o.for = target.id;
+          say(state, `${a.label}: started (${job.manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
+        });
+      }
+    }
+  }
+
+  // Specs set from the editor survive later data updates for the same agent or run id.
+  function withOverrides(model) {
+    model = actions.withOverrides(model);
+    if (!overrides.size) return model;
+    let touched = false;
+    const entities = model.entities.map(e => {
+      if (e.kind !== "agent" || !overrides.has(e.id)) return e;
+      touched = true;
+      const workflow = overrides.get(e.id);
+      return { ...e, workflow, engine: workflow.engine ?? e.engine, farm: isFarm(workflow, e.lab) };
+    });
+    if (!touched) return model;
+    return { ...model, entities, byId: new Map([...model.byId].map(([id, e]) => [id, entities.find(x => x.id === id) || e])) };
+  }
+  function set(id, spec) {
+    const agent = host.model.byId.get(String(id));
+    if (agent?.kind !== "agent") fail(`setWorkflow: unknown agent ${id}`);
+    const workflow = defineWorkflow(spec, `agent ${agent.id} workflow`);
+    overrides.set(agent.id, workflow);
+    runs.get(agent.id) && (runs.get(agent.id).next = null);
+    edit(() => {});
+    host.emit("workflow:changed", { id: agent.id });
+    return workflow;
+  }
+  function add(spec, options = {}) {
+    if (!isObject(options)) fail("addWorkflow: options must be an object");
+    const engine = options.engine ?? "copilot";
+    if (!ENGINES.includes(engine)) fail(`addWorkflow: engine is ${JSON.stringify(engine)}; expected one of ${ENGINES.join(", ")}`);
+    const workflow = defineWorkflow(spec);
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
+      economy.pay(economy.settings?.build, "addWorkflow: building an agent factory");
+      id = uid(state, "workflow");
+      state.agents.push({ id, name: String(options.name ?? "").trim().slice(0, 160) || `New workflow ${serial}`, engine, status: "idle", workflow });
+      overrides.set(id, workflow);
+      own(id, "agent", state);
+      host.want?.(id, options.lot);
+    });
+    host.emit("workflow:changed", { id });
+    return id;
+  }
+  function dispatch(id, target) {
+    const agent = host.model.byId.get(String(id));
+    if (agent?.kind !== "agent") fail(`dispatch: unknown agent ${id}`);
+    const t = target == null ? agent.for : host.model.byId.get(String(target))?.id ?? "";
+    return trigger(agent, t, 0, true);
+  }
+  function takeWork(id, itemId, agentId, cancel) {
+    const pool = host.model.byId.get(String(id));
+    if (pool?.kind !== "queue") fail(`unknown work queue ${id}`);
+    const index = pool.items.findIndex(item => item.id === String(itemId));
+    if (index < 0) return false;
+    const item = pool.items[index], agent = cancel ? "" : String(agentId ?? pool.agent);
+    if (!cancel && !dispatch(agent, item.target || null)) return false;
+    edit(state => { state.queues.find(q => q.id === pool.id).items.splice(index, 1); });
+    host.emit(cancel ? "queue:cancelled" : "queue:dispatched", { id: pool.id, item: item.id, agent, target: item.target });
+    return true;
+  }
+  const status = id => {
+    const s = runs.get(String(id));
+    const f = economy.snapshot(host.model.byId.get(String(id))?.kind === "agent" ? [host.model.byId.get(String(id))] : [])?.factories[String(id)];
+    return { running: !!s?.run, queued: s?.queue.length || 0, until: s?.run?.until ?? null, target: s?.run?.target ?? "",
+      stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
+  };
+  const snapshot = () => economy.snapshot(agents());
+
+  // ----- developers -----
+  const pullOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "pull") fail(`${where}: unknown pull request ${id}`); return e; };
+  /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
+  function review(id, verdict = "approved", by = "") {
+    const pull = pullOf(id, "review");
+    if (pull.state !== "open" || !["approved", "changes"].includes(verdict)) return false;
+    edit(state => {
+      const o = state.pulls.find(x => x.id === pull.id);
+      o.review = verdict;
+      say(state, `${by ? `${by} ` : ""}${verdict === "approved" ? "approved" : "requested changes on"} ${pull.label}`);
+    });
+    host.emit("pull:reviewed", { id: pull.id, verdict, by });
+    return true;
+  }
+  /** A developer reworks a shoddy floor: its health becomes the better of its own and a fresh draw from producer. */
+  function repair(id, producer, by = "") {
+    const pull = pullOf(id, "repair");
+    if (pull.state !== "open" && pull.state !== "draft") return false;
+    const health = Math.max(pull.health ?? 0, sampleHealth(quality, producer, rng));
+    edit(state => {
+      const o = state.pulls.find(x => x.id === pull.id);
+      o.health = health;
+      if (o.review === "changes") delete o.review;
+      say(state, `${by ? `${by} ` : ""}reworked ${pull.label} (health ${health})`);
+    });
+    host.emit("pull:repaired", { id: pull.id, health, by });
+    return true;
+  }
+  /** A developer updates an outdated or alerting dependency to its latest release: its tower is repaired and its sparks stop. */
+  function upgrade(id, by = "") {
+    const dep = host.model.byId.get(String(id));
+    if (dep?.kind !== "dependency") fail(`upgrade: unknown dependency ${id}`);
+    if (dep.state === "healthy") return false;
+    edit(state => {
+      const o = state.dependencies.find(x => x.id === dep.id);
+      if (o.latest) o.version = o.latest;
+      o.state = "healthy";
+      delete o.severity; delete o.number;
+      say(state, `${by ? `${by} ` : ""}updated ${dep.label}${o.version ? ` to ${o.version}` : ""}`);
+    });
+    host.emit("dependency:upgraded", { id: dep.id, by });
+    return true;
+  }
+  /** Merges a pull request that is ready: approved, checks green and every floor below it merged. */
+  function merge(id, by = "") {
+    const pull = pullOf(id, "merge");
+    if (!pull.stack?.ready) return false;
+    edit(state => { state.pulls.find(x => x.id === pull.id).state = "merged"; say(state, `${by ? `${by} ` : ""}merged ${pull.label}`); });
+    host.emit("pull:merged", { id: pull.id, by });
+    return true;
+  }
+  /** Marks a draft ready for review: the wireframe floor gets walls and waits for approval. */
+  function markReady(id, by = "") {
+    const pull = pullOf(id, "markReady");
+    if (pull.state !== "draft") return false;
+    edit(state => { state.pulls.find(x => x.id === pull.id).state = "open"; say(state, `${by ? `${by} ` : ""}marked ${pull.label} ready for review`); });
+    host.emit("pull:ready", { id: pull.id, by });
+    return true;
+  }
+  function comment(id, body, by = "") {
+    const pull = host.model.byId.get(id), line = text(body, "comment", 80);
+    if (!line || pull?.kind !== "pull" || !["open", "draft"].includes(pull.state)) return false;
+    edit(state => say(state, `${by} on ${id}: ${line}`));
+    host.emit("comment:added", { target: id, by, text: line, depth: 0 });
+    return true;
+  }
+  function steer(id, body, by = "") {
+    const task = host.model.byId.get(id), line = text(body, "guidance", 80);
+    if (!line) return false;
+    if (task?.kind === "agent" && task.engine === "copilot" && task.state === "running") {
+      const run = runs.get(id)?.run;
+      if (run) run.guidance = line;
+    } else {
+      const npc = host.npc(id);
+      if (!copilotTask(npc)) return false;
+      npc.memory.guidance = line;
+    }
+    edit(state => say(state, `${by} to ${id}: ${line}`));
+    host.emit("agent:steered", { id, by, text: line });
+    return true;
+  }
+  /** A developer (producer: mona or ducky) starts a new draft floor on a feature. Returns its id, or "". */
+  function build(featureId, producer, by = "") {
+    const feature = host.model.byId.get(String(featureId));
+    if (feature?.kind !== "feature") fail(`build: unknown feature ${featureId}`);
+    if (created >= MAX_CREATED || (feature.stack?.floors.length ?? 0) >= MAX_FLOORS) return "";
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) return;
+      id = uid(state, `${feature.id}-floor`);
+      state.pulls.push({ id, title: `${feature.label}: part ${serial}`, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
+        health: sampleHealth(quality, producer, rng), feature: feature.id });
+      created++; own(id, "pull", state);
+      say(state, `${by ? `${by} ` : ""}started a floor on ${feature.label}`);
+    });
+    if (id) host.emit("pull:built", { id, feature: feature.id, producer, by });
+    return id;
+  }
+  // ----- coding agents -----
+  // An issue assigned to an engine (copilot, claude, ...) summons that engine's coding agent: a simulation-owned
+  // person running the coder script, who walks to the issue's plot, opens a draft pull request that closes it
+  // (code), builds it and leaves. One agent per open issue; issues assigned in the initial data summon none.
+  const agentOf = issueId => host.model.people.find(p => p.script === CODER && p.visits[0] === issueId);
+  function summon(issueId) {
+    if (live) return "";
+    const issue = host.model.byId.get(issueId);
+    if (issue?.kind !== "issue" || issue.state !== "open" || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
+    if (host.model.people.length >= MAX_PEOPLE) return "";
+    let id = "";
+    edit(state => {
+      id = uid(state, `${issue.assignee}-agent`);
+      state.people.push({ id, avatar: issue.assignee, label: `${ENGINE_NAMES[issue.assignee]} coding agent`, visits: [issue.id], script: CODER });
+      own(id, "person", state);
+      say(state, `${ENGINE_NAMES[issue.assignee]} coding agent picked up ${issue.label}`);
+    });
+    host.emit("agent:assigned", { id, issue: issue.id, engine: issue.assignee });
+    return id;
+  }
+  /**
+   * A coding agent (producer: its engine) opens a draft pull request that closes an open issue. It is a floor of the
+   * feature the issue is about (an "about" flow to a feature, or to one of its floors); otherwise it stands on the
+   * free lot nearest the issue's plot. Returns its id, or "".
+   */
+  function code(issueId, producer, by = "") {
+    const issue = host.model.byId.get(String(issueId));
+    if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
+    if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
+    if (issue.state !== "open" || created >= MAX_CREATED) return "";
+    const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
+    const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
+      .find(f => f && (f.stack?.floors.length ?? 0) < MAX_FLOORS);
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) return;
+      id = uid(state, `${issue.id}-pr`);
+      state.pulls.push({ id, title: issue.label, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
+        health: sampleHealth(quality, producer, rng), closes: issue.id, ...(feature ? { feature: feature.id } : {}) });
+      created++; own(id, "pull", state);
+      if (!feature) host.want?.(id, freeLot(issue.id));
+      say(state, `${by ? `${by} ` : ""}opened a draft pull request for ${issue.label}`);
+    });
+    if (id) host.emit("pull:built", { id, feature: feature?.id ?? "", issue: issue.id, producer, by });
+    return id;
+  }
+  // The free lot nearest a building (in its own block first), for the pull request a coding agent builds by its plot.
+  function freeLot(id) {
+    const plan = host.plan, lot = plan?.lots.get(id);
+    if (!lot) return null;
+    for (let r = 0; r <= NEAR; r++) {
+      const ring = [];
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r) ring.push([lot.bx + dx, lot.bz + dz]);
+      ring.sort((a, b) => Math.hypot(a[0] - lot.bx, a[1] - lot.bz) - Math.hypot(b[0] - lot.bx, b[1] - lot.bz));
+      for (const [bx, bz] of ring) {
+        const key = `${bx},${bz}`, block = plan.blocks.get(key);
+        if ((bx === 0 && bz === 0) || plan.terrain?.has(key) || plan.map?.pinned?.has(key) || block?.pinned) continue;
+        const slot = block ? block.slots.indexOf(null) : 0;
+        if (slot >= 0) return { bx, bz, slot };
+      }
+    }
+    return null;
+  }
+  /** A simulation-owned person (a coding agent) leaves the city: it is removed and its NPC despawns. */
+  function leave(personId) {
+    const o = owned.get(String(personId));
+    if (o?.kind !== "person") return false;
+    owned.delete(String(personId));
+    edit(state => { state.people = state.people.filter(p => p.id !== String(personId)); });
+    host.emit("agent:left", { id: String(personId) });
+    return true;
+  }
+  // ----- people file issues -----
+  /**
+   * Files a new open issue (see issues.js): a zoned plot is staked out in the issues district, linked to the building it is about
+   * by a flow, and every agent factory on: issues fires. options.lot ({ bx, bz, slot }, see lotAt) stakes it on that
+   * free lot instead. Returns its id; throws on invalid input or a full city.
+   */
+  function file(input, by = "", options = {}) {
+    const issue = defineIssue(input, host.model);
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
+      id = uid(state, "issue");
+      state.issues.push({ id, title: issue.title, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) });
+      if (issue.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: id, to: issue.about, label: "about", active: true });
+      own(id, "issue", state);
+      host.want?.(id, options?.lot);
+      say(state, `${by ? `${by} filed` : "New issue"}: ${issue.title}`);
+    });
+    host.emit("issue:filed", { id, about: issue.about, assignee: issue.assignee, labels: issue.labels, by });
+    return id;
+  }
+  /**
+   * Edits an issue: patch { title, labels, assignee, about, state } (see issues.js; state is open or closed, and keys
+   * left out keep their value). A new about replaces the issue's about flow. Returns the changed keys ([] when nothing
+   * changed); throws on an unknown issue or invalid input.
+   */
+  function editIssue(ref, patch, by = "") {
+    const issue = host.model.byId.get(String(ref));
+    if (issue?.kind !== "issue") fail(`editIssue: unknown issue ${ref}`);
+    if (!isObject(patch)) fail("editIssue: the patch must be an object");
+    const was = { title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id), state: issue.state };
+    const next = { ...defineIssue({ ...was, ...patch }, host.model, "editIssue"), state: patch.state == null ? was.state : oneOf(patch.state, STATES.issue, "editIssue: state") };
+    if (next.about === issue.id) fail("editIssue: an issue cannot be about itself");
+    const changed = Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(was[k]));
+    if (!changed.length) return [];
+    edit(state => {
+      const o = state.issues.find(x => x.id === issue.id);
+      Object.assign(o, { title: next.title, state: next.state, labels: next.labels });
+      if (next.assignee) o.assignee = next.assignee; else delete o.assignee;
+      if (changed.includes("about")) {
+        state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
+        if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
+      }
+      say(state, `${by ? `${by} ${changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited"}` : "Edited"}: ${next.title}`);
+    });
+    host.emit("issue:edited", { id: issue.id, changed, ...next, by });
+    return changed;
+  }
+  if (live) {
+    const real = name => () => fail(`${name}: a live city changes on GitHub, not in the simulation`);
+    const no = () => false, none = () => "";
+    // Nothing is ever dispatched here, so the status is the real run's: its GitHub state, and only its real triggers decide
+    // whether it can be dispatched (GitHub queues a dispatch behind a running one).
+    const runStatus = id => {
+      const s = actions.status(id);
+      if (!s) return null;
+      const reason = s.reason === "trigger" ? "trigger" : "";
+      return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
+    };
+    return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
+      file: real("fileIssue"), editIssue: real("editIssue"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
+  }
+  return { tick, set, add, dispatch, status, dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, markReady, comment, steer, build, code, leave, summon, SHODDY };
+}
+
+function isFarm(workflow, lab) {
+  return lab !== true && workflow.on === "schedule" && workflow.outputs.some(out => out === "create-issue" || out === "create-pull-request");
+}
+
+module.exports = { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT_WORKFLOW: DEFAULT, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME };

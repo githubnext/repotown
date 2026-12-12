@@ -1,0 +1,1223 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { build, OUT } from "./build.mjs";
+
+const require = createRequire(import.meta.url);
+const C = require("../engine/city.js");
+// Engine-internal: compiles a game definition. Script runtime tests use it; the public API takes game ids and game files.
+const W = require("../engine/city/world.js");
+
+const state = (extra = {}) => ({
+  name: "octo-org/engine",
+  issues: [{ id: "i1" }, { id: "i2" }, { id: "i3" }],
+  pulls: [{ id: "p1", state: "open", size: 200 }],
+  runs: [{ id: "r1", status: "running" }],
+  people: [{ id: "m", avatar: "mona", visits: ["p1"] }, { id: "d", avatar: "ducky", visits: ["i1", "r1"] }],
+  ...extra,
+});
+const run = (world, seconds) => { for (let i = 0; i < Math.round(seconds * 30); i++) world.step(); return world; };
+
+test("engine/city.js is the fresh bundle of engine/city/", () => {
+  assert.equal(readFileSync(OUT, "utf8"), build(), "run node city/build.mjs");
+});
+
+test("work queues transfer selected crates to agent factories only on accepted dispatch", () => {
+  const data = state({ agents: [{ id: "triage", engine: "copilot" }],
+    queues: [{ id: "inbox", agent: "triage", items: [{ id: "a", target: "i1" }, { id: "b", target: "i2" }] },
+      { id: "later", items: [{ id: "a" }] }] });
+  const world = C.createWorld(data, { map: { grid: "qH" } });
+  const pool = () => world.model.byId.get("inbox");
+  const lot = world.plan.lots.get("inbox");
+  assert.equal(lot.bx, -1);
+  assert.deepEqual(C.defineMap({ grid: "qH", pins: { q: "i1" } }).pinned.get("-1,0"), ["i1"]);
+  assert.equal(world.dispatchWork("inbox", "b"), true);
+  assert.equal(world.dispatchWork("inbox", "b"), false);
+  world.step();
+  assert.equal(world.workflowStatus("triage").target, "i2");
+  for (let i = 0; i < 3; i++) assert.ok(world.dispatch("triage"));
+  assert.equal(world.dispatchWork("inbox", "a"), false);
+  assert.deepEqual(pool().items.map(i => i.id), ["a"]);
+  assert.ok(world.cancelWork("inbox", "a"));
+  assert.equal(world.cancelWork("inbox", "a"), false);
+  assert.equal(pool().state, "empty");
+  assert.equal(world.model.byId.get("later").count, 1);
+  assert.equal(world.workflowStatus("triage").queued, 3);
+  assert.deepEqual(world.plan.lots.get("inbox"), lot);
+  assert.equal(data.queues[0].items.length, 2);
+  assert.throws(() => C.normalize({ queues: [{ id: "q", items: [{ id: 1 }, { id: "1" }] }] }), /duplicate item/);
+  assert.throws(() => C.normalize({ queues: [{ id: "q", items: [{ id: "a", target: "missing" }] }] }), /target references unknown/);
+  assert.throws(() => C.createWorld(data, undefined, { live: true }).cancelWork("inbox", "a"), /live city/);
+});
+
+test("map grids zone districts, reserve terrain and report bad tiles", () => {
+  const map = C.defineMap({ grid: `
+    ~~~~
+    *Hii
+    ..pp
+  `, districts: { issue: "Bugs" } });
+  const plan = C.layout(state(), null, map);
+  for (const id of ["i1", "i2", "i3"]) assert.equal(plan.blocks.get(`${plan.lots.get(id).bx},${plan.lots.get(id).bz}`).kind, "issue");
+  for (const [key] of map.terrain) assert.equal(plan.blocks.has(key), false, `terrain block ${key} stays unbuilt`);
+  assert.equal(plan.terrain.get("0,-1"), "water");
+  assert.equal(plan.terrain.get("-1,0"), "park");
+  assert.ok(plan.bounds.minBz <= -1 && plan.bounds.maxBx >= 2);
+  assert.equal(plan.map.districts.issue, "Bugs");
+  // A relayout keeps the map and the lots.
+  const next = C.layout({ ...state(), issues: [...state().issues, { id: "i4" }] }, plan);
+  assert.equal(next.map, plan.map);
+  assert.deepEqual(next.lots.get("i1"), plan.lots.get("i1"));
+  assert.throws(() => C.defineMap({ grid: "..\n.." }), /exactly one town hall cell \(H\)/);
+  assert.throws(() => C.defineMap({ grid: "HH" }), /exactly one town hall cell/);
+  assert.throws(() => C.defineMap({ grid: "H?" }), /row 1 column 2 has unknown tile "\?"/);
+  assert.throws(() => C.defineMap({ legend: { x: "lava" } }), /map.legend "x" is "lava"/);
+});
+
+test("worlds step deterministically from a seed", () => {
+  const a = run(C.createWorld(state(), { seed: 7 }), 6), b = run(C.createWorld(state(), { seed: 7 }), 6);
+  assert.deepEqual(a.snapshot(), b.snapshot());
+  assert.equal(a.frame, 180);
+  assert.ok(a.npcs.every(n => Number.isFinite(n.x) && Number.isFinite(n.z)));
+  assert.notDeepEqual(run(C.createWorld(state(), { seed: 8 }), 6).snapshot().npcs, a.snapshot().npcs);
+  // advance() runs fixed steps, caps a long frame and reports the interpolation alpha.
+  const w = C.createWorld(state(), { step: 0.1 });
+  assert.ok(Math.abs(w.advance(0.25) - 0.5) < 1e-9);
+  assert.equal(w.frame, 2);
+  w.advance(60);
+  assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
+});
+
+test("generator and hook scripts walk, talk, wait for events and react to data changes", () => {
+  const log = [];
+  const game = W.compileGame({
+    seed: 1,
+    scripts: {
+      *courier(npc, api) {
+        api.place("branch");
+        const arrived = yield api.walkTo("p1");
+        api.say(`arrived ${arrived}`);
+        const event = yield api.waitFor("bell", e => e.loud);
+        npc.memory.rang = event.loud;
+        api.emit("done", { lot: npc.lot });
+      },
+      watcher: {
+        init(npc, api) { api.place("i1"); },
+        on: { "entity:changed": (npc, e) => log.push(`${e.id}:${e.changed.join()}:${e.previous.state}`) },
+      },
+    },
+  });
+  const world = W.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "courier" }, { id: "d", avatar: "ducky", script: "watcher" }] }), game);
+  const events = [];
+  world.on("*", e => events.push(e.type === "npc:said" ? `said ${e.text}` : e.type));
+  const m = world.npc("m");
+  assert.equal(m.walking, true);
+  run(world, 20);
+  assert.equal(m.lot, "p1");
+  assert.equal(m.walking, false);
+  assert.equal(m.speech, null, "speech expires");
+  assert.ok(events.indexOf("npc:arrived") < events.indexOf("said arrived true"));
+  world.emit("bell", { loud: false });
+  run(world, 0.2);
+  assert.equal(m.memory.rang, undefined);
+  world.emit("bell", { loud: true });
+  run(world, 0.2);
+  assert.equal(m.memory.rang, true);
+  assert.ok(events.includes("done"));
+  world.update(state({ pulls: [{ id: "p1", state: "merged", size: 200 }], people: [{ id: "m", avatar: "mona", script: "courier" }, { id: "d", avatar: "ducky", script: "watcher" }] }));
+  run(world, 0.1);
+  assert.deepEqual(log, ["p1:state:open"]);
+  assert.equal(world.npc("d").script, "watcher");
+});
+
+test("a failing script stops only its NPC and is reported", () => {
+  const world = W.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "boom" }, { id: "d", avatar: "ducky" }] }), W.compileGame({
+    scripts: { *boom(npc, api) { yield api.wait(0.1); throw new Error("kaboom"); } },
+  }));
+  const errors = [];
+  world.on("npc:error", e => errors.push(e));
+  run(world, 3);
+  assert.match(world.npc("m").error, /kaboom/);
+  assert.deepEqual(errors.map(e => [e.id, e.script]), [["m", "boom"]]);
+  assert.equal(world.errors.length, 1);
+  assert.equal(world.npc("d").error, null);
+  assert.ok(world.npcs.length === 2);
+});
+
+test("games and people validate script names", () => {
+  assert.throws(() => C.defineGame({ defaultScript: "nope" }), /game.defaultScript "nope" is not defined/);
+  assert.throws(() => W.compileGame({ scripts: { "bad name": function* () {} } }), /must be an identifier/);
+  assert.throws(() => C.createWorld(state({ people: [{ id: "m", avatar: "mona", script: "nope" }] })), /person m script "nope" is not defined/);
+  const world = C.createWorld(state());
+  assert.throws(() => world.update(state({ people: [{ id: "m", avatar: "mona", script: "nope" }] })), /person m script "nope" is not defined/);
+  assert.throws(() => C.defineGame({ cast: { m: "nope" } }), /game.cast.m script "nope" is not defined/);
+  const cast = C.createWorld(state(), { defaultScript: "idle", cast: { m: "wander" } });
+  assert.deepEqual(cast.npcs.map(n => [n.id, n.script]), [["m", "wander"], ["d", "idle"]]);
+  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent"]);
+});
+
+test("games are picked by id; game options never carry game code", () => {
+  assert.deepEqual(C.games.slice(0, 3), ["town", "stroll", "greet"]);
+  assert.equal(C.compileGame, undefined, "the engine-internal compiler is not public");
+  const town = C.createWorld(state());
+  assert.equal(town.game.id, "town");
+  assert.deepEqual(town.npcs.map(n => n.script), ["patrol", "patrol"]);
+  const stroll = C.createWorld(state(), "stroll");
+  assert.deepEqual(stroll.npcs.map(n => n.script), ["wander", "wander"]);
+  assert.equal(C.defineGame({ game: "greet", seed: 2, cast: { m: "idle" } }).defaultScript, "greeter");
+  for (const [input, error] of [
+    [{ scripts: { *mine() {} } }, /game.scripts is not supported: RepoTown never runs game code/],
+    [{ systems: [() => {}] }, /game.systems is not supported/],
+    ["https://example.com/game.js", /is not a defined game/],
+    [{ game: "nope" }, /"nope" is not a defined game \(town, stroll, greet.*\); load its game file first/],
+    [{ cast: { m: () => {} } }, /game.cast.m script/],
+    [{ defaultScript: function* () {} }, /game.defaultScript/],
+    [{ onTick() {} }, /game.onTick is not a game option/],
+    [() => ({}), /must be a game id/],
+    [new (class Game {})(), /must be a game id/],
+  ]) assert.throws(() => C.defineGame(input), error);
+  // A validated game is read-only: there is no way to add a script after defineGame().
+  const game = C.defineGame("town");
+  assert.throws(() => { game.scripts.set = () => {}; }, TypeError);
+  assert.equal(game.scripts.has("toString"), false);
+  assert.equal(Object.isFrozen(game.cast), true);
+});
+
+test("a game file registers a new game, and only a file can", () => {
+  // The example game file is a classic script that calls RepoTown.registerGame.
+  globalThis.RepoTown = C;
+  try { require("./examples/game.js"); } finally { delete globalThis.RepoTown; }
+  assert.ok(C.games.includes("standup"));
+  const data = state({ pulls: [{ id: "p1", state: "open" }, { id: "p2", state: "open" }] });
+  const world = C.createWorld(data, { game: "standup", cast: { d: "idle" } });
+  assert.deepEqual(world.npcs.map(n => n.script), ["attendee", "idle"]);
+  let said = null;
+  for (let i = 0; i < 2000 && !said; i++) { world.advance(1 / 30); said = world.snapshot().npcs[0].speech; }
+  assert.equal(said, "2 open pull requests");
+  assert.equal(world.game.id, "standup");
+  assert.throws(() => C.registerGame("standup", {}), /game "standup" is already defined/);
+  assert.throws(() => C.registerGame("town", {}), /already defined/);
+  assert.throws(() => C.registerGame("bad id", {}), /identifier/);
+  assert.throws(() => C.registerGame("odd", { onTick() {} }), /onTick is not a game definition field/);
+  assert.throws(() => C.registerGame("odd", { scripts: { *x() {} }, defaultScript: "nope" }), /defaultScript "nope"/);
+  assert.equal(C.games.includes("odd"), false, "a refused game is not registered");
+  // A page registers only from a file loaded with <script src>: not inline scripts, the console, blob: or data:.
+  const page = src => { globalThis.document = { currentScript: src == null ? null : { src } }; };
+  try {
+    for (const src of [null, "", "blob:https://example.com/1", "data:text/javascript,1"]) {
+      page(src);
+      assert.throws(() => C.registerGame("sneaky", { scripts: { *x() {} } }), /must run at the top level of a game file/, String(src));
+    }
+    page("https://example.com/town/games/relay.js");
+    C.registerGame("relay", { defaultScript: "idle" });
+  } finally { delete globalThis.document; }
+  assert.equal(C.defineGame("relay").file, "https://example.com/town/games/relay.js");
+  assert.equal(C.defineGame("town").file, null);
+});
+
+const linked = () => ({
+  name: "octo-org/engine",
+  branch: { name: "release/1.x" },
+  issues: [{ id: "i1", number: 12 }, { id: "i2", number: 7, repo: "octo-org/docs" }, { id: "i3" }],
+  pulls: [{ id: "p1", number: 13, closes: "#12" }, { id: "p2" }],
+  runs: [{ id: "r1", number: 4242, for: "https://github.com/octo-org/engine/pull/13" }],
+  people: [{ id: "m", avatar: "mona", visits: ["octo-org/docs#7"] }],
+  flows: [{ from: "#12", to: "#13" }],
+});
+
+test("GitHub references link entities back to GitHub and resolve to buildings", () => {
+  const m = C.normalize(linked());
+  const url = id => m.byId.get(id).url;
+  assert.equal(m.url, "https://github.com/octo-org/engine");
+  assert.equal(url("i1"), "https://github.com/octo-org/engine/issues/12");
+  assert.equal(url("i2"), "https://github.com/octo-org/docs/issues/7");
+  assert.equal(url("p1"), "https://github.com/octo-org/engine/pull/13");
+  assert.equal(url("r1"), "https://github.com/octo-org/engine/actions/runs/4242");
+  assert.equal(url("branch"), "https://github.com/octo-org/engine/tree/release/1.x");
+  assert.equal(url("i3"), "");
+  assert.deepEqual([m.byId.get("i1").ref, m.byId.get("i2").ref], ["#12", "octo-org/docs#7"]);
+  // References in closes, for, visits and flows resolve to ids.
+  assert.equal(m.byId.get("p1").closes, "i1");
+  assert.equal(m.byId.get("r1").for, "p1");
+  assert.deepEqual(m.people[0].visits, ["i2"]);
+  assert.deepEqual([m.flows[0].from, m.flows[0].to], ["i1", "p1"]);
+  for (const [ref, id] of [["#13", "p1"], ["octo-org/engine#12", "i1"], ["https://github.com/octo-org/docs/issues/7", "i2"],
+    ["https://github.com/octo-org/engine/actions/runs/4242", "r1"], ["https://github.com/octo-org/engine", "branch"], ["p2", "p2"]]) assert.equal(C.resolveRef(m, ref)?.id, id, ref);
+  assert.equal(C.resolveRef(m, "#99"), null);
+  // Every item leads back to GitHub: its own page, else the closest one.
+  const link = (model, id) => C.linkOf(model, model.byId.get(id));
+  assert.deepEqual(link(m, "p1"), { url: "https://github.com/octo-org/engine/pull/13", text: "#13", title: "#13", exact: true });
+  assert.equal(link(m, "branch").text, "release/1.x");
+  const titled = C.normalize({ ...linked(), features: [{ id: "f", title: 'Say "hi"' }], issues: [{ id: "i3", title: "Dark mode" }], pulls: [{ id: "p2", title: "Faster" }],
+    runs: [{ id: "r2", name: "CI" }], agents: [{ id: "a", name: "Triage", engine: "copilot" }], people: [{ id: "m", avatar: "mona" }], flows: [] });
+  const search = q => `https://github.com/search?type=issues&q=${encodeURIComponent(q)}`;
+  assert.deepEqual(link(titled, "i3"), { url: search('repo:octo-org/engine is:issue "Dark mode"'), text: "Search", title: "a search for \u201CDark mode\u201D in octo-org/engine", exact: false });
+  assert.equal(link(titled, "p2").url, search('repo:octo-org/engine is:pr "Faster"'));
+  assert.equal(link(titled, "f").url, search('repo:octo-org/engine "Say hi"'));
+  assert.equal(link(titled, "r2").url, "https://github.com/octo-org/engine/actions");
+  assert.equal(link(titled, "a").url, "https://github.com/octo-org/engine/actions");
+  assert.deepEqual(link(titled, "m"), { url: "https://github.com/octo-org/engine", text: "octo-org/engine", title: "octo-org/engine", exact: false });
+  assert.equal(link(C.normalize({ ...linked(), host: false }), "i3"), null);
+  assert.equal(link(C.normalize({ name: "Demo", issues: [{ id: "i" }] }), "i"), null);
+  assert.equal(C.normalize({ ...linked(), host: "https://ghe.example.com/" }).byId.get("i1").url, "https://ghe.example.com/octo-org/engine/issues/12");
+  assert.equal(C.normalize({ ...linked(), issues: [{ id: "i1", number: 12, url: "https://example.com/x" }], pulls: [], runs: [], flows: [], people: [] }).byId.get("i1").url, "https://example.com/x");
+  assert.throws(() => C.normalize({ ...linked(), pulls: [{ id: "p1", number: 13, closes: "#99" }] }), /pull p1 closes references unknown issue #99/);
+  assert.throws(() => C.normalize({ issues: [{ id: "a", number: 1 }, { id: "b", number: 1 }] }), /issue b and issue a are both #1/);
+  assert.throws(() => C.normalize({ issues: [{ id: "a", number: 0 }] }), /number must be a positive integer/);
+  assert.throws(() => C.normalize({ issues: [{ id: "a", repo: "nope" }] }), /repo must look like owner\/name/);
+});
+
+test("map pins reserve blocks for the GitHub items they name", () => {
+  const map = C.defineMap({ grid: "1H2\n.3.", pins: { 1: "#13", 2: ["octo-org/docs#7", "#12", "#13"], 3: "#404" } });
+  const plan = C.layout(linked(), null, map);
+  const at = id => { const l = plan.lots.get(id); return `${l.bx},${l.bz}`; };
+  assert.equal(at("p1"), "-1,0");
+  assert.deepEqual([at("i2"), at("i1")], ["1,0", "1,0"]);
+  assert.equal(plan.blocks.get("1,0").slots.filter(Boolean).length, 2, "a pin of another kind or an already pinned item is skipped");
+  assert.notEqual(at("i3"), "1,0", "unpinned buildings never move into a pinned block");
+  assert.notEqual(at("p2"), "-1,0");
+  for (const l of plan.lots.values()) assert.notEqual(`${l.bx},${l.bz}`, "0,1", "an unresolved pin keeps its block empty");
+  // Pins beat the previous layout.
+  const moved = C.layout(linked(), C.layout(linked()), map);
+  assert.equal(`${moved.lots.get("p1").bx},${moved.lots.get("p1").bz}`, "-1,0");
+  assert.throws(() => C.defineMap({ grid: "H", pins: { i: "#1" } }), /map.pins "i" is already the issue tile/);
+  assert.throws(() => C.defineMap({ grid: "H", pins: { 1: ["#1", "#2", "#3", "#4", "#5"] } }), /must name 1 to 4 references/);
+});
+
+test("scripts address buildings by GitHub reference", () => {
+  const world = W.createWorld(linked(), W.compileGame({ scripts: { *go(npc, api) { api.place("#12"); npc.memory.got = api.get("#13").id; yield api.walkTo("octo-org/docs#7"); api.say("there"); } }, defaultScript: "go" }));
+  assert.equal(world.npc("m").memory.got, "p1");
+  run(world, 30);
+  assert.equal(world.npc("m").lot, "i2");
+  assert.equal(world.resolve("#13").id, "p1");
+});
+
+test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
+  assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
+    engine: null, reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
+  const wf = C.defineWorkflow({ on: "issues", tools: ["github", "github"], outputs: ["add-labels", "add-comment"], prompt: "  Triage it.  " });
+  assert.deepEqual(wf.tools, ["github"]);
+  assert.equal(wf.prompt, "Triage it.");
+  assert.ok(Object.isFrozen(wf));
+  assert.throws(() => C.defineWorkflow({ on: "fork" }), /on.*issues/);
+  assert.throws(() => C.defineWorkflow({ outputs: ["delete-repo"] }), /delete-repo/);
+  assert.throws(() => C.defineWorkflow({ tools: "bash" }), /tools/);
+  const model = C.normalize(state({ agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: wf }] }));
+  const md = C.toMarkdown(model.byId.get("triage"));
+  assert.match(md, /^---\non:\n  issues:\n    types: \[opened\]\n/);
+  assert.match(md, /engine: copilot\n/);
+  assert.match(md, /tools:\n  github:\n/);
+  assert.match(md, /safe-outputs:\n  add-labels:\n  add-comment:\n---\n/);
+  assert.match(md, /# Issue triage\n\nTriage it\.\n$/);
+  // toState round-trips a normalized model.
+  assert.deepEqual(C.normalize(C.toState(model)).byId.get("triage").workflow, wf);
+});
+
+test("Actions workflows validate jobs, steps and needs and export GitHub Actions YAML", () => {
+  const def = C.defineActions();
+  assert.deepEqual(def.on, ["push", "pull_request", "workflow_dispatch"]);
+  assert.deepEqual(def.jobs.map(j => [j.id, j.needs]), [["build", []], ["test", ["build"]]]);
+  assert.ok(Object.isFrozen(def));
+  const wf = C.defineActions({ on: ["push", "schedule"], jobs: [{ id: "build" }, { id: "test", needs: ["build"] }], permissions: ["contents:read", "contents:write"], cron: "0 6 * * *", concurrency: "ci", cancelInProgress: true });
+  assert.deepEqual(wf.permissions, ["contents:write"], "a write scope drops the same scope's read");
+  assert.deepEqual(wf.jobs[1].steps, ["checkout", "setup-node", "install", "test"], "a new job gets its default steps");
+  assert.throws(() => C.defineActions({ jobs: [{ id: "build", needs: ["test"] }, { id: "test", needs: ["build"] }] }), /cycle/);
+  assert.throws(() => C.defineActions({ jobs: [{ id: "build", needs: ["build"] }] }), /build/);
+  assert.throws(() => C.defineActions({ jobs: [{ id: "build", steps: ["rm-rf"] }] }), /rm-rf/);
+  assert.throws(() => C.defineActions({ on: ["fork"] }), /fork/);
+  assert.throws(() => C.defineActions({ cron: "daily" }), /cron/);
+  const model = C.normalize(state({ runs: [{ id: "r1", status: "success", workflow: wf }] }));
+  const yaml = C.toYaml(model.byId.get("r1"), "main");
+  assert.match(yaml, /on:\n  push:\n    branches: \[main\]\n  schedule:\n    - cron: "0 6 \* \* \*"\n/);
+  assert.match(yaml, /permissions:\n  contents: write\n/);
+  assert.match(yaml, /concurrency:\n  group: "ci"\n  cancel-in-progress: true\n/);
+  assert.match(yaml, /  test:\n    needs: \[build\]\n    runs-on: ubuntu-latest\n/);
+  assert.match(yaml, /- uses: actions\/checkout@v4\n/);
+  assert.deepEqual(C.normalize(C.toState(model)).byId.get("r1").workflow, wf, "toState round-trips a crafted workflow");
+  assert.equal(C.toState(C.normalize(state())).runs[0].workflow, undefined, "the default workflow stays out of the state");
+});
+
+test("upgrading a dependency clears its Dependabot alert and repairs its tower", () => {
+  const world = C.createWorld(state({ dependencies: [
+    { id: "axios", version: "0.21.0", latest: "1.6.0", severity: "high", number: 7, ecosystem: "npm" },
+    { id: "react", version: "18.2.0", latest: "18.2.0", ecosystem: "npm" },
+  ] }), { seed: 2 });
+  const seen = [];
+  world.on("dependency:upgraded", e => seen.push([e.id, e.by]));
+  assert.equal(world.model.byId.get("axios").state, "alert");
+  assert.equal(world.upgrade("axios", "mona"), true);
+  const dep = world.model.byId.get("axios");
+  assert.deepEqual([dep.state, dep.version, dep.severity, dep.number], ["healthy", "1.6.0", "", 0]);
+  run(world, 0.1);
+  assert.deepEqual(seen, [["axios", "mona"]]);
+  assert.equal(world.upgrade("react"), false, "a healthy tower needs no upgrade");
+  assert.throws(() => world.upgrade("i1"), /unknown dependency i1/);
+});
+
+test("Actions runs dispatch through workflow_dispatch, run their jobs in needs order and survive data updates", () => {
+  const world = C.createWorld(state({ runs: [{ id: "r1", status: "success" }] }), { seed: 2 });
+  const seen = [];
+  for (const type of ["actions:dispatched", "actions:started", "actions:completed"]) world.on(type, e => seen.push([type, e.id, e.conclusion || ""]));
+  assert.equal(world.dispatchRun("r1"), true);
+  assert.equal(world.runStatus("r1").queued, true);
+  assert.equal(world.dispatchRun("r1"), false);
+  assert.equal(world.runStatus("r1").reason, "busy");
+  run(world, 1.5);
+  const mid = world.runStatus("r1");
+  assert.equal(mid.running, true);
+  assert.equal(world.model.byId.get("r1").state, "running");
+  assert.equal(mid.jobs[1].state, "queued", "test waits for build");
+  run(world, 20);
+  const done = world.runStatus("r1");
+  assert.ok(!done.running && !done.queued);
+  assert.ok(["success", "failure"].includes(world.model.byId.get("r1").state));
+  assert.deepEqual(seen.map(s => s[0]), ["actions:dispatched", "actions:started", "actions:completed"]);
+  assert.equal(seen[2][2], world.model.byId.get("r1").state);
+  // Without workflow_dispatch the run cannot be dispatched.
+  world.setActions("r1", { on: ["push"], jobs: [{ id: "lint" }] });
+  assert.equal(world.dispatchRun("r1"), false);
+  assert.equal(world.runStatus("r1").reason, "trigger");
+  // A crafted workflow survives data updates that do not carry one.
+  world.update(state({ runs: [{ id: "r1", status: "success" }] }));
+  assert.deepEqual(world.model.byId.get("r1").workflow.jobs.map(j => j.id), ["lint"]);
+  assert.throws(() => world.setActions("r1", { jobs: [{ id: "build", needs: ["build"] }] }), /build/);
+});
+
+test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permissions, network, imports and timeouts", () => {
+  const wf = C.defineWorkflow({ on: "slash_command", engine: "claude", reaction: "eyes", stopAfter: "+30d", timeoutMinutes: 15,
+    permissions: ["issues", "contents"], network: ["defaults", "python"], imports: ["shared/mcp/tavily.md", "githubnext/agentics/shared/a.md@v1"],
+    tools: ["playwright"], outputs: ["create-discussion", "noop"] });
+  for (const [bad, pattern] of [[{ engine: "gpt" }, /engine/], [{ reaction: "wave" }, /reaction/], [{ stopAfter: "30 days" }, /stopAfter/],
+    [{ timeoutMinutes: 0 }, /timeoutMinutes/], [{ permissions: ["admin"] }, /admin/], [{ network: ["*"] }, /network/],
+    [{ imports: ["../secrets.md"] }, /imports/], [{ imports: ["https://example.com/x.md"] }, /imports/]]) assert.throws(() => C.defineWorkflow(bad), pattern);
+  const model = C.normalize(state({ agents: [{ id: "plan", name: "Plan It!", engine: "copilot", workflow: wf }] }));
+  assert.equal(model.byId.get("plan").engine, "claude", "the workflow's engine: picks the agent's engine");
+  const md = C.toMarkdown(model.byId.get("plan"));
+  assert.match(md, /^---\non:\n  slash_command:\n    name: plan-it\n  reaction: "eyes"\n  stop-after: "\+30d"\npermissions:\n  issues: read\n  contents: read\nengine: claude\ntimeout-minutes: 15\n/);
+  assert.match(md, /network:\n  allowed:\n    - defaults\n    - python\nimports:\n  - shared\/mcp\/tavily\.md\n  - githubnext\/agentics\/shared\/a\.md@v1\ntools:\n  playwright:\nsafe-outputs:\n  create-discussion:\n  noop:\n---/);
+  assert.deepEqual(C.normalize(C.toState(model)).byId.get("plan").workflow, wf);
+});
+
+test("review and CI completion trigger workflows, and pull request outputs act on the pull request", () => {
+  const world = C.createWorld(state({ agents: [
+    { id: "rev", name: "Reviewer", engine: "copilot", workflow: { on: "pull_request_review", outputs: ["close-pull-request"] } },
+    { id: "doc", name: "CI doctor", engine: "copilot", workflow: { on: "workflow_run", outputs: ["add-comment"] } },
+  ] }), { seed: 3, economy: false });
+  const fired = [];
+  world.on("workflow:triggered", e => fired.push(`${e.id}:${e.trigger}`));
+  const next = C.toState(world.model);
+  next.pulls[0].review = "changes";
+  next.runs[0].status = "failure";
+  world.update(next);
+  run(world, 10);
+  assert.deepEqual(fired.sort(), ["doc:workflow_run", "rev:pull_request_review"]);
+  assert.equal(world.model.byId.get("p1").state, "closed", "close-pull-request closed the reviewed pull request");
+});
+
+test("safe outputs travel as separate NPC cargo before becoming buildings or waiting work", () => {
+  const outputs = ["create-issue", "create-pull-request", "enqueue", "add-labels"];
+  const world = C.createWorld(state({ agents: [{ id: "a", engine: "claude", workflow: { outputs } }],
+    queues: [{ id: "q", agent: "a" }] }), { economy: false });
+  const arrived = [], added = [];
+  world.on("workflow:delivered", e => arrived.push(e.output));
+  world.on("entity:added", e => added.push(e.id));
+  world.dispatch("a", "i1");
+  run(world, 2.2);
+  const cargo = () => world.snapshot().npcs.filter(n => n.carrying);
+  const couriers = cargo();
+  assert.deepEqual(couriers.map(n => n.carrying.output), outputs);
+  assert.ok(couriers.every(n => n.walking && world.npc(n.id).person.avatar === "claude"));
+  const [issue, pr, work] = couriers.map(n => n.carrying.item);
+  const lot = world.plan.lots.get(issue.id);
+  assert.ok(lot);
+  assert.equal(require("../engine/city/layout.js").lotAt(world.plan, lot.x, lot.z), null);
+  assert.equal(world.model.byId.has(issue.id), false);
+  assert.equal(world.model.byId.has(pr.id), false);
+  assert.equal(world.model.byId.get("q").count, 0);
+  assert.equal(world.dispatchWork("q", work.id), false);
+  assert.equal(world.cancelWork("q", work.id), false);
+  assert.deepEqual(world.model.byId.get("i1").labels, []);
+  assert.deepEqual(added, []);
+  world.update(C.toState(world.model));
+  run(world, 0.8);
+  const first = world.npc(couriers[0].id);
+  assert.notDeepEqual([first.x, first.z], [couriers[0].x, couriers[0].z]);
+  assert.deepEqual(arrived, []);
+  run(world, 2);
+  assert.deepEqual(cargo(), []);
+  assert.deepEqual(arrived, outputs);
+  assert.deepEqual(added, [issue.id, pr.id]);
+  assert.deepEqual(world.plan.lots.get(issue.id), lot);
+  assert.equal(world.model.byId.get(pr.id).closes, "i1");
+  assert.deepEqual(world.model.byId.get("i1").labels, ["agentic-workflow"]);
+  assert.deepEqual(world.model.byId.get("q").items, [work]);
+  assert.equal(world.dispatchWork("q", work.id), true);
+  assert.deepEqual(world.errors, []);
+});
+
+test("a removed destination cancels its courier without overwriting replacement data", () => {
+  const world = C.createWorld(state({ agents: [{ id: "a", engine: "pi", workflow: { outputs: ["create-issue", "add-comment"] } }] }), { economy: false });
+  const cancelled = [], comments = [];
+  world.on("workflow:cancelled", e => cancelled.push(e.output));
+  world.on("comment:added", e => comments.push(e));
+  world.dispatch("a", "i1");
+  run(world, 2.5);
+  const id = world.npcs.find(n => n.carrying?.output === "create-issue").target;
+  world.update({ issues: [{ id, title: "External issue" }] });
+  run(world, 3);
+  assert.deepEqual(cancelled, ["create-issue", "add-comment"]);
+  assert.deepEqual(comments, []);
+  assert.equal(world.model.byId.get(id).label, "External issue");
+  assert.equal(world.npcs.length, 0);
+  assert.deepEqual(world.errors, []);
+});
+
+test("concurrent deliveries keep distinct stable ids even with a maximum-length factory name", () => {
+  const id = "a".repeat(120);
+  const world = C.createWorld({ agents: [{ id, engine: "pi", workflow: { outputs: ["create-issue", "create-pull-request"] } }] }, { economy: false });
+  world.dispatch(id);
+  run(world, 2.5);
+  const targets = world.npcs.map(n => n.carrying.item.id);
+  assert.equal(new Set(targets).size, 2);
+  run(world, 2);
+  assert.deepEqual(targets.map(t => world.model.byId.get(t)?.kind), ["issue", "pull"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("agentic workflows run on their trigger and their safe outputs edit the city", () => {
+  const world = C.createWorld(state({ agents: [
+    { id: "triage", name: "Triage", engine: "copilot", workflow: { on: "issues", tools: ["github"], outputs: ["add-labels", "add-comment", "create-pull-request"] } },
+    { id: "closer", name: "Closer", engine: "claude", workflow: { on: "issue_comment", outputs: ["close-issue"] } },
+  ] }), { seed: 3, economy: false });
+  const seen = [];
+  for (const name of ["workflow:triggered", "workflow:output", "workflow:completed"]) world.on(name, e => seen.push([name, e.id || e.agent, e.output || e.trigger || ""]));
+  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "bug" }] });
+  run(world, 10);
+  const m = world.model;
+  assert.deepEqual(m.byId.get("bug").labels, ["agentic-workflow"]);
+  assert.equal(m.byId.get("bug").state, "closed", "the comment triggered the closer");
+  const pr = m.entities.find(e => e.kind === "pull" && e.closes === "bug");
+  assert.ok(pr, "the triage agent opened a pull request closing the issue");
+  assert.equal(m.byId.get("triage").state, "success");
+  assert.deepEqual(seen.filter(([n]) => n === "workflow:triggered").map(([, id, t]) => `${id}:${t}`).slice(0, 2), ["triage:issues", "closer:issue_comment"]);
+  assert.ok(seen.some(([n, id, o]) => n === "workflow:output" && id === "triage" && o === "add-labels"));
+  assert.ok(m.events.some(e => /Triage/.test(e.text)), "runs reach the advisor ticker");
+});
+
+test("agentic workflow memory grows with successful runs that use a memory tool", () => {
+  assert.throws(() => C.normalize({ name: "o/r", agents: [{ id: "a", engine: "copilot", memory: 9 }] }), /agent a: memory must be an integer from 0 to 8/);
+  const world = C.createWorld(state({ agents: [
+    { id: "keeper", name: "Keeper", engine: "copilot", memory: 7, workflow: { on: "workflow_dispatch", tools: ["cache-memory", "repo-memory"], outputs: ["noop"] } },
+    { id: "plain", name: "Plain", engine: "copilot", workflow: { on: "workflow_dispatch", tools: ["github"], outputs: ["noop"] } },
+  ] }), { seed: 3, economy: false });
+  for (const id of ["keeper", "plain"]) world.dispatch(id);
+  run(world, 10);
+  assert.equal(world.model.byId.get("keeper").memory, 8, "a successful run stored one more entry");
+  assert.equal(world.model.byId.get("plain").memory, 0, "a workflow without a memory tool keeps none");
+  world.dispatch("keeper");
+  run(world, 10);
+  assert.equal(world.model.byId.get("keeper").memory, 8, "memory is capped");
+  assert.equal(C.toState(world.model).agents.find(a => a.id === "keeper").memory, 8, "memory round-trips through toState");
+});
+
+test("comment and repo memory travel to the PR floor and branch independently", () => {
+  const world = C.createWorld({ features: [{ id: "f" }], pulls: [{ id: "p", feature: "f" }],
+    agents: [{ id: "a", engine: "pi", workflow: { tools: ["comment-memory", "repo-memory"], outputs: ["noop"] } }] }, { economy: false });
+  const arrived = [];
+  world.on("workflow:memory", e => arrived.push(e.target));
+  world.dispatch("a", "p");
+  run(world, 5);
+  const notes = world.snapshot().npcs.map(n => n.carrying);
+  assert.deepEqual(notes.map(n => [n.output, n.target]), [["repo-memory", "memory/default"], ["comment-memory", "p"]]);
+  assert.equal(world.model.byId.get("p").commentMemory, undefined);
+  assert.deepEqual(world.model.byId.get("memory/default").files, []);
+  assert.deepEqual(arrived, []);
+  const state = C.toState(world.model);
+  state.pulls[0].commentMemory = "Prior note\n";
+  world.update(state);
+  run(world, 2);
+  assert.deepEqual(arrived, ["memory/default", "p"]);
+  assert.equal(C.toState(world.model).pulls[0].commentMemory, `Prior note\n${notes[1].item.line}\n`);
+  assert.equal(world.model.byId.get("f").commentMemory, undefined);
+  assert.equal(world.model.byId.get("memory/default").files.length, 1);
+  assert.deepEqual(world.errors, []);
+});
+
+test("comment memory follows a newly created PR and cancels if its reserved id is taken", () => {
+  for (const replace of [false, true]) {
+    const world = C.createWorld({ agents: [{ id: "a", engine: "pi", workflow: { tools: ["comment-memory"], outputs: ["create-pull-request"] } }] }, { economy: false });
+    world.dispatch("a");
+    run(world, 4);
+    const [pr, note] = world.npcs;
+    assert.equal(note.target, pr.target);
+    const id = pr.target;
+    if (replace) world.update({ pulls: [{ id, title: "External" }] });
+    run(world, 2);
+    assert.equal(world.model.byId.get(id).commentMemory, replace ? undefined : `${note.carrying.item.line}\n`);
+    assert.deepEqual(world.npcs, []);
+    assert.deepEqual(world.errors, []);
+  }
+});
+
+test("each repo-memory branch is a data center that successful runs commit notes to", () => {
+  for (const branch of ["main", "memory/adaptive-routing/x", "memory/../x"]) assert.throws(() => C.normalize({ name: "o/r", memories: [{ id: branch }] }), /branch must be a namespaced branch/);
+  assert.throws(() => C.normalize({ name: "o/r", agents: [{ id: "a", engine: "copilot", workflow: { tools: ["repo-memory"], memoryBranch: "notes" } }] }), /memoryBranch must be a namespaced branch/);
+  const world = C.createWorld(state({
+    agents: [
+      { id: "triage", name: "Triage", engine: "copilot", workflow: { on: "workflow_dispatch", tools: ["repo-memory"], memoryBranch: "memory/triage", outputs: ["noop"] } },
+      { id: "docs", name: "Docs", engine: "claude", workflow: { on: "workflow_dispatch", tools: ["repo-memory"], outputs: ["noop"] } },
+      { id: "cache", name: "Cache", engine: "copilot", workflow: { on: "workflow_dispatch", tools: ["cache-memory"], outputs: ["noop"] } },
+    ],
+    memories: [{ id: "memory/triage", files: [{ path: "seen.md", content: "# Seen\r\n- i1\r\n" }] }],
+  }), { seed: 3, economy: false });
+  const centers = () => world.model.entities.filter(e => e.kind === "memory");
+  assert.deepEqual(centers().map(e => [e.id, e.state, e.agents, e.files.length]), [["memory/triage", "stored", ["triage"], 1], ["memory/default", "empty", ["docs"], 0]], "one per branch, cache-memory has none");
+  assert.equal(world.model.byId.get("memory/triage").files[0].content, "# Seen\n- i1\n");
+  assert.equal(world.model.byId.get("memory/default").url, "https://github.com/octo-org/engine/tree/memory/default");
+  assert.ok(world.plan.lots.has("memory/default"), "data centers get a lot");
+  assert.deepEqual(C.toState(world.model).memories.map(m => m.id), ["memory/triage"], "a data center only agents imply is not stored");
+  const carried = [];
+  world.on("workflow:memory", ({ agent, branch }) => carried.push({ agent, branch }));
+  world.dispatch("docs");
+  run(world, 1);
+  assert.equal(world.model.byId.get("memory/default").state, "writing");
+  run(world, 10);
+  assert.deepEqual(carried, [{ agent: "docs", branch: "memory/default" }], "an NPC carries the memory unit to the branch");
+  const notes = world.model.byId.get("memory/default");
+  assert.deepEqual([notes.state, notes.files.map(f => f.path)], ["stored", ["docs.md"]]);
+  assert.match(notes.files[0].content, /^# Docs\n- repository: no safe outputs\n$/);
+  assert.equal(C.normalize(C.toState(world.model)).byId.get("memory/default").files[0].content, notes.files[0].content, "notes round-trip");
+  assert.match(C.toMarkdown(world.model.byId.get("triage")), /tools:\n  repo-memory:\n    branch-name: memory\/triage\n/);
+});
+
+test("the AI Credits cost model matches the gh-aw run distribution", () => {
+  // mulberry32: a seeded rng independent of the engine's.
+  let seed = 7;
+  const rng = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = weights => { let u = rng(); for (const [k, w] of Object.entries(weights)) if ((u -= w) < 0) return k; return Object.keys(weights).at(-1); };
+  // The gh-aw engine and trigger mix (Oct-Nov 2026): median 3.78 AIC, p90 13.7, 14% failed runs.
+  const engines = { copilot: 0.68, codex: 0.16, pi: 0.1, claude: 0.06 }, triggers = { pull_request: 0.66, schedule: 0.17, workflow_dispatch: 0.14, issues: 0.03 };
+  const runs = [];
+  for (let i = 0; i < 1000; i++) {
+    const agent = { id: `w${i}`, engine: pick(engines), workflow: { on: pick(triggers), tools: Array(Math.floor(rng() * 3)).fill("github") } };
+    for (let j = 0; j < 5; j++) runs.push(C.sampleRun(agent, rng));
+  }
+  const aic = runs.map(r => r.aic).sort((a, b) => a - b), q = p => aic[Math.floor(p * aic.length)];
+  assert.ok(q(0.5) > 3 && q(0.5) < 5, `median ${q(0.5)}`);
+  assert.ok(q(0.9) > 10 && q(0.9) < 19, `p90 ${q(0.9)}`);
+  const failed = runs.filter(r => r.failed).length / runs.length;
+  assert.ok(failed > 0.11 && failed < 0.17, `failure rate ${failed}`);
+});
+
+test("agent factories stall at max-daily-ai-credits and resume the next game day", () => {
+  const world = C.createWorld(state({ agents: [{ id: "t", name: "T", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"], maxDailyAic: 0.01 } }] }), { seed: 1 });
+  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "a" }, { id: "b" }] });
+  run(world, 5);
+  assert.deepEqual([world.workflowStatus("t").stalled, world.workflowStatus("t").queued], [true, 1], "the second issue waits for tomorrow");
+  assert.equal(world.dispatch("t"), true, "a manual dispatch skips the daily guardrail, as in gh-aw");
+  run(world, 5);
+  assert.equal(world.economy().factories.t.runs, 2);
+  run(world, 15);
+  const e = world.economy();
+  assert.deepEqual([e.day, e.factories.t.runs, e.factories.t.stalled], [2, 3, false]);
+  assert.ok(e.value >= 2 && e.wallet < e.budget, "runs cost AIC and adopted labels earn Value");
+});
+
+test("max-ai-credits fails a run, and an empty budget breaks every factory until next month", () => {
+  let world = C.createWorld(state({ agents: [{ id: "x", name: "X", engine: "claude", workflow: { outputs: ["create-issue"], maxAic: 0.01 } }] }), { seed: 1 });
+  const issues = world.model.entities.filter(e => e.kind === "issue").length;
+  world.dispatch("x");
+  run(world, 6);
+  assert.equal(world.model.byId.get("x").state, "failure");
+  assert.equal(world.economy().factories.x.spent, 0.01, "the firewall stops the run at its cap");
+  assert.equal(world.model.entities.filter(e => e.kind === "issue").length, issues, "a failed run delivers nothing");
+
+  world = C.createWorld(state({ agents: [{ id: "x", name: "X", engine: "copilot" }] }), { seed: 1, economy: { budget: 0.01, build: 0 } });
+  const seen = [];
+  for (const type of ["economy:broken", "economy:month"]) world.on(type, () => seen.push(type));
+  world.dispatch("x");
+  run(world, 6);
+  assert.equal(world.economy().broken, true);
+  assert.equal(world.dispatch("x"), false, "a broken city cannot run its factories");
+  assert.equal(world.model.byId.get("x").state, "failure");
+  run(world, C.economy.dayLength * C.economy.days);
+  assert.deepEqual([world.economy().broken, world.economy().month, world.model.byId.get("x").state], [false, 2, "idle"], "the next month refills the budget");
+  assert.deepEqual(seen, ["economy:broken", "economy:month"]);
+});
+
+test("developers approve, rework and merge floors, and build new ones, in the build game", () => {
+  const data = {
+    name: "floors", features: [{ id: "f", title: "Search" }],
+    pulls: [{ id: "a", feature: "f", state: "merged", health: 80 }, { id: "b", feature: "f", state: "open", health: 20 }, { id: "c", feature: "f", state: "draft", health: 70 }],
+    people: [{ id: "m", avatar: "mona" }],
+  };
+  const world = C.createWorld(data, { game: "build", seed: 3 });
+  const reviewed = [];
+  world.on("pull:reviewed", e => reviewed.push(e.verdict));
+  world.on("pull:repaired", e => reviewed.push("repaired"));
+  run(world, 60);
+  const b = world.model.byId.get("b");
+  assert.equal(b.state, "merged", "Mona merged the floor once she approved it");
+  assert.ok(b.health >= 20);
+  assert.deepEqual(reviewed.slice(0, 3), ["changes", "repaired", "approved"], "a shoddy floor is reworked before it is approved");
+  assert.ok(world.model.byId.get("f").stack.floors.length > 3, "developers build new floors");
+  assert.ok(world.model.entities.filter(e => e.kind === "pull" && e.stack?.feature === "f").every(e => e.author !== "mona" || e.health != null));
+  assert.deepEqual(world.errors, []);
+});
+
+test("developers do not keep reviewing approved PRs with dependency conflicts", () => {
+  const world = C.createWorld({
+    features: [{ id: "f" }],
+    pulls: [{ id: "base", feature: "f", state: "draft" },
+      { id: "upper", feature: "f", state: "open", review: "approved", checks: "success" }],
+    people: [{ id: "m", avatar: "mona" }],
+  }, { game: "build", seed: 3, economy: false });
+  const reviewed = [];
+  world.on("pull:reviewed", e => reviewed.push(e.id));
+  run(world, 90);
+  assert.equal(world.model.byId.get("base").state, "merged");
+  assert.equal(world.model.byId.get("upper").state, "merged");
+  assert.ok(!reviewed.includes("upper"), "approval is not repeated while waiting for the foundation");
+});
+
+test("floor health is drawn per producer from a seeded quality distribution", () => {
+  const data = { name: "q", features: [{ id: "f", title: "F" }], agents: [{ id: "p", engine: "pi", for: "f", workflow: { outputs: ["create-pull-request"] } }] };
+  const healths = (game, n = 3) => {
+    const world = C.createWorld(data, { economy: false, ...game });
+    for (let i = 0; i < n; i++) world.build("f", "ducky");
+    world.dispatch("p");
+    run(world, 30);
+    return world.model.entities.filter(e => e.kind === "pull").map(e => [e.feature, e.author, e.health]);
+  };
+  const one = healths({ seed: 1 });
+  assert.deepEqual(healths({ seed: 1 }), one, "the same seed builds the same floors");
+  assert.ok(one.some(([feature, author]) => feature === "f" && author === "pi"), "an agent's pull request becomes a floor of the feature it works on");
+  assert.ok(one.every(([, , h]) => h >= 5 && h <= 100));
+  const sound = healths({ seed: 1, quality: { ducky: { mean: 100, spread: 0 }, pi: { mean: 100, spread: 0 } } });
+  assert.ok(sound.every(([, , h]) => h === 100), "the quality option retunes a producer");
+  assert.equal(C.quality.mona.mean > C.quality.pi.mean, true);
+  assert.throws(() => C.defineGame({ quality: { gpt: { mean: 50 } } }), /not a floor producer/);
+  assert.throws(() => C.defineGame({ quality: { mona: { mean: 120 } } }), /mean must be a number from 0 to 100/);
+});
+
+test("adopted agent outputs earn Value, building factories costs AIC and economy settings are validated", () => {
+  const world = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
+  world.dispatch("p", "i1");
+  run(world, 70);
+  const find = w => w.model.entities.find(e => e.kind === "pull" && e.labels?.includes("agentic-workflow")) || w.model.entities.find(e => e.kind === "pull" && e.id !== "p1");
+  // An adopted pull request waits, blocking its building, until a developer approves it.
+  const approve = w => { const open = find(w); if (open.state === "open") { assert.ok(open.stack.blocked); w.approve(open.id, "Mona"); run(w, 70); } };
+  approve(world);
+  const pr = find(world);
+  assert.ok(["merged", "closed"].includes(pr.state), "maintainers decide on the agent's pull request");
+  assert.equal(world.economy().value, pr.state === "merged" ? 11 : 1);
+  const again = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
+  again.dispatch("p", "i1");
+  run(again, 70);
+  approve(again);
+  assert.deepEqual(again.economy(), world.economy(), "the same seed spends and earns the same");
+
+  const before = world.economy().wallet;
+  world.addWorkflow({}, {});
+  assert.equal(world.economy().wallet, before - C.economy.defaults.build);
+  const poor = C.createWorld(state(), { economy: { budget: 5 } });
+  assert.throws(() => poor.addWorkflow({}, {}), /costs 10 AIC; only 5 AIC left/);
+  assert.equal(C.createWorld(state(), { economy: false }).economy(), null);
+  assert.throws(() => C.createWorld(state(), { economy: { coins: 1 } }), /not an economy option/);
+  assert.throws(() => C.defineWorkflow({ maxDailyAic: -1 }), /positive number of AI Credits/);
+  const md = C.toMarkdown(C.createWorld(state({ agents: [{ id: "a", name: "A", engine: "copilot", workflow: { maxAic: 50, maxDailyAic: 200 } }] }), { economy: false }).model.byId.get("a"));
+  assert.match(md, /^max-ai-credits: 50\nmax-daily-ai-credits: 200$/m);
+});
+
+test("workflow edits survive data updates, and new workflows can be added and dispatched", () => {
+  const world = C.createWorld(state({ agents: [{ id: "a", name: "A", engine: "copilot" }] }), { seed: 1, economy: false });
+  assert.equal(world.model.byId.get("a").workflow.on, "workflow_dispatch", "agents default to a manual workflow");
+  const before = world.version;
+  world.setWorkflow("a", { on: "schedule", outputs: ["create-issue"] });
+  assert.ok(world.version > before);
+  world.update(state({ agents: [{ id: "a", name: "A", engine: "copilot" }] }));
+  assert.deepEqual(world.model.byId.get("a").workflow.outputs, ["create-issue"], "editor changes are kept across updates");
+  assert.throws(() => world.setWorkflow("i1", {}), /unknown agent i1/);
+  const id = world.addWorkflow({ outputs: ["create-issue"] }, { name: "Reporter" });
+  assert.equal(world.model.byId.get(id).label, "Reporter");
+  assert.equal(world.dispatch(id), true);
+  run(world, 0.1);
+  assert.equal(world.workflowStatus(id).running, true);
+  run(world, 4);
+  assert.equal(world.workflowStatus(id).running, false);
+  assert.ok(world.model.entities.some(e => e.kind === "issue" && e.labels.includes("agentic-workflow")), "create-issue opened an issue");
+
+  world.update(state({ agents: [{ id: "a", name: "A", engine: "copilot" }] }));
+  assert.ok(world.model.byId.has(id), "factories added in the editor survive data updates");
+  assert.ok(world.model.entities.some(e => e.kind === "issue" && e.labels.includes("agentic-workflow")), "workflow-created issues survive data updates");
+});
+
+test("people file issues: a zoned plot about a building, kept across updates, that triggers on: issues factories", () => {
+  const data = state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
+    agents: [{ id: "a", name: "Triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-comment"] } }] });
+  const world = C.createWorld(data, { seed: 1, economy: false }), filed = [];
+  world.on("issue:filed", e => filed.push(e));
+  const id = world.fileIssue({ title: " Fix  CI ", labels: ["bug", "bug"], assignee: "mona", about: "r1" }, "Ducky");
+  const issue = world.model.byId.get(id);
+  assert.deepEqual([issue.kind, issue.label, issue.state, issue.labels, issue.assignee], ["issue", "Fix CI", "open", ["bug"], "mona"]);
+  assert.ok(world.model.flows.some(f => f.from === id && f.to === "r1" && f.label === "about"), "a flow links the issue to its building");
+  run(world, 0.1);
+  assert.deepEqual(filed.map(e => [e.id, e.about, e.by]), [[id, "r1", "Ducky"]]);
+  assert.equal(world.workflowStatus("a").running, true, "the new issue fires on: issues");
+  world.update(data);
+  assert.ok(world.model.byId.has(id), "filed issues survive data updates");
+  assert.throws(() => world.fileIssue({ title: "  " }), /title is required/);
+  assert.throws(() => world.fileIssue({ title: "x", assignee: "octocat" }), /assignee/);
+  assert.throws(() => world.fileIssue({ title: "x", about: "nope" }), /unknown building/);
+});
+
+test("an issue assigned to a coding agent summons its NPC, who opens a draft pull request beside the plot, marks it ready and leaves", () => {
+  const world = C.createWorld(state({ issues: [{ id: "i1", assignee: "copilot" }, { id: "i2" }, { id: "i3" }] }), { seed: 1, economy: false }), events = [];
+  world.on("*", e => { if (["agent:assigned", "pull:built", "pull:ready", "agent:left"].includes(e.type)) events.push(e); });
+  run(world, 1);
+  assert.equal(world.model.people.length, 2, "issues assigned in the initial data summon no one");
+  const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  run(world, 0.1);
+  const agent = world.model.people.find(p => p.avatar === "copilot");
+  assert.deepEqual([agent.label, agent.visits, agent.script], ["Copilot coding agent", [id], "coder"]);
+  assert.ok(world.npc(agent.id), "the coding agent walks the city");
+  world.update(state());
+  assert.ok(world.model.byId.has(agent.id), "the agent survives data updates");
+  run(world, 40);
+  const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === id);
+  assert.deepEqual([pr.label, pr.state, pr.author], ["Add dark mode", "open", "copilot"], "it built a pull request that closes the issue and marked it ready");
+  const lot = world.plan.lots.get(pr.id), plot = world.plan.lots.get(id);
+  assert.ok(Math.max(Math.abs(lot.bx - plot.bx), Math.abs(lot.bz - plot.bz)) <= 1, "the pull request stands beside the issue's plot");
+  assert.equal(world.model.byId.has(agent.id), false, "the agent left");
+  assert.equal(world.npc(agent.id), null);
+  assert.deepEqual(events.map(e => e.type), ["agent:assigned", "pull:built", "pull:ready", "agent:left"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("guidance affects only the running Copilot factory job", () => {
+  const world = C.createWorld({ name: "octo-org/tests", issues: [{ id: "i1" }], agents: [
+    { id: "p", name: "Tests", engine: "copilot", workflow: { outputs: ["create-pull-request"] } },
+  ] }, { seed: 1, economy: false });
+  assert.equal(world.steer("p", "Too early"), false);
+  world.dispatch("p", "i1");
+  world.step();
+  assert.equal(world.steer("p", "Add regression tests", "Mona"), true);
+  run(world, 5);
+  assert.equal(world.steer("p", "Too late"), false);
+  world.dispatch("p", "i1");
+  run(world, 5);
+  assert.deepEqual(world.model.entities.filter(e => e.kind === "pull").map(e => e.label),
+    ["Tests: Add regression tests", "Tests: changes"]);
+});
+
+test("a coding agent sits on its issue's plot while it works, then stands up and walks home", () => {
+  const world = C.createWorld(state(), { seed: 4, economy: false });
+  const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  run(world, 0.1);
+  const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
+  let built = false;
+  world.on("pull:built", () => { built = true; assert.equal(npc().seated, id, "it opens the pull request from its seat"); });
+  for (let i = 0; i < 30 * 20 && !npc().seated; i++) world.step();
+  assert.equal(npc().seated, id, "it sits on the issue's plot");
+  assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
+  assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
+  world.on("pull:ready", () => assert.equal(npc().seated, id, "it stays seated until the pull request is ready"));
+  run(world, 8);
+  assert.ok(built);
+  assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
+  assert.ok(!npc() || npc().seated === null, "it stood up to leave");
+  run(world, 40);
+  assert.equal(world.npc(agentId), null, "and left the city");
+  assert.deepEqual(world.errors, []);
+});
+
+test("the agent script sits on the first issue it visits, stands by other buildings and follows data updates", () => {
+  const data = state({ people: [{ id: "task-1", avatar: "copilot", visits: ["i1"], script: "agent" }] });
+  const world = C.createWorld(data, { seed: 5, economy: false });
+  run(world, 30);
+  const npc = world.npc("task-1"), plot = world.plan.lots.get("i1");
+  assert.deepEqual([npc.seated, npc.x, npc.z], ["i1", plot.x, plot.z]);
+  assert.equal(world.model.byId.get("task-1").label, "Copilot coding agent");
+  world.update(state({ pulls: [{ id: "p9", state: "open" }], people: [{ id: "task-1", avatar: "copilot", visits: ["p9"], script: "agent" }] }));
+  run(world, 30);
+  assert.deepEqual([npc.seated, npc.lot, npc.walking], [null, "p9", false], "a pull request is a building: it stands at the door");
+  world.update(state({ people: [{ id: "task-1", avatar: "copilot", visits: [], script: "agent" }] }));
+  run(world, 30);
+  assert.equal(npc.lot, C.HALL, "with nothing to visit it waits at the town hall");
+  assert.deepEqual(world.errors, []);
+});
+
+test("assigning an existing issue to an engine summons one coding agent, who builds a floor of the feature it is about", () => {
+  const data = state({ features: [{ id: "f", title: "Search" }], flows: [{ from: "i2", to: "f", label: "about" }] });
+  const world = C.createWorld(data, { seed: 2, economy: false });
+  run(world, 0.5);
+  const next = { ...data, issues: data.issues.map(i => i.id === "i2" ? { ...i, assignee: "claude" } : i) };
+  world.update(next);
+  world.update(next);
+  run(world, 0.1);
+  const agents = world.model.people.filter(p => p.script === "coder");
+  assert.deepEqual(agents.map(p => [p.avatar, p.visits[0]]), [["claude", "i2"]], "one agent per issue");
+  run(world, 40);
+  const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === "i2");
+  assert.deepEqual([pr.feature, pr.author], ["f", "claude"]);
+  assert.equal(world.model.people.some(p => p.script === "coder"), false);
+  assert.throws(() => world.code("i1", "octocat"), /producer/);
+  assert.throws(() => world.code("nope"), /unknown issue/);
+  world.editIssue("i3", { assignee: "codex" }, "Mona");
+  run(world, 0.1);
+  assert.deepEqual(world.model.people.filter(p => p.script === "coder").map(p => [p.avatar, p.visits[0]]), [["codex", "i3"]], "editing an issue's assignee summons too");
+});
+
+test("a coding agent gives up and leaves when its issue is closed first", () => {
+  const world = C.createWorld(state(), { seed: 3, economy: false });
+  const id = world.fileIssue({ title: "Flaky test", assignee: "codex" });
+  run(world, 0.1);
+  assert.ok(world.model.people.some(p => p.avatar === "codex"), "the agent came");
+  const data = state();
+  world.update({ ...data, issues: [...world.model.entities.filter(e => e.kind === "issue").map(e => ({ id: e.id, title: e.label, state: e.id === id ? "closed" : e.state, ...(e.assignee ? { assignee: e.assignee } : {}) }))] });
+  run(world, 30);
+  assert.equal(world.model.entities.some(e => e.kind === "pull" && e.closes === id), false);
+  assert.equal(world.model.people.some(p => p.avatar === "codex"), false);
+});
+
+test("people edit issues: title, labels, assignee, about and state change in place and survive updates", () => {
+  const data = state({ runs: [{ id: "r1", name: "CI", status: "failure" }] });
+  const world = C.createWorld(data, { seed: 1, economy: false }), edited = [];
+  world.on("issue:edited", e => edited.push(e));
+  const id = world.fileIssue({ title: "Fix CI", labels: ["bug"], assignee: "mona", about: "r1" }, "You");
+  assert.deepEqual(world.editIssue(id, { title: "Fix CI" }), [], "an unchanged issue reports no changes");
+  assert.deepEqual(world.editIssue(id, { title: " Make  CI green ", labels: ["enhancement"], assignee: "", about: "i1", state: "closed" }, "Ducky"),
+    ["title", "labels", "assignee", "about", "state"]);
+  const issue = world.model.byId.get(id);
+  assert.deepEqual([issue.label, issue.labels, issue.assignee, issue.state], ["Make CI green", ["enhancement"], "", "closed"]);
+  assert.deepEqual(world.model.flows.filter(f => f.from === id).map(f => [f.to, f.label]), [["i1", "about"]], "the about flow moves to the new building");
+  run(world, 0.1);
+  assert.deepEqual(edited.map(e => [e.id, e.state, e.by]), [[id, "closed", "Ducky"]]);
+  world.update(data);
+  assert.equal(world.model.byId.get(id).label, "Make CI green", "edits to filed issues survive data updates");
+  assert.deepEqual(world.editIssue("i1", { labels: ["question"] }), ["labels"], "data issues are editable too");
+  assert.deepEqual(world.model.byId.get("i1").labels, ["question"]);
+  assert.throws(() => world.editIssue("r1", { title: "x" }), /unknown issue/);
+  assert.throws(() => world.editIssue(id, { title: " " }), /editIssue: title is required/);
+  assert.throws(() => world.editIssue(id, { state: "merged" }), /state/);
+  assert.throws(() => world.editIssue(id, { about: id }), /about itself/);
+});
+
+test("players build on free lots in any district: lotAt finds them, and new issues and factories take the chosen lot", () => {
+  const L = require("../engine/city/layout.js");
+  const world = C.createWorld(state(), { seed: 1, economy: false }), plan = world.plan;
+  const issues = [...plan.blocks.values()].find(b => b.kind === "issue");
+  const slot = issues.slots.indexOf(null), x = L.PITCH * issues.bx + (slot % 2) - 0.5, z = L.PITCH * issues.bz + (slot >> 1) - 0.5;
+  assert.ok(slot >= 0, "the issues district has a free lot");
+  const free = L.lotAt(plan, x + 0.3, z - 0.3);
+  assert.deepEqual(free, { bx: issues.bx, bz: issues.bz, slot, x, z, kinds: ["issue", "agent"], district: "issue" });
+  const taken = plan.lots.get("i1");
+  assert.equal(L.lotAt(plan, taken.x, taken.z), null, "a built lot is not free");
+  assert.equal(L.lotAt(plan, 0, 0), null, "nor is the town hall block");
+  assert.equal(L.lotAt(plan, L.roadAt(issues.bx), z), null, "nor a street");
+  const b = plan.bounds, open = [];
+  for (let bz = b.minBz; bz <= b.maxBz; bz++) for (let bx = b.minBx; bx <= b.maxBx; bx++) if (!plan.blocks.has(L.keyOf(bx, bz)) && !plan.terrain.has(L.keyOf(bx, bz)) && !plan.map.zoned.has(L.keyOf(bx, bz))) open.push([bx, bz]);
+  const park = L.lotAt(plan, L.PITCH * open[0][0] + 0.5, L.PITCH * open[0][1] + 0.5);
+  assert.deepEqual([park.kinds, park.district], [["issue", "agent"], null], "open parkland takes either");
+  const id = world.fileIssue({ title: "Here" }, "You", { lot: free });
+  assert.deepEqual([world.plan.lots.get(id).bx, world.plan.lots.get(id).bz, world.plan.lots.get(id).slot], [free.bx, free.bz, free.slot]);
+  const agent = world.addWorkflow({}, { lot: park });
+  assert.deepEqual([world.plan.lots.get(agent).bx, world.plan.lots.get(agent).bz, world.plan.lots.get(agent).slot], [park.bx, park.bz, park.slot]);
+  const beside = L.lotAt(world.plan, L.PITCH * park.bx + 0.5 - (park.slot % 2), L.PITCH * park.bz + 0.5 - (park.slot >> 1));
+  assert.equal(beside.district, "agent", "the factory zoned its block for agents");
+  const there = world.fileIssue({ title: "Among the factories" }, "You", { lot: beside });
+  assert.deepEqual([world.plan.lots.get(there).bx, world.plan.lots.get(there).bz, world.plan.lots.get(there).slot], [beside.bx, beside.bz, beside.slot], "an issue builds in the agents district");
+  const pulls = [...world.plan.blocks.values()].find(b => b.kind === "pull" && !b.pinned && b.slots.includes(null));
+  assert.ok(pulls, "a pull request block has a free lot");
+  const pullSlot = pulls.slots.indexOf(null), pullLot = L.lotAt(world.plan, L.PITCH * pulls.bx + (pullSlot % 2) - 0.5, L.PITCH * pulls.bz + (pullSlot >> 1) - 0.5);
+  assert.deepEqual([pullLot.kinds, pullLot.district], [["issue", "agent"], "pull"], "pull request blocks take issues and factories too");
+  const factory = world.addWorkflow({}, { lot: pullLot });
+  assert.deepEqual([world.plan.lots.get(factory).bx, world.plan.lots.get(factory).bz, world.plan.lots.get(factory).slot], [pulls.bx, pulls.bz, pullSlot]);
+  assert.equal(world.plan.blocks.get(L.keyOf(pulls.bx, pulls.bz)).kind, "pull", "the block keeps its district");
+  world.update(state());
+  assert.deepEqual([world.plan.lots.get(id).bx, world.plan.lots.get(id).slot], [free.bx, free.slot], "the chosen lot is kept across updates");
+  assert.deepEqual([world.plan.lots.get(there).bx, world.plan.lots.get(there).bz, world.plan.lots.get(there).slot], [beside.bx, beside.bz, beside.slot], "so is a lot in another district");
+  assert.deepEqual([world.plan.lots.get(factory).bx, world.plan.lots.get(factory).bz, world.plan.lots.get(factory).slot], [pulls.bx, pulls.bz, pullSlot]);
+  assert.equal(world.plan.blocks.get(L.keyOf(pulls.bx, pulls.bz)).kind, "pull");
+});
+
+test("an issue is a low zoned plot: its Octicon on the ground, stakes while open, cones and a trailer once assigned", () => {
+  const { STRUCTURES } = require("../engine/city/render/buildings.js"), { buffer, STRIDE } = require("../engine/city/render/mesh.js");
+  const rgb = [0.5, 0.5, 0.5], T = Object.fromEntries(["road", "fg", "bg", "park", "building", "roof", "open", "done", "warn"].map(k => [k, rgb]));
+  const draw = e => {
+    const g = buffer(); STRUCTURES.issue({ T, solid: g, c: (col, a = 1, glow = 0) => [...col, a, glow] }, e, { x: 0, z: 0 }, 0);
+    const v = g.view(), ys = []; for (let i = 1; i < v.length; i += STRIDE) ys.push(v[i]);
+    return { count: g.count, top: Math.max(...ys) };
+  };
+  const open = draw({ state: "open", assignee: null }), assigned = draw({ state: "open", assignee: "copilot" }), closed = draw({ state: "closed", assignee: "copilot" });
+  for (const d of [open, assigned, closed]) assert.ok(d.top <= 0.2 + 1e-6, `no house: the plot stays low (${d.top})`);
+  assert.ok(assigned.count > open.count && open.count > closed.count, "cones and a trailer once assigned; a closed plot drops its stakes");
+});
+
+test("the issue tool prefills a permit from its target and links GitHub's new issue page", () => {
+  const I = require("../engine/city/issues.js");
+  const model = C.normalize(state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
+    agents: [{ id: "a", name: "Docs", engine: "claude" }] }));
+  assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", labels: ["bug"], assignee: "", about: "r1" });
+  assert.equal(I.suggestIssue(model.byId.get("a")).assignee, "claude", "pointing at an agent factory assigns its engine");
+  assert.equal(I.suggestIssue(model.people.find(p => p.avatar === "ducky")).assignee, "ducky", "pointing at a person assigns them");
+  assert.deepEqual(I.suggestIssue(null), { title: "", labels: [], assignee: "", about: "" });
+  assert.equal(I.newIssueUrl(model, { title: "Fix CI & more", labels: ["bug", "good first issue"], about: "r1" }),
+    "https://github.com/octo-org/engine/issues/new?title=Fix%20CI%20%26%20more&labels=bug%2Cgood%20first%20issue&body=Related%20to%20https%3A%2F%2Fgithub.com%2Focto-org%2Fengine%2Factions%2Fruns%2F7");
+  assert.equal(I.newIssueUrl(C.normalize(state({ host: false })), { title: "x" }), "", "no link without a repository host");
+});
+
+// A minimal in-memory IndexedDB factory: open/upgrade, one object store, get/getAllKeys/put/delete/clear.
+const fakeIndexedDB = () => {
+  const dbs = new Map(), later = fn => setTimeout(fn, 0);
+  const request = (run, tx) => { const r = {}; later(() => { try { r.result = run(); r.onsuccess?.(); } catch (e) { r.error = e; r.onerror?.(); } tx?.done(); }); return r; };
+  return {
+    dbs,
+    open(name) {
+      const r = {};
+      later(() => {
+        const fresh = !dbs.has(name), stores = dbs.get(name) || new Map();
+        dbs.set(name, stores);
+        r.result = {
+          objectStoreNames: { contains: s => stores.has(s) },
+          createObjectStore: s => stores.set(s, new Map()),
+          close() {},
+          transaction(s, mode) {
+            const data = stores.get(s), tx = { done: () => later(() => tx.oncomplete?.()) };
+            const clone = v => (v === undefined ? undefined : structuredClone(v));
+            tx.objectStore = () => ({
+              get: k => request(() => clone(data.get(k)), tx),
+              getAllKeys: () => request(() => [...data.keys()].sort(), tx),
+              put: (v, k) => request(() => { if (mode !== "readwrite") throw new Error("read only"); data.set(k, clone(v)); return k; }, tx),
+              delete: k => request(() => { data.delete(k); }, tx),
+              clear: () => request(() => { data.clear(); }, tx),
+            });
+            return tx;
+          },
+        };
+        if (fresh) r.onupgradeneeded?.();
+        r.onsuccess?.();
+      });
+      return r;
+    },
+  };
+};
+
+test("openSaved keeps every repository's city in one IndexedDB database per deployment, and listSaved finds them", async () => {
+  const indexedDB = fakeIndexedDB();
+  assert.equal(C.dbName({ location: { hostname: "octo.github.io", pathname: "/town/play/index.html" } }), "repotown-city:/town/", "a Pages project site");
+  assert.equal(C.dbName({ location: { hostname: "octo.github.io", pathname: "/" } }), "repotown-city:/", "a Pages user site");
+  assert.equal(C.dbName({ location: { hostname: "games.example.com", pathname: "/town/" } }), "repotown-city:/", "any other origin is one deployment");
+  assert.equal(C.dbName({ database: "mine" }), "mine");
+  await assert.rejects(C.openSaved("", { indexedDB }), /repository name/);
+  assert.equal(await C.openSaved("octo/city", { indexedDB: null }), null, "no IndexedDB: no saved city");
+  const where = { indexedDB, location: { hostname: "octo.github.io", pathname: "/talk/" } };
+  const db = await C.openSaved("octo/city", where);
+  assert.deepEqual([db.name, db.repo], ["repotown-city:/talk/", "octo/city"]);
+  assert.equal(await db.get("state"), null);
+  await db.put("state", { data: { name: "octo/city" }, n: 1 });
+  await db.put("github", { repo: "octo/city" });
+  assert.deepEqual(await db.get("state"), { data: { name: "octo/city" }, n: 1 });
+  await (await C.openSaved("synthetic/empty", where)).put("state", {});
+  await (await C.openSaved("octo/other", { indexedDB, database: "elsewhere" })).put("state", {});
+  assert.deepEqual([...indexedDB.dbs.keys()], ["repotown-city:/talk/", "elsewhere"], "one database per deployment, not per repository");
+  assert.deepEqual(await C.listSaved(where), ["octo/city", "synthetic/empty"], "the deployment's cities, by repository name");
+  await db.clear();
+  assert.deepEqual([await db.get("state"), await db.get("github")], [null, null], "clear forgets the city");
+  assert.deepEqual(await C.listSaved(where), ["synthetic/empty"], "and only that city");
+});
+
+test("a synthetic city round-trips through its save: state, lots and the player's chosen lots", async () => {
+  const P = require("../engine/city/picker.js");
+  const empty = C.emptyCity();
+  assert.equal(empty.name, "synthetic/empty");
+  assert.equal(C.normalize(empty).entities.filter(e => e.kind !== "hall").length, 0, "the empty city has nothing but the town hall");
+  // p1 stands on a lot far from its district, as when a player built it there.
+  const far = { bx: 5, bz: -4, slot: 2 };
+  const world = C.createWorld(state(), { seed: "s" }, { lots: { p1: far, nope: far, i1: null } });
+  assert.deepEqual(C.lotsOf(world.plan).p1, far, "options.lots places a building on its saved lot");
+  assert.notDeepEqual(C.lotsOf(C.createWorld(state(), { seed: "s" }).plan).p1, far, "zoning alone puts it elsewhere");
+  assert.equal(C.lotsOf(world.plan).branch, undefined, "the town hall has no lot to save");
+  const save = P.saveOf(world);
+  assert.equal(P.loadOf(save), save);
+  assert.equal(P.loadOf({ data: {} }), null, "another format is not a save");
+  const restored = C.createWorld(JSON.parse(JSON.stringify(save.data)), { seed: "s" }, { lots: JSON.parse(JSON.stringify(save.lots)) });
+  assert.deepEqual(C.lotsOf(restored.plan), C.lotsOf(world.plan), "every building reopens on its lot");
+  const entities = w => w.model.entities.map(e => [e.kind, e.id, e.state, e.label]);
+  assert.deepEqual(entities(restored), entities(world), "and every building comes back as it was");
+
+  const db = await C.openSaved("octo-org/engine", { indexedDB: fakeIndexedDB() });
+  const timer = { setTimeout: () => 1, clearTimeout() {} };
+  const saver = P.autosave(world, db, { timer });
+  await saver.flush();
+  assert.equal(await db.get("state"), null, "nothing changed since the city opened: nothing to save");
+  const now = C.toState(world.model);
+  world.update({ ...now, issues: [...now.issues, { id: "i9", title: "New" }] });
+  await saver.flush();
+  const saved = await db.get("state");
+  assert.equal(saved.format, P.FORMAT);
+  assert.deepEqual(saved.data.issues.map(i => i.id), ["i1", "i2", "i3", "i9"]);
+  assert.deepEqual(saved.lots.p1, far);
+  saver.stop();
+});
+
+const restRepo = {
+  full_name: "octo/pub", html_url: "https://github.com/octo/pub", default_branch: "main", owner: { login: "octo" },
+};
+const restPoll = () => ({
+  repo: restRepo,
+  issues: [
+    { number: 1, title: "Open bug", state: "open", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", labels: [{ name: "bug" }], assignees: [{ login: "Copilot" }], user: { login: "alice" }, author_association: "NONE", html_url: "https://github.com/octo/pub/issues/1" },
+    { number: 2, title: "A pull request in the issues list", state: "open", pull_request: {}, created_at: "2026-01-01T00:00:00Z" },
+    { number: 3, title: "Done", state: "closed", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-03T00:00:00Z", labels: [], assignees: [], user: { login: "octo" }, author_association: "OWNER" },
+  ],
+  pulls: [
+    { number: 4, title: "Fix the bug", state: "open", draft: false, body: "Fixes #1", head: { ref: "fix" }, user: { login: "octo" }, author_association: "OWNER", updated_at: "2026-01-04T00:00:00Z", html_url: "https://github.com/octo/pub/pull/4" },
+    { number: 5, title: "Shipped", state: "closed", merged_at: "2026-01-05T00:00:00Z", user: { login: "dependabot[bot]" }, updated_at: "2026-01-05T00:00:00Z" },
+    { number: 6, title: "WIP", state: "open", draft: true, user: { login: "bob" }, author_association: "CONTRIBUTOR", updated_at: "2026-01-06T00:00:00Z" },
+  ],
+  workflows: [{ id: 10, name: "CI", path: ".github/workflows/ci.yml", state: "active" }, { id: 11, name: "Triage", path: ".github/workflows/triage.lock.yml", state: "active" }],
+  runs: [
+    { id: 100, workflow_id: 10, name: "CI", status: "completed", conclusion: "failure", head_branch: "main", updated_at: "2026-01-06T00:00:00Z" },
+    { id: 99, workflow_id: 10, name: "CI", status: "completed", conclusion: "success", head_branch: "main" },
+    { id: 101, workflow_id: 11, name: "Triage", status: "in_progress", head_branch: "main" },
+  ],
+});
+
+test("fromRest maps an anonymous REST poll to city data without logins", () => {
+  const d = C.fromRest(restPoll());
+  assert.equal(d.name, "octo/pub");
+  assert.deepEqual(d.branch, { name: "main", status: "failure", url: "https://github.com/octo/pub/tree/main" }, "the default branch's newest CI run sets the hall");
+  assert.deepEqual(d.issues.map(i => [i.id, i.state, i.assignee ?? ""]), [["issue-1", "open", "copilot"], ["issue-3", "closed", ""]], "pull requests leave the issues list");
+  assert.deepEqual(d.pulls.map(p => [p.id, p.state, p.author ?? "", p.closes ?? "", p.review ?? ""]),
+    [["pull-4", "open", "mona", "issue-1", "pending"], ["pull-5", "merged", "", "", "approved"], ["pull-6", "draft", "ducky", "", ""]]);
+  assert.deepEqual(d.runs.map(r => [r.id, r.status, r.for]), [["run-100", "failure", "branch"]], "each workflow's newest run");
+  assert.deepEqual(d.agents.map(a => [a.id, a.name, a.status]), [["agent-11", "Triage", "running"]], "gh-aw lock files are agent factories");
+  assert.ok(!JSON.stringify(d).match(/alice|bob|"octo"/), "no logins reach the data");
+  assert.equal(C.normalize(d).entities.length > 5, true);
+  assert.equal(C.parseRepo("https://github.com/octo/pub.git"), "octo/pub");
+  assert.equal(C.parseRepo(" octo/pub/ "), "octo/pub");
+  assert.throws(() => C.parseRepo("octo"), /owner\/name/);
+  assert.throws(() => C.parseRepo("../etc/passwd"), /owner\/name/);
+});
+
+test("the preview host defaults the City client unless the game specifies a host", t => {
+  const previous = globalThis.document;
+  t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
+  globalThis.document = { querySelector: selector => selector === 'meta[name="repotown-city-host"]' ? { content: "https://git.example.org" } : null };
+  assert.equal(C.publicRepo("https://git.example.org/octo/pub").url, "https://git.example.org/octo/pub");
+  assert.equal(C.publicRepo("octo/pub", { host: "https://github.com" }).url, "https://github.com/octo/pub");
+});
+
+test("publicRepo keeps Enterprise REST requests, links and cached snapshots on the selected deployment", async () => {
+  assert.equal(C.parseRepo("octo.ghe.com/dev_octo/pub", { host: "https://octo.ghe.com" }), "dev_octo/pub");
+  const store = await C.openSaved("octo/pub", { indexedDB: fakeIndexedDB() });
+  await store.put("github", { repo: "octo/pub", fetched: Date.now(), data: { host: "https://github.com" } });
+  for (const [host, base, api] of [
+    ["https://git.example.org:8443", "https://git.example.org:8443/api/v3"],
+    ["https://octo.ghe.com", "https://api.octo.ghe.com"],
+    ["https://octo.ghe.com", "https://rest.example.org/custom", "https://rest.example.org/custom/"],
+  ]) {
+    const calls = [];
+    const fetch = async (url, init) => {
+      calls.push(url);
+      assert.equal(init.credentials, "omit");
+      return { ok: true, json: async () => calls.length === 1 ? { full_name: "octo/pub" } : [] };
+    };
+    const client = C.publicRepo(`${host}/octo/pub.git`, { host: `${host}/`, api, fetch, store });
+    assert.equal(client.url, `${host}/octo/pub`);
+    client.start();
+    await client.ready;
+    await client.refresh();
+    client.stop();
+    assert.equal(client.error, "");
+    assert.deepEqual(calls.map(url => url.split("?")[0]), ["", "/issues", "/pulls", "/actions/workflows", "/actions/runs"]
+      .map(path => `${base}/repos/octo/pub${path}`));
+    assert.equal(client.data.branch.url, `${host}/octo/pub/tree/main`);
+    assert.throws(() => C.parseRepo("https://github.com/octo/pub", { host }), /owner\/name/);
+  }
+  store.close();
+});
+
+test("publicRepo follows a public repository anonymously, read only, from its saved snapshot first", async () => {
+  const raw = restPoll(), calls = [];
+  let limited = false;
+  const fetch = async (url, init) => {
+    calls.push(url);
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.headers.Authorization, undefined, "no token");
+    if (limited) return { ok: false, status: 403, headers: { get: k => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "0" })[k] ?? null }, json: async () => ({}) };
+    const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
+    const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs } }[path];
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
+  };
+  let clock = 1_000_000;
+  const now = () => clock, timer = { setTimeout: () => 1, clearTimeout() {} };
+  const store = await C.openSaved("octo/pub", { indexedDB: fakeIndexedDB() });
+  const client = C.publicRepo("octo/pub", { fetch, store, now, timer });
+  assert.equal(client.mode, "read");
+  assert.equal(client.anonymous, true);
+  await assert.rejects(client.act({ type: "merge", id: "pull-4" }), /read only/);
+  client.start();
+  await client.ready;
+  await client.refresh();
+  assert.equal(client.data.name, "octo/pub");
+  assert.equal(calls.length, 5, "one poll is five requests, and a refresh during it joins it");
+  client.stop();
+  assert.equal((await store.get("github")).data.name, "octo/pub", "the snapshot is saved");
+
+  // A second visit within the interval opens the saved snapshot without asking GitHub.
+  calls.length = 0;
+  const again = C.publicRepo("octo/pub", { fetch, store, now, timer });
+  again.start();
+  await again.ready;
+  await again.refresh(false);
+  assert.equal(again.data.name, "octo/pub");
+  assert.equal(calls.length, 0, "a fresh snapshot costs no request");
+
+  // Once the anonymous rate limit is used up, the city keeps the snapshot and says why.
+  clock += 3_600_000; limited = true;
+  await again.refresh();
+  assert.match(again.error, /rate limit/);
+  assert.equal(again.data.name, "octo/pub");
+  again.stop();
+  assert.throws(() => C.publicRepo("not a repo", { fetch }), /owner\/name/);
+});
+
+test("debug queries read a tracked world's game state as plain data and never change it", () => {
+  const D = require("../engine/city/debug.js");
+  const world = W.createWorld(state({ features: [{ id: "f", title: "Search" }], pulls: [{ id: "p1", number: 7, state: "open", size: 200, feature: "f" }] }), { seed: "debug" });
+  const id = D.track({ id: "town", world, selected: () => "p1", active: () => true });
+  try {
+    assert.throws(() => D.query("nope", "state"), /unknown city nope; live cities: .*town/);
+    assert.throws(() => D.query("town", "screenshot"), /screenshot unavailable for city town/);
+    run(world, 1);
+    world.emit("custom:ping", { id: "m", note: "hello" });
+    run(world, 0.2);
+    const before = JSON.stringify(world.snapshot());
+    const s = D.query("town", "state");
+    assert.deepEqual([s.id, s.repo, s.game, s.npcs, s.selected, s.active, s.vitals.openPulls, s.vitals.features], ["town", "octo-org/engine", "town", 2, "p1", true, 1, 1]);
+    assert.ok(D.diagnostics().cities.some(c => c.id === "town"));
+    assert.deepEqual(D.diagnostics({ within: { contains: () => false } }).cities, []);
+    assert.deepEqual(D.query("town", { what: "entities", kind: "issue", limit: 2 }), { city: "town", total: 3, more: 1, items: D.query("town", { what: "entities", kind: "issue" }).items.slice(0, 2) });
+    const pull = D.query("#town", { what: "entity", ref: "#7" });
+    assert.deepEqual([pull.id, pull.kind, pull.feature, pull.stack.floor, typeof pull.lot.x], ["p1", "pull", "f", 0, "number"]);
+    assert.deepEqual(D.query("town", { what: "entity", ref: "f" }).floors.map(f => f.id), ["p1"]);
+    const npcs = D.query("town", { what: "npcs", script: "patrol" });
+    assert.deepEqual(npcs.items.map(n => n.id).sort(), ["d", "m"]);
+    assert.equal(typeof npcs.items[0].x, "number");
+    assert.deepEqual(D.query("town", { what: "npc", ref: "m" }).visits, ["p1"]);
+    const events = D.query("town", { what: "events", type: "custom:ping" });
+    assert.deepEqual(events.items.map(e => [e.type, e.note]), [["custom:ping", "hello"]]);
+    assert.ok(D.query("town", { what: "events", type: "npc:" }).items.every(e => e.type.startsWith("npc:")));
+    assert.deepEqual(D.query("town", "errors"), { city: "town", total: 0, items: [] });
+    assert.throws(() => D.query("town", { what: "npcs", state: "dancing" }), /walking, seated, idle, error/);
+    assert.throws(() => D.query("town", { what: "eval" }), /what must be one of/);
+    assert.throws(() => D.query("town", { what: "npc", ref: "nobody" }), /no NPC nobody/);
+    assert.throws(() => D.query("town", { what: "npcs", limit: 0 }), /limit must be a positive integer/);
+    assert.equal(JSON.stringify(world.snapshot()), before, "queries leave the world untouched");
+  } finally {
+    D.untrack(id);
+  }
+  assert.throws(() => D.query(null, "state"), /no city is live/);
+});

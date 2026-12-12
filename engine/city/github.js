@@ -1,0 +1,246 @@
+// A public GitHub repository read anonymously from the REST API (no token, no cookies): the "public repository"
+// choice of the city's repo picker (see city.md, Repo picker). publicRepo() returns a read-only client with the same
+// shape as a for-real client (see real.js), so the viewer follows it like --city-read. Anonymous REST calls share a
+// limit of 60 requests an hour per address and one poll makes five, so it polls rarely and keeps the last snapshot in
+// the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
+"use strict";
+
+const HOST = "https://github.com", API = "https://api.github.com";
+const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4 });
+const CACHE = "github";
+const root = globalThis;
+let logger = null;
+const log = (...args) => {
+  if (!logger) { const make = root.RepoTownDebug; if (typeof make !== "function") return; logger = make("repotown:city:github"); }
+  logger(...args);
+};
+
+const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}\u2026` : t; };
+const pad = n => String(n).padStart(2, "0");
+const stamp = iso => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const byTime = (a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+
+function endpoints({ host = root.document?.querySelector?.('meta[name="repotown-city-host"]')?.content || HOST, api } = {}) {
+  const url = new URL(host);
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+    throw new Error("GitHub host must be an HTTP(S) origin");
+  const web = url.origin;
+  const rest = web === HOST ? API : url.hostname.endsWith(".ghe.com") ? `${url.protocol}//api.${url.host}` : `${web}/api/v3`;
+  return { host: web, api: (api ?? rest).replace(/\/+$/, "") };
+}
+
+/** Only the configured deployment can be named by a repository URL. */
+function parseRepo(text, options) {
+  let s = String(text ?? "").trim().replace(/\.git$/i, "").replace(/\/+$/, "");
+  const m = /^(?:https?:\/\/)?([^/?#]+)\/([^/?#]+)\/([^/?#]+)/i.exec(s);
+  if (m) {
+    const { host } = endpoints(options);
+    if (m[1].toLowerCase() === new URL(host).host || (host === HOST && /^www\.github\.com$/i.test(m[1])))
+      s = `${m[2]}/${m[3].replace(/\.git$/i, "")}`;
+  }
+  if (!REPO.test(s) || /\/\.{1,2}$/.test(s)) throw new Error(`"${clip(text, 60)}" is not a GitHub repository: use owner/name`);
+  return s;
+}
+
+const COPILOT = /copilot/i, BOT = /\[bot\]$|^(dependabot|renovate|github-actions)\b/i;
+const MAINTAINER = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+/** A login as a mascot: copilot for Copilot, "" for other bots, mona for maintainers (by author association), else ducky. */
+const mascot = (login, association = "") => {
+  const l = String(login || "");
+  if (!l) return "";
+  if (COPILOT.test(l)) return "copilot";
+  if (BOT.test(l)) return "";
+  return MAINTAINER.has(String(association).toUpperCase()) ? "mona" : "ducky";
+};
+const runState = r => {
+  const status = String(r?.status || "").toLowerCase(), conclusion = String(r?.conclusion || "").toLowerCase();
+  if (status === "in_progress") return "running";
+  if (status !== "completed") return "queued";
+  if (["success", "neutral", "skipped"].includes(conclusion)) return "success";
+  return conclusion === "cancelled" ? "cancelled" : "failure";
+};
+const isAgentic = path => /\.lock\.ya?ml$/i.test(String(path || ""));
+// Closing keywords in a pull request body: GitHub's list, for this repository's issues only.
+const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+
+/**
+ * Turns one anonymous REST poll ({ repo, issues, pulls, runs, workflows }) into city
+ * data (see city.md, Data). Logins never reach the data: Copilot is the copilot engine, maintainers (owner, member or
+ * collaborator) are Mona and everyone else is Ducky. The REST lists carry no pull request sizes, checks or reviews, so
+ * open pull requests show pending reviews and no checks; merged ones show green checks and an approval.
+ */
+function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
+  const repo = raw?.repo?.full_name || "";
+  if (!repo) throw new Error("GitHub sent no repository");
+  const base = raw.repo.html_url || `${web}/${repo}`, host = new URL(base).origin, branch = raw.repo.default_branch || "main";
+  const issues = (raw.issues || []).filter(i => !i.pull_request).slice(0, limits.issues), pulls = (raw.pulls || []).slice(0, limits.pulls);
+  const issueIds = new Set(issues.map(i => `issue-${i.number}`));
+  const pullOfBranch = new Map(pulls.filter(p => p.state === "open").map(p => [p.head?.ref, `pull-${p.number}`]));
+  const timeline = [], seen = { mona: [], ducky: [], copilot: [] };
+  const visit = (id, person, time) => seen[person]?.push({ id, time });
+
+  const cityIssues = issues.map(i => {
+    const id = `issue-${i.number}`, state = i.state === "closed" ? "closed" : "open";
+    const who = (i.assignees || []).map(a => mascot(a.login, a.login === raw.repo.owner?.login ? "OWNER" : "")).filter(Boolean);
+    const assignee = ["copilot", "mona", "ducky"].find(m => who.includes(m)) || "";
+    const labels = (i.labels || []).map(l => clip(l?.name ?? l, 40)).filter(Boolean).slice(0, 8);
+    timeline.push({ time: i.updated_at || i.created_at, text: `Issue #${i.number} ${state === "closed" ? "closed" : i.updated_at === i.created_at ? "opened" : "updated"}: ${clip(i.title, 100)}` });
+    if (state === "open") visit(id, assignee || mascot(i.user?.login, i.author_association) || "ducky", i.updated_at);
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(assignee ? { assignee } : {}), url: i.html_url };
+  });
+  const cityPulls = pulls.map(p => {
+    const id = `pull-${p.number}`;
+    const state = p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open";
+    const author = mascot(p.user?.login, p.author_association);
+    let closes = "";
+    for (const m of String(p.body || "").matchAll(CLOSES)) if (issueIds.has(`issue-${m[1]}`)) { closes = `issue-${m[1]}`; break; }
+    timeline.push({ time: p.merged_at || p.updated_at, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
+    if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
+    return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
+      ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
+      ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.html_url };
+  });
+
+  // Each workflow's newest run (the API lists newest first): active gh-aw workflows (.lock.yml) are agent factories
+  // and the others Actions runs; the default branch's newest runs set the town hall's status.
+  const latest = new Map();
+  for (const r of raw.runs || []) if (!latest.has(r.workflow_id)) latest.set(r.workflow_id, r);
+  const agentic = (raw.workflows || []).filter(w => isAgentic(w.path) && w.state === "active").slice(0, limits.agents);
+  const agentIds = new Set(agentic.map(w => w.id));
+  const cityAgents = agentic.map(w => {
+    const r = latest.get(w.id), s = r ? runState(r) : "";
+    return { id: `agent-${w.id}`, name: clip(w.name, 80) || `agent-${w.id}`, engine: "copilot",
+      status: s === "running" || s === "queued" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "idle",
+      url: r?.html_url || w.html_url || `${base}/actions` };
+  });
+  const cityRuns = [...latest.values()].filter(r => !agentIds.has(r.workflow_id)).slice(0, limits.runs).map(r => {
+    const status = runState(r), target = r.head_branch === branch ? "branch" : pullOfBranch.get(r.head_branch) || "";
+    timeline.push({ time: r.updated_at || r.created_at, text: `${clip(r.name, 60)}${r.head_branch && r.head_branch !== branch ? ` on ${clip(r.head_branch, 40)}` : ""}: ${status}` });
+    return { id: `run-${r.id}`, number: r.id, name: clip(r.name, 80) || `run-${r.id}`, status, ...(target ? { for: target } : {}), url: r.html_url };
+  });
+  const onBranch = [...latest.values()].filter(r => r.head_branch === branch && !agentIds.has(r.workflow_id)).map(runState);
+  const hall = onBranch.some(s => s === "running" || s === "queued") ? "running" : onBranch.includes("failure") ? "failure" : onBranch.length ? "success" : "pending";
+
+  const recent = list => list.sort(byTime).slice(-limits.visits).reverse().map(v => v.id);
+  const people = [
+    { id: "mona", avatar: "mona", label: "Maintainers", visits: recent(seen.mona) },
+    { id: "ducky", avatar: "ducky", label: "Contributors", visits: recent(seen.ducky) },
+    ...(seen.copilot.length ? [{ id: "copilot", avatar: "copilot", label: "Copilot coding agent", visits: recent(seen.copilot) }] : []),
+  ];
+  const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
+  return { name: repo, host, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
+    issues: cityIssues, pulls: cityPulls, runs: cityRuns, agents: cityAgents, people, events };
+}
+
+/**
+ * Follows a public repository read only, anonymously. options: { fetch, store (a saved.js store: the last snapshot is
+ * read from and written to its "github" key), interval (ms between polls, at least 60000, default 600000), timer,
+ * now, host (web origin), api (REST base override) }. The client has the for-real client's shape (see real.js) in read mode:
+ * { mode: "read", anonymous: true, repo, url, data, updated, error, version, ready, labels, on, start, stop, refresh,
+ * act (always rejects), confirmed, confirm }. A cached snapshot younger than interval opens without a request.
+ */
+function publicRepo(name, options = {}) {
+  const { host, api } = endpoints(options), repo = parseRepo(name, { host });
+  const get = options.fetch ?? (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+  if (!get) throw new Error("publicRepo needs fetch");
+  const timer = options.timer ?? root, now = options.now ?? Date.now, store = options.store ?? null;
+  const interval = Math.max(60000, Number(options.interval) || 600000);
+  const listeners = new Set();
+  let state = { version: -1, updated: "", fetched: 0, error: "", data: null }, attempted = 0, handle = 0, running = false, pending = null, cached = null;
+
+  const emit = () => { for (const fn of [...listeners]) { try { fn(client); } catch (e) { root.console?.error?.(e); } } };
+  const call = async (path, optional = false) => {
+    log("GET %s", path);
+    const res = await get(`${api}/repos/${repo}${path}`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+    if (res.ok) return res.json();
+    const left = res.headers?.get?.("x-ratelimit-remaining"), reset = Number(res.headers?.get?.("x-ratelimit-reset"));
+    if ((res.status === 403 || res.status === 429) && left === "0") {
+      const at = reset ? new Date(reset * 1000) : null;
+      throw new Error(`GitHub's anonymous rate limit is used up${at ? `; it resets at ${pad(at.getHours())}:${pad(at.getMinutes())}` : ""}`);
+    }
+    if (res.status === 404 && !path) throw new Error(`${repo} was not found: only public repositories open without signing in`);
+    if (optional && (res.status === 404 || res.status === 403)) return null;
+    let message = "";
+    try { message = (await res.json())?.message || ""; } catch {}
+    throw new Error(`GitHub said ${res.status}${message ? `: ${clip(message, 120)}` : ""}`);
+  };
+  const apply = (data, fetched, error = "") => {
+    state = { version: state.version + 1, updated: new Date(fetched).toISOString(), fetched, error, data };
+    emit();
+  };
+  const load = async () => {
+    if (!store) return null;
+    cached ||= store.get(CACHE).then(v => (v && v.repo === repo && (v.host ?? HOST) === host && (v.api ?? API) === api &&
+      v.data && Number.isFinite(v.fetched) ? v : null), () => null);
+    return cached;
+  };
+  async function poll() {
+    const meta = await call("");
+    const [issues, pulls, workflows, runs] = await Promise.all([
+      call("/issues?state=all&sort=updated&direction=desc&per_page=100"),
+      call("/pulls?state=all&sort=updated&direction=desc&per_page=40"),
+      call("/actions/workflows?per_page=100", true),
+      call("/actions/runs?per_page=50", true),
+    ]);
+    return fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [] }, { host });
+  }
+  function refresh(force = true) {
+    return (pending ||= (async () => {
+      const saved = state.data ? null : await load();
+      if (saved && !state.data) {
+        log("opened the saved snapshot of %s from %s", repo, new Date(saved.fetched).toISOString());
+        apply(saved.data, saved.fetched);
+      }
+      if (!force && state.data && now() - state.fetched < interval) return;
+      attempted = now();
+      try {
+        const data = await poll(), fetched = now();
+        log("polled %s: %d issues, %d pull requests", repo, data.issues.length, data.pulls.length);
+        apply(data, fetched);
+        await store?.put(CACHE, { repo, host, api, fetched, data }).catch(e => log("could not save the snapshot: %s", e?.message));
+      } catch (e) {
+        log("poll failed: %s", e?.message);
+        state = { ...state, error: e?.message || String(e) }; emit();
+      }
+    })().then(() => client).finally(() => { pending = null; }));
+  }
+  const schedule = () => {
+    timer.clearTimeout(handle);
+    if (!running) return;
+    const wait = Math.max(1000, Math.max(state.fetched, attempted) + interval - now());
+    handle = timer.setTimeout(() => refresh().finally(schedule), wait);
+  };
+  let resolveReady;
+  const ready = new Promise(resolve => { resolveReady = resolve; });
+  const on = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+  const off = on(() => { off(); resolveReady(client); });
+
+  const client = {
+    get mode() { return "read"; },
+    anonymous: true,
+    room: false,
+    get repo() { return repo; },
+    get url() { return `${state.data?.host || host}/${repo}`; },
+    get data() { return state.data; },
+    get updated() { return state.updated; },
+    get error() { return state.error; },
+    labels: [],
+    get version() { return state.version; },
+    get interval() { return interval; },
+    ready, on,
+    start() { if (running) return client; running = true; refresh(false).finally(schedule); return client; },
+    stop() { running = false; timer.clearTimeout(handle); handle = 0; return client; },
+    refresh: () => refresh(true),
+    confirmed: false,
+    confirm() { return client; },
+    async act() { throw new Error(`${repo} is read only: the city opened it anonymously.`); },
+  };
+  return client;
+}
+
+module.exports = { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS };

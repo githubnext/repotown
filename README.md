@@ -1,2 +1,63 @@
-# repotown
-A game to play GitHub
+# RepoTown
+
+Play a GitHub repository as a full-screen WebGL city. Issues become lots,
+pull requests become buildings, and workflows move work through factories.
+The starting town is a simulation. You can build, file issues and merge pull
+requests without touching GitHub.
+
+## Play
+
+From the repository root or an unpacked release, with Node.js 22.12+:
+
+```sh
+node serve.mjs
+```
+
+Open **http://127.0.0.1:4329/** in a WebGL browser. No package installation,
+build, account or network connection is required for local play. Use `--port 0`
+to pick an available port. The browser bundle, sprites, synthesized audio,
+worker and server all ship here.
+
+Drag to pan, scroll to zoom, and select a building or an empty lot. Press
+**B** to build, **I** to file an issue, **P** to pause, **M** for sound,
+**0** to fit the map and **F** for browser full screen. Open **RepoTown**
+to change themes or start another scenario:
+
+| URL suffix | Game |
+| --- | --- |
+| `?picker` | Start empty, reopen a browser save or view a public repository read-only |
+| `?build` | Build feature towers one pull request at a time |
+| `?story` / `?review` | Step through an issue or a code review |
+| `?history` | Replay the included historical snapshot |
+| `?demo` | Watch a simulated workday |
+| `?config=%7B%7D` | Play the station clock scenario and capture a diagnostic trace |
+
+## Multiplayer and live repositories
+
+`node serve.mjs --room` starts a separate phone listener. Open the **private**
+presenter URL, click the joined count and share only the join QR or code.
+Phones can join as `mona` or `ducky` without GitHub access. See [Rooms](room.md).
+
+To embed the game, load `engine/city.js` in a page with a sized container.
+If the host already has a room, pass it directly:
+
+```js
+const game = RepoTown.mount(container, {
+  data: RepoTown.emptyCity(),
+  room: window.CracktroRoom,
+});
+// When the host removes the game:
+game.destroy(); // releases the game channel, not the room
+```
+
+Live access is opt-in. `node serve.mjs --city-read --city-repo OWNER/REPO`
+uses your signed-in GitHub CLI. **`--city-write` makes real changes** and
+cannot be combined with rooms. The separate `--room --city-tasks` mode
+allows the presenter to start billable cloud tasks. Keep token URLs private.
+
+See the [engine manual](city.md) for game authoring, history and live modes,
+and [contributing](CONTRIBUTING.md) for source builds, tests and releases.
+
+RepoTown started from the MIT-licensed City engine in
+[githubnext/cracktro](https://github.com/githubnext/cracktro/tree/96048f87f2f3be1d0ea5dd39d6ae5b8c26d4cdcb/skills/cracktro).
+It does not load the presentation runtime. See [LICENSE](LICENSE).

@@ -1,0 +1,52 @@
+// WebGL shaders and the sprite atlas layout: mascots, agent engine discs and one Octicon sign per entity state.
+"use strict";
+
+const { ENGINES, SIGNS } = require("../catalog.js");
+const { heightOf } = require("../layout.js");
+
+const VERTEX = `
+attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
+uniform mat4 uMVP;uniform vec3 uLight;uniform float uTime;varying vec4 vCol;
+void main(){
+float g=aBorn<-100.0?1.0:clamp((uTime-aBorn)/0.8,0.0,1.0);
+g=1.0-pow(1.0-g,3.0);
+float d=max(dot(normalize(aNor),uLight),0.0);
+vCol=vec4(mix(aCol.rgb*(0.56+0.44*d),aCol.rgb,aGlow),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+gl_Position=uMVP*vec4(aPos.x,aPos.y*g,aPos.z,1.0);
+}`;
+const FRAGMENT = `precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}`;
+const SPRITE_VERTEX = `
+attribute vec3 aPos;attribute vec2 aUV;attribute float aAlpha;uniform mat4 uMVP;varying vec2 vUV;varying float vA;
+void main(){vUV=aUV;vA=aAlpha;gl_Position=uMVP*vec4(aPos,1.0);}`;
+const SPRITE_FRAGMENT = `precision mediump float;uniform sampler2D uTex;varying vec2 vUV;varying float vA;
+void main(){vec4 t=texture2D(uTex,vUV);if(t.a<0.06)discard;gl_FragColor=vec4(t.rgb,t.a*vA);}`;
+// Atlas cells, 8 per row: Mona, Ducky, the five engine discs, then one Octicon sign per entry in SIGNS.
+const ATLAS_CELL = 128, ATLAS_COLS = 8, ATLAS_SLOTS = ["mona", "ducky", ...ENGINES, ...Object.keys(SIGNS)];
+const ATLAS_ROWS = Math.ceil(ATLAS_SLOTS.length / ATLAS_COLS);
+// A feature's occupied (merged) and broken-out (closed) floors carry no sign; an unapproved open pull request shows
+// that it blocks its building.
+function signOf(e) {
+  if (e.kind === "hall") return null;
+  if (e.kind === "pull" && e.stack?.conflict) return "pull:conflict";
+  if (e.kind === "pull" && e.stack?.feature && (e.state === "merged" || e.state === "closed")) return null;
+  if (e.kind === "pull" && e.stack?.blocked) return "pull:blocked";
+  return `${e.kind}:${e.state}`;
+}
+// Height of the sign floating over a building: above the roof, crane or smoke stack. A floor's sign hangs beside it
+// at mid-storey (signShift), except on the top floor, which carries the crane.
+function signHeight(e) {
+  if (e.kind === "agent") return 1.32;
+  if (e.kind === "run") return 0.86;
+  if (e.kind === "pull" && e.stack?.feature) {
+    const s = e.stack;
+    if (s.floor < 0) return 0.35;
+    if (!s.last) return (s.base + s.top) / 2;
+    return s.top + (e.state === "merged" ? 0.3 : 0.78);
+  }
+  if (e.kind === "pull" && e.state === "open") return heightOf(e) + 0.78;
+  return heightOf(e) + 0.3;
+}
+
+const signShift = e => e.kind === "run" ? -0.08 : e.kind === "pull" && e.stack?.feature && !e.stack.last ? 0.6 : 0;
+
+module.exports = { signShift, VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight };

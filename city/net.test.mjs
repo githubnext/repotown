@@ -1,0 +1,705 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const C = createRequire(import.meta.url)("../engine/city.js");
+
+const state = (extra = {}) => ({
+  name: "octo-org/net",
+  issues: [{ id: "i1", title: "one" }, { id: "i2" }, { id: "i3" }],
+  pulls: [{ id: "p1", state: "open", size: 200 }],
+  agents: [{ id: "a1", engine: "copilot" }],
+  people: [{ id: "m", avatar: "mona", visits: ["p1", "i1"] }],
+  ...extra,
+});
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function until(ok, what = "condition") {
+  for (const end = Date.now() + 2000; !ok();) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await wait(2);
+  }
+}
+const frame = env => JSON.stringify({ cs: 1, ...env });
+const ids = c => c.data().issues.map(i => i.id);
+
+// A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.
+async function setup({ data = state(), game, clients = ["a", "b"], ...options } = {}) {
+  const server = C.createServer(data, game), ports = [];
+  const list = clients.map(id => {
+    const { port1, port2 } = new MessageChannel();
+    server.serve(port2); ports.push(port1, port2);
+    return C.connect(port1, { id, ...options });
+  });
+  await Promise.all(list.map(c => c.ready));
+  const sync = async () => {
+    await wait(5); server.flush();
+    await until(() => list.every(c => c.revision === server.revision), "clients to reach the server revision");
+    await wait(5);
+  };
+  const close = () => { for (const c of list) c.close(); server.close(); for (const p of ports) p.close(); };
+  return { server, clients: list, sync, close };
+}
+
+test("clients predict their own transactions and converge on the server state", async () => {
+  const { server, clients: [a, b], sync, close } = await setup();
+  try {
+    assert.deepEqual(a.data(), server.data());
+    assert.equal(a.model.byId.get("i1").label, "one");
+    const done = a.transact([{ op: "put", key: "issues/i4", value: { title: "four" } }]);
+    // Client-side prediction: visible at once, before the server answers.
+    assert.deepEqual(ids(a), ["i1", "i2", "i3", "i4"]);
+    assert.ok(a.model.byId.has("i4") && a.plan.lots.has("i4"));
+    assert.equal(a.pending, 1);
+    assert.deepEqual(ids(b), ["i1", "i2", "i3"]);
+    assert.deepEqual(await done, { seq: 1, revision: 2 });
+    await sync();
+    assert.equal(a.pending, 0);
+    assert.deepEqual(a.data(), server.data());
+    assert.deepEqual(b.data(), server.data());
+    // Confirmed buildings stand exactly on the server's lots.
+    for (const c of [a, b]) for (const [id, lot] of server.world.plan.lots) {
+      if (["issue", "pull", "run", "agent"].includes(lot.kind)) assert.deepEqual([c.plan.lots.get(id).bx, c.plan.lots.get(id).bz, c.plan.lots.get(id).slot], [lot.bx, lot.bz, lot.slot], id);
+    }
+  } finally { close(); }
+});
+
+test("queue rows and server dispatches reach replicas", async () => {
+  const data = state({ queues: [{ id: "q", items: [{ id: "work", target: "i1" }] }] });
+  const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });
+  try {
+    assert.equal(a.model.byId.get("q").count, 1);
+    assert.ok(server.world.dispatchWork("q", "work", "a1"));
+    server.step();
+    await sync();
+    assert.equal(a.model.byId.get("q").state, "empty");
+    assert.deepEqual(a.data().queues, server.data().queues);
+  } finally { close(); }
+});
+
+test("clients mirror the server's AI Credits economy", async () => {
+  const data = state({ agents: [{ id: "a1", engine: "copilot", workflow: { on: "workflow_dispatch", outputs: ["create-issue"] } }] });
+  const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });
+  try {
+    assert.deepEqual(a.economy(), server.world.economy());
+    server.world.dispatch("a1");
+    for (let i = 0; i < 80; i++) server.step();
+    await sync();
+    const courier = a.snapshot().npcs.find(n => n.carrying);
+    assert.equal(courier.carrying.output, "create-issue");
+    assert.equal(a.model.byId.has(courier.target), false);
+    assert.equal(a.economy().pending, 0);
+    for (let i = 80; i < 200; i++) server.step();
+    await sync();
+    assert.equal(a.npc(courier.id), null);
+    assert.equal(a.model.byId.get(courier.target).kind, "issue");
+    assert.ok(server.world.economy().wallet < server.world.economy().budget, "the run cost AIC");
+    assert.deepEqual(a.economy(), server.world.economy());
+    assert.equal(a.data().issues.length, 4, "the workflow output reaches the client alongside the economy");
+    assert.deepEqual(a.data(), server.data());
+  } finally { close(); }
+});
+
+test("the snapshot clock does not drift when the simulation step does not divide the interval", t => {
+  let ms = 0;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.method(performance, "now", () => ms);
+  const server = C.createServer(state(), { step: 0.03 }, { rate: 20 });
+  const times = [];
+  const watcher = server.watch({ clientId: "w" }, d => {
+    if (!d.full) { times.push(ms); watcher.ack(); }
+  });
+  try {
+    server.start();
+    for (ms = 30; ms <= 300; ms += 30) {
+      server.world.emit("tick");
+      t.mock.timers.tick(30);
+    }
+    assert.deepEqual(times, [60, 120, 150, 210, 270, 300]);
+  } finally { server.close(); }
+});
+
+test("simulation edits participate in revisions and survive concurrent client writes", async () => {
+  const { server, clients: [a, b], sync, close } = await setup();
+  try {
+    const rev = a.revision;
+    server.world.editIssue("i1", { title: "edited in town" });
+    const id = server.world.fileIssue({ title: "new in town", about: "i2" });
+    await assert.rejects(a.transact([{ op: "merge", key: "issues/i1", value: { title: "stale" }, rev }]), { status: "ABORTED" });
+    await b.transact([{ op: "merge", key: "issues/i3", value: { title: "three" }, rev }]);
+    await sync();
+    assert.equal(server.model.byId.get("i1").label, "edited in town");
+    assert.equal(a.model.byId.get(id).label, "new in town");
+    assert.ok(b.data().flows.some(f => f.from === id && f.to === "i2"));
+    assert.deepEqual(a.data(), server.data());
+    assert.deepEqual(b.data(), server.data());
+    await a.transact([{ op: "delete", key: `flows/${id}>i2` }, { op: "delete", key: `issues/${id}` }]);
+    await sync();
+    assert.equal(server.model.byId.has(id), false);
+    assert.equal(b.model.byId.has(id), false);
+  } finally { close(); }
+});
+
+test("dependencies sync as power towers between server and clients", async () => {
+  const { server, clients: [a], sync, close } = await setup({ data: state({ dependencies: [{ id: "lodash", version: "4.17.20", latest: "4.17.21", ecosystem: "npm" }] }) });
+  try {
+    assert.deepEqual(a.data().dependencies, server.data().dependencies);
+    assert.equal(a.model.byId.get("lodash").state, "outdated");
+    assert.equal(a.plan.lots.get("lodash").kind, "dependency");
+    await a.transact([{ op: "put", key: "dependencies/lodash", value: { version: "4.17.21", latest: "4.17.21", ecosystem: "npm" } }]);
+    await sync();
+    assert.equal(a.model.byId.get("lodash").state, "healthy");
+    assert.deepEqual(a.data(), server.data());
+  } finally { close(); }
+});
+
+test("concurrent merges both survive, and the server wins conflicts", async () => {
+  const { server, clients: [a, b], sync, close } = await setup();
+  try {
+    await Promise.all([
+      a.transact([{ op: "merge", key: "issues/i1", value: { title: "uno" } }]),
+      b.transact([{ op: "merge", key: "issues/i1", value: { state: "closed" } }]),
+    ]);
+    await sync();
+    for (const c of [a, b, server]) assert.deepEqual(c.data().issues[0], { id: "i1", title: "uno", state: "closed" });
+    // Two puts on one row: the server's arrival order decides, and both replicas take its answer.
+    const first = a.transact([{ op: "put", key: "issues/i2", value: { title: "from a" } }]);
+    const second = b.transact([{ op: "put", key: "issues/i2", value: { title: "from b" } }]);
+    assert.equal(a.data().issues[1].title, "from a");
+    await Promise.all([first, second]); await sync();
+    for (const c of [a, b, server]) assert.equal(c.data().issues[1].title, "from b");
+  } finally { close(); }
+});
+
+test("a transaction the server rejects is rolled back on the client", async () => {
+  const { server, clients: [a, b], sync, close } = await setup();
+  try {
+    const rejected = [];
+    a.on("tx:rejected", e => rejected.push(e.status));
+    await b.transact([{ op: "delete", key: "issues/i3" }]);
+    // a has not seen the delete yet, so it predicts a merge on a row that no longer exists.
+    const merge = a.transact([{ op: "merge", key: "issues/i3", value: { title: "late" } }]);
+    assert.equal(a.data().issues[2].title, "late");
+    await assert.rejects(merge, e => e instanceof C.CityError && e.status === "ABORTED" && /no such row/.test(e.message));
+    assert.equal(a.pending, 0);
+    assert.deepEqual(rejected, ["ABORTED"]);
+    await sync();
+    assert.deepEqual(ids(a), ["i1", "i2"]);
+    assert.deepEqual(a.data(), server.data());
+    // Valid alone, invalid against the server state: the flow's endpoint is gone.
+    await b.transact([{ op: "delete", key: "agents/a1" }]);
+    await assert.rejects(a.transact([{ op: "put", key: "flows/i1>a1", value: {} }]), e => e.status === "INVALID_ARGUMENT" && /unknown id a1/.test(e.message));
+    // Invalid states never leave the client.
+    await assert.rejects(a.transact([{ op: "put", key: "people/x", value: { avatar: "mona", script: "nope" } }]), /script "nope" is not defined/);
+    await assert.rejects(a.transact([{ op: "delete", key: "repo" }]), e => e.status === "INVALID_ARGUMENT");
+    await assert.rejects(a.transact([{ op: "emit", type: "disconnected" }]), /reserved for client events/);
+    assert.throws(() => server.transact({ clientId: "z", seq: 1, ops: [{ op: "emit", type: "tx:rejected" }] }), /reserved for client events/);
+    await sync();
+    assert.deepEqual(a.data(), server.data());
+    assert.equal(server.revision, 3);
+  } finally { close(); }
+});
+
+test("rev preconditions compare and set rows", async () => {
+  const { server, clients: [a], sync, close } = await setup({ clients: ["a"] });
+  try {
+    const rev = server.revision;
+    await a.transact([{ op: "merge", key: "issues/i1", value: { title: "v2" }, rev }]);
+    await assert.rejects(a.transact([{ op: "merge", key: "issues/i1", value: { title: "v3" }, rev }]), e => e.status === "ABORTED" && /at revision 2, not 1/.test(e.message));
+    await assert.rejects(a.transact([{ op: "put", key: "issues/i1", value: {}, rev: 0 }]), e => e.status === "ABORTED");
+    await a.transact([{ op: "put", key: "issues/i9", value: {}, rev: 0 }]);
+    await sync();
+    assert.equal(a.data().issues[0].title, "v2");
+    assert.deepEqual(ids(a), ["i1", "i2", "i3", "i9"]);
+  } finally { close(); }
+});
+
+test("update sends only the difference, so concurrent additions survive", async () => {
+  const { server, clients: [a, b], sync, close } = await setup();
+  try {
+    const before = a.data();
+    await b.transact([{ op: "put", key: "issues/b1", value: {} }]);
+    a.update({ ...before, issues: before.issues.filter(i => i.id !== "i2"), pulls: [{ id: "p1", state: "merged", size: 200 }] });
+    assert.deepEqual(ids(a), ["i1", "i3"]);
+    assert.throws(() => a.update({ ...before, issues: [{ id: "branch" }] }), /reserved/);
+    await until(() => server.model.byId.get("p1").state === "merged", "the update to commit");
+    await sync();
+    assert.equal(a.pending, 0);
+    assert.deepEqual(ids(a), ["i1", "i3", "b1"]);
+    assert.equal(server.model.byId.get("p1").state, "merged");
+    assert.deepEqual(b.data(), server.data());
+    a.update(a.data());
+    assert.equal(a.pending, 0, "no change, no transaction");
+  } finally { close(); }
+});
+
+test("watch deltas carry only changed rows, tombstones and acks", t => {
+  const server = C.createServer(state(), null), sent = [];
+  const handle = server.watch({ clientId: "w" }, d => sent.push(d));
+  assert.equal(sent[0].full, true);
+  assert.equal(sent[0].rows.length, 9);
+  assert.deepEqual(sent[0].rows.map(r => r.key).slice(0, 4), ["repo", "branch", "events", "issues/i1"]);
+  assert.ok(sent[0].rows.find(r => r.key === "issues/i1").lot.length === 3);
+  server.flush();
+  assert.equal(sent.length, 1, "nothing changed, nothing sent");
+  assert.deepEqual(server.transact({ clientId: "w", seq: 1, ops: [{ op: "merge", key: "issues/i2", value: { title: "two" } }, { op: "delete", key: "issues/i3" }] }), { seq: 1, revision: 2 });
+  assert.deepEqual(server.transact({ clientId: "w", seq: 1, ops: [] }), { seq: 1, revision: 2, duplicate: true });
+  server.flush();
+  const d = sent[1];
+  assert.deepEqual(d.rows.map(r => r.key), ["issues/i2"]);
+  assert.deepEqual(d.removed, ["issues/i3"]);
+  assert.equal(d.ack, 1);
+  assert.equal(d.full, undefined);
+  // Without credit, changes coalesce into the next delta instead of queueing.
+  server.transact({ clientId: "x", seq: 1, ops: [{ op: "put", key: "issues/i4", value: {} }] });
+  server.flush();
+  server.transact({ clientId: "x", seq: 2, ops: [{ op: "put", key: "issues/i5", value: {} }] });
+  server.flush();
+  server.transact({ clientId: "x", seq: 3, ops: [{ op: "put", key: "issues/i6", value: {} }] });
+  server.transact({ clientId: "x", seq: 4, ops: [{ op: "merge", key: "issues/i6", value: { title: "six" } }] });
+  const economy = t.mock.method(server.world, "economy");
+  server.flush();
+  assert.equal(economy.mock.callCount(), 0, "do not sample a world nobody has credit to receive");
+  assert.equal(sent.length, 4, "a window of 4 unacknowledged deltas");
+  handle.ack(4);
+  server.flush();
+  assert.deepEqual(sent[4].rows.map(r => [r.key, r.value.title]), [["issues/i6", "six"]]);
+  // One replica per client id: a second would have its transactions dropped as duplicates of the first's.
+  assert.throws(() => server.watch({ clientId: "w" }, () => {}), { name: "CityError", status: "ALREADY_EXISTS" });
+  handle.close();
+  server.watch({ clientId: "w" }, () => {}).close();
+  server.close();
+});
+
+test("a rejected batch advances only its sender's ack and cannot be replayed", () => {
+  const server = C.createServer(state()), a = [], b = [];
+  try {
+    server.watch({ clientId: "a" }, d => a.push(d));
+    server.watch({ clientId: "b" }, d => b.push(d));
+    const request = { clientId: "a", seq: 1, ops: [{ op: "delete", key: "issues/i2" }] };
+    assert.throws(() => server.transact({ ...request, ops: [...request.ops, { op: "emit", type: "disconnected" }] }),
+      { status: "INVALID_ARGUMENT" });
+    assert.deepEqual(server.transact(request), { seq: 1, revision: 1, duplicate: true });
+    server.flush();
+    assert.deepEqual(a.map(d => d.ack), [0, 1]);
+    assert.deepEqual(b.map(d => d.ack), [0]);
+    assert.ok(ids(server).includes("i2"));
+    assert.deepEqual(server.transact({ ...request, clientId: "b" }), { seq: 1, revision: 2 });
+  } finally { server.close(); }
+});
+
+test("a failed watcher releases its id and cannot interrupt delivery to other watchers", () => {
+  const server = C.createServer(state()), sent = [];
+  const fail = () => { throw new Error("offline"); };
+  try {
+    assert.throws(() => server.watch({ clientId: "w" }, fail), /offline/);
+    server.watch({ clientId: "w" }, d => { if (!d.full) fail(); });
+    server.watch({ clientId: "b" }, d => sent.push(d));
+    server.transact({ clientId: "w", seq: 1, ops: [{ op: "delete", key: "issues/i3" }] });
+    assert.throws(() => server.flush(), /offline/);
+    assert.deepEqual(sent[1].removed, ["issues/i3"]);
+    server.watch({ clientId: "w" }, d => assert.equal(d.ack, 0));
+  } finally { server.close(); }
+});
+
+test("a failed RPC send releases the stream as well as the watcher", () => {
+  const server = C.createServer(state());
+  let receive, offline = false, cancel = false;
+  const sent = [];
+  server.serve({
+    listen(fn) { receive = fn; return () => {}; },
+    post(raw) {
+      if (offline) throw new Error("offline");
+      sent.push(JSON.parse(raw));
+      if (cancel) receive(frame({ k: "cancel", id: 1 }));
+    },
+  });
+  const watch = frame({ k: "call", id: 1, m: "/cracktro.city.v1.City/Watch", p: { clientId: "w" } });
+  try {
+    receive(watch);
+    offline = true;
+    server.world.editIssue("i1", { title: "updated" });
+    assert.throws(() => server.flush(), /offline/);
+    assert.equal(server.watchers, 0);
+    offline = false;
+    cancel = true;
+    receive(watch);
+    assert.equal(server.watchers, 0, "synchronous cancellation during the initial snapshot releases the watcher");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].p.full, true);
+    assert.equal(sent[1].p.rows.find(r => r.key === "issues/i1").value.title, "updated");
+  } finally { server.close(); }
+});
+
+test("a flush uses one snapshot even when a watcher edits the city during delivery", () => {
+  const server = C.createServer(state()), sent = [];
+  try {
+    server.watch({ clientId: "a" }, d => {
+      if (d.revision !== 2) return;
+      d.rows[0].value.title = "local";
+      server.transact({ clientId: "a", seq: 2, ops: [{ op: "delete", key: "issues/i3" }] });
+      server.flush();
+    });
+    server.watch({ clientId: "b" }, d => sent.push(d));
+    server.transact({ clientId: "a", seq: 1, ops: [{ op: "merge", key: "issues/i1", value: { title: "changed" } }] });
+    server.flush();
+    assert.deepEqual(sent.map(d => d.revision), [1, 2, 3]);
+    assert.equal(sent[1].rows[0].value.title, "changed");
+    assert.equal(server.data().issues[0].title, "changed");
+    assert.deepEqual(sent[2].removed, ["issues/i3"]);
+  } finally { server.close(); }
+});
+
+test("a second client with a connected client's id is refused", async () => {
+  const { server, clients: [a], close } = await setup({ clients: ["a"] });
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const twin = C.connect(port1, { id: "a" });
+  try {
+    await assert.rejects(twin.ready, { status: "ALREADY_EXISTS" });
+    await assert.rejects(twin.transact([{ op: "put", key: "issues/i9", value: {} }]), { status: "UNAVAILABLE" });
+    assert.deepEqual(await a.transact([{ op: "put", key: "issues/i9", value: {} }]), { seq: 1, revision: 2 });
+  } finally { twin.close(); port1.close(); port2.close(); close(); }
+});
+
+test("NPCs and predefined game scripts run on the server and stream to clients", async () => {
+  const game = { game: "greet", seed: 3 };
+  const data = state({ people: [{ id: "m", avatar: "mona", visits: ["p1", "i1"] }, { id: "d", avatar: "ducky" }] });
+  let ms = 0;
+  const { server, clients: [a, b], sync, close } = await setup({ data, game, clock: () => ms, delay: 0.05 });
+  try {
+    const events = [];
+    b.on("*", e => events.push(e.type));
+    a.emit("wave", { hand: "left" });
+    await until(() => server.step().world.npc("d").speech, "the script to react");
+    server.step(); // queued events dispatch on the next step
+    await sync();
+    assert.equal(a.game, "greet");
+    assert.equal(b.npc("d").speech.text, "hi a");
+    assert.ok(events.includes("wave") && events.includes("npc:said"), JSON.stringify(events));
+    // Snapshot interpolation: drawn 0.05 s in the past, between the last two server positions.
+    const m = server.world.npc("m");
+    const moveOn = () => { const x = m.x; for (let i = 0; i < 3 || (m.x === x && i < 900); i++) server.step(); };
+    moveOn();
+    const x0 = Math.round(m.x * 1000) / 1000, t0 = server.world.time;
+    server.flush(); await until(() => a.time === t0, "snapshot 1");
+    moveOn();
+    const x1 = Math.round(m.x * 1000) / 1000, t1 = server.world.time;
+    server.flush(); await until(() => a.time === t1, "snapshot 2");
+    const client = a.npc("m");
+    ms = 0; a.advance();
+    const expected = x0 + (x1 - x0) * (t1 - 0.05 - t0) / (t1 - t0);
+    assert.ok(Math.abs(client.x - expected) < 1e-6, `interpolated x ${client.x}, expected ${expected}`);
+    ms = 100; a.advance();
+    assert.ok(Math.abs(client.x - x1) < 1e-6, "caught up after the interpolation delay");
+    assert.equal(client.px, client.x);
+    // People leaving the data leave the replicas.
+    await b.transact([{ op: "delete", key: "people/d" }]);
+    await sync();
+    assert.equal(a.npc("d"), null);
+    assert.deepEqual(a.npcs.map(n => n.id), ["m"]);
+  } finally { close(); }
+});
+
+test("a client assigning an issue to Copilot summons a coding agent that replicas draw as Copilot", async () => {
+  const { server, clients: [a, b], sync, close } = await setup({ data: state({ people: [] }), game: { seed: 1, economy: false } });
+  try {
+    await a.transact([{ op: "put", key: "issues/i2", value: { assignee: "copilot" } }]);
+    server.step(); server.step();
+    await sync();
+    const agent = server.world.model.people.find(p => p.avatar === "copilot");
+    assert.ok(agent, "the server summoned the agent");
+    await until(() => b.npc(agent.id), "the agent to reach the replica");
+    assert.deepEqual([b.npc(agent.id).person.avatar, b.npc(agent.id).person.label, b.npc(agent.id).script], ["copilot", "Copilot coding agent", "coder"]);
+    for (let i = 0; i < 30 * 20 && !server.world.npc(agent.id).seated; i++) server.step();
+    assert.equal(server.world.npc(agent.id).seated, "i2", "the agent sits on the issue's plot");
+    await sync();
+    assert.equal(b.npc(agent.id).seated, "i2", "replicas see it seated");
+    assert.equal(b.snapshot().npcs.find(n => n.id === agent.id).seated, "i2");
+  } finally { close(); }
+});
+
+test("the worker bootstrap serves clients over transferred ports", async () => {
+  const ctl = new MessageChannel(), got = [];
+  ctl.port1.addEventListener("message", e => got.push(JSON.parse(e.data).k));
+  ctl.port1.start();
+  const host = C.worker(ctl.port2);
+  // A client may connect before the server exists; its port waits.
+  const { port1, port2 } = new MessageChannel();
+  ctl.port1.postMessage(frame({ k: "port" }), [port2]);
+  const client = C.connect(port1, { id: "a" });
+  ctl.port1.postMessage(frame({ k: "init", p: { data: state(), game: { cast: { m: "idle" } }, rate: 30 } }));
+  await client.ready;
+  assert.deepEqual(got, ["ready"]);
+  assert.equal(client.npc("m").script, "idle");
+  assert.equal(host.server.interval, 1 / 30);
+  await client.transact([{ op: "put", key: "issues/w1", value: {} }]);
+  await until(() => ids(client).includes("w1") && client.pending === 0, "the worker loop to flush");
+  client.close();
+  ctl.port1.postMessage(frame({ k: "close" }));
+  await until(() => host.server.watchers === 0, "the server to close");
+  ctl.port1.close();
+
+  // A server that cannot start fails every client.
+  const bad = new MessageChannel(), errs = [];
+  bad.port1.addEventListener("message", e => errs.push(JSON.parse(e.data)));
+  bad.port1.start();
+  C.worker(bad.port2);
+  bad.port1.postMessage(frame({ k: "init", p: { data: { issues: [{ id: "branch" }] } } }));
+  const late = new MessageChannel();
+  await until(() => errs.length, "the fatal frame");
+  assert.equal(errs[0].k, "fatal");
+  bad.port1.postMessage(frame({ k: "port" }), [late.port2]);
+  const refused = C.connect(late.port1, { id: "z" });
+  await assert.rejects(refused.ready, /reserved/);
+  assert.equal(refused.connected, false);
+  await assert.rejects(refused.transact([]), e => e.status === "UNAVAILABLE");
+  refused.close(); bad.port1.close(); bad.port2.close();
+
+  // Ports served for a relay are bound to a client id, and drop frees that id in order with later ports.
+  const relay = new MessageChannel();
+  const bound = C.worker(relay.port2);
+  relay.port1.postMessage(frame({ k: "init", p: { data: state() } }));
+  const port = (clientId, n) => { const ch = new MessageChannel(); relay.port1.postMessage(frame({ k: "port", p: { clientId, n } }), [ch.port2]); return ch.port1; };
+  const spoof = C.connect(port("b", 1), { id: "a" });
+  await assert.rejects(spoof.ready, { status: "PERMISSION_DENIED" });
+  const first = C.connect(port("b", 2), { id: "b" });
+  await first.ready;
+  relay.port1.postMessage(frame({ k: "drop", p: { n: 2 } }));
+  const second = C.connect(port("b", 3), { id: "b" });
+  await second.ready;
+  assert.equal(bound.server.watchers, 1);
+  for (const c of [spoof, first, second]) c.close();
+  relay.port1.postMessage(frame({ k: "close" }));
+  await until(() => bound.server.watchers === 0, "the relay server to close");
+  relay.port1.close();
+});
+
+test("servers and workers take only game ids or data, and load only same-origin game files", async () => {
+  for (const game of ["../evil.js", { scripts: { *x() {} } }, { systems: [() => {}] }, { game: "nope" }]) {
+    assert.throws(() => C.createServer(state(), game), { status: "INVALID_ARGUMENT" }, JSON.stringify(game));
+  }
+  assert.equal(C.createServer(state(), "stroll").world.game.id, "stroll");
+  // A worker refuses an unknown game in its init frame and fails its clients.
+  const ctl = new MessageChannel(), got = [];
+  ctl.port1.addEventListener("message", e => got.push(JSON.parse(e.data)));
+  ctl.port1.start();
+  C.worker(ctl.port2);
+  ctl.port1.postMessage(frame({ k: "init", p: { data: state(), game: "https://example.com/game.js" } }));
+  await until(() => got.length, "the fatal frame");
+  assert.equal(got[0].k, "fatal");
+  assert.match(got[0].s.message, /not a defined game/);
+  ctl.port1.close(); ctl.port2.close();
+  // A worker loads a game file only from its own origin.
+  const loaded = [], scope = new MessageChannel(), frames = [];
+  scope.port2.location = { href: "https://game.example/engine/city.js" };
+  scope.port2.importScripts = url => loaded.push(url);
+  scope.port1.addEventListener("message", e => frames.push(JSON.parse(e.data)));
+  scope.port1.start();
+  C.worker(scope.port2);
+  scope.port1.postMessage(frame({ k: "init", p: { data: state(), game: "town", file: "https://evil.example/game.js" } }));
+  await until(() => frames.length, "the fatal frame");
+  assert.equal(frames[0].k, "fatal");
+  assert.match(frames[0].s.message, /same-origin \.js file/);
+  assert.deepEqual(loaded, []);
+  scope.port1.close(); scope.port2.close();
+});
+
+test("phone players control only their room actor and use their joined avatar for City actions", () => {
+  const { hostPlayers } = createRequire(import.meta.url)("../engine/city/net/play.js");
+  const world = C.createWorld(state({ pulls: [{ id: "p1", state: "draft", checks: "success" }] }));
+  const replies = new Map(), events = [];
+  world.on("*", e => events.push(e));
+  let handlers;
+  const participants = [
+    { id: "a", login: "Ada", avatar: "https://avatars.githubusercontent.com/Ada?s=96", anonymous: false },
+    { id: "b", login: "ducky", anonymous: true },
+    { id: "c", login: "ducky", anonymous: true },
+    { id: "d", login: "mona", anonymous: true },
+  ];
+  const room = { state: () => ({ participants }), pipe(ch, h) {
+    assert.equal(ch, "city-play");
+    handlers = h;
+    return { send(id, frame) { replies.set(id, JSON.parse(frame)); }, close() {} };
+  } };
+  const host = hostPlayers(world, room);
+  const send = (from, op, extra) => {
+    handlers.message(from, JSON.stringify({ op, actor: replies.get(from)?.actor, target: "p1", ...extra }));
+    return replies.get(from);
+  };
+  const run = seconds => { for (let i = 0; i < seconds * 4; i++) world.advance(0.25); };
+  try {
+    const npc = world.npc("m");
+    assert.equal(send("missing", "join", { from: "a" }).actor, "");
+    const a = send("a", "join", { actor: "m", avatar: "ducky", login: "Other" }).actor;
+    const n = world.npc(a);
+    assert.equal(n.person.photo, participants[0].avatar);
+    assert.equal(n.person.label, "@Ada");
+    const b = send("b", "join", { actor: a, from: "a" }).actor;
+    const c = send("c", "join").actor;
+    assert.notEqual(b, c);
+    for (const id of [b, c]) assert.equal(world.npc(id).person.avatar, "ducky");
+    assert.equal(world.npc(send("d", "join").actor).person.avatar, "mona");
+    assert.equal(send("b", "select", { actor: "m" }).actor, b);
+    send("b", "walk", { actor: a, x: 1, z: 1 });
+    assert.equal(n.walking, false);
+    send("b", "leave", { actor: a });
+    assert.equal(world.npc(a), n);
+    send("b", "ready", { from: "a", actor: a });
+    assert.equal(world.resolve("p1").state, "draft");
+    assert.match(send("a", "walk", { x: 1e7, z: 1 }).message, /Outside/);
+    send("a", "walk", { x: 0.25, z: -0.75 });
+    send("a", "comment", { body: "Check this" });
+    run(12);
+    assert.equal(world.npc(a), n, "simulation edits keep the room actor");
+    assert.equal(world.npc("m"), npc);
+    assert.deepEqual(C.toState(world.model).people.map(p => p.id), ["m"]);
+    assert.ok(Math.hypot(n.x - 0.25, n.z + 0.75) < 1e-9);
+    assert.equal(n.walking, false);
+    assert.ok(events.some(e => e.type === "comment:added" && e.target === "p1" && e.text === "Check this" && e.by === n.person.label));
+    assert.ok(world.model.events.some(e => e.text.includes("Check this")));
+    send("a", "ready");
+    assert.equal(world.resolve("p1").state, "open");
+    assert.match(send("a", "merge").message, /blocked/);
+    world.approve("p1");
+    send("a", "merge");
+    assert.equal(world.resolve("p1").state, "merged");
+    const issue = world.fileIssue({ title: "Fix CI", assignee: "copilot" });
+    run(0.25);
+    const task = world.npcs.find(n => n.script === "coder");
+    assert.equal(send("b", "select", { actor: task.id }).actor, b);
+    send("a", "steer", { target: task.id, body: "Add tests" });
+    run(40);
+    const pull = world.model.entities.find(e => e.closes === issue);
+    assert.ok(events.some(e => e.type === "agent:steered" && e.text === "Add tests" && e.id === task.id));
+    assert.ok(events.some(e => e.type === "pull:repaired" && e.id === pull.id));
+    assert.match(send("a", "steer", { target: task.id, body: "Too late" }).message, /unavailable/);
+    handlers.leave("a");
+    assert.equal(world.npc(a), null);
+    assert.equal(send("b", "select", { actor: a }).actor, b);
+    send("c", "leave");
+    assert.equal(world.npc(c), null);
+    handlers.reset();
+    assert.deepEqual(world.npcs, [npc]);
+    assert.deepEqual(world.errors, []);
+    assert.throws(() => hostPlayers(C.createWorld(state(), {}, { live: true }), room), /local simulation/);
+  } finally { host.close(); }
+});
+
+// A stand-in for RepoTownRoom (engine/room.js): the pipe hands frames between hostRoom and per-participant endpoints.
+// endpoint(id) is that participant's newest stream; frames reach only it, as after a phone reconnects.
+function fakeRoom() {
+  let handlers = null;
+  const inbox = new Map(), later = fn => setTimeout(fn, 0);
+  return {
+    pipe(ch, h) {
+      assert.equal(ch, "city"); handlers = h;
+      return { send: (to, f) => later(() => inbox.get(to)?.(f)), close() { handlers = null; } };
+    },
+    endpoint(from) {
+      let fn = null;
+      inbox.set(from, d => fn?.(d));
+      return { post: d => later(() => handlers?.message(from, d)), listen(f) { fn = f; return () => { fn = null; }; } };
+    },
+    leave(from) { inbox.delete(from); handlers?.leave(from); },
+  };
+}
+
+test("hostRoom binds each room participant to its id, frees it on leave and lets a reconnect take over", async () => {
+  const server = C.createServer(state()), room = fakeRoom(), hosted = C.hostRoom(server, { room });
+  const open = [];
+  const join = (from, id = from) => { const c = C.connect(room.endpoint(from), { id }); open.push(c); return c; };
+  try {
+    const ada = join("p1");
+    await ada.ready;
+    assert.deepEqual(await ada.transact([{ op: "put", key: "issues/r1", value: {} }]), { seq: 1, revision: 2 });
+    assert.ok(ids(server).includes("r1"));
+    await assert.rejects(join("p2", "p1").ready, { status: "PERMISSION_DENIED" }, "a participant cannot act as another");
+    assert.equal(server.watchers, 1);
+
+    room.leave("p1");
+    assert.equal(server.watchers, 0, "leaving the channel frees the participant's watcher");
+    const back = join("p1");
+    await back.ready;
+    // A new Watch from the same participant (a reconnect whose old stream has not closed yet) replaces the old replica.
+    const again = join("p1");
+    await again.ready;
+    assert.equal(server.watchers, 1);
+    assert.deepEqual(await again.transact([{ op: "put", key: "issues/r2", value: {} }]), { seq: 1, revision: 3 });
+    hosted.close();
+    assert.equal(server.watchers, 0);
+    assert.throws(() => C.hostRoom(server, { room: {} }), { status: "FAILED_PRECONDITION" });
+  } finally { for (const c of open) c.close(); hosted.close(); server.close(); }
+});
+
+test("a borrowed participant stream filters channels and detaches without closing the room", async () => {
+  const sent = [], frames = [];
+  let receive, signal;
+  const connection = {
+    subscribe(ch, listener, lifetime) { assert.equal(ch, "city"); receive = listener; signal = lifetime; },
+    async post(op, body) { sent.push([op, JSON.parse(body)]); return new Response("{}"); },
+    close() { assert.fail("only the host may close this connection"); },
+  };
+  const endpoint = C.roomEndpoint({ connection });
+  endpoint.listen(d => frames.push(d));
+  endpoint.post("one");
+  endpoint.post("two");
+  await until(() => sent.length === 2);
+  assert.deepEqual(sent, [["send", { ch: "city", data: ["one"] }], ["send", { ch: "city", data: ["two"] }]]);
+  receive({ ch: "city-play", data: ["ignore"] });
+  receive({ ch: "city", data: ["hello"] });
+  assert.deepEqual(frames, ["hello"]);
+  assert.equal(signal.aborted, false);
+  receive({ ch: "city", closed: true });
+  assert.equal(signal.aborted, true);
+  assert.equal(JSON.parse(frames[1]).s.code, C.Code.UNAVAILABLE);
+  endpoint.close();
+  receive({ ch: "city", data: ["late"] });
+  assert.equal(frames.length, 2);
+});
+
+test("roomEndpoint fails with UNAVAILABLE when no presenter window hosts the channel", async () => {
+  const { startPreview } = await import("../serve.mjs");
+  const root = new URL("..", import.meta.url).pathname;
+  const preview = await startPreview({ cwd: root, port: 0, room: { host: "127.0.0.1", port: 0 } });
+  try {
+    const ada = await preview.room.room.join({ key: preview.room.room.joinKey(), login: "Ada", resolved: true }, null);
+    const client = C.connect(C.roomEndpoint({ url: preview.room.join, token: ada.token }), { id: ada.id });
+    await assert.rejects(client.ready, e => e.status === "UNAVAILABLE" && /409/.test(e.message));
+    client.close();
+    const denied = C.connect(C.roomEndpoint({ url: preview.room.join, token: "x".repeat(32) }), { id: "p9" });
+    await assert.rejects(denied.ready, e => e.status === "UNAVAILABLE" && /401/.test(e.message));
+    denied.close();
+  } finally { preview.server.close(); }
+});
+
+test("roomEndpoint keeps each send under the room's byte limit for non-ASCII frames", async () => {
+  const { LIMITS } = await import("../room/server.mjs");
+  const bodies = [];
+  const fetch = async (/** @type {string} */ url, /** @type {any} */ init) => {
+    if (url.endsWith("/api/send")) {
+      bodies.push(init.body);
+      return new Response("{}", { status: 200 });
+    }
+    return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("data: {}\n\n")); } }), { status: 200 });
+  };
+  const endpoint = C.roomEndpoint({ url: "http://room", token: "t".repeat(32), fetch });
+  const frames = Array.from({ length: 30 }, (_, i) => `${i}:${"城".repeat(1000)}`);
+  for (const f of frames) endpoint.post(f);
+  for (let i = 0; i < 100 && bodies.flatMap(b => JSON.parse(b).data).length < frames.length; i++) await new Promise(r => setTimeout(r, 10));
+  endpoint.close();
+  assert.deepEqual(bodies.flatMap(b => JSON.parse(b).data), frames);
+  for (const b of bodies) assert.ok(Buffer.byteLength(b) <= LIMITS.pipeSend, `${Buffer.byteLength(b)} bytes`);
+});
+
+test("maps round-trip through the wire format and city.proto matches the service", () => {
+  const map = C.defineMap({ grid: "~~~\n1Hi\n.pp", pins: { 1: "#13" }, districts: { issue: "Bugs" } });
+  const again = C.defineMap(JSON.parse(JSON.stringify(C.mapInput(map))));
+  assert.deepEqual([...again.terrain], [...map.terrain]);
+  assert.deepEqual(again.districts, map.districts);
+  assert.deepEqual(C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, again).lots.get("13"), C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, map).lots.get("13"));
+  const proto = readFileSync(new URL("../engine/city.proto", import.meta.url), "utf8");
+  const [, pkg] = /^package ([\w.]+);/m.exec(proto), [, service] = /^service (\w+) \{/m.exec(proto);
+  assert.equal(`${pkg}.${service}`, C.protocol.service);
+  assert.deepEqual([...proto.matchAll(/^\s+rpc (\w+)\(/gm)].map(m => m[1]), [...C.protocol.methods]);
+});
