@@ -1,6 +1,7 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels } from "./levels.js";
 
@@ -64,10 +65,17 @@ window.citySim = citySim;
       showSettings();
     });
   }
-  document.querySelector("#open-settings").addEventListener("click", () => {
+  function openSettings() {
     showSettings();
     settings.showModal();
-  });
+  }
+  document.querySelector("#open-settings").addEventListener("click", openSettings);
+  const revision = RepoTown.commit || RepoTown.release?.tag;
+  const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
+  source.href = `https://github.com/githubnext/repotown${revision ? `/commit/${revision}` : ""}`;
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  if (revision) source.title = `Open RepoTown commit ${revision} on GitHub`;
   function failed(error) {
     trace.hidden = false;
     output.setAttribute("role", "alert");
@@ -212,7 +220,12 @@ window.citySim = citySim;
         bar.append(b);
         return b;
       };
-      add("RepoTown", () => menu.showModal()).setAttribute("aria-haspopup", "dialog");
+      const gear = add("", openSettings);
+      gear.className = "settings";
+      gear.title = "Settings";
+      gear.setAttribute("aria-label", gear.title);
+      gear.setAttribute("aria-haspopup", "dialog");
+      gear.append(octiconSvg(document, OCTICONS.gear, "currentColor"));
       if (active) {
         goal = add("", () => {
           if (!active.complete && active.metric.name === "issuesCreated") viewer.newIssue();
@@ -228,16 +241,13 @@ window.citySim = citySim;
       info.before(footer);
       footer.append(info);
       if (clover) cloverConsole(viewer, clover, footer).catch(error => console.error("Clover:", error));
-      const revision = RepoTown.commit || RepoTown.release?.tag;
-      if (revision) {
-        const link = document.createElement("a");
-        link.textContent = `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}`;
-        link.href = `https://github.com/githubnext/repotown/commit/${revision}`;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.title = `Open RepoTown commit ${revision} on GitHub`;
-        footer.append(link);
-      }
+      const version = document.createElement("button");
+      version.className = "version";
+      version.textContent = revision ? `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}` : "RepoTown";
+      version.title = "Open RepoTown menu";
+      version.setAttribute("aria-haspopup", "dialog");
+      version.addEventListener("click", () => menu.showModal());
+      footer.append(version);
       if (options.session) {
         const { session } = options;
         const roster = add("", () => {

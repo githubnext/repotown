@@ -23,11 +23,12 @@ runtime release. Before using direct Node commands from source, build once
 with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
-full screen. Reload to reset the local simulation, or use **RepoTown** to
-switch scenarios, change themes or open the saved-city picker.
-The RepoTown link in the bottom-right corner of the footer opens the game's commit on GitHub.
-It shows the version for a runtime release or the short commit SHA for a
-build from a Git checkout.
+full screen. Reload to reset the local simulation. The **Settings** gear in
+the toolbar opens the music and sound controls directly.
+Click **RepoTown** at the bottom right to switch scenarios, change themes
+or open the saved-city picker. The button shows the release version or short
+commit SHA when available. **Source** in that menu opens the game's commit
+on GitHub, or the repository for an unversioned build.
 
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
@@ -1280,7 +1281,7 @@ and `setVolume({ music, effects })` changes either or both. These scale the
 music and the cues separately under the spec's master `volume`, and a level of 0
 silences that part. Levels persist in `localStorage` under
 `repotown-city-volume`; `createSound`'s `volume` option overrides them. The
-page's RepoTown menu opens a Settings dialog that sets them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
+page's **Settings** gear opens a dialog to adjust them. `RepoTown.defineSound`, `composeBar(music, bar, mood)` and
 `cueEvents(spec, type, detail)` are pure and run in Node, and
 `RepoTown.sound` lists the scales, voices and validated defaults.
 `createSound(spec, options)` plays a spec for a world or client of your own:
