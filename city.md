@@ -1435,6 +1435,9 @@ it never runs an agent or checks out the task branch locally.
    to reserve the nearest free lot to that item. A Copilot courier
    carries the session from the issue or PR to that lot, where the R&D lab
    appears on arrival. Click the lab to chat. With motion off, placement is immediate.
+   Clicking a dependency opens a task with its Dependabot alert link,
+   ecosystem, current and latest reported versions, and severity in the
+   editable prompt and task details.
    Referencing a PR does not check out its branch.
 2. The lab shows the task state, including **reasoning** while GitHub reports
    `in_progress`. Click it to reopen the conversation. The dialog shows your
