@@ -1,14 +1,14 @@
 // The agent factory editor, a Minecraft crafting table in the GitHub / RepoTown style: a centered dialog whose tabs
 // are stations. Each grid station takes Octicon blocks from its inventory, one per slot, and crafts a part of the gh-aw
-// workflow: the Craft grid shapes the on: trigger, tools:, the markdown body prompt and safe-outputs:, the Engine slot
-// fuels it, and the Network and Permissions grids fill network: allowed: and permissions:. The Settings anvil names
+// workflow: the Craft grid shapes the on: trigger, tools:, the markdown body prompt and safe-outputs:, the Engine slots
+// choose the engine and model, and the Network and Permissions grids fill network: allowed: and permissions:. The Settings anvil names
 // the rest of the frontmatter, the Recipe book fills every station at once, Search finds any block and gh-aw shows the
 // exported markdown. Blocks follow the Minecraft hand: click picks a block up onto the cursor, click a slot to place or
 // swap it, click the inventory to put it back; shift-click quick-moves; drag and drop works too.
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
 // their own table (see actions-table.js) with the same hand, drag and drop, search and keyboard.
-import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES } from "./catalog.js";
-import { toMarkdown } from "./workflow.js";
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
+import { toMarkdown, validModel } from "./workflow.js";
 
 const GRID = 9;
 // Ingredients that shape the agent's body rather than its tools; richer ones (RAG, skills...) join here later.
@@ -16,6 +16,24 @@ const INGREDIENTS = { prompt: ["Prompt", "book", "done"] };
 const ENGINE_TONES = { copilot: "agent", claude: "warn", codex: "ok", pi: "info", agy: "open" };
 const ENGINE_BLOCKS = Object.fromEntries(ENGINES.map(e => [e, [ENGINE_NAMES[e], e, ENGINE_TONES[e] || "info",
   Object.hasOwn(DECLARATIVE_ENGINES, e) ? "Declarative engine" : "Built-in engine"]]));
+const MODEL_BLOCKS = Object.fromEntries(Object.entries(MODEL_ROUTERS).map(([id, name], i) =>
+  [id, [`${name} router${id === "router" ? " (recommended)" : ""}`, ["workflow", "hourglass", "tools", "shield"][i], "ok"]]));
+const MODEL_FAMILY_VENDORS = {
+  gpt: "OpenAI", codex: "OpenAI", o1: "OpenAI", o3: "OpenAI", o4: "OpenAI",
+  claude: "Anthropic", haiku: "Anthropic", haku: "Anthropic", sonnet: "Anthropic", opus: "Anthropic", opusplan: "Anthropic", fable: "Anthropic",
+  gemini: "Google", gemma: "Google", lyria: "Google", "nano-banana": "Google", veo: "Google",
+  grok: "xAI", kimi: "Moonshot AI", "mai-code": "Microsoft",
+};
+const MODEL_VENDOR_ICONS = { OpenAI: "codex", Anthropic: "claude", Google: "agy" };
+// The provider prefix can name a host, not the maker of the model.
+const modelName = id => id.split("?", 1)[0].split("/").at(-1).toLowerCase();
+const isAutoModel = id => modelName(id) === "auto";
+function modelBlock(id) {
+  const name = modelName(id);
+  const vendor = Object.entries(MODEL_FAMILY_VENDORS).find(([family]) =>
+    name === family || [".", "-", "_", ":"].some(sep => name.startsWith(family + sep)))?.[1];
+  return [vendor ? `${id} (${vendor})` : id, MODEL_VENDOR_ICONS[vendor] || "cpu", "agent"];
+}
 // Each block prefix is [gh-aw section, description, blocks, octicon]: the section is the frontmatter key (the prompt is
 // the markdown body below the frontmatter) and block ids are the keys or values inside it.
 const GROUPS = {
@@ -24,6 +42,7 @@ const GROUPS = {
   do: ["tools", "agent tools", TOOLS, "tools"],
   out: ["safe-outputs", "write actions", OUTPUTS, "check-circle"],
   engine: ["engine", "AI engine", ENGINE_BLOCKS, "cpu"],
+  model: ["model", "model routers (recommended) and detected models", MODEL_BLOCKS, "workflow"],
   net: ["network", "allowed ecosystems", NETWORK, "globe"],
   perm: ["permissions", "read scopes", PERMISSIONS, "lock"],
 };
@@ -34,8 +53,9 @@ const STATIONS = [
   { id: "craft", title: "Crafting", tab: "Craft", icon: "workflow", size: GRID, cols: 3, groups: ["on", "in", "do", "out"], one: ["on", "in"], need: ["on", "in"],
     read: wf => [`on:${wf.on}`, "in:prompt", ...keys("do", wf.tools), ...keys("out", wf.outputs)],
     write: (list, wf) => ({ on: ids("on", list)[0] || wf.on, tools: ids("do", list), outputs: ids("out", list) }) },
-  { id: "engine", title: "Engine", icon: "cpu", size: 1, cols: 1, groups: ["engine"], one: ["engine"],
-    read: wf => (wf.engine ? [`engine:${wf.engine}`] : []), write: list => ({ engine: ids("engine", list)[0] || null }) },
+  { id: "engine", title: "Engine", icon: "cpu", size: 2, cols: 2, groups: ["engine", "model"], slots: ["engine", "model"], one: ["engine", "model"],
+    read: wf => [...(wf.engine ? [`engine:${wf.engine}`] : []), ...(wf.model ? [`model:${wf.model}`] : [])],
+    write: list => ({ engine: ids("engine", list)[0] || null, model: ids("model", list)[0] || "" }) },
   { id: "network", title: "Network", icon: "globe", size: 12, cols: 4, groups: ["net"], one: [],
     read: wf => keys("net", wf.network), write: list => ({ network: ids("net", list) }) },
   { id: "permissions", title: "Permissions", tab: "Perms", icon: "lock", size: GRID, cols: 3, groups: ["perm"], one: [],
@@ -62,7 +82,7 @@ const RECIPES = [
   ["Weekly research", "search", "agent", { on: "schedule", tools: ["web-search", "web-fetch", "cache-memory"], outputs: ["create-discussion"], network: ["defaults"],
     stopAfter: "+30d", timeoutMinutes: 30, prompt: "Research the latest news about this project's ecosystem and write a digest." }],
 ];
-const RESET = { engine: null, reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "", tools: [], outputs: [], prompt: "" };
+const RESET = { engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "", tools: [], outputs: [], prompt: "" };
 const DRAG = "application/x-repotown-block";
 let editors = 0;
 
@@ -84,10 +104,10 @@ const AGENT = {
     : `Every workflow needs an ${GROUPS[prefix][0]}: block: pick another one from the inventory to swap it`),
   meta: (a, keyed) => [a.farm ? "Farm \u00B7 " : "Agent factory \u00B7 ", keyed(`engine: ${a.engine}`), ` \u00B7 ${a.state}`],
   metaTitle: a => ENGINE_NAMES[a.engine],
-  counts: wf => ({ craft: wf.tools.length + wf.outputs.length + 2, engine: wf.engine ? 1 : 0, network: wf.network.length, permissions: wf.permissions.length,
+  counts: wf => ({ craft: wf.tools.length + wf.outputs.length + 2, engine: Number(!!wf.engine) + Number(!!wf.model), network: wf.network.length, permissions: wf.permissions.length,
     settings: [wf.reaction, wf.stopAfter, wf.timeoutMinutes, wf.maxAic, wf.maxDailyAic].filter(v => v != null && v !== "").length + wf.imports.length }),
   sentence(st, wf, a, keyed) {
-    if (st.id === "engine") return [keyed(`engine: ${wf.engine || a.engine}`), wf.engine ? "" : " \u00B7 the agent's default"];
+    if (st.id === "engine") return [keyed(`engine: ${wf.engine || a.engine}`), wf.engine ? "" : " \u00B7 the agent's default", ...(wf.model ? [" \u00B7 ", keyed(`model: ${wf.model}`)] : [])];
     if (st.id === "network") return [keyed(`network: allowed: ${wf.network.join(", ") || "none"}`), wf.network.length ? "" : " \u00B7 the firewall blocks egress"];
     if (st.id === "permissions") return [keyed(`permissions: ${wf.permissions.map(p => `${p}: read`).join(", ") || "none"}`)];
     const parts = [`on: ${wf.on}`];
@@ -117,7 +137,24 @@ const AGENT = {
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
   searchPlaceholder: "Search blocks: trigger, tool, output, engine, network, permission\u2026",
   // The prompt book under the Craft grid and the Settings anvil: the frontmatter keys that are values rather than blocks.
-  panels({ h, octicon, field, settle, edit, fail, n }) {
+  panels({ h, octicon, field, settle, edit, fail, n, models, addModels, readOnly }) {
+    const inventory = h("p", { class: "ccity-wf-hint", role: "status" });
+    let discoveryStarted = false, previousTab;
+    async function discoverModels() {
+      discoveryStarted = true;
+      inventory.textContent = "Loading available models...";
+      try {
+        const available = (await models()).filter(id => !isAutoModel(id));
+        addModels(available);
+        inventory.textContent = available.length ? `${available.length} model and alias blocks detected. Availability depends on your provider and engine.` : "No local models found. Router blocks still work.";
+      } catch (error) {
+        inventory.textContent = error?.message || String(error);
+        discoveryStarted = false;
+      }
+    }
+    const engine = h("div", {},
+      h("p", { class: "ccity-wf-hint" }, "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults."),
+      ...(!readOnly && models ? [inventory] : []));
     const prompt = h("textarea", { class: "ccity-wf-prompt", id: `ccity-wf-prompt-${n}`, rows: 3, placeholder: "Write the agent's instructions (the workflow markdown body)" });
     const book = h("div", { class: "ccity-wf-book" }, h("label", { for: prompt.id }, octicon("book", "currentColor"), "Prompt \u00B7 markdown body"), prompt);
     const reaction = h("select", { "data-key": "set:reaction", "aria-label": "on: reaction: the emoji added to the triggering item" },
@@ -150,8 +187,10 @@ const AGENT = {
       settle({ [key]: value });
     });
     return {
-      settings, extras: { craft: [book] },
+      settings, extras: { craft: [book], engine: [engine] },
       fill(wf, s, tab, doc) {
+        if (tab === "engine" && previousTab !== tab && !discoveryStarted && models && !readOnly) discoverModels();
+        previousTab = tab;
         if (doc.activeElement !== prompt) prompt.value = wf.prompt;
         if (tab !== "settings") return;
         for (const [input, value] of [[reaction, wf.reaction ?? ""], [stopAfter, wf.stopAfter], [timeout, wf.timeoutMinutes ?? ""], [maxAic, wf.maxAic ?? ""], [maxDailyAic, wf.maxDailyAic ?? ""], [imports, wf.imports.join("\n")]])
@@ -159,15 +198,15 @@ const AGENT = {
         maxAic.placeholder = String(s.maxAic ?? ""); maxDailyAic.placeholder = String(s.maxDailyAic ?? "");
         caps.hidden = s.maxDailyAic == null;
       },
-      // Closing while typing in the prompt keeps what was typed.
-      flush: (wf, doc) => (doc.activeElement === prompt && prompt.value !== wf.prompt ? { prompt: prompt.value } : null),
+      // Closing while typing keeps the prompt.
+      flush: (wf, doc) => doc.activeElement === prompt && prompt.value !== wf.prompt ? { prompt: prompt.value } : null,
     };
   },
 };
 
 /**
  * env: { h, octicon(name, color), tone(name) => css colour, world, branch() => name, onChange(entity), onOpen(entity), onDispatch(ok),
- *   onClose(), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
+ *   onClose(), onEditWithAgent(entity), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
  *   actions-table.js). A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
  *   locked settings and an inert result slot. A profile that edits a real file (see live-table.js) also has
  *   exporter.kept(entity), the parts of the file kept as
@@ -177,7 +216,14 @@ const AGENT = {
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
-  const { groups: GROUPS, stations: STATIONS, recipes: RECIPES } = profile;
+  const { stations: STATIONS, recipes: RECIPES } = profile;
+  const GROUPS = Object.fromEntries(Object.entries(profile.groups).map(([prefix, [section, about, blocks, oct]]) =>
+    [prefix, [section, about, Object.assign(Object.create(null), blocks), oct]]));
+  const addModels = values => {
+    if (!GROUPS.model) return;
+    for (const id of values) if (id && validModel(id) && !Object.hasOwn(GROUPS.model[2], id))
+      GROUPS.model[2][id] = modelBlock(id);
+  };
   const STATION_OF = Object.fromEntries(STATIONS.flatMap(st => (st.groups || []).map(prefix => [prefix, st])));
   const n = ++editors, readOnly = !!env.readOnly;
   // Read only: only the stations that show the workflow, never those that change it.
@@ -198,17 +244,20 @@ function createEditor(env, profile = AGENT) {
   const tip = h("div", { class: "ccity-wf-tip", role: "tooltip", id: `ccity-wf-tip-${n}`, hidden: true });
   const cursor = h("div", { class: "ccity-wf-cursor", "aria-hidden": "true", hidden: true });
   const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub")) : null;
-  const header = env.tableHeader(`ccity-wf-title-${n}`, closeButton, meta, lock);
+  const agentButton = profile.kind === "agent" && env.onEditWithAgent
+    ? h("button", { type: "button", class: "ccity-wf-agent", "data-act": "edit-agent", "aria-haspopup": "dialog" }, octicon("copilot", "currentColor"), "Edit with an Agent")
+    : null;
+  const header = env.tableHeader(`ccity-wf-title-${n}`, [agentButton, closeButton], meta, lock);
 
   const field = (key, input, about) => h("label", { class: "ccity-wf-field", title: about }, h("span", { class: "ccity-wf-key" }, `${key}:`), input, h("small", {}, about));
   const settle = patch => { note = ""; if (edit(patch)) render(); };
-  const custom = profile.panels({ h, octicon, field, settle, edit: patch => edit(patch), fail: text => { note = text; render(); }, n });
+  const custom = profile.panels({ h, octicon, field, settle, edit: patch => edit(patch), fail: text => { note = text; render(); }, n,
+    models: env.models, addModels: values => { addModels(values); render(); }, readOnly });
   if (readOnly) for (const panel of [...custom.settings, ...Object.values(custom.extras || {}).flat()]) for (const input of panel.querySelectorAll("input,select,textarea")) {
     if (input.matches("select,[type=checkbox],[type=radio]")) input.disabled = true; else input.readOnly = true;
   }
 
-  // Grid stations: a grid, the arrow and the result slot that runs the crafted workflow, then the inventory. Stations
-  // that craft one job's part (steps:, needs:) pick the job above the grid.
+  // Grid stations pair their grid with a result slot, followed by their inventory. Per-job stations pick a job first.
   const grids = {}, invs = {}, lines = {}, results = {}, pickers = {};
   function gridPanel(st) {
     grids[st.id] = h("div", { class: "ccity-wf-grid", role: "group", style: `--_wf-cols:${st.cols}`, "data-station": st.id,
@@ -222,8 +271,10 @@ function createEditor(env, profile = AGENT) {
       h("div", { class: "ccity-wf-table" },
         h("div", { class: "ccity-wf-craft" }, grids[st.id], h("span", { class: "ccity-wf-arrow", "aria-hidden": "true" }, octicon("arrow-right", "currentColor")), results[st.id]),
         lines[st.id]),
-      ...(custom.extras?.[st.id] || []),
-      ...(readOnly ? [] : [h("div", { class: "ccity-wf-table ccity-wf-inv", "data-zone": "inv" }, h("h3", {}, octicon("package", "currentColor"), "Inventory"), invs[st.id])]),
+      ...(st.id === "engine" ? [] : custom.extras?.[st.id] || []),
+      ...(readOnly ? [] : [h("div", { class: "ccity-wf-table ccity-wf-inv", "data-zone": "inv" },
+        ...(st.id === "engine" ? [] : [h("h3", {}, octicon("package", "currentColor"), "Inventory")]), invs[st.id])]),
+      ...(st.id === "engine" ? custom.extras?.[st.id] || [] : []),
     ];
   }
 
@@ -252,8 +303,14 @@ function createEditor(env, profile = AGENT) {
   const jobOf = spec => { const all = profile.jobs?.(spec) || []; if (!all.includes(job)) job = all[0] ?? null; return job; };
   const slotKey = st => `${id}|${st.id}${st.perJob ? `|${job}` : ""}`;
   const fits = (st, key, spec) => !(world.live && key === "out:enqueue") && (!st.available || st.available(key, spec, jobOf(spec)));
+  const offered = (st, key, spec) => {
+    const { prefix, id } = blockOf(key);
+    return (prefix !== "model" || !isAutoModel(id)) && fits(st, key, spec);
+  };
   function layout(st, spec) {
-    const list = st.read(spec, jobOf(spec)), size = Math.max(st.size, Math.ceil(list.length / st.cols) * st.cols);
+    const list = st.read(spec, jobOf(spec));
+    if (st.slots) return st.slots.map(prefix => list.find(k => blockOf(k).prefix === prefix) || null);
+    const size = Math.max(st.size, Math.ceil(list.length / st.cols) * st.cols);
     const pos = (layouts.get(slotKey(st)) || []).slice(0, size).map(k => (list.includes(k) ? k : null));
     while (pos.length < size) pos.push(null);
     for (const k of list) if (!pos.includes(k)) pos[pos.indexOf(null)] = k;
@@ -293,6 +350,7 @@ function createEditor(env, profile = AGENT) {
     if (!e || !held) return;
     const spec = profile.spec(e), pos = layout(st, spec).slice(), occupant = pos[i], { key } = held, prefix = blockOf(key).prefix;
     if (STATION_OF[prefix] !== st) { note = `${label(key)} belongs on the ${STATION_OF[prefix].title} tab`; render(); return; }
+    if (st.slots && st.slots[i] !== prefix) { note = `${label(key)} belongs in the ${prefix} slot`; render(); return; }
     if (!fits(st, key, spec)) { held = null; note = `${label(key)} does not fit here`; render(); return; }
     note = "";
     const at = pos.indexOf(key);
@@ -330,7 +388,8 @@ function createEditor(env, profile = AGENT) {
       pos[at] = null;
     } else {
       if (!fits(st, key, spec)) { note = `${label(key)} does not fit here`; render(); return; }
-      const j = st.one.includes(prefix) ? pos.findIndex(k => k && blockOf(k).prefix === prefix) : -1, free = j >= 0 ? j : pos.indexOf(null);
+      const j = st.one.includes(prefix) ? pos.findIndex(k => k && blockOf(k).prefix === prefix) : -1;
+      const free = st.slots ? st.slots.indexOf(prefix) : j >= 0 ? j : pos.indexOf(null);
       if (free < 0) { note = `The ${st.title} grid is full: take a block out first`; render(); return; }
       pos[free] = key;
       note = `Added ${label(key)}`;
@@ -394,27 +453,38 @@ function createEditor(env, profile = AGENT) {
     cursor.style.left = `${x - box.left + el.scrollLeft}px`; cursor.style.top = `${y - box.top + el.scrollTop}px`;
   }
 
-  function slotButton(key, attrs) {
-    return h("button", { type: "button", class: "ccity-wf-slot", draggable: readOnly ? "false" : "true", ...attrs }, icon(key));
+  function slotButton(key, attrs, name = "") {
+    return h("button", { type: "button", class: "ccity-wf-slot", draggable: readOnly ? "false" : "true", ...attrs }, icon(key), name);
   }
   function renderGrid(st, spec) {
     const pos = layout(st, spec);
     grids[st.id].replaceChildren(...pos.map((key, i) => {
       const lifted = held && held.from === i && tab === st.id;
       if (!key) return h("button", { type: "button", class: "ccity-wf-slot ccity-wf-empty", "data-slot": String(i), "data-key": `grid:${st.id}:${i}`,
-        "aria-label": `Empty ${st.title.toLowerCase()} slot ${i + 1}${held ? `: place ${label(held.key)}` : ""}`, ...(readOnly ? { "aria-disabled": "true" } : {}) });
+        "aria-label": `Empty ${st.slots?.[i] || st.title.toLowerCase()} slot ${i + 1}${held ? `: place ${label(held.key)}` : ""}`, ...(readOnly ? { "aria-disabled": "true" } : {}) },
+      ...(st.slots ? [h("span", { class: "ccity-wf-hint" }, st.slots[i] === "engine" ? "Engine" : "Model")] : []));
       return slotButton(key, { "data-slot": String(i), "data-block": key, "data-key": `grid:${st.id}:${i}`, "data-kind": blockOf(key).prefix,
         class: `ccity-wf-slot${lifted ? " ccity-wf-lifted" : ""}`, "aria-label": `${label(key)}, slot ${i + 1}${readOnly ? "" : held ? (lifted ? ": held" : `: swap with ${label(held.key)}`) : ": pick up"}` });
     }));
     const crafted = pos.filter(Boolean);
     if (!readOnly) invs[st.id].replaceChildren(...st.groups.flatMap(prefix => {
       const [section, about, blocks, oct] = GROUPS[prefix];
-      const row = Object.keys(blocks).map(b => `${prefix}:${b}`).filter(key => fits(st, key, spec));
+      const choices = Object.keys(blocks).map(b => `${prefix}:${b}`).filter(key => offered(st, key, spec));
+      const row = (items, routers = false) => h("div", { class: routers ? "ccity-wf-row ccity-wf-router-row" : "ccity-wf-row" }, ...items.map(key =>
+        slotButton(key, { "data-inv": key, "data-block": key, "data-key": `inv:${key}`, "aria-pressed": String(crafted.includes(key)), "aria-label": label(key) },
+          routers ? MODEL_ROUTERS[blockOf(key).id] : "")));
+      if (prefix === "model") {
+        const routers = [], pinned = [];
+        for (const key of choices) (Object.hasOwn(MODEL_ROUTERS, blockOf(key).id) ? routers : pinned).push(key);
+        return [
+          h("h4", { class: "ccity-wf-router-heading" }, octicon(oct, "currentColor"), "Model routers ", h("span", { class: "ccity-wf-badge" }, "Recommended")),
+          row(routers, true),
+          ...(pinned.length ? [h("h4", {}, octicon("cpu", "currentColor"), "Pinned models"), row(pinned)] : []),
+        ];
+      }
       return [
-        h("h4", {}, octicon(oct, "currentColor"), ...(prefix === "in" ? [about] : [keyed(`${section}:`), ` \u00B7 ${about}`])),
-        row.length ? h("div", { class: "ccity-wf-row" }, ...row.map(key =>
-          slotButton(key, { "data-inv": key, "data-block": key, "data-key": `inv:${key}`, "aria-pressed": String(crafted.includes(key)), "aria-label": label(key) })))
-          : h("p", { class: "ccity-wf-hint" }, st.empty || "Nothing to add"),
+        h("h4", {}, octicon(oct, "currentColor"), ...(prefix === "in" ? [about] : prefix === "engine" ? ["Engine"] : [keyed(`${section}:`), ` \u00B7 ${about}`])),
+        choices.length ? row(choices) : h("p", { class: "ccity-wf-hint" }, st.empty || "Nothing to add"),
       ];
     }));
     if (st.perJob) pickers[st.id].replaceChildren(h("span", { class: "ccity-wf-key" }, "jobs:"), ...profile.jobs(spec).map(j =>
@@ -425,6 +495,7 @@ function createEditor(env, profile = AGENT) {
     const e = entity();
     if (!e) return;
     const spec = profile.spec(e), doc = el.ownerDocument, focusKey = el.contains(doc.activeElement) ? doc.activeElement.dataset?.key : null;
+    addModels([spec.model]);
     jobOf(spec);
     header.render(e);
     meta.replaceChildren(...profile.meta(e, keyed));
@@ -454,7 +525,7 @@ function createEditor(env, profile = AGENT) {
       const hits = Object.entries(GROUPS).flatMap(([prefix, [, , blocks]]) => Object.keys(blocks).map(b => `${prefix}:${b}`))
         .filter(key => {
           const { prefix, block } = blockOf(key);
-          return fits(STATION_OF[prefix], key, spec) && (!q || `${label(key)} ${GROUPS[prefix][1]} ${block[3] || ""}`.toLowerCase().includes(q));
+          return offered(STATION_OF[prefix], key, spec) && (!q || `${label(key)} ${GROUPS[prefix][1]} ${block[3] || ""}`.toLowerCase().includes(q));
         });
       found.replaceChildren(...(hits.length ? hits.map(key => slotButton(key, { "data-inv": key, "data-block": key, "data-key": `find:${key}`, "aria-pressed": String(crafted.has(key)),
         "aria-label": `${label(key)}: ${crafted.has(key) ? "remove" : "add"}` })) : [h("p", { class: "ccity-wf-hint" }, "No block matches")]));
@@ -480,6 +551,7 @@ function createEditor(env, profile = AGENT) {
     const st = station(tab), keyboard = e.detail === 0;
     hideTip();
     if (t.dataset.act === "close") return api.close();
+    if (t.dataset.act === "edit-agent") return env.onEditWithAgent(entity());
     if (t.dataset.act === "run") return run();
     if (t.dataset.act === "copy") return copyMarkdown();
     if (t.dataset.act === "save") return save();
@@ -500,7 +572,7 @@ function createEditor(env, profile = AGENT) {
       hold(key, null); render(); moveCursor(e.clientX, e.clientY);
       // Keyboard: jump to the slot it would fill, as Minecraft controllers do.
       if (keyboard) {
-        const pos = layout(st, profile.spec(entity())), prefix = blockOf(key).prefix, j = pos.indexOf(key) >= 0 ? pos.indexOf(key)
+        const pos = layout(st, profile.spec(entity())), prefix = blockOf(key).prefix, j = st.slots ? st.slots.indexOf(prefix) : pos.indexOf(key) >= 0 ? pos.indexOf(key)
           : st.one.includes(prefix) ? pos.findIndex(k => k && blockOf(k).prefix === prefix) : pos.indexOf(null);
         grids[st.id].children[Math.max(0, j)]?.focus();
       }
@@ -594,7 +666,7 @@ function createEditor(env, profile = AGENT) {
     close() {
       if (el.hidden) return;
       const e = entity(), patch = e && !readOnly && custom.flush?.(profile.spec(e), el.ownerDocument);
-      if (patch) edit(patch);
+      if (patch && !edit(patch)) return;
       el.hidden = true; id = null; held = null; hideTip();
       if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
       returnFocus = null; env.onClose?.();

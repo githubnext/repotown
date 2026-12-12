@@ -3,6 +3,7 @@ const STATES = {
   issue: ["open", "closed"],
   pull: ["draft", "open", "merged", "closed"],
   run: ["queued", "running", "success", "failure", "cancelled"],
+  deployment: ["queued", "pending", "running", "success", "failure", "inactive", "unknown"],
   agent: ["idle", "running", "success", "failure"],
   // A dependency's power tower: healthy, outdated (a newer version exists, the tower breaks down) or a Dependabot alert (sparks).
   dependency: ["healthy", "outdated", "alert"],
@@ -24,20 +25,21 @@ const DECLARATIVE_ENGINES = {
 };
 const ENGINE_NAMES = { codex: "Codex", claude: "Claude", copilot: "Copilot", pi: "Pi", agy: "Antigravity", ...DECLARATIVE_ENGINES };
 const ENGINES = Object.keys(ENGINE_NAMES);
+const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
 const AVATARS = ["mona", "ducky"];
 const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
-const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue"];
+const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
 const ZONE_OF = { feature: "pull", memory: "agent" };
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall: issues, pull requests, runs, agents; the dependencies'
 // power line runs straight south between runs and agents. Maps may override.
-const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", agent: "Agentic workflow", dependency: "Dependency", memory: "Repo memory", queue: "Work queue", person: "Person" };
-const BUILDINGS = { hall: "routing anchor", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", agent: "agent factory", dependency: "power tower", memory: "data center", queue: "crate stack", person: "walker" };
-const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
+const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", agent: "Agentic workflow", dependency: "Dependency", memory: "Repo memory", queue: "Work queue", person: "Person" };
+const BUILDINGS = { hall: "routing anchor", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", agent: "agent factory", dependency: "power tower", memory: "data center", queue: "crate stack", person: "walker" };
+const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
   "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"],
@@ -49,6 +51,9 @@ const SIGNS = {
   "feature:planned": ["stack", "idle"], "feature:building": ["tools", "run"], "feature:blocked": ["circle-slash", "warn"], "feature:shipped": ["package", "done"],
   "run:queued": ["clock", "idle"], "run:running": ["sync", "run"], "run:success": ["check-circle", "ok"],
   "run:failure": ["x-circle", "fail"], "run:cancelled": ["circle-slash", "idle"],
+  "deployment:queued": ["clock", "idle"], "deployment:pending": ["hourglass", "run"], "deployment:running": ["sync", "run"],
+  "deployment:success": ["rocket", "ok"], "deployment:failure": ["x-circle", "fail"],
+  "deployment:inactive": ["circle-slash", "idle"], "deployment:unknown": ["globe", "idle"],
   "agent:idle": ["agent", "idle"], "agent:running": ["agent", "agent"], "agent:success": ["check-circle", "ok"], "agent:failure": ["x-circle", "fail"],
   "dependency:healthy": ["package", "ok"], "dependency:outdated": ["hourglass", "warn"], "dependency:alert": ["zap", "fail"],
   "memory:empty": ["database", "idle"], "memory:stored": ["database", "info"], "memory:writing": ["sync", "agent"],
@@ -105,7 +110,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
 export {
-  STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
+  STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,
 };

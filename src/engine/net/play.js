@@ -81,7 +81,7 @@ function hostPlayers(world, room) {
       const line = typeof cmd.body === "string" && text(cmd.body, "message", 80);
       if (!line) return "Enter a message.";
       const steer = cmd.op === "steer";
-      if (!(steer ? world.steer(e.id, line, by) : world.comment(e.id, line, by))) return "Task or PR no longer active.";
+      if (!(steer ? world.steer(e.id, line, by) : e.kind === "pull" && world.comment(e.id, line, by))) return "Task or PR no longer active.";
       p.claim.say(line);
       return steer ? "Guidance sent to Copilot." : "Comment posted.";
     }

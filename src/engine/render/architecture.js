@@ -105,8 +105,8 @@ const PREFABS = {
     b(-0.018, 0.94, -0.018, 0.018, 0.98, 0.018, roof);
     b(-0.008, 0.98, -0.008, 0.008, 1, 0.008, roof);
   },
-  stadium(b, _g, _p, wall, roof, glass) {
-    b(-0.27, 0, -0.19, 0.27, 0.08, 0.19, glass);
+  stadium(b, _g, _p, wall, roof, glass, { turf = glass } = {}) {
+    b(-0.28, 0, -0.2, 0.28, 0.08, 0.2, turf);
     for (let i = 0; i < 3; i++) {
       const x = 0.28 + i * 0.045, z = 0.2 + i * 0.045, y = 0.12 + i * 0.16;
       b(-x, 0, -z - 0.04, x, y, -z, wall);

@@ -61,7 +61,7 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selection on GitHub. Use the building list to navigate with a keyboard.` });
+  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link. Use the building list to navigate with a keyboard.` });
   // Keep native Shift-click, middle-click and context menus; plain clicks select and Ctrl/Cmd-click inspects.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
@@ -95,11 +95,20 @@ function view(container, input, options = {}) {
   const writing = live?.mode === "write" && !inRoom();
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
+  const simulateTasks = !live && !world.live && typeof world.startSession === "function";
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
+    models: doc.querySelector('meta[name="repotown-models"]') ? async () => {
+      const res = await win.fetch("/.repotown/models", { credentials: "same-origin", cache: "no-store" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || `Model discovery failed: HTTP ${res.status}`);
+      if (!Array.isArray(body.models) || !body.models.every(m => typeof m === "string")) throw new Error("The server sent an invalid model list");
+      return body.models;
+    } : null,
     tableHeader,
+    onEditWithAgent: live?.tasks || simulateTasks ? editWithAgent : null,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
@@ -156,6 +165,12 @@ function view(container, input, options = {}) {
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
+    postComment(id, body) {
+      if (live) return writeLive(`comment on ${model.byId.get(id)?.ref || id}`, { type: "issue.comment", id, body });
+      if (!world.comment(id, body, "You")) fail("could not post the comment");
+      sync();
+      return true;
+    },
     onOpen: () => sound?.ui("editor"),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
@@ -238,7 +253,7 @@ function view(container, input, options = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }) : null;
-  const simChat = !live && !world.live && typeof world.startSession === "function" ? simulatedTaskDialog({
+  const simChat = simulateTasks ? simulatedTaskDialog({
     h, octicon, world, sync,
     selected(id) { sync(); select(id, true); sound?.ui("build", { id }); },
   }) : null;
@@ -317,6 +332,7 @@ function view(container, input, options = {}) {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
     if (s === "closed") return e.kind === "issue" ? theme.done : theme.fail;
     if (e.kind === "feature") return { planned: theme.idle, building: theme.run, blocked: theme.warn, shipped: theme.done }[s];
+    if (e.kind === "deployment") return theme[SIGNS[signOf(e)][1]];
     if (e.kind === "dependency") return { healthy: theme.ok, outdated: theme.warn, alert: theme.fail }[s];
     if (e.kind === "memory") return { empty: theme.idle, stored: theme.info, writing: theme.run }[s];
     return { success: theme.ok, merged: theme.done, failure: theme.fail, running: theme.run, queued: theme.idle, pending: theme.idle, cancelled: theme.idle, idle: theme.idle, open: theme.open, draft: theme.idle }[s] || theme.idle;
@@ -936,6 +952,7 @@ function view(container, input, options = {}) {
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
+    if (e.kind === "deployment") s += ", stadium";
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
   }
@@ -948,6 +965,7 @@ function view(container, input, options = {}) {
     blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
     running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
     failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
+    deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
@@ -1004,6 +1022,7 @@ function view(container, input, options = {}) {
       ...(s.blocked ? [chip("circle-slash", hex(T.warn), s.blocked, "blocked PRs", "Open pull requests awaiting approval or earlier constructions to merge", "blocked")] : []),
       chip("sync", hex(T.run), s.running, "builds running", "", "running"),
       chip("x-circle", hex(T.fail), s.failing, `${s.failing ? "! " : ""}failing`, "", "failing"),
+      ...(s.deployments ? [chip("rocket", hex(T.info), s.deployments, "deployments", "Stadiums: deployment environments", "deployments")] : []),
       chip("agent", hex(T.agent), `${s.activeAgents}/${s.agents}`, "agents active", "", "agents"),
       ...(pools.length ? [chip("stack", hex(T.warn), pools.reduce((n, q) => n + q.count, 0), "waiting", "Work queues", "queues")] : []),
       ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Power towers: the repository's dependencies", "dependencies")] : []),
@@ -1067,6 +1086,7 @@ function view(container, input, options = {}) {
       row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first"),
       row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"),
       row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`),
+      ...(s.deployments ? [row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)")] : []),
       row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`),
       row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests"),
       row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Power tower: a dependency, strung to the rest of its ecosystem by power lines (rusting, leaning and sagging = outdated, sparks = Dependabot alert)"),
@@ -1076,7 +1096,7 @@ function view(container, input, options = {}) {
       ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
       row([[null, T.accent]], "Packets: process flows between lots"),
       h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)")));
-    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
+    const groups = [["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
@@ -1106,7 +1126,11 @@ function view(container, input, options = {}) {
   function itemFields(e) {
     const fields = [];
     if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else fields.push([e.kind === "run" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", e.kind === "hall" ? STATE_TEXT[e.state] : e.state]);
+    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" || e.kind === "hall" ? "Status" : "State", e.kind === "hall" ? STATE_TEXT[e.state] : e.state]);
+    if (e.kind === "deployment") {
+      fields.push(["Environment", e.environment]);
+      if (links && e.url) fields.push(["Site", new URL(e.url).host]);
+    }
     const npc = e.kind === "person" && world.npc(e.id);
     if (npc) {
       fields.push(["Script", npc.script]);
@@ -1188,27 +1212,27 @@ function view(container, input, options = {}) {
     const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
     let previous;
     function render(e, label = e.label) {
-      const gh = e && itemLink(e), ref = e && itemRef(e);
+      const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
       status.textContent = "";
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.textContent = label; return; }
-      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
-      const action = gh ? (gh.fictional ? "Copy link" : "Copy GitHub link") : "Copy item ID";
+      const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
+      const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
       const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
       copy.addEventListener("click", () => {
         const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
         if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
         else done(false);
       });
-      heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: "ccity-item-ref" }, link, copy));
+      heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: gh?.site ? "ccity-item-ref ccity-site" : "ccity-item-ref" }, link, copy));
     }
     return { heading, status, render };
   }
-  function tableHeader(id, close, ...meta) {
+  function tableHeader(id, controls, ...meta) {
     const { heading, status, render } = itemTitle(id);
-    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, close));
+    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
   function showDetails(e) {
@@ -1246,7 +1270,7 @@ function view(container, input, options = {}) {
     const fields = itemFields(e);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
-    else if (e.ref || gh) fields.push(["GitHub", e.ref || (e.kind === "hall" && model.repo ? `${model.repo} @ ${e.label}` : gh.exact ? "linked" : gh.text)]);
+    else if (e.ref || (gh && !gh.site)) fields.push(["GitHub", e.ref || (e.kind === "hall" && model.repo ? `${model.repo} @ ${e.label}` : gh.exact ? "linked" : gh.text)]);
     // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
@@ -1259,12 +1283,13 @@ function view(container, input, options = {}) {
     tooltip.style.left = `${clamp(x + 16, 10, Math.max(10, map.clientWidth - tooltip.offsetWidth - 10))}px`;
     tooltip.style.top = `${clamp(y + 16, 10, Math.max(10, map.clientHeight - tooltip.offsetHeight - 10))}px`;
   }
-  // Every item leads back to GitHub: its own page, else the closest one (see linkOf). A synthetic city (host: false)
+  // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
     if (!links || !e || e.sessionPrompt) return null;
     const t = linkOf(model, e);
-    if (t) return { ...t, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
+    if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: `Open ${t.title} (O)` };
+    if (t) return { ...t, site: false, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
     if (model.host) return null;
     const name = e.ref || (e.kind === "person" ? who(e.avatar) : e.label), kind = KIND_NAMES[e.kind], repo = e.repo || model.repo;
     const url = new URL("fictional.html", assetBase);
@@ -1276,7 +1301,7 @@ function view(container, input, options = {}) {
       if (real) url.searchParams.set("real", real);
     }
     const title = `the fictional ${kind.toLowerCase()} ${name}`;
-    return { url: url.href, text: name, title, exact: true, fictional: true, hint: `Open ${title} (O)` };
+    return { url: url.href, text: name, title, exact: true, fictional: true, site: false, hint: `Open ${title} (O)` };
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
@@ -1403,13 +1428,25 @@ function view(container, input, options = {}) {
     if (activate && !moved && e.button === 0 && inspecting(e) && e.pointerType !== "touch") return;
     if (activate && !moved && cover.hasAttribute("href") && (e.button === 1 || (e.button === 0 && (e.metaKey || e.shiftKey)))) return;
     if (activate && !moved) { const p = position(e), lot = pick(p.x, p.y) ? null : freeLot(p.x, p.y); if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; } }
-    if (activate && !moved) { const p = position(e), hit = select(pick(p.x, p.y)); if (edit(hit)) hideTooltip(); else editor?.close(); if (hit) focus(hit.id); }
+    if (activate && !moved) {
+      const p = position(e), hit = select(pick(p.x, p.y));
+      // Open stadium details on click: the click following pointerup would light-dismiss the dialog.
+      if (hit?.kind !== "deployment" && edit(hit)) hideTooltip(); else editor?.close();
+      if (hit) focus(hit.id);
+    }
   };
   on(canvas, "pointerup", e => endPointer(e, true));
   on(canvas, "pointercancel", e => endPointer(e, false));
   on(cover, "click", e => {
-    if (moved || inspecting(e) || !(e.metaKey || e.shiftKey)) e.preventDefault();
-    if (moved || !inspecting(e) || e.pointerType === "touch") return;
+    if (!moved && !inspecting(e) && (e.metaKey || e.shiftKey)) return;
+    e.preventDefault();
+    if (moved) return;
+    if (!inspecting(e)) {
+      const hit = model.byId.get(selected);
+      if (hit?.kind === "deployment") edit(hit);
+      return;
+    }
+    if (e.pointerType === "touch") return;
     const p = position(e), item = model.byId.get(pick(p.x, p.y));
     if (item) showDetails(item);
   });
@@ -1462,6 +1499,12 @@ function view(container, input, options = {}) {
       if (lot && kindsHere(lot).length) best = { d, lot };
     }
     return best?.lot || null;
+  }
+  function editWithAgent(e) {
+    const lot = nearestLot(plan.lots.get(e.id));
+    if (!lot) { announceText("No empty lot available."); return; }
+    editor.close();
+    (chat || simChat).open(lot, null, { ...e, repo: e.repo || model.name });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -1578,8 +1621,8 @@ function view(container, input, options = {}) {
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
-    // A data center has nothing to edit: clicking it opens its content pane.
-    if (e?.kind === "memory") { closePick(false); showDetails(e); return true; }
+    // Data centers and stadiums open their read-only details.
+    if (e?.kind === "memory" || e?.kind === "deployment") { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -1929,7 +1972,7 @@ function view(container, input, options = {}) {
     buildMenu: lot => openBuild(lot === undefined ? nearestLot() : lot && lotAt(plan, lot.x, lot.z)),
     /**
      * Opens the picker for a vital sign ("issues", "pulls", "merged", "features", "blocked", "running", "failing",
-     * "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
+     * "deployments", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
      */
     pickVital: key => openPick(key),
     /** Closes the vital sign picker. */
@@ -1948,7 +1991,7 @@ function view(container, input, options = {}) {
     merge: async ref => { const e = resolveRef(model, ref); if (!writing || e?.kind !== "pull") return false; return !!(await writeLive(`merge pull request ${e.ref}`, { type: "pull.merge", id: e.id })); },
     /** Runs an agent factory's or Actions run's workflow on GitHub in a live write city, after "It's for real!"; resolves whether it did. */
     runWorkflow: async ref => { const e = resolveRef(model, ref); if (!writing || (e?.kind !== "agent" && e?.kind !== "run")) return false; return !!(await writeLive(`run the ${e.label} workflow`, { type: "workflow.dispatch", id: e.id })); },
-    /** Opens the selected building's GitHub page in a new tab; returns false when it has no link. */
+    /** Opens the selected building's GitHub page or deployed site in a new tab; returns false without a link. */
     open: () => openSelected(),
     locate(id) {
       const e = resolveRef(model, id);

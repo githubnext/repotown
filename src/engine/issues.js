@@ -26,7 +26,8 @@ function issueTimeline(value, where) {
     if (!isObject(entry)) fail(`${where}[${i}] must be an object`);
     const summary = text(entry.text, `${where}[${i}].text`, 200);
     if (!summary) fail(`${where}[${i}].text is required`);
-    return { time: text(entry.time, `${where}[${i}].time`, 40), text: summary };
+    return { time: text(entry.time, `${where}[${i}].time`, 40), text: summary,
+      ...(entry.body != null ? { body: issueBody(entry.body, `${where}[${i}].body`) } : {}) };
   });
 }
 

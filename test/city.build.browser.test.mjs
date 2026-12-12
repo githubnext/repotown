@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("selecting a deployment stadium opens the published site link", async ({ send, evaluate }) => {
+  const at = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "octo/city", deployments: [{ id: "pages", environment: "github-pages", status: "success", url: "https://docs.example.org/" }] });
+    v.fit();
+    v.el.querySelector('[data-pick="deployments"]').click();
+    v.el.querySelector('.ccity-pick [data-id="pages"]').click();
+    await frames2();
+    const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect(), p = v.locate("pages");
+    return { x: r.x + p.x, y: r.y + p.y, hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href };
+  })()`);
+  assert.equal(at.hit, "pages");
+  assert.equal(at.href, "https://docs.example.org/");
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  const details = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-details[open]"), a = dialog.querySelector("a");
+    return [dialog.textContent, a.href, a.target, a.rel];
+  })()`);
+  assert.match(details[0], /GitHub Pages.*View site.*success/);
+  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer"]);
+});
+
 cityTest("the issue editor shows activity below the body and closes or reopens with edits", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
@@ -45,6 +67,80 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     fits: true, dismissed: true, selected: true, closed: true, reopened: true, saved: "## Steps\n\n- Check the gears",
     activity: ["You closed this issue as not planned (description)"],
     unrelated: "No activity recorded yet.", filingUnchanged: true });
+});
+
+cityTest("posting an issue comment preserves unsaved edits and isolates drafts between issues", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, { issues: [{ id: "i", title: "Clock", body: "Original" }, { id: "j" }] }, { renderer: "none" });
+    try {
+      v.editIssue("i");
+      const dialog = box.querySelector(".ccity-is"), comment = dialog.querySelector(".ccity-is-comment");
+      const post = dialog.querySelector(".ccity-is-post"), body = dialog.querySelector(".ccity-is-body");
+      const type = value => { comment.value = value; comment.dispatchEvent(new Event("input")); };
+      body.value = "Pending edit";
+      type("  \\n"); const blank = post.disabled;
+      type("First line\\n<img src=x>");
+      dialog.querySelector(".ccity-is-file").click();
+      const guarded = !dialog.hidden && document.activeElement === comment && !post.disabled;
+      comment.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+      await frames2();
+      const timeline = dialog.querySelector(".ccity-is-timeline");
+      const posted = !dialog.hidden && !comment.value && post.disabled && !timeline.querySelector("img") &&
+        timeline.querySelector("li p")?.textContent === "First line\\n<img src=x>";
+      const draft = body.value, original = v.model.byId.get("i").body;
+      dialog.querySelector(".ccity-is-file").click();
+      v.editIssue("i");
+      const saved = body.value === draft && timeline.querySelectorAll("li").length === 2;
+      type("Another draft"); v.editIssue("j");
+      const clean = !comment.value && post.disabled && !timeline.querySelector("li");
+      v.newIssue();
+      return { blank, guarded, posted, draft, original, saved, clean, hidden: comment.parentElement.hidden };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { blank: true, guarded: true, posted: true, draft: "Pending edit", original: "Original",
+    saved: true, clean: true, hidden: true });
+});
+
+cityTest("live comments require confirmation, keep failed drafts and ignore late replies", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [];
+    let finish;
+    const live = {
+      mode: "write", repo: "example/town", data: { issues: [{ id: "issue-1", number: 1 }, { id: "issue-2", number: 2 }] },
+      on() { return () => {}; }, start() {}, stop() {}, confirm() { this.confirmed = true; },
+      async issue() { return { body: "Original", timeline: [{ text: "Issue opened" }] }; },
+      async act(action) {
+        sent.push(action);
+        if (sent.length === 1) throw new Error("Posting failed");
+        return new Promise(resolve => { finish = () => resolve({ changed: true }); });
+      }
+    };
+    const v = RepoTown.view(box, null, { live, renderer: "none" });
+    try {
+      v.editIssue("issue-1");
+      const dialog = box.querySelector(".ccity-is"), comment = dialog.querySelector(".ccity-is-comment");
+      const post = dialog.querySelector(".ccity-is-post"), body = dialog.querySelector(".ccity-is-body");
+      const type = value => { comment.value = value; comment.dispatchEvent(new Event("input")); };
+      const loading = comment.readOnly; await frames2();
+      body.value = "Unsaved"; type("**Hello**"); post.click();
+      box.querySelector(".ccity-real-actions button:first-child").click(); await frames2();
+      const cancelled = !sent.length && comment.value === "**Hello**";
+      post.click(); box.querySelector(".ccity-real-yes").click(); await frames2();
+      const failed = dialog.textContent.includes("Posting failed") && !post.disabled && comment.value === "**Hello**";
+      post.click(); post.click(); await frames2();
+      const pending = comment.readOnly && post.disabled && dialog.querySelector(".ccity-is-file").disabled;
+      finish(); await frames2();
+      const posted = !comment.value && body.value === "Unsaved" && dialog.querySelectorAll(".ccity-is-timeline li").length === 2;
+      type("Late"); post.click(); await frames2();
+      v.editIssue("issue-2"); await frames2(); type("Next draft"); finish(); await frames2();
+      const isolated = comment.value === "Next draft" && !dialog.textContent.includes("Late");
+      return { loading, cancelled, failed, pending, posted, isolated, sent };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { loading: true, cancelled: true, failed: true, pending: true, posted: true, isolated: true,
+    sent: ["**Hello**", "**Hello**", "Late"].map(body => ({ type: "issue.comment", id: "issue-1", body })) });
 });
 
 cityTest("a live description edit only submits the changed field", async ({ evaluate }) => {

@@ -4,6 +4,150 @@ import { icons } from "../src/engine/render/brands.js";
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("the Engine table crafts engine and model blocks in separate slots in both themes", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:304px;height:540px";
+    document.body.append(box);
+    const meta = document.createElement("meta");
+    meta.name = "repotown-models"; document.head.append(meta);
+    const originalFetch = window.fetch;
+    let calls = 0;
+    let releaseModels;
+    const loading = new Promise(resolve => { releaseModels = resolve; });
+    window.fetch = async () => {
+      calls++;
+      await loading;
+      return new Response(JSON.stringify({ models: ["agent", "copilot/gpt-5"] }));
+    };
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot" }] }, { renderer: "none" });
+    const out = [];
+    try {
+      for (const skin of ["night", "daylight"]) {
+        citySim.skin(skin);
+        v.editWorkflow("a");
+        const dialog = box.querySelector('[data-table="agent"]');
+        const beforeEngine = calls;
+        dialog.querySelector('[data-tab="engine"]').click();
+        const panel = dialog.querySelector('.ccity-wf-panel:not([hidden])');
+        const slot = i => panel.querySelector('[data-slot="' + i + '"]');
+        const original = panel.firstElementChild.querySelectorAll('.ccity-wf-grid [data-slot]').length === 2 &&
+          !!panel.firstElementChild.querySelector(".ccity-wf-arrow") && !!panel.firstElementChild.querySelector('[data-act="run"]') &&
+          !panel.children[1].querySelector("h3") && !panel.querySelector("select,input") &&
+          panel.children[1].querySelector("h4").textContent === "Engine" &&
+          ![...panel.querySelectorAll("button")].some(b => b.textContent === "Detect models");
+        const wf = () => v.model.byId.get("a").workflow;
+        const drag = (key, to) => {
+          const block = panel.querySelector('[data-inv="' + key + '"]'), dataTransfer = new DataTransfer();
+          block.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+          slot(to).dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
+          slot(to).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+        };
+        drag("engine:codex", 0);
+        const enginePlaced = wf().engine === "codex" && slot(0).dataset.block === "engine:codex";
+        drag("model:router", 0);
+        const wrongSlot = wf().engine === "codex" && wf().model === "" && dialog.querySelector(".ccity-wf-status").textContent.includes("model slot");
+        const routers = ["router", "router/economy", "router/balanced", "router/robust"].map(value => {
+          drag("model:" + value, 1);
+          return wf().model === value && wf().engine === "codex" && slot(1).dataset.block === "model:" + value;
+        });
+        slot(1).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+        const modelCleared = wf().model === "" && wf().engine === "codex" && !slot(1).dataset.block;
+        panel.querySelector('[data-inv="model:router/economy"]').focus();
+        panel.querySelector('[data-inv="model:router/economy"]').click();
+        const keyboardTarget = document.activeElement === slot(1);
+        slot(1).click();
+        const clickPlaced = wf().model === "router/economy";
+        const inventoryLoading = beforeEngine === 0 && calls === 1 && panel.querySelector("[role=status]").textContent.includes("Loading");
+        releaseModels();
+        for (let i = 0; i < 20 && !panel.querySelector('[data-inv="model:copilot/gpt-5"]'); i++) await new Promise(r => setTimeout(r, 10));
+        const router = panel.querySelector('[data-inv="model:router"]');
+        const routerNames = [...router.parentElement.querySelectorAll("button")].map(b => b.textContent);
+        const pinHeading = panel.querySelector('[data-inv="model:copilot/gpt-5"]').parentElement.previousElementSibling;
+        const highlighted = router.parentElement.previousElementSibling.textContent.includes("Recommended") &&
+          pinHeading.textContent === "Pinned models" && !!(router.compareDocumentPosition(pinHeading) & Node.DOCUMENT_POSITION_FOLLOWING);
+        drag("model:copilot/gpt-5", 1);
+        const detected = wf().model;
+        dialog.querySelector('[data-act="close"]').click();
+        v.editWorkflow("a");
+        dialog.querySelector('[data-tab="engine"]').click();
+        const reopened = slot(0).dataset.block === "engine:codex" && slot(1).dataset.block === "model:copilot/gpt-5";
+        dialog.querySelector('[data-tab="md"]').click();
+        const exported = dialog.querySelector("pre").textContent.includes('model: "copilot/gpt-5"');
+        dialog.querySelector('[data-tab="engine"]').click();
+        slot(0).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+        const engineCleared = wf().engine === null && wf().model === "copilot/gpt-5" && !slot(0).dataset.block;
+        slot(1).click();
+        panel.querySelector('[data-zone="inv"]').click();
+        out.push({ original, enginePlaced, wrongSlot, routers, routerNames, highlighted, inventoryLoading, modelCleared, keyboardTarget, clickPlaced,
+          detected, reopened, exported, engineCleared, cleared: wf().model, fits: dialog.scrollWidth === dialog.clientWidth });
+      }
+      return { out, calls };
+    } finally { v.destroy(); box.remove(); meta.remove(); window.fetch = originalFetch; citySim.skin("night"); }
+  })()`);
+  const expected = { original: true, enginePlaced: true, wrongSlot: true, routers: [true, true, true, true],
+    routerNames: ["Automatic", "Economy", "Balanced", "Robust"], highlighted: true,
+    modelCleared: true, keyboardTarget: true, clickPlaced: true, detected: "copilot/gpt-5", reopened: true,
+    exported: true, engineCleared: true, cleared: "", fits: true };
+  assert.deepEqual(result, { out: [{ ...expected, inventoryLoading: true }, { ...expected, inventoryLoading: false }], calls: 1 });
+});
+
+cityTest("engine and model blocks show their marks without offering the auto alias", async ({ evaluate }) => {
+  const models = ["auto", "copilot/auto", "copilot/gpt-5.3-codex?effort=high", "anthropic/claude-sonnet-5", "haiku", "haku", "google/gemini-3-pro", "gptish"];
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"), meta = document.createElement("meta");
+    document.body.append(box);
+    meta.name = "repotown-models"; document.head.append(meta);
+    const originalFetch = window.fetch;
+    let calls = 0;
+    window.fetch = async () => {
+      if (++calls === 1) throw new Error("Model service unavailable");
+      return new Response(JSON.stringify({ models: ${JSON.stringify(models)} }));
+    };
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot", workflow: { model: "auto" } }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("a");
+      const dialog = box.querySelector('[data-table="agent"]');
+      const tab = id => dialog.querySelector('[data-tab="' + id + '"]').click();
+      const path = el => el.querySelector("svg path").getAttribute("d");
+      const inventory = key => dialog.querySelector('[data-inv="' + key + '"]');
+      tab("engine");
+      const slot = i => dialog.querySelector('[data-station="engine"] [data-slot="' + i + '"]');
+      const legacy = slot(1).dataset.block;
+      const status = dialog.querySelector(".ccity-wf-panel:not([hidden]) [role=status]");
+      for (let i = 0; i < 20 && status.textContent !== "Model service unavailable"; i++) await new Promise(r => setTimeout(r, 10));
+      const failure = status.textContent;
+      tab("craft");
+      tab("engine");
+      for (let i = 0; i < 20 && !inventory("model:haiku"); i++) await new Promise(r => setTimeout(r, 10));
+      const engineMarks = Object.fromEntries(["codex", "claude", "copilot", "pi", "agy"].map(id => [id, path(inventory("engine:" + id))]));
+      const modelMarks = ${JSON.stringify(models.slice(2, -1))}.map(id => path(inventory("model:" + id)));
+      const generic = path(inventory("model:gptish")) === path(dialog.querySelector('[data-tab="engine"]'));
+      const withheld = !inventory("model:auto") && !inventory("model:copilot/auto");
+      const router = !!inventory("model:router");
+      inventory("engine:codex").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      inventory("model:haiku").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      const placed = [path(slot(0)), path(slot(1))];
+      tab("search");
+      const search = dialog.querySelector('[type="search"]');
+      search.value = "Anthropic";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      const found = [...dialog.querySelectorAll('[data-key^="find:model:"]')].map(el => el.dataset.inv);
+      search.value = "model: auto";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      return { legacy, failure, calls, engineMarks, modelMarks, generic, withheld, router, placed, found, autoFound: !!inventory("model:auto") };
+    } finally { v.destroy(); box.remove(); meta.remove(); window.fetch = originalFetch; }
+  })()`);
+  assert.deepEqual(result, {
+    legacy: "model:auto",
+    failure: "Model service unavailable", calls: 2,
+    engineMarks: Object.fromEntries(["codex", "claude", "copilot", "pi", "agy"].map(id => [id, icons[id][0]])),
+    modelMarks: [icons.codex[0], icons.claude[0], icons.claude[0], icons.claude[0], icons.agy[0]],
+    generic: true, withheld: true, router: true, placed: [icons.codex[0], icons.claude[0]],
+    found: ["model:anthropic/claude-sonnet-5", "model:haiku", "model:haku"], autoFound: false,
+  });
+});
+
 cityTest("crafting tables and the issue permit are flat and themed in a narrow embed", async ({ evaluate }) => {
   const styles = await evaluate(`(async () => {
     const box = document.createElement("div");
@@ -46,6 +190,36 @@ cityTest("crafting tables and the issue permit are flat and themed in a narrow e
   assert.deepEqual(styles, { flat: true, tab: true, dark: "dark", keyboard: true, fits: true, tooltip: true, light: "light", issue: true, primary: true });
 });
 
+cityTest("Edit with an Agent opens an editable workflow prompt and builds a nearby session lab", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/town", agents: [{ id: "docs", name: "Daily docs", engine: "copilot" }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("docs");
+      const button = box.querySelector('[data-table="agent"] [data-act="edit-agent"]');
+      button.click();
+      const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+      const out = { label: button.textContent, draft: prompt.value, focused: chat.open && document.activeElement === prompt,
+        editing: v.editing(), actions: !!box.querySelector('[data-table="run"] [data-act="edit-agent"]') };
+      chat.close();
+      out.cancelled = !v.model.entities.some(e => e.lab);
+      v.editWorkflow("docs");
+      button.click();
+      prompt.value += " Run on Mondays.";
+      chat.querySelector("form").requestSubmit();
+      const lab = v.model.entities.find(e => e.lab);
+      const from = v.layout.lots.get("docs"), to = v.layout.lots.get(lab.id);
+      out.prompt = lab.sessionPrompt;
+      out.distance = Math.hypot(from.x - to.x, from.z - to.z);
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  const draft = '/agentic-workflows edit the "Daily docs" agentic workflow in octo/town.';
+  assert.deepEqual(result, { label: "Edit with an Agent", draft, focused: true, editing: null, actions: false,
+    cancelled: true, prompt: `${draft} Run on Mondays.`, distance: 1 });
+});
+
 cityTest("engine blocks show their factory marks from inventory to placement and search", async ({ evaluate }) => {
   const marks = await evaluate(`(() => {
     town.viewer.editWorkflow("aw-docs");
@@ -58,6 +232,7 @@ cityTest("engine blocks show their factory marks from inventory to placement and
     const held = paths(ed.querySelector(".ccity-wf-cursor"));
     ed.querySelector('[data-station="engine"] [data-slot]').click();
     const placed = paths(ed.querySelector('[data-station="engine"] [data-block="engine:copilot"]'));
+    ed.querySelector('[data-inv="model:router/balanced"]').dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
     ed.querySelector('[data-tab="search"]').click();
     const found = paths(ed.querySelector('[data-key="find:engine:copilot"]'));
     const search = ed.querySelector('[data-key="search"]');
@@ -66,15 +241,16 @@ cityTest("engine blocks show their factory marks from inventory to placement and
     const matches = [...ed.querySelectorAll('[data-key^="find:"]')].map(b => b.dataset.inv);
     ed.querySelector('[data-key="find:engine:opencode"]').click();
     ed.querySelector('[data-tab="engine"]').click();
-    const selected = ed.querySelector('[data-station="engine"] [data-block]').dataset.block;
+    const selected = [...ed.querySelectorAll('[data-station="engine"] [data-block]')].map(b => b.dataset.block);
     ed.querySelector('[data-tab="md"]').click();
     return { inventory, held, placed, found, matches, selected, markdown: ed.querySelector(".ccity-wf-md").textContent };
   })()`);
   assert.deepEqual(marks.inventory, Object.fromEntries(ENGINES.map(id => [`engine:${id}`, icons[id]])));
   for (const mark of [marks.held, marks.placed, marks.found]) assert.deepEqual(mark, icons.copilot);
   assert.deepEqual(marks.matches, Object.keys(DECLARATIVE_ENGINES).map(id => `engine:${id}`));
-  assert.equal(marks.selected, "engine:opencode");
+  assert.deepEqual(marks.selected, ["engine:opencode", "model:router/balanced"]);
   assert.match(marks.markdown, /engine: opencode\n/);
+  assert.match(marks.markdown, /model: "router\/balanced"\n/);
   assert.match(marks.markdown, /imports:\n {2}- github\/gh-aw\/\.github\/workflows\/shared\/opencode\.md@[a-f0-9]{40}\n/);
 });
 
@@ -202,9 +378,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.match(actions.status, /Dispatched|Queued/);
 
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const workflows = toCityData({ workflows: [{ id: 11, name: "Triage", path: ".github/workflows/issue-triage.lock.yml", state: "active" }] }).data.agents;
   const session = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
-    const data = { name: "octo/live", issues: [{ id: "i", number: 7, title: "Fix it" }],
+    const data = { name: "octo/live", agents: ${JSON.stringify(workflows)}, issues: [{ id: "i", number: 7, title: "Fix it" }],
       pulls: [{ id: "p", number: 9, title: "Review it" }],
       dependencies: [{ id: "lodash", name: "lodash", number: 12, ecosystem: "npm", version: "4.17.20", latest: "4.17.21", severity: "high" }] };
     let refresh;
@@ -214,10 +391,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       async task(action) {
         if (action.type === "conversation") return { messages: [] };
         starts.push(action);
-        const id = starts.length === 1 ? "dep-task" : "lab";
+        const id = ["dep-task", "lab", "workflow-task"][starts.length - 1];
         live.lots = { ...live.lots, [id]: action.lot };
         live.tasks.push({ id, label: "Queued" });
-        live.data = { ...data, agents: live.tasks.map(task => ({ id: task.id, name: "R&D", engine: "copilot", lab: true })) };
+        live.data = { ...data, agents: [...data.agents, ...live.tasks.map(task => ({ id: task.id, name: "R&D", engine: "copilot", lab: true }))] };
         live.version++; refresh();
         return { id };
       } };
@@ -250,8 +427,15 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     for (let i = 0; i < 60; i++) v.world.step();
     await frames2();
     const lab = v.model.byId.get("lab")?.lab;
+    v.editWorkflow("agent-11");
+    box.querySelector('[data-act="edit-agent"]').click();
+    const workflow = { draft: prompt.value, before: starts.length };
+    prompt.value += " Update labels.";
+    chat.querySelector("button[type=submit]").click();
+    await frames2();
+    workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab };
+    return { dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.equal(session.dependency.open, true);
@@ -268,12 +452,16 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
   assert.equal(session.before, 1);
-  assert.equal(session.starts.length, 2);
+  assert.equal(session.starts.length, 3);
   assert.equal(session.starts[1].type, "start");
   assert.equal(session.starts[1].prompt, `${session.pull} Check CI.`);
   assert.ok(Number.isInteger(session.starts[1].lot.slot));
   assert.deepEqual(session.during, { from: "p", to: "lab", visible: false, reserved: true, chat: false, afterPoll: false });
   assert.equal(session.lab, true);
+  assert.deepEqual(session.workflow, { draft: '/agentic-workflows edit the "Triage" agentic workflow in octo/live at .github/workflows/issue-triage.md.', before: 2, placed: true });
+  assert.equal(session.starts[2].type, "start");
+  assert.equal(session.starts[2].prompt, `${session.workflow.draft} Update labels.`);
+  assert.ok(Number.isInteger(session.starts[2].lot.slot));
 
   // For real: a live city opens both crafting tables read only, as the city's view of each workflow with a link to the real one.
   const readOnly = await evaluate(`(() => {
@@ -290,7 +478,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       const before = JSON.stringify(v.model.byId.get(id).workflow);
       const out = { readonly: ed.dataset.readonly, link: ed.querySelector("h2 a")?.href, links: ed.querySelectorAll("a[href]").length,
         runTitle: ed.querySelector("h2 a")?.textContent, tabs: [...ed.querySelectorAll("[role=tab]")].map(t => t.dataset.tab),
-        inventory: !!ed.querySelector("[data-inv]"), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
+        inventory: !!ed.querySelector("[data-inv]"), session: !!ed.querySelector('[data-act="edit-agent"]'), blocks: panel().querySelectorAll(".ccity-wf-grid [data-block]").length };
       navigator.clipboard.writeText = async value => { out.copied = value; };
       try { ed.querySelector('h2 button[aria-label="Copy GitHub link"]').click(); }
       finally { delete navigator.clipboard.writeText; }
@@ -299,6 +487,10 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       click(panel().querySelector('[data-act="run"]'));
       click(ed.querySelector('[data-tab="settings"]'));
       out.locked = [...panel().querySelectorAll("input,select,textarea")].every(i => i.readOnly || i.disabled);
+      if (table === "agent") {
+        click(ed.querySelector('[data-tab="engine"]'));
+        out.locked &&= !panel().querySelector("[data-inv], input, select, [draggable=true]");
+      }
       out.status = ed.querySelector(".ccity-wf-status").textContent;
       ed.querySelector('[data-act="close"]').click();
       out.unchanged = JSON.stringify(v.model.byId.get(id).workflow) === before;
@@ -319,6 +511,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     assert.deepEqual(t.tabs, tabs);
     assert.ok(!t.tabs.includes("recipes") && !t.tabs.includes("search"), `${table} table hides recipes and search`);
     assert.equal(t.inventory, false, `${table} table has no inventory`);
+    assert.equal(t.session, false, "no agent sessions without presenter tasks in live mode");
     assert.ok(t.blocks > 0, `${table} table shows its blocks`);
     assert.equal(t.holding, false, `${table} blocks cannot be picked up`);
     assert.equal(t.locked, true, `${table} settings are locked`);

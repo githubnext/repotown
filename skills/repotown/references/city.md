@@ -4,7 +4,8 @@
 WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
-constructions, Actions runs are factories, and agentic workflows are farms or agent factories.
+constructions, Actions runs are factories, deployments are stadiums, and
+agentic workflows are farms or agent factories.
 The default branch is metadata, not a building.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 Human and agent hand-offs glide along the roads as packets.
@@ -241,7 +242,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
   issues: [{ id, number, repo, title, body, state: "open" | "closed", assignee, labels, url, commentMemory,
-             timeline: [{ time, text }] }],
+             timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
             checks: "success" | "failure" | "running" | "pending",
@@ -250,6 +251,8 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
             health }],                    // optional floor quality, 0 to 100
   runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
            workflow: { on, jobs, runsOn, permissions } }], // optional, see "Actions crafting table"
+  deployments: [{ id, environment, url,   // published site, not the API or workflow log
+                  status: "queued" | "pending" | "running" | "success" | "failure" | "inactive" | "unknown" }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
              memory,                      // optional stored memory entries, 0 to 8
@@ -275,6 +278,32 @@ the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
+
+#### Deployment stadiums
+
+Each deployment environment gets a stadium. Choose **Deployments** to find
+one, or click a stadium to see its status and follow **View site**. The
+toolbar link and **O** open the same destination. For example:
+
+```js
+deployments: [
+  { id: "docs", environment: "github-pages", status: "success" },
+  { id: "preview", environment: "staging", status: "running", url: "https://staging.example.org/" }
+]
+```
+
+Keep the same `id` across updates to keep the lot. The environment defaults
+to the id and status to `unknown`. GitHub's `in_progress` and `error` states
+appear as `running` and `failure`. An explicit HTTP(S) site URL wins. For
+`github-pages` on GitHub.com, the default is `https://owner.github.io/repo/`
+or `https://owner.github.io/` for the owner's `owner.github.io` repository.
+Without a known site, a linked repository opens its Deployments page instead.
+
+Both the public picker and live mode show the newest deployment per
+environment from the last 30 deployments, up to three environments with
+priority for GitHub Pages. They use the latest status's `environment_url`,
+then the Pages site's `html_url` when available, including custom domains.
+Sites published from a Pages branch can appear even without a recent deployment.
 
 #### Features and floors
 
@@ -413,7 +442,8 @@ That covers `closes`, `for`, `visits`, flow ends, map pins, `select`, `focus`,
 `RepoTown.parseRef(ref)` and `RepoTown.resolveRef(model, ref)` expose
 the parser and resolver.
 
-Every item leads back to GitHub. An item with a `url` opens its own page; the
+Deployments can lead directly to the published site. Other items lead back
+to GitHub. An item with a `url` opens its own page; the
 rest open the closest one: a GitHub search for the title (issues, pull requests
 and features without a `number`), the repository's Actions tab (runs and
 agentic workflows without one) or the repository (people).
@@ -456,6 +486,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | `maxAic` | gh-aw `max-ai-credits`: the AI Credits one run may spend (default: the game's) |
 | `maxDailyAic` | gh-aw `max-daily-ai-credits`: the AI Credits one game day of runs may spend (default: the game's) |
 | `engine` | A built-in or declarative engine ID from the [Engine inventory](#crafting-table); overrides the agent's `engine` (default: the agent's) |
+| `model` | gh-aw `model:`: `router` (recommended), `router/economy`, `router/balanced`, `router/robust`, or a model id or alias; `""` leaves the engine's default unchanged |
 | `network` | gh-aw `network: allowed:` ecosystems: `defaults`, `github`, `node`, `python`, `go`, `java`, `dotnet`, `ruby`, `rust`, `containers`, `playwright`, `linux-distros` |
 | `permissions` | gh-aw `permissions:` read scopes: `contents`, `issues`, `pull-requests`, `discussions`, `actions`, `checks`, `statuses`, `security-events` |
 | `reaction` | gh-aw `on: reaction:`: `+1`, `-1`, `laugh`, `confused`, `heart`, `hooray`, `rocket`, `eyes` |
@@ -565,6 +596,10 @@ The world adds:
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
+- `comment(id, body, by)` posts to an open or closed issue (up to 4,000
+  characters) or an open or draft pull request (one line, up to 80 characters).
+  It returns `false` for a blank message or unavailable target. A successful
+  post emits `comment:added` and can trigger `issue_comment` workflows.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
@@ -663,13 +698,19 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Tab | Grid | gh-aw |
 | --- | --- | --- |
 | Craft | 3×3: one trigger, the prompt (always there), tools and safe outputs, with the prompt editor below | `on:`, markdown body, `tools:`, `safe-outputs:` |
-| Engine | 1 slot | `engine:` |
+| Engine | 2 slots: engine first, model second | `engine:`, `model:` |
 | Network | 4×3 | `network: allowed:` |
 | Permissions | 3×3 | `permissions:` |
 | Settings | Fields | `on: reaction:`, `on: stop-after:`, `timeout-minutes:`, `max-ai-credits:`, `max-daily-ai-credits:`, `imports:` |
 | Recipe book | Seven ready-made workflows that fill every tab at once | |
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
+
+In **Engine**, drag an engine block into the first slot and a model block into
+the second, then use the result slot to run the crafted workflow. Empty slots
+keep the agent's engine and model defaults. Both slots support the same
+click-to-hold, drag-and-drop, shift-click and keyboard interactions as the
+original crafting grid. Engine blocks cannot replace model blocks or vice versa.
 
 The **Engine** inventory uses the same marks as the agent factories. One grid
 shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
@@ -679,6 +720,27 @@ shows the built-ins (`codex`, `claude`, `copilot`, `pi`, `agy`) alongside the
 `declarative` to see just those blocks. Choosing one adds its pinned definition
 to the exported `imports:` unless you've already supplied a local or pinned
 definition. Switching blocks before export doesn't accumulate imports.
+
+The labeled **Model routers** row is recommended and sits above pinned models.
+**Automatic** chooses per task,
+**Economy** favors cost, **Balanced** balances cost and capability, and
+**Robust** favors success. An empty model slot omits `model:` without changing
+existing defaults. Alternatively, pin a detected model or alias block. Models
+use a matching mark when their family is known, such as Codex for GPT and
+Claude for Haiku. The `auto` alias
+isn't offered; use the Automatic router instead. Existing `model: auto` values
+are kept until changed. On the local preview server, opening **Engine**
+automatically loads pinned model options from
+`gh aw models --json --refresh-observed=false`: locally cached inventories,
+observed models and built-in aliases, not a guarantee of current provider
+availability. Detection never downloads logs or starts an AI task. If gh-aw
+or an inventory is unavailable, the table reports it; router blocks still work.
+Discovery is not exposed by hosted, room or
+shared multiplayer servers. Engine compatibility and provider configuration
+still apply; selecting a model does not change the engine or its credentials.
+Real workflow drafts retain top-level `model:` or an existing nested
+`engine.model`, including surrounding comments. Ambiguous or unsupported
+model settings stay locked and are kept as written.
 
 Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
 the summary line use the gh-aw keys (for example
@@ -706,6 +768,13 @@ when space is tight. Empty guardrail fields use the game's defaults and are
 hidden when the economy is off, and invalid settings show a note instead of
 changing the workflow. The status shows today's spend and whether the factory
 is stalled or broken. The result slot runs the workflow.
+
+Choose **Edit with an Agent** to open a session with `/agentic-workflows edit the …`
+and the workflow name and repository already filled in. Add your instructions
+and choose **Start session** to place a simulated R&D lab on the nearest empty
+lot. In a [presenter city with cloud tasks](#presenter-only-copilot-cloud-tasks),
+the prompt also includes the workflow's Markdown path when available. Only
+**Start cloud task** sends it to GitHub. Other live cities hide the button.
 
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
@@ -739,7 +808,9 @@ workflow. Clicking the result slot dispatches the run when the workflow has
 the `workflow_dispatch` trigger and the run is not queued or running: the run
 queues, then runs its jobs in `needs` order, step by step, and passes or fails
 (seeded); a failed job skips the jobs that need it. The status shows each
-job's state while it runs and the job that failed after.
+job's state while it runs and the job that failed after. A job containing
+`deploy-pages` creates or updates the GitHub Pages stadium as it runs. A
+skipped job leaves the stadium unchanged. This simulation never publishes a site.
 
 The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
 survives later `update(data)` calls), `dispatchRun(id)` (`false` without
@@ -794,8 +865,13 @@ to its district as usual.
 Click an issue's plot (or press `Enter` on it, or pick it in the building list)
 to open its **Edit issue** crafting table. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
-The timeline below the description shows when the issue was filed and its
-recent edits. **Close issue** saves your edits and closes the issue as
+The timeline below the description shows recent edits and comments. Under
+**Add a comment**, write up to 4,000 characters of Markdown, then select
+**Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
+comment without saving other edits or closing the table. Post or clear a
+draft comment before saving edits or changing the issue state.
+
+**Close issue** saves your edits and closes the issue as
 completed. Use its dropdown to choose **Close as not planned** instead,
 then press the button to confirm. Closed issues offer **Reopen issue**.
 From code, `closeReason` is `"completed"` or `"not planned"` with `state: "closed"`.
@@ -982,7 +1058,7 @@ call `attach(world)` and then `active(true)`.
     opened.
   - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
     `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
-    `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
+    `"deployments"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
     lists nothing). `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
   - `glowing()` returns the id of the item whose locator glow is playing
@@ -1220,6 +1296,7 @@ The default legend is:
 | `i` | Issues |
 | `p` | Pull requests |
 | `r` | Actions runs |
+| `s` | Deployment stadiums (an existing `s` pin takes precedence) |
 | `a` | Agentic workflows |
 | `d` | Dependencies |
 | `q` | Work queues (an existing `q` pin takes precedence) |
@@ -1345,7 +1422,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |
@@ -1534,7 +1611,7 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   picker. Restart the server to change hosts. History's `--host URL` overrides
   links only.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
-  polls: issues and pull requests (the newest 50 and 40), Actions runs, workflows
+  polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
   minutes per workflow. It polls only while a browser asked for state in the last four
@@ -1599,7 +1676,8 @@ With `--city-write`, and only then:
   issue's plot (or `Enter` on it) opens **Edit issue** for its title, description,
   labels, assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
   The timeline below the description shows recent GitHub activity: opening, closing,
-  comments and the latest update. Use the issue link for its full GitHub history.
+  comments and the latest update. **Comment** posts directly to the GitHub
+  issue as the signed-in account. Use the issue link for its full GitHub history.
   Assigning Copilot hands the issue to the Copilot coding agent
   (`--assignee @copilot`).
 - A selected open, ready pull request shows **Merge #N**, which squash-merges
@@ -1637,7 +1715,7 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
 `src/server/real.mjs`):
 
 - write mode with no room, and a loaded snapshot, and at most four commands
-- a known write command (`issue create`, `edit`, `close` or `reopen`,
+- a known write command (`issue create`, `edit`, `comment`, `close` or `reopen`,
   `workflow run`, `pr merge` or `pr create`) with a numeric target where one
   is needed
 - exactly one `--repo=` for the followed repository
@@ -1756,7 +1834,8 @@ come from `.lock.yml` workflows. Logins never show: maintainers become Mona,
 everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
-limit of 60 requests an hour per address and one poll makes five, so it
+limit of 60 requests an hour per address and one poll makes six to ten
+depending on the [deployment environments](#deployment-stadiums), so it
 polls every 10 minutes by default (at least every minute). When the limit is
 used up, the picker says when it resets. A repository that does not exist or
 is private shows "Could not open" on the picker.
@@ -1937,5 +2016,5 @@ fails when a required output is missing or stale.
 | `view.js`, `editor.js`, `actions-table.js`, `queue-table.js`, `mount.js`, `index.js` | Viewer (WebGL, HUD and input), crafting tables for agents, Actions and work queues, game lifecycle and public API |
 | `issues.js`, `issue-form.js` | Filing and editing issues: validation, target suggestions and the GitHub new issue link; the permit form |
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
-| `picker.js`, `github.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; the deployment's IndexedDB store of saved cities |
+| `picker.js`, `github.js`, `deployments.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; shared deployment and Pages reads; the deployment's IndexedDB store of saved cities |
 | `source.js`, `live-table.js` | For real mode: reading real workflow files into crafting table blocks and writing changed blocks back, keeping the rest as written; the drafts and live table profiles |

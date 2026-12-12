@@ -152,6 +152,19 @@ test("simulation edits participate in revisions and survive concurrent client wr
   } finally { close(); }
 });
 
+test("deployment rows sync stadium lots and updated site links", async () => {
+  const { server, clients: [a, b], sync, close } = await setup({ data: state({ deployments: [{ id: "site", environment: "github-pages", status: "running" }] }) });
+  try {
+    const lot = server.world.plan.lots.get("site");
+    assert.deepEqual(a.plan.lots.get("site"), lot);
+    await a.transact([{ op: "merge", key: "deployments/site", value: { status: "success", url: "https://docs.example.org/" } }]);
+    await sync();
+    assert.equal(b.model.byId.get("site").state, "success");
+    assert.equal(b.model.byId.get("site").url, "https://docs.example.org/");
+    assert.deepEqual(b.plan.lots.get("site"), lot);
+  } finally { close(); }
+});
+
 test("dependencies sync as power towers between server and clients", async () => {
   const { server, clients: [a], sync, close } = await setup({ data: state({ dependencies: [{ id: "lodash", version: "4.17.20", latest: "4.17.21", ecosystem: "npm" }] }) });
   try {

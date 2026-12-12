@@ -48,6 +48,8 @@ function fakeGh(raw = fixture()) {
     calls.push(args);
     if (args[0] === "api" && args[1] === "rate_limit") return JSON.stringify({ resources: raw.resources });
     const [a, b] = args;
+    if (a === "api" && b.startsWith(`repos/${REPO}/deployments`)) return "[]";
+    if (a === "api" && b === `repos/${REPO}/pages`) throw new Error("HTTP 404");
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
       return JSON.stringify(path in raw.files ? { type: "file", sha: BLOB, content: Buffer.from(raw.files[path]).toString("base64") } : {});
@@ -100,6 +102,27 @@ test("either low API budget throttles polls; exhaustion preserves the snapshot u
   assert.equal(city.state().rateLimits.graphql.low, false);
   t += 1000; await city.poll();
   assert.equal(city.state().updated, new Date(t).toISOString());
+});
+
+test("live deployments link to the environment, not its REST endpoint, and optional reads do not block the city", async () => {
+  const gh = fakeGh();
+  let allowed = true;
+  const run = async args => {
+    if (args[0] === "api" && args[1].startsWith(`repos/${REPO}/deployments`)) {
+      if (!allowed) throw new Error("HTTP 403");
+      if (args[1].startsWith(`repos/${REPO}/deployments/42/statuses?`)) return JSON.stringify([{ state: "success", environment_url: "https://city.example.org/" }]);
+      return JSON.stringify([{ id: 42, environment: "github-pages", url: "https://api.github.com/repos/octo/city/deployments/42" }]);
+    }
+    return gh.run(args);
+  };
+  const city = createRealCity({ repo: REPO, run });
+  await city.poll();
+  assert.equal(city.state().data.deployments[0].url, "https://city.example.org/");
+  allowed = false;
+  await city.poll();
+  assert.equal(city.state().error, "");
+  assert.deepEqual(city.state().data.deployments, []);
+  assert.ok(city.state().data.issues.length);
 });
 
 test("live stars come from the existing repository metadata request", async () => {
@@ -235,6 +258,9 @@ test("planAction turns city writes into gh arguments and rejects the rest", asyn
     [{ type: "issue.create", title: "x", assignee: "ducky" }, 400, /Ducky stands for other contributors/],
     [{ type: "issue.create", title: "two\nlines" }, 400, /one line/],
     [{ type: "issue.edit", id: "issue-9" }, 404, /not in the city/],
+    [{ type: "issue.comment", id: "issue-9", body: "Hello" }, 404, /not in the city/],
+    [{ type: "issue.comment", id: "issue-1", body: "  \n" }, 400, /comment is required/],
+    [{ type: "issue.comment", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }, 400, /body must be text/],
     [{ type: "issue.edit", id: "issue-1", state: "closed", closeReason: "unknown" }, 400, /closeReason/],
     [{ type: "issue.edit", id: "issue-2", state: "open", closeReason: "completed" }, 400, /closeReason/],
     [{ type: "pull.merge", id: "pull-5" }, 409, /not open and ready/],
@@ -331,7 +357,7 @@ async function serve(city) {
   return { base, close: () => new Promise(r => server.close(r)) };
 }
 
-test("the live issue editor reads details on demand and can replace or clear the description", async t => {
+test("the live issue editor reads details on demand, comments and edits the description separately", async t => {
   const raw = fixture(), gh = fakeGh(raw), token = "s".repeat(32);
   const original = "## Steps\n\n    check the gears\n";
   const details = { ...raw.issues[0], body: original, comments: [{ createdAt: "2026-01-02T10:00:00Z", body: "A comment" }] };
@@ -348,12 +374,16 @@ test("the live issue editor reads details on demand and can replace or clear the
   assert.equal(issue.body, original);
   assert.deepEqual(issue.timeline.map(e => e.text), ["Issue opened", "Comment: A comment"]);
   await assert.rejects(client.issue("issue-99"), /not in the city/);
+  const comment = { type: "issue.comment", id: "issue-1", body: "## Review\r\n\r\n--looks-like-a-flag" };
+  assert.equal((await client.act(comment)).changed, true);
+  assert.deepEqual(gh.writes(), [["issue", "comment", "1", `--repo=${REPO}`, "--body=## Review\n\n--looks-like-a-flag"]]);
   for (const body of ["A new description\n\n- Step one", ""]) {
     assert.equal((await client.act({ type: "issue.edit", id: "issue-1", body })).changed, true);
     assert.deepEqual(gh.writes().at(-1), ["issue", "edit", "1", `--repo=${REPO}`, `--body=${body}`]);
   }
   await assert.rejects(client.act({ type: "issue.edit", id: "issue-1", body: "x".repeat(LIMITS.body + 1) }), /body must be text/);
   room = true;
+  await assert.rejects(client.act(comment), /not allowed in room mode/);
   const refused = await fetch(`${base}issue?id=issue-1`, { headers: { authorization: `Bearer ${token}` } });
   assert.equal(refused.status, 403);
 });

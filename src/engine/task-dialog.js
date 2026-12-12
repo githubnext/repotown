@@ -65,6 +65,10 @@ function conversation(h, octicon, cloud) {
   return { el, status, heading, log, prompt, error, send, form, mode, show };
 }
 
+function workflowPrompt(item, source) {
+  return `/agentic-workflows edit the ${JSON.stringify(item.label)} agentic workflow in ${item.repo}${source ? ` at ${source}` : ""}.`;
+}
+
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
 function taskDialog(h, octicon, live, selected) {
@@ -99,6 +103,7 @@ function taskDialog(h, octicon, live, selected) {
   }
 
   function initialPrompt(item) {
+    if (item.kind === "agent") return workflowPrompt(item, live.data.agents?.find(a => a.id === item.id)?.source);
     if (item.kind === "dependency") {
       const request = item.state === "alert" ? "Fix the Dependabot security alert"
         : item.state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
@@ -233,9 +238,10 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected }) {
     el.close();
     selected(started);
   });
-  return { el, refresh, open(at, existing) {
+  return { el, refresh, open(at, existing, item) {
     lot = at; id = existing;
-    heading.textContent = "New agent session"; status.textContent = error.textContent = prompt.value = "";
+    heading.textContent = "New agent session"; status.textContent = error.textContent = "";
+    prompt.value = item ? workflowPrompt(item) : "";
     log.replaceChildren(); mode(!!id);
     el.showModal();
     if (id) refresh();

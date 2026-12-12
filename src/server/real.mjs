@@ -8,7 +8,7 @@
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
 //   GET  issue?id=<issue id> -> { body, timeline }: description and recent activity for the single-player issue editor
-//   POST action  -> { ok, id, url, state } (write mode only): repo.star, issue.create, issue.edit, workflow.dispatch, pull.merge,
+//   POST action  -> { ok, id, url, state } (write mode only): repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, pull.merge,
 //        workflow.edit (commits an edited workflow file to a new city/ branch, with its gh aw compiled lock file for an
 //        agentic workflow, and opens a pull request)
 // Each Actions run carries its real workflow's triggers (on:, read with gh workflow view --yaml and cached), so the city
@@ -27,6 +27,7 @@ import createDebug from "../debug.mjs";
 import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
+import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -295,8 +296,9 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
   const cityAgents = agentic.map(w => {
     const id = `agent-${w.id}`, r = latest.get(w.id), s = r ? runState(r) : "";
     const source = String(w.path || "").replace(/\.lock\.ya?ml$/i, ".md");
-    dispatch.set(id, { workflow: w.id, name: w.name, ...(SOURCE.test(source) ? { source } : {}) });
-    return { id, name: clip(w.name, 80) || id, engine: "copilot", status: s === "running" || s === "queued" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "idle",
+    const file = SOURCE.test(source) ? { source } : {};
+    dispatch.set(id, { workflow: w.id, name: w.name, ...file });
+    return { id, name: clip(w.name, 80) || id, ...file, engine: "copilot", status: s === "running" || s === "queued" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "idle",
       url: r?.url || workflowUrl(base, w.path) };
   });
   // A run whose workflow's triggers are known carries them, so the city knows whether Run workflow can dispatch it.
@@ -320,7 +322,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
   const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
-    issues: cityIssues, pulls: cityPulls, runs: cityRuns, agents: cityAgents, people, events };
+    issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), agents: cityAgents, people, events };
   return { data, dispatch, branch };
 }
 
@@ -378,9 +380,15 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
       const title = line(action.title, "title", LIMITS.title), labels = known(labelsOf(action.labels), snapshot), assignee = assigneeOf(action.assignee);
       return [["issue", "create", R, `--title=${title}`, issueBodyArg(String(action.body ?? "")), ...labels.map(l => `--label=${l}`), ...(assignee ? [`--assignee=${ASSIGN[assignee]}`] : [])]];
     }
+    case "issue.comment":
     case "issue.edit": {
       const n = numberOf(action, "issue"), was = snapshot.issues.get(n);
       if (!was) throw fail(404, `issue #${n} is not in the city; wait for the next poll`);
+      if (action.type === "issue.comment") {
+        const body = issueBodyArg(action.body);
+        if (!action.body.trim()) throw fail(400, "comment is required");
+        return [["issue", "comment", String(n), R, body]];
+      }
       const args = [];
       if (action.title != null) { const title = line(action.title, "title", LIMITS.title); if (title !== was.title) args.push(`--title=${title}`); }
       if (action.body !== undefined) args.push(issueBodyArg(action.body));
@@ -441,12 +449,12 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
         ["pr", "create", R, `--base=${snapshot.branch}`, `--head=${branch}`, `--title=Edit the ${name} workflow`, `--body=${body}`],
       ];
     }
-    default: throw fail(400, "type must be repo.star, issue.create, issue.edit, workflow.dispatch, workflow.edit or pull.merge");
+    default: throw fail(400, "type must be repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit or pull.merge");
   }
 }
 
 // gh subcommands a write may run, and the arguments each takes besides --repo and --flag=value options.
-const WRITES = { "issue create": 0, "issue edit": 1, "issue close": 1, "issue reopen": 1, "workflow run": 1, "pr merge": 1, "pr create": 0 };
+const WRITES = { "issue create": 0, "issue edit": 1, "issue comment": 1, "issue close": 1, "issue reopen": 1, "workflow run": 1, "pr merge": 1, "pr create": 0 };
 // Workflow edit writes: a city/ branch, then workflow files committed to it, with these fields only. A
 // PUT without sha creates a file (a lock file the workflow did not have yet); GitHub refuses it for an existing file.
 const API_FIELDS = { POST: ["ref", "sha"], PUT: ["message", "content", "sha", "branch"] };
@@ -589,17 +597,25 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     await checkLimits();
     const R = `--repo=${repo}`;
     login ??= (await run(["api", "user", "--jq", ".login"])).trim();
-    const [info, issues, pulls, runs, workflows, labels] = await Promise.all([
+    const [info, issues, pulls, runs, workflows, labels, sites] = await Promise.all([
       json(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
       json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
       json(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
       json(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),
       json(["workflow", "list", R, "--all", "--limit=100", `--json=${WORKFLOW_FIELDS}`]),
       json(["label", "list", R, "--limit=100", "--json=name,color"]),
+      readDeployments(async path => {
+        try {
+          const response = await json(["api", `repos/${repo}${path}`]);
+          if (path !== "/pages" && !Array.isArray(response)) throw new Error("expected a deployment list");
+          return response;
+        }
+        catch (e) { debug.poll("deployment data unavailable for %s: %s", path, e.message); return null; }
+      }, null),
     ]);
     const triggers = await triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId));
     await labs?.poll(pulls);
-    return { repo: info, login, issues, pulls, runs, workflows, labels, triggers };
+    return { repo: info, login, issues, pulls, runs, workflows, labels, triggers, ...sites };
   }
   // Serialize layout changes with presenter actions: a poll must not fill a
   // selected lot while GitHub is starting its task, or race a PR conversion.

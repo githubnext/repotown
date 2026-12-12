@@ -52,8 +52,28 @@ test("normalize validates the state and keeps the town hall reserved", () => {
 
 test("summarize counts what the HUD shows", () => {
   assert.deepEqual(C.summarize(C.normalize(state())), {
-    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
+    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
   });
+});
+
+test("deployment stadiums keep their lots, status and site links through world edits", () => {
+  const deployments = [{ id: "pages", environment: "github-pages", status: "success" }, { id: "test", environment: "staging", status: "in_progress" }];
+  const model = C.normalize(state({ deployments, flows: [{ from: "r1", to: "pages" }] }));
+  const plan = C.layout(model, null, { grid: "H.s" });
+  assert.equal(plan.lots.get("pages").bx, 2);
+  assert.equal(C.summarize(model).deployments, 2);
+  assert.equal(C.linkOf(model, model.byId.get("pages")).url, "https://octo-org.github.io/hello-city/");
+  assert.equal(C.linkOf(model, model.byId.get("test")).url, "https://github.com/octo-org/hello-city/deployments");
+  const saved = C.toState(model);
+  saved.deployments[0].status = "failure";
+  const updated = C.normalize(saved);
+  assert.equal(signOf(updated.byId.get("pages")), "deployment:failure");
+  assert.equal(updated.byId.get("test").state, "running");
+  assert.deepEqual(C.layout(updated, plan).lots.get("pages"), plan.lots.get("pages"));
+  assert.equal(C.normalize({ name: "Octo/octo.github.io", deployments }).byId.get("pages").url, "https://octo.github.io/");
+  for (const host of [false, "https://git.example.org"]) assert.equal(C.normalize(state({ deployments, host })).byId.get("pages").url, "");
+  assert.throws(() => C.normalize({ deployments: [{ id: "x", status: "bad" }] }), /deployment x status/);
+  assert.throws(() => C.normalize({ deployments: [{ id: "x", url: "javascript:bad" }] }), /http\(s\) URL/);
 });
 
 test("feature constructions keep dependency order, and closed PRs break out", () => {
