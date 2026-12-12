@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.0.1
+
 ### Standalone City
 
 Load `engine/city.js` and call `RepoTown.mount(container, options)` instead of
