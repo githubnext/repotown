@@ -187,7 +187,7 @@ function createEditor(env, profile = AGENT) {
   const blockOf = key => { const [prefix, id] = key.split(/:(.*)/s); return { prefix, id, block: GROUPS[prefix]?.[2][id] }; };
   const label = key => { const { block } = blockOf(key); return block ? `${profile.yaml(key)} \u00B7 ${block[0]}` : key; };
   const keyed = text => h("span", { class: "ccity-wf-key" }, text);
-  const item = (oct, tint) => h("span", { class: "ccity-wf-item", style: `background:${tone(tint)}` }, octicon(oct, "#ffffff"));
+  const item = (oct, tint) => h("span", { class: "ccity-wf-item", style: `--_wf-item-tone:${tone(tint)}` }, octicon(oct, "currentColor"));
   const icon = key => { const { block } = blockOf(key); return item(block[1], block[2]); };
 
   const meta = h("p", { class: "ccity-wf-meta" });
@@ -369,17 +369,20 @@ function createEditor(env, profile = AGENT) {
     if (focus) tabs.querySelector(`[data-tab="${next}"]`)?.focus();
   }
 
-  // The Minecraft tooltip: the block name, then grey lore lines with its YAML key and section.
+  // Keep the tooltip in the visible table, even for a block in the last inventory row.
   function showTip(key, target, x, y) {
     const { prefix, block } = blockOf(key);
     if (!block) return hideTip();
     const about = GROUPS[prefix][1], st = STATION_OF[prefix];
-    tip.replaceChildren(h("strong", {}, block[0]), h("span", {}, profile.yaml(key)), h("span", {}, profile.lore(key, about, st)),
+    tip.replaceChildren(h("strong", {}, block[0]), keyed(profile.yaml(key)), h("span", {}, profile.lore(key, about, st)),
       ...(readOnly ? [] : [h("em", {}, held ? "Click a slot to place" : `Click to pick up \u00B7 shift-click to ${tab === st?.id || tab === "search" ? "quick-move" : "add"}`)]));
     tip.hidden = false;
-    const box = el.getBoundingClientRect(), r = target.getBoundingClientRect();
-    const left = (x ?? r.right) - box.left + el.scrollLeft + 12, top = (y ?? r.top) - box.top + el.scrollTop - 4;
-    tip.style.left = `${Math.min(left, el.scrollWidth - 220)}px`; tip.style.top = `${top}px`;
+    const box = el.getBoundingClientRect(), r = target.getBoundingClientRect(), pad = 8;
+    const left = (x ?? r.right) - box.left - el.clientLeft, top = (y ?? r.top) - box.top - el.clientTop;
+    const maxLeft = el.clientWidth - tip.offsetWidth - pad, maxTop = el.clientHeight - tip.offsetHeight - pad;
+    tip.style.left = `${el.scrollLeft + Math.max(pad, Math.min(left + pad, maxLeft))}px`;
+    const above = r.top - box.top - el.clientTop - tip.offsetHeight - pad;
+    tip.style.top = `${el.scrollTop + Math.max(pad, Math.min(top > maxTop ? above : top, maxTop))}px`;
     target.setAttribute("aria-describedby", tip.id);
   }
   function hideTip() { tip.hidden = true; el.querySelector(`[aria-describedby="${tip.id}"]`)?.removeAttribute("aria-describedby"); }
