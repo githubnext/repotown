@@ -48,7 +48,11 @@ station clock playtest repository. For a custom scenario, encode an object like:
 
 `data` replaces the sample [repository data](#data). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
-URLs can appear in logs. Invalid configurations show a startup error.
+URLs can appear in logs. Missing level links show a 404 recovery page with
+links to the level chooser and Creative mode, preserving the selected theme.
+Invalid configurations show a startup recovery page with technical details.
+Both pages offer **Capture City trace** even when no city could mount; in
+that case the trace has `state: null` and a startup error under `errors.items`.
 With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, recent events, errors and entities (up to 12 per list) with the
