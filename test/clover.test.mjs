@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +60,29 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
   assert.equal((await (await post({ prompt: "Separate" })).json()).answer, "Separate");
   assert.equal(sessions, 2);
+});
+
+test("Clover distinguishes missing gh from a signed-out preview and keeps CLI output private", { skip: process.platform === "win32" }, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-auth-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { server, url, cloverUrl } = await startPreview({ cwd, port: 0, copilotSdk: true, env: { PATH: cwd, REPO: "octo/demo" } });
+  t.after(() => server.close());
+  const key = new URLSearchParams(new URL(cloverUrl).hash.slice(1)).get("clover");
+  const log = t.mock.method(console, "error", () => {});
+  async function send() {
+    const response = await fetch(`${url}.repotown/clover`, {
+      method: "POST", headers: { origin: new URL(url).origin, authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "Hello" }),
+    });
+    assert.equal(response.status, 503);
+    return (await response.json()).error;
+  }
+  assert.match(await send(), /GitHub CLI not found/);
+  await writeFile(join(cwd, "gh"), "#!/bin/sh\necho private-output >&2\nexit 1\n", { mode: 0o755 });
+  const error = await send();
+  assert.match(error, /gh auth login --hostname github\.com/);
+  assert.doesNotMatch(error, /private-output/);
+  assert.doesNotMatch(JSON.stringify(log.mock.calls.map(call => call.arguments)), /private-output/);
 });
 
 test("Clover checks both socket addresses at dispatch, even with the local key", async () => {

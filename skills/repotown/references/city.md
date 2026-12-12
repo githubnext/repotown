@@ -57,6 +57,12 @@ using an account with Copilot Fusion access. The server also accepts
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
 trying `gh`. Only sending a message starts a session and may use credits.
 
+Signing in to the Copilot app does not necessarily sign in the terminal
+running the preview. If Clover asks for a GitHub sign-in, run
+`gh auth login --hostname github.com` in another terminal under the same
+user account. Press **T**, **Up**, then **Enter** to resend the message.
+The preview checks `gh` again without a restart.
+
 Open the private **clover:** link printed by the server. In multiplayer,
 room or live city mode, use **play:**, **presenter:** or **city:** instead.
 Do not share this link: it carries a fresh key for your Copilot account.

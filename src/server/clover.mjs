@@ -195,11 +195,28 @@ export async function askClover(session, skills, prompt, turn) {
   return { answer, plan: turn.plan };
 }
 
+// Only these fixed setup messages are safe to return. CLI and SDK errors may contain credentials.
+class CloverSetupError extends Error {}
+
+async function githubToken(env) {
+  const configured = env.COPILOT_GITHUB_TOKEN || env.GH_TOKEN || env.GITHUB_TOKEN;
+  if (configured) return configured;
+  try {
+    const { stdout } = await exec("gh", ["auth", "token", "--hostname", "github.com"], { env, timeout: 5000 });
+    if (stdout.trim()) return stdout.trim();
+  } catch (error) {
+    if (error.code === "ENOENT") throw new CloverSetupError("GitHub CLI not found. Install gh and sign in with gh auth login --hostname github.com.");
+    if (error.code !== 1 && error.code !== 4) throw new CloverSetupError("Could not read GitHub credentials. Check gh auth status --hostname github.com in the preview environment.");
+  }
+  throw new CloverSetupError("GitHub sign-in required. Run gh auth login --hostname github.com in another terminal on this machine, then press T, Up and Enter to retry.");
+}
+
 async function openClover({ env, repo, skills }) {
-  const { CopilotClient } = await import("@github/copilot-sdk");
-  const token = env.COPILOT_GITHUB_TOKEN || env.GH_TOKEN || env.GITHUB_TOKEN ||
-    (await exec("gh", ["auth", "token", "--hostname", "github.com"], { env, timeout: 5000 })).stdout.trim();
-  if (!token) throw new Error("Missing GitHub authentication");
+  const token = await githubToken(env);
+  const { CopilotClient } = await import("@github/copilot-sdk").catch(error => {
+    if (error.code === "ERR_MODULE_NOT_FOUND") throw new CloverSetupError("Copilot SDK not found. Install @github/copilot-sdk in the preview project.");
+    throw error;
+  });
   const dir = await mkdtemp(join(tmpdir(), "repotown-clover-"));
   const client = new CopilotClient({ mode: "empty", baseDirectory: dir, workingDirectory: dir, gitHubToken: token,
     env: { PATH: env.PATH, HOME: dir, SystemRoot: env.SystemRoot, TEMP: dir, TMPDIR: dir } });
@@ -237,7 +254,9 @@ export async function createClover({ cwd, env, repo, open = openClover }) {
     if (!chat) return;
     chats.delete(id);
     clearTimeout(chat.timer);
-    try { await (await chat.session).close(); } catch { console.error("Clover: could not open or close the Copilot session"); }
+    try { await (await chat.session).close(); } catch (error) {
+      console.error("Clover:", error instanceof CloverSetupError ? error.message : "Could not open or close the Copilot session.");
+    }
   }
   return {
     token,
@@ -280,9 +299,9 @@ export async function createClover({ cwd, env, repo, open = openClover }) {
           chat.timer = setTimeout(() => drop(id), 15 * 60000).unref();
         }
         return reply(200, { chat: id, answer, plan });
-      } catch {
+      } catch (error) {
         await drop(id);
-        return reply(503, { error: "Clover is unavailable. Check the Copilot SDK installation, GitHub sign-in and Fusion access." });
+        return reply(503, { error: error instanceof CloverSetupError ? error.message : "Clover is unavailable. Check GitHub sign-in and Copilot Fusion access." });
       } finally { chat.busy = false; }
     },
   };
