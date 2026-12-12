@@ -800,10 +800,6 @@ function view(container, input, options = {}) {
       }
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
-    if (camera.k >= 20 && plan.river.docks.length) {
-      const { bank, docks } = plan.river, p = project(b, lotOf(docks[0]).x, 0, bank + 0.4);
-      tag("Shipyard", p.x, p.y, fg, true, "tag");
-    }
     for (const e of model.entities) {
       if (e.kind === "hall") continue;
       const lot = plan.lots.get(e.id);
