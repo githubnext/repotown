@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.0.2
+
 ### Native JavaScript modules and built-in games
 
 Replace classic script tags with `<script type="module" src="start.js"></script>`.
