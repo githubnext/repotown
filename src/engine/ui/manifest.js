@@ -197,6 +197,7 @@ export function validate(input, picks) {
       legend = true;
     }
     const layout = w.type === "row" || w.type === "column";
+    if (w.type === "ticker") check(point === "hud.widgets" && !nested, `${path}.type: ticker requires a top-level HUD widget`);
     if (w.picker) {
       check(point === "alerts" || point === "legend.items" || point === "hud.widgets" && w.type === "counter",
         `${path}.picker: picker requires a HUD counter, alert badge or legend item`);

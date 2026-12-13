@@ -12,6 +12,7 @@ payload. Combine entries only when the player needs both behaviors.
 | --- | --- | --- |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |

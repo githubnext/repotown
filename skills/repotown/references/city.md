@@ -570,7 +570,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   people: [{ id, avatar: "mona" | "ducky" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
-  events: [{ text, time }],               // the advisor ticker, oldest first
+  events: [{ text, time }],               // the Advisor ticker, oldest first
 }
 ```
 
@@ -1614,7 +1614,7 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 ```
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
-buttons and the built-in `legend` and `minimap` in the footer), `alerts`
+buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
@@ -1765,6 +1765,10 @@ facts. Use the schema's `field` enum for exact names: repository summary,
 queue counts, simulation credits and calendar, live mode, API budgets,
 `minimapOpen` (expanded, independent of viewer size) and `minimapLayer`
 (active layer id). A disabled map reports `false` and `null` respectively.
+`eventText` and `eventTime` describe the current Advisor event; both are empty
+when there are no events, and `eventTime` is empty for an untimed event.
+Bindings using these fields evaluate on the host so event text never enters
+the binding worker.
 Bindings follow changes automatically. `value`, `label`, `title`, `max` and
 chart samples take a literal number/string or a binding:
 
@@ -1803,6 +1807,28 @@ availability, selection, disabled/pressed state, links and write confirmation
 remain authoritative; GitHub write button labels are not customizable.
 The one `minimap` widget is already installed. Its summary, **N** and any
 `button` with `"command": "minimap.toggle"` share the same host action.
+
+**Advisor ticker.** The bundled HUD defines Advisor as a top-level
+`hud.widgets` contribution with `"type": "ticker"`. Its label, message
+template and visibility are data-driven:
+
+```json
+{
+  "id": "advisor", "point": "hud.widgets",
+  "widget": {
+    "type": "ticker", "label": "Advisor", "visible": { "field": "eventText" },
+    "value": { "when": { "field": "eventTime" },
+      "then": "{eventTime} · {eventText}", "else": "{eventText}" }
+  }
+}
+```
+
+Ticker widgets render in the footer and require `label` and `value`.
+They support the usual `title`, `visible`, `tone` and `highlight` bindings,
+but no commands, icons or children. Extensions add their own tickers; the
+bundled definition controls the default Advisor. The viewer still selects
+the latest event after an update and rotates every six seconds while active.
+Reduced motion keeps the current event instead of rotating.
 
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.

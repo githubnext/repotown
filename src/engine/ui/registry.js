@@ -60,14 +60,17 @@ function keyOf(binding) {
     Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
 }
 
+const eventFields = new Set(["eventText", "eventTime"]);
+
 export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   const mount = renderer({ ...host, legendItems });
   const extensions = new Map(), errors = [], state = Object.create(null);
+  const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
-  let inspected = null, local = [], branchSource = null;
+  let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
   let interactions;
@@ -116,13 +119,15 @@ export function createUI(host) {
     drawInspector();
   }
   function drawInspector() {
-    const context = { ...state, ...counts, ...inspected, ...memberships, branchSource };
+    drawLocal(local, { ...state, ...counts, ...eventState, ...inspected, ...memberships, branchSource });
+  }
+  function drawLocal(inputs, context) {
     const changes = [];
-    local.forEach(({ spec, value }, i) => {
+    inputs.forEach(({ spec, value }, i) => {
       const next = evaluate(spec, context, null);
       if (value !== next) changes.push([i, next]);
     });
-    drawChanges(local, changes);
+    drawChanges(inputs, changes);
   }
   function receive(result) {
     sending = false;
@@ -138,8 +143,9 @@ export function createUI(host) {
   // apply a result from a superseded subscription plan after hot reload.
   function flush() {
     if (sending || closed) return;
-    if (!dirty && !Object.keys(patch).length) { settle(); return; }
     if (inspected) drawInspector();
+    drawLocal(eventBindings, { ...state, ...counts, ...eventState });
+    if (!dirty && !Object.keys(patch).length) { settle(); return; }
     try {
       channel ??= connect(receive, fail);
       channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? { ...state, ...counts } : patch });
@@ -155,12 +161,17 @@ export function createUI(host) {
   }
   /** @param {import("./state.js").Patch} values */
   function update(values) {
+    let changed = false;
     for (const [field, raw] of Object.entries(values)) {
       const value = typeof raw === "string" ? raw.slice(0, 512) : raw;
-      if (Object.hasOwn(state, field) && state[field] === value) continue;
-      state[field] = patch[field] = value;
+      const target = eventFields.has(field) ? eventState : state;
+      if (Object.hasOwn(target, field) && target[field] === value) continue;
+      target[field] = value;
+      if (target === state) patch[field] = value;
+      changed = true;
       schedule();
     }
+    if (changed) drawLocal(eventBindings, { ...state, ...counts, ...eventState });
   }
   function rows() {
     if (!bindings.some(b => b.spec.aggregate)) { delete state.entities; return; }
@@ -202,7 +213,7 @@ export function createUI(host) {
       });
       if (!node.inputs.length) node.render();
     }
-    bindings = []; local = [];
+    bindings = []; local = []; eventBindings = [];
     counts = Object.create(null);
     memberships = Object.create(null);
     for (const binding of unique.values()) {
@@ -211,9 +222,12 @@ export function createUI(host) {
         if (field.startsWith("pick.")) counts[field] = commands.get(field).count;
         if (field.startsWith("member.")) memberships[field] = false;
       }
-      (fields.some(field => field === "branchSource" || isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
+      (fields.some(field => field === "branchSource" || isInspectorField(field) || Object.hasOwn(memberships, field)) ? local :
+        fields.some(field => eventFields.has(field)) ? eventBindings : bindings).push(binding);
     }
     inspect(inspected);
+    // Repository event text stays on the host, including during manifest reloads.
+    drawLocal(eventBindings, { ...state, ...counts, ...eventState });
     host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
     dirty = true;
     rows();
@@ -302,7 +316,7 @@ export function createUI(host) {
       }
       const { manifest } = checked;
       host.replaceViews(current?.views, checked.views);
-      const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
+      const ends = current?.ends ?? new Map([stats, head, bar, foot, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       const brandsChanged = current?.brands.size || checked.brands.size;
       const lotsChanged = current?.lots.size || checked.lots.size;
       for (const key of current?.brands.keys() ?? []) brands.delete(key);
@@ -338,7 +352,7 @@ export function createUI(host) {
           else current.snapshots.set(id, () => ({ mounted: false, visible: false, open: null, enabled: false }));
           continue;
         }
-        if (widget.type === "legend") {
+        if (widget.type === "legend" || widget.type === "ticker") {
           attach(current, id, widget, foot);
           continue;
         }
@@ -384,11 +398,11 @@ export function createUI(host) {
     /** @returns {import("./state.js").WorldState} */
     get state() {
       const { entities: _rows, ...facts } = state;
-      return Object.freeze(facts);
+      return Object.freeze({ ...facts, ...eventState });
     },
     get ready() { return ready; },
     get diagnostics() { return errors.map(({ id, message }) => ({ id, message })); },
-    get metrics() { return { subscriptions: bindings.length + local.length, evaluationMs: elapsed, renderMs: renderTime }; },
+    get metrics() { return { subscriptions: bindings.length + local.length + eventBindings.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(brandPack, true);
   install(hud);
