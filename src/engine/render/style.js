@@ -52,6 +52,9 @@ const CSS = `
 .ccity-legend{max-width:min(380px,60%);max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);font-size:12px}
 .ccity-legend summary{cursor:pointer;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-legend ul{margin:6px 0 2px;padding:0;list-style:none;display:grid;gap:4px}.ccity-legend li{display:flex;gap:7px;align-items:center}.ccity-legend li .ccity-dot{transform:translateY(1px)}
+.ccity-legend li button{display:flex;align-items:center;gap:7px;width:100%;text-align:left}
+.ccity-alert-action{display:flex;align-items:center;gap:6px}.ccity-alert-action button{pointer-events:auto}
+.ccity-legend li button:disabled,.ccity-alert-action button:disabled{cursor:default;color:var(--_cc-muted);background:var(--_cc-panel);box-shadow:none}
 .ccity-ticker{flex:1;min-width:0;max-width:520px;margin-left:auto;padding:7px 12px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
 .ccity-ticker[hidden]{display:none}.ccity-ticker b{font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-accent);margin-right:8px}
 .ccity-minimap[hidden]{display:none}.ccity-minimap{flex:none;padding:6px 10px 8px;border:1px solid var(--_cc-line);border-radius:12px;background:color-mix(in srgb,var(--_cc-bg) 55%,transparent);backdrop-filter:blur(4px)}

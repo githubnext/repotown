@@ -1652,6 +1652,14 @@ picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
 Empty searches display zero without a button.
 
+An `alerts` badge or `legend.items` row can also open a built-in or
+same-manifest picker. Keep `value` for the message and add `picker` beside
+it, for example `"widget": { "type": "badge", "value": "Review failed checks", "picker": "checksFailing" }`.
+The alert announces the message separately from its **View** button.
+For a legend item the whole row becomes a button. Both stay disabled
+while there are no matches. Choose a building to centre it or press Escape
+to return to the button. Omit `picker` for a read-only message or row.
+
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
 a symbol, append a `legend.items` contribution to `contributes` rather than
 adding another widget. For example:

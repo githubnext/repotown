@@ -116,7 +116,8 @@ export function validate(input, picks) {
     }
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
-      check(!inspector && w.type === "counter", "picker requires a HUD counter");
+      check(point === "alerts" || point === "legend.items" || point === "hud.widgets" && w.type === "counter",
+        "picker requires a HUD counter, alert badge or legend item");
       checkPicker(w.picker);
     }
     check(!w.children || layout, "only layouts can contain children");
