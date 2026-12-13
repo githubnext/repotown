@@ -9,63 +9,105 @@
     { "id": "awaitingReview", "point": "picker.views", "view": {
       "heading": "Pull requests awaiting review", "filter": { "kind": "pull", "state": "open", "review": "pending" }
     }},
+    { "id": "issues", "point": "picker.views", "view": {
+      "heading": "Open issues", "filter": { "kind": "issue", "state": "open" }
+    }},
+    { "id": "merged", "point": "picker.views", "view": {
+      "heading": "Merged pull requests", "filter": { "kind": "pull", "state": "merged" }
+    }},
+    { "id": "features", "point": "picker.views", "view": {
+      "heading": "Features", "filter": { "kind": "feature" }
+    }},
+    { "id": "running", "point": "picker.views", "view": {
+      "heading": "Builds running", "filter": { "kind": "run", "state": "running" }
+    }},
+    { "id": "failing", "point": "picker.views", "view": {
+      "heading": "Failing builds", "filter": { "kind": "run", "state": "failure" }
+    }},
+    { "id": "deployments", "point": "picker.views", "view": {
+      "heading": "Deployments", "filter": { "kind": "deployment" }
+    }},
+    { "id": "releases", "point": "picker.views", "view": {
+      "heading": "Shipyard releases", "filter": { "kind": "release" }
+    }},
+    { "id": "dependencies", "point": "picker.views", "view": {
+      "heading": "Dependencies", "filter": { "kind": "dependency" }
+    }},
+    { "id": "memories", "point": "picker.views", "view": {
+      "heading": "Repo memory", "filter": { "kind": "memory" }
+    }},
+    { "id": "queues", "point": "picker.views", "view": {
+      "heading": "Work queues", "filter": { "kind": "queue" }
+    }},
+    { "id": "alerts", "point": "picker.views", "view": {
+      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }
+    }},
+    { "id": "agentsRunning", "point": "picker.views", "view": {
+      "heading": "Running agentic workflows", "filter": { "kind": "agent", "state": "running" }
+    }},
+    { "id": "agentsFailing", "point": "picker.views", "view": {
+      "heading": "Failing agentic workflows", "filter": { "kind": "agent", "state": "failure" }
+    }},
+    { "id": "outdated", "point": "picker.views", "view": {
+      "heading": "Outdated dependencies", "filter": { "kind": "dependency", "state": "outdated" }
+    }},
     { "id": "live", "point": "hud.widgets", "widget": {
       "type": "badge", "visible": { "field": "live" }, "tone": "ok", "highlight": { "when": { "field": "liveError" }, "tone": "fail" },
       "value": { "when": { "field": "liveError" }, "then": "! Live · {liveMode}{liveTime}", "else": "● Live · {liveMode}{liveTime}" },
       "title": { "field": "liveHint" }
     }},
-    { "id": "issues", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "issue-opened", "tone": "open", "value": { "field": "openIssues" }, "label": "open issues", "command": "pick.issues"
+    { "id": "counter.issues", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
     }},
     { "id": "pulls", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-pull-request", "tone": "open", "value": { "field": "pulls" },
       "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }, "command": "pick.pulls"
     }},
-    { "id": "merged", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "git-merge", "tone": "done", "value": { "field": "merged" }, "label": "merged", "command": "pick.merged"
+    { "id": "counter.merged", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
     }},
-    { "id": "features", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "stack", "tone": "info", "value": { "field": "features" }, "visible": { "field": "features" }, "label": "features", "command": "pick.features"
+    { "id": "counter.features", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
     { "id": "blocked", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "circle-slash", "tone": "warn", "value": { "field": "blocked" }, "visible": { "field": "blocked" },
       "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge", "command": "pick.blocked"
     }},
-    { "id": "running", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "sync", "tone": "run", "value": { "field": "running" }, "label": "builds running", "command": "pick.running"
+    { "id": "counter.running", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "label": "builds running"
     }},
-    { "id": "failing", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "x-circle", "tone": "fail", "value": { "field": "failing" },
-      "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }, "command": "pick.failing"
+    { "id": "counter.failing", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "x-circle", "tone": "fail", "picker": "failing",
+      "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }
     }},
-    { "id": "deployments", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "rocket", "tone": "info", "value": { "field": "deployments" }, "visible": { "field": "deployments" },
-      "label": "deployments", "title": "Stadiums: deployment environments", "command": "pick.deployments"
+    { "id": "counter.deployments", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "rocket", "tone": "info", "picker": "deployments", "visible": { "field": "deployments" },
+      "label": "deployments", "title": "Stadiums: deployment environments"
     }},
-    { "id": "releases", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "tag", "tone": "ok", "value": { "field": "releases" }, "visible": { "field": "releases" },
-      "label": "releases", "title": "Shipyard: GitHub releases", "command": "pick.releases"
+    { "id": "counter.releases", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "tag", "tone": "ok", "picker": "releases", "visible": { "field": "releases" },
+      "label": "releases", "title": "Shipyard: GitHub releases"
     }},
     { "id": "agents", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
     }},
-    { "id": "queues", "point": "hud.widgets", "widget": {
+    { "id": "counter.queues", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "warn", "value": { "field": "waiting" }, "visible": { "field": "queues" },
       "label": "waiting", "title": "Work queues", "command": "pick.queues"
     }},
-    { "id": "dependencies", "point": "hud.widgets", "widget": {
+    { "id": "counter.dependencies", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "package", "tone": "ok", "highlight": { "when": { "field": "outdated" }, "tone": "warn" },
-      "value": { "field": "dependencies" }, "visible": { "field": "dependencies" },
+      "picker": "dependencies", "visible": { "field": "dependencies" },
       "label": { "when": { "field": "outdated" }, "then": "dependencies ({outdated} outdated)", "else": "dependencies" },
-      "title": "Docked boats: the repository's dependencies", "command": "pick.dependencies"
+      "title": "Docked boats: the repository's dependencies"
     }},
-    { "id": "memories", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "database", "tone": "info", "value": { "field": "memories" }, "visible": { "field": "memories" },
-      "label": "repo memory", "title": "Data centers: the branches agentic workflows keep repo memory on", "command": "pick.memories"
+    { "id": "counter.memories", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "database", "tone": "info", "picker": "memories", "visible": { "field": "memories" },
+      "label": "repo memory", "title": "Data centers: the branches agentic workflows keep repo memory on"
     }},
-    { "id": "alerts", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "zap", "tone": "fail", "value": { "field": "alerts" }, "visible": { "field": "alerts" },
-      "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert", "command": "pick.alerts"
+    { "id": "counter.alerts", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "zap", "tone": "fail", "picker": "alerts", "visible": { "field": "alerts" },
+      "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert"
     }},
     { "id": "people", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
@@ -234,6 +276,22 @@
     { "id": "item.notes", "point": "inspector.sections", "widget": { "type": "section", "label": "Release notes", "value": { "field": "itemNotes" } }},
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create" }},
+
+    { "id": "session.package", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "dependency" },
+      "label": { "when": { "field": "itemState", "equals": "alert" }, "then": "Dependabot alert", "else": "Dependency" },
+      "value": { "field": "itemLabel" }
+    }},
+    { "id": "session.alert", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "itemNumber" }, "then": "Alert #{itemNumber}", "else": "" }
+    }},
+    { "id": "session.ecosystem", "point": "session.context", "widget": { "type": "field", "label": "Ecosystem", "value": { "field": "itemEcosystem" } }},
+    { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
+    { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
+    { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "session.checks", "point": "session.context", "widget": { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } }},
+    { "id": "session.review", "point": "session.context", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
 
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},

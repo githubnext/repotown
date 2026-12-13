@@ -1,4 +1,5 @@
 import schema from "./extension.schema.json" with { type: "json" };
+import { BRANCH_STATES, CHECKS, REVIEWS, STATES } from "../catalog.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
 import { dependencies } from "./bindings.js";
@@ -49,6 +50,17 @@ function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
+function checkPickerFilter({ kind, state, review, checks }, path) {
+  const states = kind === "hall" ? BRANCH_STATES : STATES[kind];
+  if (state !== undefined) check(states.includes(state), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+  for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
+    if (value === undefined) continue;
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
+    // Pulls without a review or checks use the empty string in the model.
+    check(value === "" || allowed.includes(value), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+  }
+}
+
 export function validate(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
   function bound(value, depth, svgPath = false) {
@@ -72,13 +84,16 @@ export function validate(input, picks) {
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
+  const pickerCommands = new Set(picks);
   let minimap = false;
-  for (const { id, point, brand, view } of manifest.contributes) {
+  for (const [index, { id, point, brand, view }] of manifest.contributes.entries()) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
+      checkPickerFilter(view.filter, `extension.contributes[${index}].view.filter`);
       views.set(id, view);
+      pickerCommands.add(`pick.${id}`);
       nodes++;
       continue;
     }
@@ -88,7 +103,11 @@ export function validate(input, picks) {
     brands.set(id, brand);
     nodes++;
   }
-  function node(w, inspector, nested = false) {
+  function checkPicker(key) {
+    check(pickerCommands.has(`pick.${key}`), `unknown picker ${key}`);
+  }
+  function node(w, point, nested = false) {
+    const inspector = point === "inspector.sections" || point === "session.context";
     nodes++;
     if (w.type === "legend") {
       check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
@@ -98,7 +117,7 @@ export function validate(input, picks) {
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
       check(!inspector && w.type === "counter", "picker requires a HUD counter");
-      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+      checkPicker(w.picker);
     }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
@@ -119,7 +138,7 @@ export function validate(input, picks) {
       check(!nested && !minimap, "expected one top-level minimap");
       minimap = true;
     } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
-    else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
+    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
     for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
       if (typeof b !== "object") continue;
@@ -130,21 +149,24 @@ export function validate(input, picks) {
       for (const text of [b.template, b.then, b.else]) {
         if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
       }
-      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
+      for (const field of dependencies(b)) {
+        const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
+        check(world || inspector && isInspectorField(field), `unknown field ${field}`);
+      }
     }
-    for (const child of w.children ?? []) node(child, inspector, true);
+    for (const child of w.children ?? []) node(child, point, true);
   }
   for (const { id, point, widget, item, layer } of manifest.contributes) {
     if (point === "brands" || point === "picker.views") continue;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
+      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`, checkPicker)); }
       catch (err) { throw new TypeError(err.message); }
       nodes++;
       continue;
     }
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
-    node(item ?? widget, point === "inspector.sections");
+    node(item ?? widget, point);
   }
   return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }

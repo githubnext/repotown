@@ -25,7 +25,7 @@ import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
-import { dictation } from "./dictation/control.js";
+import { dictation, textBox } from "./dictation/control.js";
 import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
@@ -267,7 +267,7 @@ function view(container, input, options = {}) {
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
-  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
+  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
@@ -291,6 +291,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -1086,30 +1087,16 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    issues: { heading: "Open issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state === "open") },
     pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    merged: { heading: "Merged pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "merged") },
-    features: { heading: "Features", items: () => model.entities.filter(e => e.kind === "feature") },
     blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
-    running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
-    failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
-    deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
-    releases: { heading: "Shipyard releases", items: () => model.entities.filter(e => e.kind === "release") },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
-    memories: { heading: "Repo memory", items: () => model.entities.filter(e => e.kind === "memory") },
-    queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
-    alerts: { heading: "Dependabot alerts", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "alert") },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
     // Operational searches without a chip, for Clover's /clover skill.
     checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
     checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
     changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
     conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
-    agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
-    outdated: { heading: "Outdated dependencies", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "outdated") },
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
@@ -1670,7 +1657,8 @@ function view(container, input, options = {}) {
     details.close();
     closePick(false);
     editor?.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
+    const item = { ...e, repo: e.repo || live?.repo || model.name };
+    (chat || simChat).open(lot, null, { item, facts: itemFacts(item) });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -2084,7 +2072,7 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -2218,7 +2206,7 @@ function view(container, input, options = {}) {
     createSession: simChat || chat ? prompt => {
       const lot = nearestLot();
       if (!lot) fail("No empty lot available.");
-      if (chat) chat.open(lot, null, null, prompt);
+      if (chat) chat.open(lot, null, { draft: prompt });
       else sessionStarted(world.startSession(prompt, lot));
     } : null,
     /**
@@ -2240,7 +2228,7 @@ function view(container, input, options = {}) {
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
-     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
+     * then lists every layer as { id, name, hint, query, ghql } or { id, name, hint, picker }; [] with options.minimap false.
      */
     minimapLayers: defs => minimap?.layers(defs) ?? [],
     /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */

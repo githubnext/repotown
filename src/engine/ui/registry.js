@@ -6,14 +6,18 @@ import brandPack from "./brands.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = hud.contributes.filter(c => c.point === "inspector.sections" && c.widget.type === "field").map(c => c.widget);
-export function tooltipFields(facts) {
-  const fields = [];
-  for (const { label, value, visible } of tooltipRows) {
+function itemRows(widgets, facts) {
+  const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
+  const rows = [];
+  for (const { type, label, value, visible, title } of widgets) {
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
-    const text = typeof value === "object" ? evaluate(value, facts, null) : value;
-    if (text != null) fields.push([label, text]);
+    const text = read(value);
+    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
   }
-  return fields;
+  return rows;
+}
+export function tooltipFields(facts) {
+  return itemRows(tooltipRows, facts).map(({ label, value }) => [label, value]);
 }
 
 let worker, next = 0;
@@ -142,6 +146,11 @@ export function createUI(host) {
     update({ entities });
   }
   function rebuild() {
+    const context = [];
+    for (const { manifest } of extensions.values()) {
+      for (const { point, widget } of manifest.contributes) if (point === "session.context") context.push(widget);
+    }
+    host.session?.setContext(facts => itemRows(context, facts));
     const unique = new Map();
     for (const ext of extensions.values()) for (const node of ext.nodes) {
       node.bindings = node.inputs.map(spec => {
@@ -232,7 +241,7 @@ export function createUI(host) {
       current = { ...checked, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point, item } of manifest.contributes) {
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
         if (point === "legend.items") {
           attach(current, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -273,6 +282,13 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get searchHeadings() {
+      const headings = new Set();
+      for (const ext of extensions.values()) for (const [key, view] of ext.views) {
+        if (commands.get(`pick.${key}`).count) headings.add(view.heading.trim());
+      }
+      return [...headings];
+    },
     /** @returns {import("./state.js").WorldState} */
     get state() {
       const { entities: _rows, ...facts } = state;
