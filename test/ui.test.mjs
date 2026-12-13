@@ -166,8 +166,24 @@ test("saved searches validate terms against the selected building kind, not curr
   });
 });
 
-test("session context only permits display rows bound to the source item", () => {
-  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set(["pick.issues"]));
+test("context actions accept only explicit placements and host commands, never task instructions", () => {
+  const action = { title: "Check timing", command: "session.create", placements: ["clover", "picker", "inspector"] };
+  const goal = { id: "goal", point: "actions", action };
+  const review = { id: "check", point: "session.review", widget: { type: "section", forAction: "goal", value: "Check the result" } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(review, goal);
+  assert.throws(() => check(review), /widget.forAction/);
+  assert.throws(() => check(review, { ...goal, action: { ...action, command: "inspect.closes" } }), /widget.forAction/);
+  assert.throws(() => check({ ...goal, ...widget() }), TypeError);
+  for (const patch of [
+    { command: "github.merge" }, { prompt: "Do this" }, { submit: true }, { placements: [] },
+    { placements: ["clover", "clover"] }, { when: { field: "openIssues" } },
+    { enablement: { field: "itemNumber", equals: 1, above: 0 } },
+  ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
+});
+
+for (const point of ["session.context", "session.review"]) test(`${point} only permits display rows bound to the source item`, () => {
+  const check = spec => validate(manifest({ ...widget(spec), point }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
   check(field);
   check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });

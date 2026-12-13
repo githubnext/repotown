@@ -12,6 +12,8 @@ Use Node.js 24+. Choose the path that matches the work:
   and the downloader below.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
+  For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).
+  Show the proposed scope and review criteria; leave the message and decision to start to the player.
 - **Design a scenario or modify the engine:** start with the
   [design guide](references/design.md) and [engine manual](references/city.md).
   When creating a level, [choose its features and town hall size](references/design.md#level-features-and-town-hall).

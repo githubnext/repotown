@@ -1,29 +1,47 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
 
-function conversation(h, octicon, cloud) {
+function conversation(h, octicon, cloud, resolveFacts) {
   const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
   const status = h("span", { role: "status" });
   const heading = h("h2");
   const context = h("div", { class: "ccity-task-context", hidden: true });
-  let rows, sourceFacts, alertUrl;
-  function showContext(facts, url) {
-    sourceFacts = facts;
-    alertUrl = url;
+  // Keep source attribution local to this viewer, never in a prompt or cloud request.
+  const sources = new Map();
+  let rows, current;
+  function showContext(source, review = false) {
+    current = source && { source, review };
     context.replaceChildren();
-    for (const { type, label, value, title } of facts ? rows(facts) : []) {
+    context.classList.toggle("ccity-task-review", review);
+    const { facts, url, intent } = source || {};
+    if (intent) context.append(h("div", { class: "ccity-task-goal" },
+      h("strong", {}, "Goal: "), intent.title, h("small", {}, ` · From ${intent.extension}`),
+      review ? null : h("div", {}, "Only your message goes to the agent. Include the goal and any limits you want it to follow.")));
+    for (const { type, label, value, title } of facts ? rows(facts, review, intent) : []) {
       if (value === "") continue;
       const text = h("div", { title: title ?? "" });
       if (label != null) text.append(h("strong", {}, label), type === "field" ? ": " : "\n");
       text.append(String(value));
       context.append(text);
     }
-    if (url) context.append(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, "View Dependabot alert \u2197"));
+    if (!review && url) context.append(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, "View Dependabot alert \u2197"));
     context.hidden = !context.childElementCount;
+    if (review && !context.hidden) context.prepend(h("strong", {}, `Review ${facts.itemRef || facts.itemLabel}`));
+  }
+  function showReview(id, ready) {
+    const source = ready && sources.get(id);
+    if (!source) {
+      if (current) showContext(null);
+      return;
+    }
+    const { facts, intent } = source;
+    const latest = resolveFacts(facts.itemId);
+    const sameItem = latest && latest.itemKind === facts.itemKind && latest.itemRepo === facts.itemRepo && latest.itemNumber === facts.itemNumber;
+    showContext({ facts: sameItem ? latest : facts, intent }, true);
   }
   function setContext(resolve) {
     rows = resolve;
-    if (sourceFacts) showContext(sourceFacts, alertUrl);
+    if (current) showContext(current.source, current.review);
   }
   const log = h("div", { class: "ccity-chat-log", role: "log", tabIndex: 0, "aria-label": cloud ? "Cloud conversation" : "Simulated conversation" });
   const top = h("button", { type: "button", hidden: true, title: "Jump to the first message" }, octicon("arrow-right", "currentColor"), "Top");
@@ -44,7 +62,7 @@ function conversation(h, octicon, cloud) {
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
     h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
     h("div", { class: "ccity-chat-title" }, heading, top), context, log, form);
-  el.addEventListener("close", () => { if (!el.open) showContext(null, null); });
+  el.addEventListener("close", () => { if (!el.open) showContext(null); });
   function mode(existing, waiting = false) {
     log.hidden = hint.hidden = !existing;
     top.hidden = !existing || log.scrollTop <= 0;
@@ -92,7 +110,7 @@ function conversation(h, octicon, cloud) {
     if (!event.repeat && !send.disabled) form.requestSubmit();
   });
   close.addEventListener("click", () => el.close());
-  return { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext };
+  return { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources };
 }
 
 function initialPrompt(item, live = null) {
@@ -135,8 +153,8 @@ function initialPrompt(item, live = null) {
 
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
-function taskDialog(h, octicon, live, selected) {
-  const { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext } = conversation(h, octicon, true);
+function taskDialog(h, octicon, live, selected, resolveFacts) {
+  const { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources } = conversation(h, octicon, true, resolveFacts);
   const pull = h("button", { type: "button" }, "Create draft PR");
   const link = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer" }, "Open on GitHub \u2197");
   const actions = h("div", { class: "ccity-is-actions" }, link, pull);
@@ -146,6 +164,7 @@ function taskDialog(h, octicon, live, selected) {
 
   function render() {
     const lab = live.tasks.find(t => t.id === id);
+    if (id) showReview(id, lab?.ready);
     status.textContent = busy ? "Sending\u2026" : lab?.label || (id ? "Converted to PR" : "New task");
     mode(!!id, lab && !lab.ready);
     prompt.disabled = busy || (!!id && !lab);
@@ -178,16 +197,18 @@ function taskDialog(h, octicon, live, selected) {
     if (type !== "pull" && !prompt.value.trim()) { error.textContent = "Enter a message."; return; }
     clearTimeout(timer);
     const n = ++generation;
+    const origin = source;
     busy = true; error.textContent = ""; render();
     try {
       const out = await live.task({ type, lot, id, prompt: prompt.value.trim() });
+      if (type === "start" && origin && out.id) sources.set(out.id, origin);
       if (n !== generation || !el.open) return;
       if (out.number) { el.close(); selected(`pull-${out.number}`); return; }
       id = out.id;
       prompt.value = "";
       log.scrollTop = log.scrollHeight;
       if (type === "start" && source) el.close();
-      selected(id, type === "start" ? source : null);
+      selected(id, type === "start" ? source?.facts.itemId : null);
     } catch (e) {
       if (n === generation) error.textContent = e.message;
     }
@@ -204,11 +225,16 @@ function taskDialog(h, octicon, live, selected) {
     generation++; clearTimeout(timer);
     log.replaceChildren(); prompt.value = "";
   });
-  return { el, setContext, open(at, existing, { item = null, facts = null, draft = "" } = {}) {
+  function refresh() {
+    const active = new Set(live.tasks.map(task => task.id));
+    for (const key of sources.keys()) if (!active.has(key)) sources.delete(key);
+    if (el.open && id) render();
+  }
+  return { el, refresh, setContext, open(at, existing, { item = null, facts = null, draft = "", intent = null } = {}) {
     lot = at; id = existing; busy = false;
-    source = item?.id;
+    source = facts && { facts, intent, url: item?.kind === "dependency" && item.url };
     error.textContent = "";
-    showContext(facts, item?.kind === "dependency" && item.url);
+    showContext(source);
     prompt.value = item ? initialPrompt(item, live) : draft;
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
@@ -219,18 +245,20 @@ function taskDialog(h, octicon, live, selected) {
   } };
 }
 
-function simulatedTaskDialog({ h, octicon, world, sync, selected }) {
-  const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext } = conversation(h, octicon, false);
-  let lot, id;
+function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }) {
+  const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources } = conversation(h, octicon, false, resolveFacts);
+  let lot, id, source;
   const responses = { running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
     idle: "Ready for your next message.", failure: "The simulation failed. Send a message to try again." };
   function refresh() {
+    for (const key of sources.keys()) if (!world.model.byId.get(key)?.sessionPrompt) sources.delete(key);
     if (!el.open || !id) return;
     const session = world.model.byId.get(id);
     if (!session?.sessionPrompt) { el.close(); return; }
     if (heading.textContent !== session.label) heading.textContent = session.label;
     const text = session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
     if (status.textContent !== text) status.textContent = text;
+    showReview(id, session.state === "success");
     const turns = [...session.sessionHistory, { prompt: session.sessionPrompt, status: session.state }];
     show(turns.map((turn, i) => ({
       prompt: turn.prompt,
@@ -256,13 +284,15 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected }) {
       prompt.focus();
       return;
     }
+    if (source) sources.set(started, source);
     el.close();
     selected(started);
   });
-  return { el, refresh, setContext, open(at, existing, { item = null, facts = null } = {}) {
+  return { el, refresh, setContext, open(at, existing, { item = null, facts = null, intent = null } = {}) {
     lot = at; id = existing;
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
-    showContext(facts, null);
+    source = facts && { facts, intent };
+    showContext(source);
     prompt.value = item ? initialPrompt(item) : "";
     log.replaceChildren(); mode(!!id);
     el.showModal();
