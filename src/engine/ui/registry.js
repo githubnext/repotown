@@ -162,6 +162,7 @@ export function createUI(host) {
     schedule();
   }
   function attach(ext, w, parent, alert = false, nested = false) {
+    if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
     const inputs = [];
     const read = (spec, missing = "\u2014") => {
@@ -170,7 +171,8 @@ export function createUI(host) {
       return () => node.bindings[i].value ?? missing;
     };
     const optional = w.type === "field" || w.type === "section";
-    const value = read(w.value, optional ? null : "\u2014"), title = read(w.title), label = read(w.label), max = read(w.max);
+    const value = w.picker ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
+    const title = read(w.title), label = read(w.label), max = read(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
     const series = w.series?.map(sample => read(sample));
@@ -197,7 +199,10 @@ export function createUI(host) {
         if (!current && extensions.has(id)) throw new TypeError(`duplicate extension ${id}`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let views = checked.views.size;
         for (const ext of extensions.values()) if (ext !== current) {
+          for (const key of checked.views.keys()) if (ext.views.has(key)) throw new TypeError(`duplicate picker ${key}`);
+          views += ext.views.size;
           if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
           if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
           count += ext.count;
@@ -205,6 +210,7 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (views > 32) throw new RangeError("UI exceeds 32 picker views");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 64)) throw new RangeError("UI capacity exceeded");
         minimap?.contribute(id, checked.layers);
       } catch (err) {
@@ -212,12 +218,13 @@ export function createUI(host) {
         throw err;
       }
       const { manifest } = checked;
+      host.replaceViews(current?.views, checked.views);
       const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       current?.nodes.forEach(n => n.remove());
       current = { ...checked, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point, item } of manifest.contributes) {
-        if (point === "minimap.layers") continue;
+        if (point === "minimap.layers" || point === "picker.views") continue;
         if (point === "legend.items") {
           attach(current, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -245,6 +252,7 @@ export function createUI(host) {
       dispose() {
         if (closed || extensions.get(current.manifest.id) !== current) return;
         extensions.delete(current.manifest.id);
+        host.replaceViews(current.views, new Map());
         minimap?.contribute(current.manifest.id, null);
         current.nodes.forEach(n => n.remove());
         current.ends.forEach(end => end.remove());
@@ -264,6 +272,7 @@ export function createUI(host) {
     get metrics() { return { subscriptions: bindings.length + local.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(hud);
+  for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
     ui, update, rows, inspect,
     command(name, action) {

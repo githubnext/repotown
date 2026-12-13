@@ -1,6 +1,44 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    const update = n => v.update({ name: "sample/test", pulls: [
+      { id: "draft", state: "draft", review: "pending" },
+      ...Array.from({ length: n }, (_, i) => ({ id: "open" + i, state: "open", review: "pending", checks: "failure" }))
+    ] });
+    const items = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const pick = key => { v.pickVital(key); const rows = items(); v.closeVital(); return rows; };
+    update(1);
+    const out = { points: ui.points, drafts: pick("drafts"), reviews: pick("awaitingReview") };
+    const manifest = state => ({ version: 1, id: "example", contributes: [
+      { id: "failed", point: "picker.views", view: { heading: "Failed PRs", filter: { kind: "pull", state, checks: "failure" } } },
+      { id: "chip", point: "hud.widgets", widget: { type: "counter", picker: "failed", label: "Failed PRs" } }
+    ] });
+    const ext = ui.install(manifest("open"));
+    const chip = v.el.querySelector('[data-pick="failed"]');
+    chip.click();
+    update(2); await ui.ready;
+    out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
+    try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }
+    chip.click();
+    out.focus = document.activeElement === chip;
+    ext.reload(manifest("draft"));
+    out.empty = !v.pickVital("failed") && !v.guide("list:failed");
+    ext.reload(manifest("open"));
+    out.guide = [v.guide("list:failed").label, items()];
+    ext.dispose();
+    out.removed = !v.pickingVital() && !v.guide("list:failed") && !v.el.querySelector('[data-pick="failed"]');
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items"],
+    drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
+    duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
+  });
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
