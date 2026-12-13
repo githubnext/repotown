@@ -29,7 +29,7 @@ import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
-import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
+import { taskDialog, simulatedTaskDialog, sessionStatus } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
 import { dictation, textBox } from "./dictation/control.js";
@@ -1062,7 +1062,8 @@ function view(container, input, options = {}) {
       if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent)); } continue; }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
-      tag(short(e.label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      const label = e.queuePosition ? `#${e.queuePosition} in queue: ${e.label}` : e.label;
+      tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
@@ -1142,7 +1143,7 @@ function view(container, input, options = {}) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
-    if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${e.state === "success" ? "completed" : e.state}`;
+    if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
@@ -1282,7 +1283,7 @@ function view(container, input, options = {}) {
     } else if (e.kind === "hall") {
       facts.itemBranch = e.label;
       facts.itemCI = stateText(e);
-    } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = stateText(e);
+    } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = e.sessionPrompt ? sessionStatus(e) : stateText(e);
     else facts.itemCondition = stateText(e);
     if (e.kind === "deployment") {
       facts.itemEnvironment = e.environment;
@@ -1943,7 +1944,7 @@ function view(container, input, options = {}) {
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const reasons = picker.reasons;
-    const secondary = e => pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
+    const secondary = e => e.queuePosition ? sessionStatus(e) : pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
       reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
     const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {

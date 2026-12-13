@@ -249,10 +249,15 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
   } };
 }
 
+export function sessionStatus(session) {
+  if (session.state === "pending") return `Pending · #${session.queuePosition} in queue`;
+  return session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
+}
+
 function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }) {
   const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources } = conversation(h, octicon, false, resolveFacts);
   let lot, id, source;
-  const responses = { running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
+  const responses = { pending: "Waiting for a task agent to arrive at the lab.", running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
     idle: "Ready for your next message.", failure: "The simulation failed. Send a message to try again." };
   function refresh() {
     for (const key of sources.keys()) if (!world.model.byId.get(key)?.sessionPrompt) sources.delete(key);
@@ -260,14 +265,15 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
     const session = world.model.byId.get(id);
     if (!session?.sessionPrompt) { el.close(); return; }
     if (heading.textContent !== session.label) heading.textContent = session.label;
-    const text = session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
+    const text = sessionStatus(session);
     if (status.textContent !== text) status.textContent = text;
     showReview(id, session.state === "success");
     const turns = [...session.sessionHistory, { prompt: session.sessionPrompt, status: session.state }];
     show(turns.map((turn, i) => ({
       prompt: turn.prompt,
-      output: turn.status === "running" && i < turns.length - 1 ? "Received your request." : responses[turn.status],
-      reasoning: !i ? "The first request starts a simulated task on this lot."
+      output: ["pending", "running"].includes(turn.status) && i < turns.length - 1 ? "Received your request." : responses[turn.status],
+      reasoning: !i ? "The first request queues a simulated task on this lot."
+        : turns[i - 1].status === "pending" ? "This message updates the task on the same lot without changing its queue position."
         : turns[i - 1].status === "running" ? "The task is still running, so this message updates it on the same lot."
           : "This follow-up starts another simulated run in the existing lab.",
       toolCalls: [i ? `Simulation: world.replySession(${JSON.stringify(id)}, ${JSON.stringify(turn.prompt)})`

@@ -650,7 +650,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     out.occupied = !v.buildMenu(at);
     return out;
   })()`);
-  assert.deepEqual(session, { label: "Agent session", focused: true, simulated: true, cancelled: true, required: true, started: "running", placed: true, occupied: true });
+  assert.deepEqual(session, { label: "Agent session", focused: true, simulated: true, cancelled: true, required: true, started: "pending", placed: true, occupied: true });
   const lab = await evaluate(`(async () => {
     await frames2();
     const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
