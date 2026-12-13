@@ -160,6 +160,7 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
     const control = root.querySelector(".ccity-chip"), tip = root.querySelector('[role="tooltip"]');
     const id = control.getAttribute("aria-describedby");
     const chart = tip.querySelector(".ccity-ui-history");
+    const chartHeight = getComputedStyle(chart).height;
     const accessibleChart = tip.querySelector('[role="img"]').getAttribute("aria-label");
     control.focus();
     const focusedVisible = getComputedStyle(tip).display !== "none";
@@ -167,10 +168,11 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
     const blurredHidden = getComputedStyle(tip).display === "none";
     ext.dispose();
     return { value: control.querySelector("b").textContent, samples: chart.children.length,
-      chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
+      chartHeight, chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
   })()`);
   assert.deepEqual(result, {
     value: "2", samples: 4, chartLabel: "Trend issues trend: 0, 1, 3, 2",
+    chartHeight: "42px",
     described: true, focusedVisible: true, blurredHidden: true,
   });
 });
