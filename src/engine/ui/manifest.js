@@ -145,6 +145,7 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
+  const dialogs = new Map();
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -181,7 +182,7 @@ export function validate(input, picks) {
   }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
-    const inspector = point === "inspector.sections" || session;
+    const inspector = point === "inspector.sections" || point === "dialog.views" || session;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
     nodes++;
@@ -257,9 +258,25 @@ export function validate(input, picks) {
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
-  for (const [index, { id, point, widget, item, layer, action }] of manifest.contributes.entries()) {
+  for (const [index, { id, point, widget, item, layer, action, dialog, view }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views" || point === "interactions") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "dialog.views") {
+      view.rows.forEach((row, i) => {
+        const at = `${path}.view.rows[${i}]`;
+        check(!row.relation || view.target === "pull", `${at}.relation: requires a pull request view`);
+        node(row, point, at);
+      });
+      subscriptions += view.rows.length;
+      continue;
+    }
+    if (dialog) {
+      const key = `${dialog.target}.${dialog.control}`;
+      check(!dialogs.has(key), `${path}.dialog: duplicate dialog control ${key}`);
+      dialogs.set(key, dialog);
+      nodes++;
+      continue;
+    }
     if (point === "actions") {
       for (const key of ["when", "enablement"]) {
         const test = action[key];
@@ -278,5 +295,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, interactions };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions };
 }

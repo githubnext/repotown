@@ -281,15 +281,55 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       v.editIssue("other");
       const unrelated = timeline.textContent;
       v.newIssue();
-      const filingUnchanged = timeline.hidden && !body.getClientRects().length && action.parentElement.hidden && !save.hidden;
-      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filingUnchanged };
+      const filing = timeline.hidden && body.getClientRects().length > 0 && !body.value && action.parentElement.hidden && !save.hidden;
+      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filing };
     } finally { v.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result, { prefilled: "Original description", inline: true, empty: "No activity recorded yet.",
     fits: true, dismissed: true, selected: true, closed: true, reopened: true, saved: "## Steps\n\n- Check the gears",
     description: "Issue Repair the clock: closed as not planned",
     activity: ["You closed this issue as not planned (description)"],
-    unrelated: "No activity recorded yet.", filingUnchanged: true });
+    unrelated: "No activity recorded yet.", filing: true });
+});
+
+cityTest("new issue descriptions reach GitHub links, the saved plot and the inspector as text", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "example/town", issues: [{ id: "i", title: "Clock", number: 1 }] });
+    v.newIssue("i");
+    const form = v.el.querySelector(".ccity-is"), body = form.querySelector(".ccity-is-body");
+    body.value = "**Steps**\\n<b>Check & repair</b>";
+    body.dispatchEvent(new Event("input"));
+    const link = new URL(form.querySelector(".ccity-is-gh").href).searchParams.get("body");
+    form.querySelector(".ccity-is-file").click();
+    const issue = v.model.entities.find(e => e.kind === "issue" && e.id !== "i");
+    v.el.querySelector('.ccity-sr [data-id="' + issue.id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+    const section = v.el.querySelector(".ccity-details[open] section");
+    return { link, saved: issue.body, description: section.querySelector("p").textContent, safe: !section.querySelector("b") };
+  })()`);
+  const body = "**Steps**\n<b>Check & repair</b>";
+  assert.deepEqual(result, { link: `${body}\n\nRelated to #1`, saved: body, description: body, safe: true });
+});
+
+cityTest("live issue creation sends the description only after confirmation", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [];
+    const live = { mode: "write", repo: "example/town", data: { issues: [{ id: "issue-1", number: 1 }] },
+      on() { return () => {}; }, start() {}, stop() {}, confirm() { this.confirmed = true; },
+      async act(action) { sent.push(action); return { id: "issue-2" }; } };
+    const v = RepoTown.view(box, null, { live, renderer: "none" });
+    try {
+      v.newIssue("issue-1");
+      const reference = box.querySelector(".ccity-is-body").value;
+      box.querySelector(".ccity-is-name").value = "Clock";
+      box.querySelector(".ccity-is-body").value = "## Steps\\nCheck the gears";
+      box.querySelector(".ccity-is-file").click(); await frames2();
+      const before = sent.length;
+      box.querySelector(".ccity-real-yes").click(); await frames2();
+      return { before, reference, sent };
+    } finally { v.destroy(); box.remove(); }
+  })()`), { before: 0, reference: "About #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: [], assignee: "" }] });
 });
 
 cityTest("Close as not planned confirms the reason and sends one live edit", async ({ evaluate }) => {

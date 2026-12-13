@@ -245,11 +245,10 @@ function view(container, input, options = {}) {
   }
   function submitLive(kind, id, issue) {
     const before = id && model.byId.get(id);
-    const { about, ...fields } = issue;
-    const target = about && model.byId.get(about);
+    const { about: _about, ...fields } = issue;
     if (kind === "edit" && !Object.keys(fields).length) return Promise.resolve({ id, changed: [] });
     const action = kind === "file"
-      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
+      ? { type: "issue.create", ...fields }
       : { type: "issue.edit", id, ...fields };
     const what = kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",`
       : issue.state === "closed" ? `close ${before?.ref || id} as ${issue.closeReason}` : `edit ${before?.ref || id}`;
@@ -1266,6 +1265,7 @@ function view(container, input, options = {}) {
       if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
+      if (e.body) facts.itemBody = e.body;
       if (!closingPRs) {
         closingPRs = new Map();
         for (const pull of model.entities) if (pull.kind === "pull" && pull.closes) {
@@ -2265,7 +2265,7 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     defaultBranch: () => model.branch, browse: live?.browse,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];

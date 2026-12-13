@@ -10,6 +10,26 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("detail views accept bound display rows but not commands or unknown facts", () => {
+  const check = row => validate(manifest({ id: "notes", point: "dialog.views", view: { target: "release", rows: [row] } }), new Set());
+  check({ type: "section", value: { field: "itemNotes" } });
+  assert.throws(() => check({ type: "button", command: "session.create" }), TypeError);
+  assert.throws(() => check({ type: "field", value: "unlabelled" }), TypeError);
+  assert.throws(() => check({ type: "section", value: { template: "{unknown}" } }), /unknown field/);
+});
+
+test("dialog contributions validate controls by point and scope duplicates to their target", () => {
+  const entry = { id: "owner", point: "dialog.users", dialog: { target: "issue", control: "assignee", order: 10 } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(entry, { ...entry, id: "other", dialog: { ...entry.dialog, target: "pull" } });
+  for (const dialog of [
+    { ...entry.dialog, target: "workflow" }, { ...entry.dialog, control: "labels" },
+    { ...entry.dialog, order: "first" }, { ...entry.dialog, command: "submit" },
+  ]) assert.throws(() => check({ ...entry, dialog }), TypeError);
+  assert.throws(() => check(entry, { ...entry, id: "second" }), /duplicate dialog control/);
+  assert.throws(() => check({ ...widget(), dialog: entry.dialog }), TypeError);
+});
+
 test("item interactions only accept distinct, built-in click behaviors", () => {
   const rule = { id: "map", point: "interactions", interaction: { itemClick: "centerThenOpen" } };
   const check = (...entries) => validate(manifest(...entries), new Set());
@@ -19,6 +39,9 @@ test("item interactions only accept distinct, built-in click behaviors", () => {
     assert.throws(() => check({ ...rule, interaction }), TypeError);
   }
   assert.throws(() => check({ ...widget(), interaction: rule.interaction }), TypeError);
+  const dialog = { target: "issue", control: "title", order: 10 };
+  assert.throws(() => check({ ...rule, dialog }), TypeError);
+  assert.throws(() => check({ ...rule, point: "dialog.fields", dialog }), TypeError);
 });
 
 test("source browsers are inspector-only and cannot supply a reader or bind private source data", () => {
@@ -103,6 +126,10 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
 
 test("inspector relations require the corresponding direct host field", () => {
   const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const view = (target, row) => validate(manifest({ id: "links", point: "dialog.views", view: { target, rows: [row] } }), new Set());
+  view("pull", field);
+  assert.throws(() => view("issue", field), /requires a pull request view/);
+  assert.throws(() => view("pull", { ...field, relation: "feature" }), /requires a direct itemFeature field/);
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
   check(field);
   check({ ...field, relation: "feature", value: { field: "itemFeature" } });

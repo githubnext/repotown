@@ -4,7 +4,10 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { textBox } from "./dictation/control.js";
+import { dialogFields, dialogLayout } from "./ui/dialog.js";
+import { createLabels } from "./ui/labels.js";
+import { createTimeline } from "./ui/timeline.js";
+import { createUserPicker } from "./ui/users.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
 const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copilot", "Copilot"]];
@@ -27,23 +30,16 @@ function createIssueForm(env) {
   let initial = draft;
   let lot = null, returnFocus = null, error = "", editing = null, busy = false, opening = 0;
   let loading = false, loadError = "", originalBody = "";
-  let posting = false, timeline = [];
+  let posting = false;
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
   const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
-  const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(MAX_TITLE), required: "", autocomplete: "off", placeholder: "What needs doing?" });
-  const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(MAX_BODY), placeholder: "Add a description (Markdown supported)" });
-  const bodyField = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: body.id }, "Description"), textBox(body));
-  const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
-  const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
-  const activity = h("section", { class: "ccity-is-timeline", "aria-label": "Timeline", hidden: true });
-  const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(MAX_BODY), placeholder: "Write a comment (Markdown supported)" });
-  const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
-  const feedback = h("span", { role: "status" });
-  const composer = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: comment.id }, "Add a comment"), textBox(comment),
-    h("div", { class: "ccity-is-comment-actions" }, feedback, post));
+  const { fields, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
+  const timeline = createTimeline(h);
+  const labels = createLabels(h, selected => { draft.labels = selected; render(); });
+  const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
   const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
@@ -56,12 +52,9 @@ function createIssueForm(env) {
   const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
-  const form = h("form", { class: "ccity-is-form", novalidate: "" },
-    h("label", { for: title.id }, "Title"), textBox(title),
-    bodyField, activity, composer,
-    h("h3", {}, "Labels"), stickers,
-    h("h3", {}, "Assignee"), people,
-    status, h("div", { class: "ccity-is-actions" }, github, cancel, split, submit));
+  const form = h("form", { class: "ccity-is-form", novalidate: "" });
+  const dialog = dialogLayout(h, form, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
+    status, { github, cancel, state: split, submit });
   const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
 
   let closeReason = CLOSE_REASONS[0];
@@ -100,15 +93,6 @@ function createIssueForm(env) {
     hideReasons(); renderState(world.model.byId.get(editing)); changeState.focus();
   }));
 
-  function renderTimeline(entries) {
-    timeline = entries || [];
-    activity.replaceChildren(entries?.length
-      ? h("ol", { role: "list" }, ...entries.map(entry =>
-        h("li", {}, h("span", {}, entry.text), ...(entry.time ? [h("small", {}, entry.time)] : []),
-          ...(entry.body ? [h("p", {}, entry.body)] : []))))
-      : h("p", { class: "ccity-wf-hint" }, loading ? "Loading activity\u2026" : loadError ? "Activity unavailable." : "No activity recorded yet."));
-  }
-
   function renderComment() {
     comment.readOnly = busy || loading || posting;
     post.disabled = comment.readOnly || !comment.value.trim();
@@ -134,20 +118,14 @@ function createIssueForm(env) {
     if (result) {
       comment.value = "";
       // Live snapshots omit the timeline. Show the confirmed comment without reloading the description draft.
-      if (env.submit) renderTimeline([...timeline, { text: "You commented", body: message }].slice(-MAX_TIMELINE));
+      if (env.submit) timeline.append({ text: "You commented", body: message }, MAX_TIMELINE);
       feedback.classList.remove("ccity-is-error");
       feedback.textContent = "Comment posted.";
     }
     posting = false; render(); comment.focus();
   });
 
-  const chip = (text, pressed, color, onClick) => {
-    const b = h("button", { type: "button", class: "ccity-is-chip", "aria-pressed": String(pressed) },
-      ...(color ? [h("span", { class: "ccity-is-dot", style: `background:${color}`, "aria-hidden": "true" })] : []), text);
-    b.addEventListener("click", () => { onClick(); render(b.textContent); });
-    return b;
-  };
-  function render(focusText) {
+  function render() {
     const model = world.model, target = draft.about ? model.byId.get(draft.about) : null, issue = editing && model.byId.get(editing);
     const where = lot ? "on the lot you picked" : "in the issues district";
     const named = e => `${e.label}${e.ref ? ` (${e.ref})` : ""}`;
@@ -157,27 +135,23 @@ function createIssueForm(env) {
       : target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     renderState(issue);
-    const colors = new Map(offered().map(l => [l.name, l.color]));
-    const labels = [...new Set([...colors.keys(), ...draft.labels])];
-    stickers.replaceChildren(...labels.map(l => chip(l, draft.labels.includes(l), colors.get(l) || "", () => {
-      draft.labels = draft.labels.includes(l) ? draft.labels.filter(x => x !== l) : [...draft.labels, l];
-    })));
-    const who = choices.some(([id]) => id === draft.assignee) ? choices : [...choices, [draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee]];
-    people.replaceChildren(...who.map(([id, text]) => chip(text, draft.assignee === id, "", () => { draft.assignee = id; })));
+    labels.render(offered(), draft.labels);
+    assignee.render(choices, draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee);
     status.textContent = busy ? "Saving on GitHub\u2026" : error || (loading ? "Loading issue from GitHub\u2026" : loadError);
     status.classList.toggle("ccity-is-pending", busy || loading);
     submit.disabled = busy || loading || posting;
     renderComment();
     body.readOnly = loading || !!loadError;
-    const url = env.links === false || issue ? "" : newIssueUrl(model, { ...draft, title: title.value.trim() });
+    const url = env.links === false || issue ? "" : newIssueUrl(model, {
+      ...draft, title: title.value.trim(), body: body.value, about: env.submit ? "" : draft.about,
+    });
     github.hidden = !url;
     if (url) github.href = url;
     else github.removeAttribute("href");
-    if (focusText) [...el.querySelectorAll(".ccity-is-chip")].find(b => b.textContent === focusText && b.isConnected)?.focus({ preventScroll: true });
   }
 
   title.addEventListener("input", () => { error = ""; render(); });
-  body.addEventListener("input", () => { if (error) { error = ""; render(); } });
+  body.addEventListener("input", () => { if (!editing || error) { error = ""; render(); } });
   close.addEventListener("click", () => api.close());
   cancel.addEventListener("click", () => api.close());
   const reason = err => {
@@ -203,7 +177,8 @@ function createIssueForm(env) {
     const issue = { title: title.value, labels: draft.labels, assignee: draft.assignee, about: draft.about };
     const changes = Object.fromEntries(Object.entries(issue)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
-    if (editing && !body.readOnly && body.value !== originalBody) changes.body = body.value;
+    if (!editing) issue.body = body.value;
+    else if (!body.readOnly && body.value !== originalBody) changes.body = body.value;
     if (transition) {
       changes.state = toggle.hidden ? "open" : "closed";
       if (changes.state === "closed") changes.closeReason = closeReason;
@@ -235,7 +210,7 @@ function createIssueForm(env) {
   }
 
   const api = {
-    el,
+    el, dialog,
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
     get editing() { return el.hidden ? null : editing; },
@@ -264,7 +239,7 @@ function createIssueForm(env) {
       if (editing && world.model.byId.get(editing)?.kind !== "issue") { api.close(false); return; }
       if (draft.about && !world.model.byId.has(draft.about)) draft.about = "";
       render();
-      if (editing && !env.submit) renderTimeline(world.model.byId.get(editing).timeline);
+      if (editing && !env.submit) timeline.render(world.model.byId.get(editing).timeline);
     },
   };
   function show(next, at, target) {
@@ -274,11 +249,13 @@ function createIssueForm(env) {
     busy = false; loading = !!(id && env.loadIssue); error = ""; loadError = "";
     title.value = draft.title;
     body.value = id && !loading ? target.body : "";
+    // In live mode the reference is part of the submitted body and counts toward its limit.
+    if (!id && env.submit && draft.about) body.value = `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}`;
     originalBody = body.value;
     closeReason = CLOSE_REASONS[0]; hideReasons();
     posting = false; comment.value = ""; feedback.textContent = "";
-    composer.hidden = activity.hidden = bodyField.hidden = !id;
-    if (id) renderTimeline(loading ? [] : target.timeline);
+    composer.hidden = timeline.el.hidden = !id;
+    if (id) timeline.render(loading ? [] : target.timeline, { loading });
     el.hidden = false;
     el.scrollTop = 0;
     render(); env.onOpen?.(target);
@@ -288,11 +265,11 @@ function createIssueForm(env) {
       if (request !== opening) return;
       loading = false;
       body.value = issue.body; originalBody = body.value;
-      renderTimeline(issue.timeline); render();
+      timeline.render(issue.timeline); render();
     }, err => {
       if (request !== opening) return;
       loading = false; loadError = `Could not load description and activity: ${reason(err)}`;
-      renderTimeline([]); render();
+      timeline.render([], { error: loadError }); render();
     });
     return true;
   }
