@@ -3,6 +3,24 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "pulls", "point": "picker.views", "view": {
+      "heading": "Open pull requests", "filter": { "kind": "pull", "state": ["open", "draft"] }
+    }},
+    { "id": "blocked", "point": "picker.views", "view": {
+      "heading": "Blocked pull requests", "filter": { "kind": "pull", "blocked": true }
+    }},
+    { "id": "checksFailing", "point": "picker.views", "view": {
+      "heading": "Pull requests with failing checks", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": "failure" }
+    }},
+    { "id": "changesRequested", "point": "picker.views", "view": {
+      "heading": "Pull requests with changes requested", "filter": { "kind": "pull", "state": ["open", "draft"], "review": "changes" }
+    }},
+    { "id": "conflicts", "point": "picker.views", "view": {
+      "heading": "Pull requests with merge conflicts", "filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }
+    }},
+    { "id": "closedIssues", "point": "picker.views", "view": {
+      "heading": "Closed issues", "filter": { "kind": "issue", "state": "closed" }
+    }},
     { "id": "drafts", "point": "picker.views", "view": {
       "heading": "Draft pull requests", "filter": { "kind": "pull", "state": "draft" }
     }},
@@ -59,9 +77,9 @@
     { "id": "counter.issues", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
     }},
-    { "id": "pulls", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "git-pull-request", "tone": "open", "value": { "field": "pulls" },
-      "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }, "command": "pick.pulls"
+    { "id": "counter.pulls", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-pull-request", "tone": "open", "picker": "pulls",
+      "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }
     }},
     { "id": "counter.merged", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
@@ -69,9 +87,9 @@
     { "id": "counter.features", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
-    { "id": "blocked", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "circle-slash", "tone": "warn", "value": { "field": "blocked" }, "visible": { "field": "blocked" },
-      "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge", "command": "pick.blocked"
+    { "id": "counter.blocked", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "circle-slash", "tone": "warn", "picker": "blocked", "visible": { "field": "blocked" },
+      "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge"
     }},
     { "id": "counter.running", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "label": "builds running"

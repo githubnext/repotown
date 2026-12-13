@@ -239,7 +239,7 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 32) throw new RangeError("UI exceeds 32 picker views");
+        if (views > 38) throw new RangeError("UI exceeds 38 picker views");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {

@@ -1119,17 +1119,10 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
-    // Operational searches without a chip, for Clover's /clover skill.
-    checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
     checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
-    changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
-    conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });

@@ -1655,6 +1655,9 @@ check or review, or omit the field to match any value. PRs also accept
 All supplied terms must match. For example,
 `"filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }`
 includes draft conflicts even though drafts aren't counted as blocked.
+Reuse `pulls`, `checksFailing`, `changesRequested` and `conflicts` for searches
+that include both open and draft PRs. `blocked` uses the stack's blocked flag
+and excludes drafts. `closedIssues` lists only closed issues.
 Invalid filters reject
 installation or reload; a valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
@@ -1840,7 +1843,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 32 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 38 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates

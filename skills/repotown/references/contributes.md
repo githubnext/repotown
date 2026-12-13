@@ -108,8 +108,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
    Inspect `hud.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The 32 picker slots per viewer
-   include built-in views. In source, use `src/engine/ui/`.
+   that consume shared limits or reserve IDs. The bundled HUD uses 22 of 38
+   picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.
 2. **If rejected**, check the startup console or `viewer.ui.diagnostics`

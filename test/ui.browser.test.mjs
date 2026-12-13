@@ -3,6 +3,7 @@ import { cityTest } from "./city-browser.mjs";
 
 cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {
   const expected = {
+    pulls: ["pr"], blocked: ["pr"], closedIssues: ["closed"],
     issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
     deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
     queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
@@ -26,7 +27,56 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     const count = key => v.el.querySelector('[data-pick="' + key + '"] b').textContent;
     return [rows, v.ui.searchHeadings.length, count("queues"), count("agents")];
   })()`);
-  assert.deepEqual(result, [expected, 14, "2", "1/2"]);
+  assert.deepEqual(result, [expected, Object.keys(expected).length, "2", "1/2"]);
+});
+
+cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
+    const failed = { checks: "failure", review: "changes" };
+    v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "done", state: "closed" }],
+      features: [{ id: "stack" }], pulls: [
+        { id: "base", feature: "stack", review: "approved" },
+        { id: "top", feature: "stack", ...failed },
+        { id: "draft", feature: "stack", state: "draft", ...failed },
+        { id: "merged", state: "merged", ...failed }, { id: "closed", state: "closed", ...failed }
+      ] });
+    await v.ui.ready;
+    const out = {};
+    for (const heading of ["Open pull requests", "Blocked pull requests", "Pull requests with failing checks",
+      "Pull requests with changes requested", "Pull requests with merge conflicts", "Closed issues"]) {
+      el.querySelector(".clover-toggle").click();
+      input.value = "/clover " + heading;
+      input.dispatchEvent(new Event("input"));
+      el.querySelector(".clover-suggestions button").click();
+      input.form.requestSubmit();
+      await frames2();
+      out[v.pickingVital()] = [...el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+      v.closeVital();
+    }
+    return [out, ...["pulls", "blocked"].map(key => el.querySelector('[data-pick="' + key + '"]').textContent.trim())];
+  })()`);
+  assert.deepEqual(result, [{
+    pulls: ["base", "top", "draft"], blocked: ["top"], checksFailing: ["top", "draft"],
+    changesRequested: ["top", "draft"], conflicts: ["top", "draft"], closedIssues: ["done"],
+  }, "3PRs (1 draft)", "1blocked PRs"]);
+});
+
+cityTest("the bundled HUD leaves sixteen saved search slots across extensions", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const ui = town.viewer.ui;
+    const manifest = (id, n) => ({ version: 1, id, contributes: Array.from({ length: n }, (_, i) => ({
+      point: "picker.views", id: id + i, view: { heading: id + i, filter: { kind: "issue" } }
+    })) });
+    const a = ui.install(manifest("first", 8)), b = ui.install(manifest("second", 8));
+    try {
+      b.reload(manifest("second", 9));
+      throw new Error("accepted too many views");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
+    } finally { a.dispose(); b.dispose(); }
+  })()`), ["UI exceeds 38 picker views", 8]);
 });
 
 cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
