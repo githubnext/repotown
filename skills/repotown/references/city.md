@@ -61,7 +61,7 @@ Both pages offer **Capture City trace** even when no city could mount; in
 that case the trace has `state: null` and a startup error under `errors.items`.
 With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
-state, recent events, errors and entities (up to 12 per list) with the
+state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
 ### Repository islands
@@ -564,6 +564,9 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   dependencies: [{ id, name, version, latest, ecosystem, upstream, upstreamOwnerId, // see "Dependency boats"
                    severity: "low" | "moderate" | "high" | "critical", number, repo, url, // Dependabot alert
                    state: "healthy" | "outdated" | "alert" }], // optional, derived when left out
+  codeScanning: [{ id, title, rule, tool, path, line, message, // see "Code scanning hazard plots"
+                   severity: "note" | "warning" | "error" | "low" | "medium" | "high" | "critical",
+                   state: "open" | "fixed" | "dismissed", number, repo, url }], // state defaults to "open"
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
@@ -693,7 +696,9 @@ or closed), and its health is the mean health of its merged floors.
 lit windows; below 75 the walls tint toward the failure colour and below 50
 they crack. Each building that reports a health, a feature (its mean) or a
 standalone pull request (its own), also carries a HUD progress bar above its
-sign that fills with its health: green from 75, orange from 50 and red below.
+sign that fills with its health: by default green from 75, orange from 50
+and red below. Customize or hide it with
+[`city.bars`](contributes.md#query-city-bars).
 Every floor producer, each agent engine and each avatar, draws
 the health of the floors it builds from its own seeded normal distribution
 (`RepoTown.quality`, `{ mean, spread }` per producer; Mona is the most
@@ -732,6 +737,29 @@ clears its alert and stops the leak. When the installed version changes or
 the dependency becomes healthy, the boat sails out, turns and returns to
 its berth. With reduced motion it stays docked. `summarize` counts `dependencies`,
 `outdated` and `alerts`, and the toolbar shows their chips when they are not 0.
+
+#### Code scanning hazard plots
+
+Each code scanning alert is a hazard plot in the Issues district, next to
+issues but drawn as a danger zone. An `open` alert has a red pad, a shield
+with an exclamation mark, striped barriers and flashing beacons. The beacons
+are taller for `critical`, `high` and `error` alerts. A `fixed` alert shows a
+shield check, and a `dismissed` alert shows a shield cross. Its map signs
+use the `shield`, `shield-check` and `shield-x` Octicons. `title` falls back
+to `rule`, and `tool` defaults to `CodeQL`.
+
+A `number` links to `security/code-scanning/<number>`, and
+`code scanning 7` or that URL [resolves](#github-references) to the plot.
+Clicking a plot opens its read-only details, never the issue editor. With a
+coding agent it drafts a fix task with the rule, severity, location and
+message. Code scanning has no `on: issues` trigger. `summarize` counts
+`scans` and `openScans`.
+
+The bundled `repotown.codescanning` extension provides the toolbar counter,
+legend row, **Code scanning alerts** pickers, navigation group, details rows
+and session context. Signed-in `gh` towns read open alerts with
+`repos/<repo>/code-scanning/alerts`. Anonymous public towns skip that read
+because GitHub requires a token. Without access, the town shows no plots.
 
 #### Work queues
 
@@ -814,7 +842,8 @@ with where the item leads on GitHub. The toolbar links to the selected item on
 GitHub, or to the repository when nothing is selected, and `O` opens the
 selection in a new tab. **Ctrl-click** an item on Windows or Linux
 (**⌘-click** on macOS) to open its link in a new tab without changing the
-selection or camera. **Alt-click** to read its details directly, even when the
+selection or camera. **Alt-click** (or **Alt+Enter** on a Buildings button)
+to read its details directly, even when the
 item has an editor. The ID shares the dialog title's baseline and opens
 GitHub; the adjacent copy icon copies the link, or the ID when there is no link.
 Issue and pull request details show the state and description above the
@@ -1438,8 +1467,9 @@ call `attach(world)` and then `active(true)`.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
     `rect.width / canvas.clientWidth` for client coordinates.
-  - `healthBars()`: the building health bars drawn in the last frame, as
-    `{ id, health, x, y, width }` in the same pixels as `locate`.
+  - `healthBars()`: the bars drawn in the last frame, as
+    `{ id, health, x, y, width }` in the same pixels as `locate`. For custom
+    queries, `health` is the fill percentage, not the item's actual health.
   - `camera()`, `stats()`, `snapshot()`, `cancel()`, `resume()`, `destroy()`.
   - `editWorkflow(ref)` (an agent factory), `editActions(ref)` (an Actions
     run, see [Actions crafting table](#actions-crafting-table)), `editQueue(ref)`
@@ -1473,6 +1503,9 @@ call `attach(world)` and then `active(true)`.
     `guide(id)` performs one (opens a search, selects and centres an item,
     visits an island or toggles the repository map) and returns it, or `null`
     for an id that is not currently listed.
+  - `inspect(ref)` opens details by ID or reference without changing selection,
+    entering an editor or following a link. It returns `false` for an unknown
+    target. `closeInspector()` dismisses details.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
@@ -1624,7 +1657,8 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
 `session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
-[`minimap.attention`](contributes.md#prioritize-attention), [`interactions`](contributes.md#item-clicks) (item clicks),
+[`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
+[`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
 (`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`
@@ -1720,7 +1754,7 @@ Installation or reload rejects contradictory terms such as `"ready": true`
 with `"checks": "failure"`. At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
-for PRs, or `"secondary": "severity"` for dependencies, to show that value
+for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
 beside each result. Missing values fall back to state. Omit `secondary` to
 keep the default (state, or the number waiting for queues).
 Picker ids also allow uppercase letters after the first character.
@@ -1969,7 +2003,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 41 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 16 actions, 44 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -2146,16 +2180,19 @@ code.
 - `RepoTown.diagnostics({ within })` returns
   `{ version, cities, queries }`. Each city summary has `id`, `repo`,
   `game`, `seed`, `replica`, `live`, `time`, `frame`, `version`, `active`,
-  `selected`, `editing`, `entities`, `npcs`, `errors` (NPCs whose
+  `selected`, `editing`, `picker`, `inspected`, `filingIssue`, `editingIssue`,
+  `navigationStep`, `entities`, `npcs`, `errors` (NPCs whose
   script threw), `vitals` and `camera`. `within` limits the results to viewers
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset }`:
+  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset, after }`:
 
   | `what` | Result |
   |---|---|
   | `state` | The city summary. |
+  | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
+  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
@@ -2167,7 +2204,8 @@ code.
   | `economy` | The AI Credits ledger, when the game has one. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
-  maximum 500); lists report `total` and `more`.
+  maximum 500); lists report `total` and `more`. Use `offset` to skip matches
+  in any paged query.
 
   For `ui` only, `customOnly: true` excludes built-in extensions, their
   contributions and runtime errors, and pickers without a custom owner.
@@ -2227,6 +2265,45 @@ node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pul
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
+
+#### Paired playtests
+
+Connect both agents to **the same tab** in an isolated, synthetic local
+preview (`?config=%7B%7D`). Separate tabs and fresh CLI invocations run
+independent simulations. The player can use the Buildings group or the
+standalone page's viewer. For example, on the station clock fixture:
+
+```js
+RepoTown.query("town", { what: "actions", match: "pull" });
+town.viewer.guide("entity:fix"); // Select and centre the pull.
+town.viewer.inspect("#2");      // Inspect, then use Close or closeInspector().
+```
+
+The observer uses only `repotown_city_query` or `RepoTown.query`:
+
+```js
+const before = RepoTown.query("town", "navigation");
+// After the player acts:
+const changes = RepoTown.query("town", {
+  what: "navigation", after: before.navigationStep, limit: 100
+});
+```
+
+`inspected` can differ from `selected` when following a related issue.
+`controls` lists buttons in the inspector, issue form, picker or open map,
+in that order of precedence. Picker choices separate `label` and `status`
+and include the search field when visible, never its value. `controlCount`
+counts controls before `offset` and `limit`, which page controls and steps
+independently. `after` filters only steps. `minimap` gives the same snapshot
+as `ui` without loading the contribution lists. Watch for `openMap`,
+`mapLayer` and `closeMap` steps, whose IDs name the layer.
+
+Steps include `seq`, simulation time `t`, `frame`, `type` and target `id`.
+Use `changes.navigationStep` for the next poll. If `oldest` exceeds the
+previous cursor by more than one, some steps have expired. Reset the cursor
+after reload or remount. This history is local to the viewer, not shared
+through a room. Use `events` for simulation activity and `errors` for script
+failures. The observer never needs to read form values or click controls.
 
 #### Time travel
 

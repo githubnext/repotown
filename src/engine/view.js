@@ -23,7 +23,7 @@ import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createMinimap } from "./minimap.js";
+import { createCityDatabase, createMinimap } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -94,6 +94,13 @@ function view(container, input, options = {}) {
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
+  // Keep viewer-local navigation separate from high-volume simulation events and room traffic.
+  const history = [];
+  let navigationStep = 0, inspected = null;
+  function navigate(type, id) {
+    history.push({ seq: ++navigationStep, frame: world.frame, t: Math.round(world.time * 1000) / 1000, type, id });
+    if (history.length > 100) history.shift();
+  }
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
@@ -133,9 +140,9 @@ function view(container, input, options = {}) {
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
-    onOpen: () => { sound?.ui("editor"); host.classList.add("ccity-crafting"); options.onEditor?.(true); },
+    onOpen: e => { navigate("editor", e.id); sound?.ui("editor"); host.classList.add("ccity-crafting"); options.onEditor?.(true); },
     onDispatch: ok => sound?.ui("dispatch", { ok }),
-    onClose: () => { host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
+    onClose: () => { navigate("closeEditor", null); host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
   };
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
@@ -194,7 +201,7 @@ function view(container, input, options = {}) {
       sync();
       return true;
     },
-    onOpen: () => sound?.ui("editor"),
+    onOpen: () => { navigate("issue", permit.editing); sound?.ui("editor"); },
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
@@ -205,7 +212,7 @@ function view(container, input, options = {}) {
       announceText(`Saved ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
       if (issue) options.onIssueEdit?.(issue, changed);
     },
-    onClose: () => schedule(),
+    onClose: id => { navigate("closeIssue", id); schedule(); },
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
@@ -271,7 +278,7 @@ function view(container, input, options = {}) {
   const buildMenu = h("div", { class: "ccity-build", role: "menu", "aria-label": "Build on this empty lot", hidden: true }, buildHead);
   // Clicking a vital sign (open issues, PRs, ...) opens a picker of those buildings; choosing one centres the view on it.
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
-  const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
+  const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" });
@@ -297,14 +304,19 @@ function view(container, input, options = {}) {
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
+  const cityData = {
+    model: () => model, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
+    people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
+  };
+  const database = createCityDatabase(cityData);
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
+    ...cityData, database,
     lotStyle: district => lotStyles.get(district),
-    theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    theme: () => theme || readTheme(), plan: () => plan,
     picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
-    people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
-    selected: () => selected, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
+    selected: () => selected,
     district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
     center(x, z, animate) {
       hideTooltip();
@@ -356,9 +368,14 @@ function view(container, input, options = {}) {
       positionPick();
     }
   }
+  let lastMap = minimapState(minimap);
   function refreshMinimap() {
+    const next = minimapState(minimap);
+    if (next.minimapOpen !== lastMap.minimapOpen) navigate(next.minimapOpen ? "openMap" : "closeMap", next.minimapLayer);
+    if (next.minimapLayer !== lastMap.minimapLayer) navigate("mapLayer", next.minimapLayer);
+    lastMap = next;
     refreshQueryList();
-    hud.update(minimapState(minimap));
+    hud.update(next);
     if (minimap && toggleMap.pressed !== minimap.open) {
       toggleMap.pressed = minimap.open;
       hud.command("minimap.toggle", toggleMap);
@@ -435,7 +452,7 @@ function view(container, input, options = {}) {
   // The tone (a theme colour's name) a building's state is drawn in.
   const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return SIGNS[signOf(e)][1];
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan") return SIGNS[signOf(e)][1];
     if (s === "closed") return "fail";
     if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
     if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
@@ -963,6 +980,17 @@ function view(container, input, options = {}) {
       }
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
+    const values = hud.cityBars(model);
+    function drawBar(id, top, radius, alpha) {
+      const { percent, tone } = values.get(id);
+      const w = clamp(camera.k * 0.8, 22, 40), hh = 5;
+      const x = top.x - w / 2, y = top.y - radius - 4 - hh;
+      ctx.save(); ctx.globalAlpha = alpha * 0.88; ctx.fillStyle = bg; roundRect(ctx, x - 1.5, y - 1.5, w + 3, hh + 3, 3.5); ctx.fill();
+      ctx.globalAlpha = alpha; ctx.strokeStyle = hex(T.muted); ctx.lineWidth = 1; ctx.stroke();
+      if (percent > 0) { ctx.fillStyle = hex(T[tone]); roundRect(ctx, x, y, Math.max(hh, w * percent / 100), hh, hh / 2); ctx.fill(); }
+      ctx.restore();
+      bars.push({ id, health: percent, x: top.x, y: y + hh / 2, width: w });
+    }
     for (const { e, img, p, r, alpha } of boatMarkers) {
       ctx.save(); ctx.globalAlpha = alpha;
       portrait(ctx, img, p, hex(stateColor(e)), r);
@@ -974,27 +1002,18 @@ function view(container, input, options = {}) {
       ctx.restore();
     }
     for (const e of model.entities) {
-      if (e.kind === "hall") continue;
-      const lot = plan.lots.get(e.id);
-      if (failing(e) && e.state !== "failure") {
+      const lot = lotOf(e.id);
+      if (e.kind !== "hall" && failing(e) && e.state !== "failure") {
         // Failing checks on a PR add a "!" beside its sign, so colour is never the only cue (failed runs already show x-circle).
         const r = clamp(camera.k * 0.12, 6, 10), top = project(b, lot.x + signShift(e), signHeight(e), lot.z), x = top.x + signSize;
         ctx.beginPath(); ctx.arc(x, top.y - r * 0.6, r, 0, Math.PI * 2); ctx.fillStyle = hex(T.fail); ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = bg; ctx.stroke();
         ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = "#ffffff"; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
-      const health = healthOf(e), t0 = still ? -1000 : (born.get(e.id) ?? -1000);
-      const alpha = growthAlpha(t0);
-      if (health != null && alpha > 0) {
-        // Building health as a HUD progress bar above its sign, coloured like the walls: sound, worn, then shoddy.
-        const top = project(b, lot.x + signShift(e), signHeight(e), lot.z), w = clamp(camera.k * 0.8, 22, 40), hh = 5;
-        const x = top.x - w / 2, y = top.y - signSize - 4 - hh, fill = health >= 75 ? T.ok : health >= 50 ? T.warn : T.fail;
-        ctx.save(); ctx.globalAlpha = alpha * 0.88; ctx.fillStyle = bg; roundRect(ctx, x - 1.5, y - 1.5, w + 3, hh + 3, 3.5); ctx.fill();
-        ctx.globalAlpha = alpha; ctx.strokeStyle = hex(T.muted); ctx.lineWidth = 1; ctx.stroke();
-        if (health > 0) { ctx.fillStyle = hex(fill); roundRect(ctx, x, y, Math.max(hh, w * health / 100), hh, hh / 2); ctx.fill(); }
-        ctx.restore();
-        bars.push({ id: e.id, health, x: top.x, y: y + hh / 2, width: w });
-      }
+      if (!values.has(e.id)) continue;
+      const alpha = growthAlpha(still ? -1000 : (born.get(e.id) ?? -1000));
+      const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
+      if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius, alpha);
     }
     const glow = beaconState();
     if (glow) {
@@ -1027,7 +1046,9 @@ function view(container, input, options = {}) {
         if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
         portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
       }
-      if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34, fg); }
+      const hasBar = values.has(n.id);
+      if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0), 1);
+      if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
     if (overReleaseBoat(b, hoverPoint)) {
@@ -1038,10 +1059,10 @@ function view(container, input, options = {}) {
     for (const id of tagged) {
       const e = id && model.byId.get(id);
       if (!e || e.kind === "hall" || e.kind === "release") continue;
-      if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - 10, hex(T.accent)); } continue; }
+      if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent)); } continue; }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
-      tag(short(e.label, 34), top.x, top.y - radius - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      tag(short(e.label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
@@ -1136,6 +1157,7 @@ function view(container, input, options = {}) {
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
     if (e.kind === "deployment") s += ", stadium";
+    if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
   }
@@ -1212,7 +1234,14 @@ function view(container, input, options = {}) {
       if (!items.length) return [];
       heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
-        const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id }, describe(e));
+        const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
+          "aria-keyshortcuts": "Alt+Enter", "aria-description": "Alt+Enter for details" }, describe(e));
+        b.addEventListener("keydown", event => {
+          if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            showDetails(e);
+          }
+        });
         b.addEventListener("click", event => {
           if (modifiedClick(event, e)) return;
           if (event.detail && gl) clickItem(e);
@@ -1329,6 +1358,13 @@ function view(container, input, options = {}) {
       if (e.latest && e.latest !== e.version) facts.itemLatest = e.latest;
       if (e.severity) facts.itemSeverity = e.severity;
     }
+    if (e.kind === "scan") {
+      if (e.tool) facts.itemTool = e.tool;
+      if (e.rule) facts.itemRule = e.rule;
+      if (e.severity) facts.itemSeverity = e.severity;
+      if (e.path) facts.itemLocation = `${e.path}${e.line ? `:${e.line}` : ""}`;
+      if (e.message) facts.itemMessage = e.message;
+    }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
       if (!live) facts.itemJobs = e.workflow.jobs.map(j => j.id).join(", ");
@@ -1357,7 +1393,7 @@ function view(container, input, options = {}) {
     }
     return e.id;
   }
-  function itemTitle(id) {
+  function itemTitle(id, inspector = false) {
     const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
     let previous;
     function render(e, label = e.label) {
@@ -1366,10 +1402,12 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
-      if (!e) { heading.textContent = label; return; }
+      if (!e) { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
+      const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" ? "Edit issue: " : "";
+      heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
-      const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
+      const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
       copy.addEventListener("click", () => {
         const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
         if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
@@ -1453,8 +1491,8 @@ function view(container, input, options = {}) {
   function showDetails(e, origin = null) {
     hideTooltip();
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
-    const title = itemTitle(`${tooltip.id}-title`);
-    const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
+    const title = itemTitle(`${tooltip.id}-title`, true);
+    const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const work = e.kind === "pull" || e.kind === "issue";
     details.classList.toggle("ccity-work", work);
@@ -1462,7 +1500,7 @@ function view(container, input, options = {}) {
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
     const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
-    const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
+    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" }, "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
       return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
@@ -1515,11 +1553,15 @@ function view(container, input, options = {}) {
       },
     });
     if (!details.open) details.showModal();
+    inspected = e.id;
+    navigate("inspect", inspected);
     (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
     if (details.open) return;
+    navigate("closeInspector", inspected);
+    inspected = null;
     refreshDetails = null;
     inspectedPull = null;
     hud.inspect(null);
@@ -1544,7 +1586,7 @@ function view(container, input, options = {}) {
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint}-click for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? " or Alt+Enter" : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.
@@ -1645,6 +1687,7 @@ function view(container, input, options = {}) {
       if (!e) fail(`select: unknown id ${id}`);
       id = e.id;
     }
+    if (selected !== id) navigate("select", id);
     selected = id;
     browser.refresh();
     refreshLink();
@@ -1905,7 +1948,7 @@ function view(container, input, options = {}) {
     const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
+        pickIcon(e), h("span", { class: "ccity-pick-label" }, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
         if (!event.detail || !gl) { choosePick(e.id); return; }
@@ -1934,6 +1977,7 @@ function view(container, input, options = {}) {
     pickKey = key; pickAnchor = source;
     renderPick(switching);
     pickMenu.hidden = false;
+    if (switching) navigate("picker", key);
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     positionPick();
     (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
@@ -1957,6 +2001,7 @@ function view(container, input, options = {}) {
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
     const chipEl = pickAnchor ?? pickChip();
+    navigate("closePicker", pickKey);
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) {
@@ -2006,7 +2051,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }
@@ -2306,6 +2351,7 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
+    database, barsChanged: schedule,
     lotActionsChanged(actions) {
       lotActions = actions;
       if (!buildMenu.hidden) {
@@ -2373,7 +2419,7 @@ function view(container, input, options = {}) {
     }
     seedBirths(before);
     syncOwnerPhotos();
-    if (selected && !model.byId.has(selected)) selected = null;
+    if (selected && !model.byId.has(selected)) { selected = null; navigate("select", null); }
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
@@ -2467,6 +2513,15 @@ function view(container, input, options = {}) {
     guideActions,
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
+    /** Inspect without opening an editor or following an external link. */
+    inspect(ref) {
+      const item = resolveRef(model, ref);
+      if (!item) return false;
+      closePick(false);
+      showDetails(item);
+      return true;
+    },
+    closeInspector: () => details.close(),
     /** Closes the vital sign picker. */
     closeVital: () => closePick(false),
     /** The vital sign whose picker is open, or null. */
@@ -2534,10 +2589,34 @@ function view(container, input, options = {}) {
   if (options.select != null) select(options.select);
   if (options.focus != null) focus(options.focus);
   if (options.screen) fullscreen(true);
+  function interaction(offset, limit) {
+    const focus = doc.activeElement;
+    const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.control ?? el.dataset.id ??
+      el.dataset.layer ?? el.dataset.pick ?? null;
+    const describeControl = el => {
+      const row = el.querySelector(".ccity-pick-label");
+      const label = row?.textContent || el.getAttribute("aria-label") || el.labels?.[0]?.firstChild?.textContent ||
+        (el.matches("button,summary") ? el.textContent : null);
+      return { id: controlId(el), label, ...(row && { status: el.querySelector("small")?.textContent ?? null }) };
+    };
+    const focused = host.contains(focus) ? {
+      role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
+    } : null;
+    const panel = details.open ? details : permit?.isOpen ? permit.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
+    const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
+    const controls = buttons.slice(offset, offset + limit).map(b => ({
+      ...describeControl(b), enabled: !b.disabled,
+      reason: b.disabled ? b.title || b.getAttribute("aria-label") || null : null,
+    }));
+    return { focused, controls, controlCount: buttons.length, minimap: hud.minimapDiagnostics() };
+  }
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
+      filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
   let players = null;
   function syncPlayers() {

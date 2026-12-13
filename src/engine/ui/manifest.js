@@ -1,8 +1,9 @@
 import schema from "./extension.schema.json" with { type: "json" };
-import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.js";
+import { BRANCH_STATES, CHECKS, REVIEWS, SCAN_SEVERITIES, SEVERITIES, STATES } from "../catalog.js";
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
-import { defineLayer } from "../minimap.js";
+import { defineLayer, TABLES } from "../minimap.js";
+import { compile } from "../query.js";
 import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
@@ -100,15 +101,16 @@ function checkPickerFilter(filter, path) {
   }
   checkFilterState(filter, path);
   if (severity !== undefined) {
-    check(kind === "dependency", `${path}.severity: requires kind dependency`);
-    check([severity].flat().every(s => SEVERITIES.includes(s)), `${path}.severity: expected one of ${SEVERITIES.join(", ")}`);
+    check(kind === "dependency" || kind === "scan", `${path}.severity: requires kind dependency or scan`);
+    const allowed = kind === "scan" ? SCAN_SEVERITIES : SEVERITIES;
+    check([severity].flat().every(s => allowed.includes(s)), `${path}.severity: expected one of ${allowed.join(", ")}`);
   }
   for (const field of ["blocked", "conflict", "ready"]) {
     if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
   }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
-    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" ? "kind, state and severity" : "kind and state"}`);
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" || kind === "scan" ? "kind, state and severity" : "kind and state"}`);
     // Pulls without a review or checks use the empty string in the model.
     check([value].flat().every(v => v === "" || allowed.includes(v)), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
   }
@@ -153,6 +155,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
+  const bars = [];
   let attention;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -199,8 +202,8 @@ export function validate(input, picks) {
         if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
       }
       if (view.secondary) {
-        const kind = view.secondary === "severity" ? "dependency" : "pull";
-        check(view.filter.kind === kind, `${path}.view.secondary: ${view.secondary} requires kind ${kind}`);
+        const kinds = view.secondary === "severity" ? ["dependency", "scan"] : ["pull"];
+        check(kinds.includes(view.filter.kind), `${path}.view.secondary: ${view.secondary} requires kind ${kinds.join(" or ")}`);
       }
       views.set(id, view);
       pickerCommands.add(`pick.${id}`);
@@ -326,6 +329,23 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "city.bars") {
+      const { query, max = 100, bands } = view;
+      check(Number.isFinite(max) && max > 0, `${path}.view.max: expected a positive number`);
+      let compiled;
+      try { compiled = compile(query, { tables: TABLES }); }
+      catch (error) { throw new TypeError(`${path}.view.query: ${error.message}`); }
+      for (const { columns } of compiled.selects) {
+        check(columns.every(c => c === "id" || c === "value"), `${path}.view.query: select id or a field AS value`);
+      }
+      bands.forEach(({ min }, i) => {
+        check(Number.isInteger(min) && min <= 100 && (i ? min > bands[i - 1].min : min === 0),
+          `${path}.view.bands[${i}].min: expected increasing integers from 0 to 100 starting at 0`);
+      });
+      bars.push({ id, compiled, max, bands });
+      nodes += 1 + bands.length;
+      continue;
+    }
     if (point === "minimap.attention") {
       check(!attention, `${path}: duplicate attention rules`);
       attention = view.rules;
@@ -370,5 +390,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars };
 }

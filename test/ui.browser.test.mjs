@@ -399,7 +399,7 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 41 picker views", 8]);
+  })()`), ["UI exceeds 44 picker views", 8]);
 });
 
 cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
@@ -874,7 +874,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "notifications.filters"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -897,6 +897,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     update(9);
     type("Report 2");
     key("ArrowDown");
+    const filtered = RepoTown.query("town", "navigation");
+    out.filtered = [filtered.focused.id, filtered.controls.map(c => c.id), filtered.controlCount];
     update(8);
     out.shrunk = [filter.hidden, rows(), document.activeElement.dataset.id];
     key("ArrowUp");
@@ -909,7 +911,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     return out;
   })()`);
   assert.deepEqual(result, {
-    focused: true, shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
+    focused: true, filtered: ["issue2", ["picker.filter", "issue2"], 2],
+    shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
     grown: ["Report 8", ["issue8"]], switched: [true, "", "pr"],
   });
 });
@@ -1449,8 +1452,17 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
   assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
     menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
   [expected, "View list: Attention", "true", true, true]);
+  const opened = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.deepEqual(opened.controls.map(c => c.id), expected);
+  assert.equal(opened.focused.id, expected[0]);
+  assert.partialDeepStrictEqual(opened, { picker: "map:attention", minimap: { open: true, layer: "attention", listCount: 2 } });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
   assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
+  const map = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.equal(map.focused.id, "minimap.list");
+  assert.deepEqual(map.items.map(e => [e.type, e.id]), [
+    ["closePicker", "map:attention"], ["picker", "map:attention"], ["mapLayer", "attention"], ["openMap", "status"],
+  ]);
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;
     button.click();

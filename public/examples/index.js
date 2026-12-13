@@ -193,6 +193,19 @@ export default (() => {
         { id: "dep-jinja2", name: "jinja2", upstream: "pallets/jinja", upstreamOwnerId: 16748505, version: "3.1.2", latest: "3.1.5", severity: "critical", number: 8, ecosystem: "pip" },
         { id: "dep-numpy", name: "numpy", upstream: "numpy/numpy", upstreamOwnerId: 288276, version: "2.1.0", latest: "2.1.0", ecosystem: "pip" },
       ],
+      // Hazard plots in the Issues district: open, fixed and dismissed code scanning alerts.
+      codeScanning: [
+        { id: "scan-12", number: 12, rule: "js/sql-injection", title: "Database query built from user-controlled sources", severity: "critical",
+          path: "src/server/search.js", line: 42, message: "This query depends on a user-provided value." },
+        { id: "scan-9", number: 9, rule: "js/reflected-xss", title: "Reflected cross-site scripting", severity: "high",
+          path: "src/server/render.js", line: 118, message: "Cross-site scripting vulnerability due to a user-provided value." },
+        { id: "scan-7", number: 7, rule: "js/missing-rate-limiting", title: "Missing rate limiting", severity: "medium",
+          path: "src/server/routes.js", line: 27, message: "This route handler performs a file system access, but is not rate-limited." },
+        { id: "scan-4", number: 4, rule: "js/insecure-randomness", title: "Insecure randomness", severity: "low", state: "fixed",
+          path: "src/engine/sim.js", line: 61, message: "Math.random() is used in a security context." },
+        { id: "scan-2", number: 2, rule: "js/unused-local-variable", title: "Unused variable", severity: "note", state: "dismissed",
+          path: "test/util.js", line: 8, message: "Unused variable tmp." },
+      ],
       people: [
         { id: "mona", avatar: "mona", label: "Maintainer", visits: ["branch", ...hot] },
         { id: "ducky-1", avatar: "ducky", label: "Contributor", visits: filed.length ? filed : ["branch"] },

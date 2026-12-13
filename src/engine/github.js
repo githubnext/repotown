@@ -6,6 +6,7 @@
 import { readDeployments, cityDeployments } from "./deployments.js";
 import { validReleaseTag } from "./refs.js";
 import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
+import { SCAN_SEVERITIES } from "./catalog.js";
 
 const HOST = "https://github.com", API = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
@@ -127,6 +128,22 @@ function cityReleases(releases) {
     return { id: `release-${r.id}`, tag: r.tag_name, name: clip(r.name, 160) || r.tag_name,
       state: r.prerelease ? "prerelease" : "published", publishedAt: r.published_at || "", assets: r.assets?.length ?? 0,
       notes: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}\u2026` : body };
+  });
+}
+
+// Signed-in reads only: anonymous requests are always refused, so publicRepo never asks.
+const CODE_SCANNING_PATH = "/code-scanning/alerts?state=open&per_page=30";
+/** Maps REST code scanning alerts to hazard plots (see city.md, Data: codeScanning). */
+function cityCodeScanning(alerts) {
+  return (alerts ?? []).filter(a => a && Number.isSafeInteger(a.number) && a.number > 0).map(a => {
+    const rule = a.rule || {}, at = a.most_recent_instance || {}, where = at.location || {};
+    const level = [rule.security_severity_level, rule.severity].find(s => SCAN_SEVERITIES.includes(s));
+    const line = Number(where.start_line);
+    return { id: `scan-${a.number}`, number: a.number, title: clip(rule.description || rule.name || rule.id, 120) || `Alert ${a.number}`,
+      state: a.state === "dismissed" ? "dismissed" : a.state === "fixed" || a.state === "closed" ? "fixed" : "open",
+      ...(level ? { severity: level } : {}), ...(rule.id ? { rule: clip(rule.id, 120) } : {}), ...(a.tool?.name ? { tool: clip(a.tool.name, 40) } : {}),
+      ...(where.path ? { path: clip(where.path, 240) } : {}), ...(Number.isSafeInteger(line) && line > 0 ? { line } : {}),
+      ...(at.message?.text ? { message: clip(at.message.text, 400) } : {}), ...(a.html_url ? { url: a.html_url } : {}) };
   });
 }
 
@@ -323,4 +340,4 @@ function publicRepo(name, options = {}) {
   return client;
 }
 
-export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH, runState, branchStatus, browseContents };
+export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH, cityCodeScanning, CODE_SCANNING_PATH, runState, branchStatus, browseContents };

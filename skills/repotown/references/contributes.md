@@ -31,6 +31,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Suggest a rule to hide GitHub notifications | `notifications.filters` | `view` with a label and matching conditions |
 | Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
 | Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
+| Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
@@ -129,6 +130,42 @@ Selecting a card previews its source, permissions and proposed workflow.
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
 
+## Query city bars
+
+Use `city.bars` with the [minimap SQL tables](city.md#minimap-layers),
+even if the minimap is disabled. For example, change PR health thresholds
+and show how full each work queue is against a target of ten crates:
+
+```json
+{
+  "version": 1, "id": "quality",
+  "contributes": [
+    { "id": "rating", "point": "city.bars", "view": {
+      "query": "SELECT health AS value FROM pulls", "bands": [
+        { "min": 0, "tone": "warn" }, { "min": 60, "tone": "ok" }
+      ]
+    } },
+    { "id": "backlog", "point": "city.bars", "view": {
+      "query": "SELECT count AS value FROM queues", "max": 10,
+      "bands": [{ "min": 0, "tone": "info" }, { "min": 80, "tone": "warn" }]
+    } }
+  ]
+}
+```
+
+Each row targets an item by `id` (automatically selected). Select a number
+`AS value` to fill 0-100% against a positive `max` (default 100), or a
+boolean for empty/full. Nulls are skipped. Select just `id` for a full bar,
+for example `SELECT id FROM people WHERE busy`. Use `WHERE` or `UNION`
+to combine matches. Each query is limited to 512 characters.
+
+The highest `min` at or below the fill percentage selects the theme tone. Use up to
+10 strictly increasing integer minimums starting at 0 and ending at or below
+100, or `[]` to hide matching bars. The last matching row wins per item.
+Removing an extension restores earlier views. The limit is 32 views including
+the default `SELECT health AS value FROM entities WHERE health IS NOT NULL`.
+Bars do not change health, wall damage or minimap attention.
+
 ## Prioritize Attention
 
 One `minimap.attention` entry replaces the ordered rule list for the SQL
@@ -158,7 +195,8 @@ Give the Issues district a blue grid and fill its vacant lots with trees:
 ```
 
 Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
-`deployment`, `dependency` or `open` (unzoned land). Set at least one field:
+`deployment`, `dependency` or `open` (unzoned land). Code scanning alerts
+(`scan`) build in the `issue` district. Set at least one field:
 
 - `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
   `run` or `idle`. The city and minimap use muted versions of the theme color.
@@ -175,7 +213,7 @@ building rules, Town Hall, parks, plazas or water.
 
 ## Assemble a details dialog
 
-The issue, pull request, dependency, deployment and release inspectors use `dialog.views`. Each
+The issue, pull request, dependency, code scanning alert, deployment and release inspectors use `dialog.views`. Each
 contribution groups rows for a single `target`. For example, add a reminder
 only when inspecting a prerelease:
 
@@ -195,7 +233,7 @@ only when inspecting a prerelease:
 }
 ```
 
-Choose `dependency`, `deployment`, `release`, `issue` or `pull`. Each view
+Choose `dependency`, `scan`, `deployment`, `release`, `issue` or `pull`. Each view
 adds 1–32 read-only rows to the inspector, not the edit form. `field` rows
 require a label and appear in the facts list; `section` rows follow it.
 Both take `value` and optional `title` and `visible` bindings. Missing values
@@ -394,7 +432,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   Use `"checks":["pending","running"]` for PRs with checks in progress
   (or reuse `checksRunning` for open and draft PRs). On dependencies, use
   `"severity":"high"` or `"severity":["high","critical"]`. Allowed severities
-  are `low`, `moderate`, `high` and `critical`. Each array must be nonempty
+  are `low`, `moderate`, `high` and `critical`. Code scanning alerts (`scan`)
+  allow `note`, `warning`, `error`, `low`, `medium`, `high` and `critical`. Each array must be nonempty
   and contain distinct values. Different fields must all match.
   Combine it with `"conflict":true` to find PRs waiting on earlier floors.
   `ready: true` requires an open, approved PR without a conflict and with
@@ -402,7 +441,7 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   conflict or without approval. Drafts can have conflicts but are never
   blocked or ready. At least one listed state must allow all the other
   terms, even if no current PR matches. Beside `filter`,
-  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
+  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies and code scanning alerts.
   The built-in **Blocked pull requests** and **Dependabot alerts** searches
   show review and severity respectively. A stack prerequisite takes precedence
   over review in **Blocked pull requests** (for example, **Blocked by #12**).
@@ -494,9 +533,9 @@ they don't apply.
 
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
-   Inspect `hud.json`, `source.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD uses 25 of 41
-   picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
+   Inspect `hud.json`, `source.json`, `code-scanning.json` and `brands.json` in the same directory for built-ins
+   that consume shared limits or reserve IDs. The bundled HUD and code scanning
+   pack use 28 of 44 picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.
 2. **If rejected**, check the startup console or `viewer.ui.diagnostics`

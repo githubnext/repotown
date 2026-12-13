@@ -234,7 +234,9 @@ test("saved searches validate terms against the selected building kind, not curr
   for (const value of [[], [1], [["high"]], ["high", "high"], ["high", "unknown"], ""]) {
     assert.throws(() => check({ kind: "dependency", severity: value }), /filter\.severity:/);
   }
-  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency/);
+  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency or scan/);
+  check({ kind: "scan", severity: ["critical", "error"] }, { secondary: "severity" });
+  assert.throws(() => check({ kind: "scan", severity: "moderate" }), /filter\.severity:/);
   for (const checks of [[], [1], [["pending"]], ["pending", "pending"], ["running", "unknown"]]) {
     assert.throws(() => check({ kind: "pull", checks }), /filter\.checks:/);
   }
@@ -291,6 +293,19 @@ test("context actions accept only explicit placements and host commands, never t
     { placements: ["clover", "clover"] }, { when: { field: "openIssues" } },
     { enablement: { field: "itemNumber", equals: 1, above: 0 } },
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
+});
+
+test("city bars require read-only queries, positive scales and ordered theme bands", () => {
+  const query = "SELECT health AS value FROM pulls";
+  const check = view => validate(manifest({ id: "rating", point: "city.bars", view: { query, bands: [], ...view } }), new Set());
+  for (const mins of [[1], [0, 50, 50], [0, 75, 25], [0, 10.5], [0, 101]]) {
+    const bands = mins.map(min => ({ min, tone: "ok" }));
+    assert.throws(() => check({ bands }), /bands/);
+  }
+  for (const view of [{ query: "DELETE FROM pulls" }, { query: "SELECT id FROM issues UNION SELECT size FROM pulls" },
+    { query: "SELECT id FROM unknown" }, { max: 0 }, { bands: [{ min: 0, tone: "#fff" }] }]) {
+    assert.throws(() => check(view), TypeError);
+  }
 });
 
 test("crate, crafting and attention contributions cannot change host mechanics", () => {

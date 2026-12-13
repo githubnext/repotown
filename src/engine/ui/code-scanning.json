@@ -1,0 +1,56 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.codescanning",
+  "contributes": [
+    { "id": "scans", "point": "picker.views", "view": {
+      "heading": "Code scanning alerts", "aliases": ["security", "codeql", "vulnerabilities"],
+      "filter": { "kind": "scan", "state": "open" }, "secondary": "severity"
+    }},
+    { "id": "scansCritical", "point": "picker.views", "view": {
+      "heading": "Critical and high code scanning alerts",
+      "filter": { "kind": "scan", "state": "open", "severity": ["critical", "high", "error"] }, "secondary": "severity"
+    }},
+    { "id": "scansClosed", "point": "picker.views", "view": {
+      "heading": "Resolved code scanning alerts", "filter": { "kind": "scan", "state": ["fixed", "dismissed"] }
+    }},
+    { "id": "counter.scans", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "shield", "tone": "fail", "picker": "scans", "visible": { "field": "openScans" },
+      "label": "! code scanning alerts", "title": "Hazard plots: open code scanning alerts"
+    }},
+    { "id": "legend.scans", "point": "legend.items", "item": {
+      "visible": { "field": "codeScanningEnabled" },
+      "markers": [{ "icon": "shield", "tone": "fail" }, { "icon": "shield-check", "tone": "done" }, { "icon": "shield-x", "tone": "idle" }],
+      "value": "Hazard plot: code scanning alert (barriers and beacons = open, check = fixed, cross = dismissed)"
+    }},
+    { "id": "nav.scan", "point": "navigation.groups", "view": { "kind": "scan", "heading": "Code scanning alerts", "order": 105 } },
+    { "id": "scan", "point": "dialog.views", "view": { "target": "scan", "rows": [
+      { "type": "field", "label": "Tool", "value": { "field": "itemTool" } },
+      { "type": "field", "label": "Rule", "value": { "field": "itemRule" } },
+      { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } },
+      { "type": "field", "label": "Location", "value": { "field": "itemLocation" } },
+      { "type": "section", "label": "Message", "value": { "field": "itemMessage" } }
+    ] }},
+    { "id": "session.scan", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "scan" }, "label": "Code scanning alert", "value": { "field": "itemLabel" }
+    }},
+    { "id": "session.scan.rule", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "scan" }, "label": "Rule", "value": { "field": "itemRule" }
+    }},
+    { "id": "session.scan.location", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "scan" }, "label": "Location", "value": { "field": "itemLocation" }
+    }},
+    { "id": "scan.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "scan" },
+      "value": { "when": { "field": "itemState", "equals": "open" },
+        "then": "Fix the root cause at the flagged location, not just this instance. Specify whether to add a regression test and which checks to run.",
+        "else": "Ask why this alert should be revisited before changing code." }
+    }},
+    { "id": "scan.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "scan" },
+      "value": { "when": { "field": "initialState", "equals": "open" },
+        "then": "Confirm the fix removes the flagged data flow, code scanning no longer reports the rule and tests pass.",
+        "else": "" }
+    }}
+  ]
+}

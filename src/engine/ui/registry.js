@@ -1,9 +1,11 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
+import codeScanningPack from "./code-scanning.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = [];
@@ -11,7 +13,7 @@ const sessionButton = hud.contributes.find(c => c.widget?.command === "session.c
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
-for (const { point, widget, view } of hud.contributes) {
+for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.contributes]) {
   if (point === "dialog.views") {
     tooltipRows.push(...scopedRows(view).filter(row => row.type === "field"));
   } else if (point === "inspector.sections" && widget.type === "field") tooltipRows.push(widget);
@@ -175,6 +177,7 @@ export function createUI(host) {
     if (changed) drawLocal(eventBindings, { ...state, ...counts, ...eventState });
   }
   function rows() {
+    barCache = null;
     if (!bindings.some(b => b.spec.aggregate)) { delete state.entities; return; }
     const entities = host.rows();
     if (!entities && state.entities !== null) {
@@ -182,9 +185,37 @@ export function createUI(host) {
     }
     update({ entities });
   }
+  let barViews = [], barCache, barAttention, watchPeople;
+  function cityBars(model) {
+    const now = Date.now();
+    if (barCache?.model === model && (!watchPeople || now - barCache.at < 300)) return barCache.items;
+    const items = new Map(), db = host.database(barAttention);
+    for (const view of barViews) {
+      const { compiled, max, bands, extension, id } = view;
+      try {
+        const found = queryRows(compiled, db);
+        for (const { value } of found) {
+          if (value != null && typeof value !== "boolean" && !Number.isFinite(value)) throw new TypeError("expected a numeric or boolean value");
+        }
+        for (const { id, value = max } of found) {
+          if (value == null || !model.byId.has(id)) continue;
+          if (!bands.length) { items.delete(id); continue; }
+          const percent = typeof value === "boolean" ? Number(value) * 100 : Math.min(100, Math.max(0, value * 100 / max));
+          items.set(id, { percent, tone: bands.findLast(b => percent >= b.min).tone });
+        }
+        view.error = null;
+      } catch (error) {
+        if (view.error !== error.message) report(extension, `city.bars.${id}: ${error.message}`, "runtime", id);
+        view.error = error.message;
+      }
+    }
+    barCache = { model, at: now, items };
+    return items;
+  }
   function rebuild(lotsChanged, previous, next) {
     const context = [], review = [], crates = [], filters = [];
     const tabs = new Map();
+    barViews = [];
     let attention;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
@@ -196,6 +227,7 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
+      for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
@@ -209,6 +241,12 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
+      barAttention = attention;
+      watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
+      barCache = null;
+      host.barsChanged();
+    }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
     if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
@@ -306,6 +344,7 @@ export function createUI(host) {
         if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let barCount = checked.bars.length;
         let views = checked.views.size;
         let actionCount = checked.actions.length;
         for (const ext of extensions.values()) if (ext !== current) {
@@ -322,10 +361,12 @@ export function createUI(host) {
           }
           count += ext.count;
           layers += ext.layers.size;
+          barCount += ext.bars.length;
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 41) throw new RangeError("UI exceeds 41 picker views");
+        if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
+        if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
@@ -435,9 +476,14 @@ export function createUI(host) {
   install(brandPack, true);
   install(hud);
   install(sourcePack);
+  install(codeScanningPack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
+  function minimapDiagnostics() {
+    return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
+      listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null;
+  }
   return {
-    ui, update, rows, inspect,
+    ui, update, rows, inspect, cityBars, minimapDiagnostics,
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
@@ -464,9 +510,8 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
-        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
-          listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+        minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);

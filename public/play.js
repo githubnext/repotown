@@ -23,6 +23,7 @@ window.citySim = citySim;
       output.setAttribute("role", "status");
       output.textContent = JSON.stringify({
         state: viewer ? query("state") : null,
+        navigation: viewer ? query("navigation") : null,
         events: viewer ? query("events") : { total: 0, items: [] },
         errors: viewer ? query("errors") : { total: 1, items: [{ phase: "startup", message: startupError.message }] },
         entities: viewer ? query("entities") : { total: 0, items: [] },

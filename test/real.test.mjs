@@ -51,6 +51,10 @@ function fakeGh(raw = fixture()) {
     if (a === "api" && b.startsWith(`repos/${REPO}/deployments`)) return "[]";
     if (a === "api" && b.startsWith(`repos/${REPO}/releases?`)) return JSON.stringify(raw.releases ?? []);
     if (a === "api" && b === `repos/${REPO}/pages`) throw new Error("HTTP 404");
+    if (a === "api" && b.startsWith(`repos/${REPO}/code-scanning/alerts?`)) {
+      if (!raw.codeScanning) throw new Error("HTTP 403: Resource not accessible by integration");
+      return JSON.stringify(raw.codeScanning);
+    }
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
       return JSON.stringify(path in raw.files ? { type: "file", sha: BLOB, content: Buffer.from(raw.files[path]).toString("base64") } : {});
@@ -168,6 +172,27 @@ test("personal notifications stay outside the town, respect rooms and survive a 
   assert.deepEqual(city.state().notifications, { ...first.notifications, unavailable: true });
   assert.equal(city.state().error, "");
   assert.equal(city.state().version, first.version);
+});
+
+test("live code scanning alerts become hazard plots, and towns without access show none", async () => {
+  const gh = fakeGh({ ...fixture(), codeScanning: [
+    { number: 4, state: "open", html_url: "https://github.com/octo/city/security/code-scanning/4", tool: { name: "CodeQL" },
+      rule: { id: "js/xss", description: "Reflected cross-site scripting", severity: "error", security_severity_level: "high" },
+      most_recent_instance: { location: { path: "src/app.js", start_line: 9 }, message: { text: "User input reaches HTML." } } },
+    { number: 2, state: "dismissed", rule: { id: "js/unused", severity: "unknown" } },
+    { number: -1, state: "open" },
+  ] });
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  assert.deepEqual(city.state().data.codeScanning, [
+    { id: "scan-4", number: 4, title: "Reflected cross-site scripting", state: "open", severity: "high", rule: "js/xss", tool: "CodeQL",
+      path: "src/app.js", line: 9, message: "User input reaches HTML.", url: "https://github.com/octo/city/security/code-scanning/4" },
+    { id: "scan-2", number: 2, title: "js/unused", state: "dismissed", rule: "js/unused" },
+  ]);
+  const denied = createRealCity({ repo: REPO, run: fakeGh().run });
+  await denied.poll();
+  assert.equal(denied.state().data.codeScanning, undefined);
+  assert.ok(denied.state().data.issues.length);
 });
 
 test("live stars come from the existing repository metadata request", async () => {

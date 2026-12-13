@@ -42,7 +42,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
-      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
       if (!block) { block = { kind: zoneOf(e.kind), bx, bz, slots: [null, null, null, null], pinned: true }; blocks.set(key, block); }
       const slot = block.slots.indexOf(null);
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
@@ -207,6 +207,7 @@ function sample(path, d) {
 function heightOf(e, lot = null) {
   if (e.kind === "hall") return (lot?.hall ?? HALLS.capital).height;
   if (e.kind === "issue") return 0.2;
+  if (e.kind === "scan") return 0.45;
   if (e.kind === "run") return 1.1;
   if (e.kind === "deployment") return 0.55;
   if (e.kind === "release") return 1.05;
