@@ -39,13 +39,13 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
       return [...v.el.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
     };
     const manifest = state => ({ version: 1, id: "sample", contributes: [
-      { point: "picker.views", id: "triage", view: { heading: "Triage inbox", filter: { kind: "issue", state } } }
+      { point: "picker.views", id: "triage", view: { heading: "Triage inbox", filter: { kind: "pull", state } } }
     ] });
     const ext = v.ui.install(manifest("open"));
     const out = [type("opEN i"), type("/clover triage i")];
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     out.push(input.value, document.activeElement === input);
-    ext.reload(manifest("absent"));
+    ext.reload(manifest("draft"));
     out.push(type("tri"));
     ext.reload(manifest("open"));
     out.push(type("tri"));
