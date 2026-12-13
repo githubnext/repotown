@@ -317,6 +317,15 @@ Edit workflow Markdown/shared imports, then run
 `gh aw compile --no-check-update` and include generated locks, maintenance and
 action-pin updates. Recompile **all** factory workflows after `aw.json`
 changes. Install `github/gh-aw` as a `gh` extension if needed.
+
+To recompile all agentic workflows against the current `github/gh-aw` main
+HEAD, run `npm run workflows:compile`. It uses `--gh-aw-ref main` to resolve
+the branch to an immutable commit SHA and pin generated action references.
+This uses the installed compiler; it does not upgrade the extension.
+Pass compile options or workflow IDs after `--`, for example
+`npm run workflows:compile -- factory-dispatcher`. Review and include the
+generated changes as above.
+
 Validate deterministic gates with `node --test .github/scripts/factory.test.mjs`.
 `report-failure-as-issue` and `report-failed-jobs` are explicitly false:
 failures remain visible in Actions/queue attempts rather than opening failure
