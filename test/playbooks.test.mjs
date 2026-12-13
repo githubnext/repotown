@@ -814,6 +814,38 @@ test("frame size and a reload after incremental reordering do not change the dec
   assert.deepEqual(run(0.25, true), normal);
 });
 
+test("briefed residents walk to the meeting room and back within the meeting, resuming interrupted trips", () => {
+  assert.equal(C.createWorld(data({ issues: [{ id: "i" }] }), game()).plan.lots.has(C.MEETING_ROOM), false);
+  const run = (start, until, reload, close) => {
+    const options = game({ meetings: [{ start, minutes: 20 }] }, "meeting");
+    let w = C.createWorld(data({ issues: [{ id: "i" }] }), options);
+    assert.equal(w.plan.lots.get(C.MEETING_ROOM).kind, "meeting");
+    w.playbooks.enable(code, ["ducky"]);
+    const lots = [];
+    for (let i = 0; i < until; i++) {
+      if (reload && i === start - 540 + 8) w = restore(json(saveOf(w)), options);
+      if (close && i === start - 540 + 8) w.update(data({ issues: [{ id: "i", state: "closed" }] }));
+      w.step();
+      lots.push(w.npcs.find(n => n.id === "ducky").lot);
+      if (i === start - 540 + 10) assert.deepEqual(w.playbooks.room().session.present, ["ducky"]);
+    }
+    assert.equal(w.playbooks.room().session, null);
+    return { lots, save: json(w.playbooks.save()) };
+  };
+  const working = run(600, 90, false);
+  assert.equal(working.lots[59], "i");
+  assert.equal(working.lots[70], C.MEETING_ROOM);
+  assert.deepEqual(working.lots.slice(79), Array(11).fill("i"));
+  assert.deepEqual(run(600, 90, true), working);
+  const trip = run(560, 100, false);
+  assert.equal(trip.lots[30], C.MEETING_ROOM);
+  assert.equal(trip.lots.indexOf("i"), 79);
+  assert.equal(trip.save.jobs[0][1].phase, "working");
+  const cancelled = run(560, 60, false, true);
+  assert.equal(cancelled.lots[30], C.MEETING_ROOM);
+  assert.equal(cancelled.lots.at(-1), C.HALL);
+});
+
 test("current-format autosaves pin playbooks without copying personal lists, and replay mid-walk and autonomous work", async () => {
   const options = { ...game({ meetings: [{ start: 600, minutes: 20 }], sharingPercent: 100 }, "replay"), step: 0.10234 };
   const input = { ...five(), issues: Array.from({ length: 8 }, (_, i) => ({ id: `i${i}` })) };

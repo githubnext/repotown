@@ -1,7 +1,7 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
-import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
@@ -196,6 +196,16 @@ function view(container, input, options = {}) {
   const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
   const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
+  // The board's meeting room is a local lot like the playbook tables; its state follows the current briefing.
+  const meetingState = () => board?.room().session ? "active" : "idle";
+  let meetingNow = null;
+  function furnish() {
+    if (!plan.lots.has(MEETING_ROOM) || model.byId.has(MEETING_ROOM)) return;
+    meetingNow = meetingState();
+    const room = { id: MEETING_ROOM, kind: "meeting", label: "Meeting room", state: meetingNow };
+    model = { ...model, byId: new Map(model.byId).set(MEETING_ROOM, room), entities: model.entities.concat(room) };
+  }
+  furnish();
   const bookEnv = { ...tableEnv, catalog, face: avatar => face(avatar), entity: id => model.byId.get(id),
     selectTile(id) {
       select(id, true);
@@ -511,7 +521,7 @@ function view(container, input, options = {}) {
   // The tone (a theme colour's name) a building's state is drawn in.
   const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook") return SIGNS[signOf(e)][1];
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)][1];
     if (s === "closed") return "fail";
     if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
     if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
@@ -872,14 +882,14 @@ function view(container, input, options = {}) {
     const t = still ? 1 : world.alpha, walkers = visibleNpcs();
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (board) for (const n of walkers) if (n.lot && !n.seated && model.byId.has(n.id)) {
+    if (board) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
     for (const n of walkers) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
-      const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
+      const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
       const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
       const offset = index >= 0 && group.length > 1 ?
         (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
@@ -954,6 +964,7 @@ function view(container, input, options = {}) {
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
+    else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
@@ -1282,6 +1293,7 @@ function view(container, input, options = {}) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
+    if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
@@ -1729,9 +1741,9 @@ function view(container, input, options = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
-    const activity = board && ["person", "issue", "pull"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
+    const activity = board && ["person", "issue", "pull", "meeting"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
     refreshWork = !activity ? null : () => {
-      const item = world.model.byId.get(e.id);
+      const item = e.kind === "meeting" ? e : world.model.byId.get(e.id);
       const rows = item ? playbookDetails(world, item) : [];
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
@@ -1864,7 +1876,7 @@ function view(container, input, options = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt || e.kind === "playbook") return null;
+    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting") return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -1883,7 +1895,7 @@ function view(container, input, options = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links || e?.kind === "playbook") return null;
+    if (!links || e?.kind === "playbook" || e?.kind === "meeting") return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -2323,7 +2335,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }
@@ -2704,6 +2716,7 @@ function view(container, input, options = {}) {
     source = world.model;
     if (catalog) ({ model, plan } = catalog.project(plan));
     else { model = source; plan = world.plan; }
+    furnish();
     planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
@@ -2881,7 +2894,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },

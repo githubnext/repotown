@@ -2,11 +2,11 @@
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
-import { HALL, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
+import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
 import { normalize, planetariumOf, withFeatures, withPlanetariums } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
-import { layout, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
+import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
 import { GAMES, SCRIPTS } from "./games.js";
 import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
@@ -89,7 +89,12 @@ function createWorld(state, gameInput, options = {}) {
   const simulateDebt = !options.live && !options.history && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
-  let plan = layout(model, null, game.map || undefined, saved, game.features);
+  const simulated = !options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls;
+  // Residents attend scheduled briefings in a meeting room beside the playbook tables.
+  const meets = simulated && game.simulation.meetings.length > 0;
+  const furnish = (next, entities, previous) => meets && !entities.byId.has(MEETING_ROOM) ?
+    withPlaybookLots(next, [{ id: MEETING_ROOM, kind: "meeting" }], previous) : next;
+  let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
@@ -130,16 +135,20 @@ function createWorld(state, gameInput, options = {}) {
     r.walk = null; n.walking = false; n.target = null; w.job.result = result;
   }
   // Walks the roads to a lot's door. To sit, it then steps onto the middle of the lot's tile and stays seated there
-  // until it moves again; a seated NPC steps back to the door before walking anywhere else.
-  function go(n, r, target, sit) {
+  // until it moves again; a seated NPC steps back to the door before walking anywhere else. A seat offset instead
+  // stands at that spot on the tile, such as a place at the meeting room's table.
+  function go(n, r, target, sit, seat = null) {
     const id = idOf(target), to = plan.lots.get(id), job = { result: undefined };
     endWalk(n, r, false);
     const there = n.lot === id && (sit ? n.seated === id : !n.seated);
     if (!to) job.result = false;
     else if (there) job.result = true;
     else {
-      const points = n.lot === id ? [standAt(id)] : routeBetween(plan.lots.get(n.lot) || plan.lots.get(HALL), to).slice(1, -1);
+      const from = plan.lots.get(n.lot);
+      const points = n.lot === id ? [standAt(id)] : routeBetween(from || plan.lots.get(HALL), to).slice(1, -1);
+      if (from?.kind === "meeting" && n.lot !== id) points.unshift({ x: n.x, z: from.z });
       if (sit) points.push({ x: to.x, z: to.z });
+      else if (seat) points.push({ x: to.x + seat.x, z: to.z }, { x: to.x + seat.x, z: to.z + seat.z });
       const path = [{ x: n.x, z: n.z }];
       for (const p of points) {
         const last = path[path.length - 1];
@@ -441,7 +450,7 @@ function createWorld(state, gameInput, options = {}) {
     }
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
-    plan = layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted);
+    plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);
     wanted.clear(); version++;
     for (const e of next.entities) {
       const old = before.byId.get(e.id);
@@ -585,23 +594,33 @@ function createWorld(state, gameInput, options = {}) {
         return signal.done() ? signal.value() && 0 : HOUR;
       },
       arrived: (id, target) => npcs.get(id)?.lot === target,
-      move(id, seconds) {
+      // Arrive exactly when the board's remaining travel time runs out, even on a route changed mid-trip.
+      move(id, seconds, left) {
         const r = runtime.get(id);
-        if (r.walk) move(npcs.get(id), r, seconds, r.walk.length / HOUR);
+        if (r.walk && left > 0) move(npcs.get(id), r, seconds, (r.walk.length - r.walk.d) / left);
+      },
+      meet(id, index, count) {
+        const a = -Math.PI / 4 + 2 * Math.PI * index / count;
+        const signal = go(npcs.get(id), runtime.get(id), MEETING_ROOM, false, { x: 0.3 * Math.cos(a), z: 0.26 * Math.sin(a) });
+        return !signal.done() || signal.value();
+      },
+      walk(id, lot, sit) {
+        const signal = go(npcs.get(id), runtime.get(id), lot, sit);
+        return !signal.done() || signal.value();
       },
       stop(id) { if (runtime.has(id)) endWalk(npcs.get(id), runtime.get(id), false); },
       actor(id) {
-        const { x, z, dx, dz, lot } = npcs.get(id);
-        return { x, z, dx, dz, lot, walk: runtime.get(id).walk };
+        const { x, z, dx, dz, lot, seated } = npcs.get(id);
+        return { x, z, dx, dz, lot, seated, walk: runtime.get(id).walk };
       },
-      restore(id, { x, z, dx, dz, lot, walk }) {
+      restore(id, { x, z, dx, dz, lot, seated = null, walk }) {
         const n = npcs.get(id), r = runtime.get(id);
-        if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) ||
+        if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) || seated && seated !== lot ||
             walk && (!plan.lots.has(walk.target) || !Array.isArray(walk.path) || walk.path.length < 2 ||
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
         endWalk(n, r, false);
-        Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, walking: !!walk, target: walk?.target ?? null });
+        Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
         r.walk = walk;
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
@@ -619,7 +638,7 @@ function createWorld(state, gameInput, options = {}) {
 /** A plan's building lots as { [id]: { bx, bz, slot } } for createWorld's options.lots (the hall and floors have none). */
 function lotsOf(plan) {
   const out = {};
-  for (const [id, lot] of plan?.lots || []) if (lot.kind !== "playbook" && lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
+  for (const [id, lot] of plan?.lots || []) if (lot.kind !== "playbook" && lot.kind !== "meeting" && lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
   return out;
 }
 

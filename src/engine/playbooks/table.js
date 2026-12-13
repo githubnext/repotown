@@ -584,6 +584,15 @@ export function createResidentTable(env) {
 export function workDetails(world, item) {
   const board = world.playbooks;
   const task = job => `${job.action} ${ref(world, job.target)}`;
+  if (item.kind === "meeting") {
+    const { meetings, session } = board.room(), at = m => `${String(Math.floor(m.start / 60)).padStart(2, "0")}:${String(m.start % 60).padStart(2, "0")}`;
+    const people = ids => ids.map(id => world.model.byId.get(id)?.label || id).join(", ") || "Nobody";
+    return [
+      ["Schedule", meetings.map(m => `Weekdays ${at(m)}, ${m.minutes} min${m.teams ? ` (${m.teams.join(", ")})` : ""}`).join("; ") || "No meetings"],
+      ["Now", session ? `Briefing until ${clock(session.end)}` : "Free"],
+      ...(session ? [["Attending", people(session.people)], ["At the table", people(session.present)]] : []),
+    ];
+  }
   if (item.kind === "person") {
     const status = board.status(item.id);
     if (!status) return [];

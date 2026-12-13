@@ -412,6 +412,16 @@ and exchange reports about PR footprints. Default `sharingPercent` is 80,
 At planning time choose a different footprint only if the available reports
 predict fewer overlaps. Stale knowledge can mislead.
 
+When `meetings` is not empty, the Playbooks district has a **Meeting room**
+lot (`RepoTown.MEETING_ROOM`, `"meeting:room"`) in a block's front corner.
+Board-held attendees walk there in the first quarter of each briefing, stand
+at the table and walk back to their previous lot in the last quarter, so the
+walks never delay work or change outcomes. A resident interrupted mid-trip
+resumes that trip from the room after the briefing. The room is a viewer-only
+lot like the tables; its sign changes from a calendar to a discussion while a
+briefing runs, and its details list the schedule and attendees. `board.room()` returns
+`{ meetings, now, session: { end, people, present } | null }`.
+
 At merge, compare **actual** regions with other open managed work in the
 domain. For `k` shared regions and `p = conflictPercent / 100` (default
 0.30), collision probability is `1 - (1 - p)^k`. Charge at most one
