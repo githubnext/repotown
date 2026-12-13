@@ -2,6 +2,12 @@ import { elements } from "../dom.js";
 import { OCTICONS, octiconSvg } from "../octicons.js";
 
 const storageKey = "repotown-language";
+const featureGroups = [
+  { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
+  { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "links"] },
+  { id: "delivery", icon: OCTICONS.rocket, keys: ["runs", "editor", "dependencies", "codeScanning", "deployments", "releases"] },
+  { id: "agents", icon: OCTICONS.cpu, keys: ["agents", "sessions", "memories", "clover", "economy"] },
+];
 
 export function createSettings(dialog, game, apply) {
   const h = elements(dialog.ownerDocument);
@@ -22,9 +28,6 @@ export function createSettings(dialog, game, apply) {
     tabs.append(tab);
     return tab;
   }
-  const general = category("general", OCTICONS.gear);
-  const audio = category("audio", OCTICONS.unmute);
-  const creative = game && category("creative", OCTICONS.tools);
   tabs.onkeydown = event => {
     const buttons = [...tabs.children], i = buttons.indexOf(event.target);
     const last = buttons.length - 1;
@@ -46,7 +49,8 @@ export function createSettings(dialog, game, apply) {
     event.preventDefault();
     if (game) apply(features, hall.value);
   };
-  const actions = h("div", { id: "feature-settings" }, restart, form);
+  const heading = h("strong");
+  const actions = h("div", { id: "feature-settings" }, h("div", {}, heading, restart), form);
   panel.append(actions);
   dialog.append(
     search, tabs, panel,
@@ -67,17 +71,21 @@ export function createSettings(dialog, game, apply) {
     el.append(input);
     rows.set(key, { tab, el, input, label, hint });
   }
-  row(general, "language", language);
+  row(category("general", OCTICONS.gear), "language", language);
+  const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
     row(audio, name, h("input", { type: "range", name, min: 0, max: 100, step: 10, value: 100 }), true);
   }
-  if (game) row(creative, "townHall", hall);
-  for (const key of Object.keys(features)) {
-    const button = toggle();
-    button.dataset.feature = key;
-    row(creative, `feature.${key}`, button);
-    button.onclick = () => { features[key] = !features[key]; render(); };
+  if (game) for (const { id, icon, keys } of featureGroups) {
+    const tab = category(id, icon);
+    if (id === "town") row(tab, "townHall", hall);
+    for (const key of keys) {
+      const button = toggle();
+      button.dataset.feature = key;
+      row(tab, `feature.${key}`, button);
+      button.onclick = () => { features[key] = !features[key]; render(); };
+    }
   }
 
   let viewer;
@@ -94,12 +102,13 @@ export function createSettings(dialog, game, apply) {
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
     }
-    for (const { tab, el, label, hint } of rows.values()) {
-      el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent]
+    for (const { tab, el, label, hint, input } of rows.values()) {
+      const creative = input === hall || input.hasAttribute("data-feature");
+      el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent, creative ? heading.textContent : ""]
         .some(text => text.toLowerCase().includes(query)) : tab.dataset.tab !== active;
       if (!el.hidden) {
         matches++;
-        if (tab === creative) actions.hidden = false;
+        if (creative) actions.hidden = false;
       }
     }
     list.hidden = !matches;
@@ -120,8 +129,7 @@ export function createSettings(dialog, game, apply) {
     search.placeholder = t("settings.search");
     search.setAttribute("aria-label", search.placeholder);
     empty.textContent = t("settings.empty");
-    general.lastChild.textContent = t("settings.general");
-    audio.lastChild.textContent = t("settings.audio");
+    for (const tab of tabs.children) tab.lastChild.textContent = t(`settings.${tab.dataset.tab}`);
     done.textContent = t("settings.done");
     submit.textContent = t("settings.apply");
     for (const option of hall.options) option.textContent = t(`settings.${option.value || "auto"}`);
@@ -147,9 +155,11 @@ export function createSettings(dialog, game, apply) {
     for (const { control, label, hint } of ui.settings(facts)) {
       if (control === "features") {
         if (!game) continue;
-        creative.lastChild.textContent = label;
+        heading.textContent = label;
         restart.textContent = [hint, t("settings.restart")].filter(Boolean).join(". ");
-        for (const [key, on] of Object.entries(features)) place(`feature.${key}`, t(`settings.feature.${key}`), null, on);
+        for (const { keys } of featureGroups) {
+          for (const key of keys) place(`feature.${key}`, t(`settings.feature.${key}`), null, features[key]);
+        }
       } else if (control === "townHall") {
         if (game) place(control, label, hint);
       } else {

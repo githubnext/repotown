@@ -131,6 +131,12 @@
   #settings header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 12px 12px 20px; border-bottom:1px solid var(--ui-line,#3d444d) }
   #settings h2 { margin:0; font:600 16px var(--sans,system-ui,sans-serif) }
   #settings[open] { display:flex; flex-direction:column; height:min(520px,calc(100dvh - 32px)) }
+  #settings:has([data-tab=town]) { width:min(640px,calc(100vw - 32px)); height:min(620px,calc(100dvh - 32px)) }
+  #settings .ccity-wf-tabs { flex-wrap:wrap }
+  #feature-settings { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; font-size:14px }
+  #feature-settings p { margin:4px 0 0; font-size:12px; line-height:1.5; color:var(--ui-fg) }
+  #feature-settings .actions { margin:0; flex:none }
+  @media(max-width:500px) { #feature-settings { flex-direction:column; align-items:start } }
   #settings input[type=search] { margin:12px 20px; padding:6px 10px; border:1px solid var(--ui-line); border-radius:6px; color:inherit; background:var(--ui-bg); font:14px var(--sans) }
   #settings input[type=search]::placeholder { color:var(--ui-fg) }
   #settings .ccity-wf-tabs { margin:0 12px; --_cc-line:var(--ui-line); --_cc-muted:var(--ui-fg); --_cc-fg:var(--ui-hi) }

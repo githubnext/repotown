@@ -67,11 +67,16 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
     document.querySelector("button.settings").click();
-    document.querySelector('#settings [data-tab="creative"]').click();
     const toggles = [...document.querySelectorAll("#settings [data-feature]")];
+    const seen = [];
+    for (const id of ["town", "work", "agents", "delivery"]) {
+      document.querySelector('#settings [data-tab="' + id + '"]').click();
+      if (!document.querySelector("#feature-settings").checkVisibility()) throw new Error("Missing Apply for " + id);
+      seen.push(...toggles.filter(toggle => toggle.checkVisibility()).map(toggle => toggle.dataset.feature));
+    }
     return {
-      visible: toggles.every(toggle => toggle.checkVisibility()) && document.querySelector("#feature-settings").checkVisibility(),
-      complete: toggles.length === Object.keys(RepoTown.features).length && toggles.length > 0,
+      visible: seen.length === toggles.length && seen.length === new Set(seen).size,
+      complete: Object.keys(RepoTown.features).every(key => seen.includes(key)) && seen.length === Object.keys(RepoTown.features).length,
       allOn: toggles.every(toggle => toggle.getAttribute("aria-pressed") === "true"),
     };
   })()`), { visible: true, complete: true, allOn: true });
@@ -82,6 +87,7 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), "false");
   const applied = waitForNavigation();
   await evaluate(`document.querySelector('[data-feature="releases"]').click();
+    document.querySelector('#settings [data-tab="town"]').click();
     document.querySelector("#town-hall").value = "city";
     document.querySelector("#feature-settings form").requestSubmit()`);
   await applied;
@@ -762,8 +768,9 @@ cityTest("Settings bind live controls and languages without losing focus or Crea
         hint:{when:{field:"soundEnabled"},then:"{musicVolume}%",else:"Muted"}}},
       {id:"es", point:"ui.locales", view:{locale:"es",messages:{"settings.title":"Ajustes"}}}
     ]});
-    d.querySelector('[data-tab="creative"]').click();
+    d.querySelector('[data-tab="delivery"]').click();
     d.querySelector('[data-feature="releases"]').click();
+    d.querySelector('[data-tab="town"]').click();
     d.querySelector("#town-hall").value = "city";
     d.querySelector('[data-tab="audio"]').click();
     v.setSound(false);

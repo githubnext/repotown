@@ -33,8 +33,10 @@ in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
-every feature enabled. In Creative, open **Settings > Creative features** to
-turn features on or off and choose **Town hall size**, then **Apply features**.
+every feature enabled. Creative adds four Settings tabs: **Town** for town hall
+size, maps, animation and sound; **Work** for issues, pull requests and people;
+**Delivery** for workflows, checks and releases; and **Agents** for sessions,
+memory and AI credits. **Apply features** applies changes across all four tabs.
 Applying restarts the town; the choices are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
