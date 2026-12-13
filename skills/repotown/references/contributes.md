@@ -273,6 +273,38 @@ hovered or focused. A reading is recorded when the bound numeric value changes;
 non-numeric values are ignored. The chart and sample list are local to the
 viewer and reset when the contribution is reinstalled.
 
+## Show simulated debt
+
+These read-only bindings describe [simulation effort](playbooks.md#manage-technical-debt)
+in minutes, **not** estimates for live GitHub repositories. `hud.widgets`
+can read `debt` (principal), `debtBorrowed`, `debtRepaid` and `debtInterest`.
+The built-in trend uses `{"field":"debt","above":-1}` for visibility so
+repaying the last minute still shows zero. Missing readings hide the widget.
+`inspector.sections` can use `itemDebtDelta` (signed PR proposal or actual
+merge change), `itemDebt` and `itemInterest` (building totals).
+
+On **Map**, choose **Debt** or **Interest**, then **View list** for ranked
+numbers and severity without relying on color. The `entities` SQL table
+provides `debt`, `interest`, `debtLevel` and `interestLevel` on features
+and standalone pulls only, so floors are not counted twice. `pulls` has
+`debtDelta`. A layer with a `legend` can select a numeric `value` beside
+`status` for hover and list readings. For example:
+
+```json
+{
+  "version": 1, "id": "team.maintenance",
+  "contributes": [{
+    "id": "costly", "point": "minimap.layers", "layer": {
+      "name": "Costly changes", "list": true,
+      "query": "SELECT title, interest AS value, interestLevel AS status FROM entities WHERE interest >= 10 ORDER BY interest DESC",
+      "legend": "Simulated minutes: Medium 10–29 · High 30+",
+      "tones": { "Medium": "info", "High": "info" },
+      "town": { "levels": { "Medium": 0.5, "High": 1 } }
+    }
+  }]
+}
+```
+
 ## Suggest a notification filter
 
 Install this manifest with `viewer.ui.install` or pass it in the `extensions`

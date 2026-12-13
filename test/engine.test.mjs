@@ -361,7 +361,7 @@ test("fixture scripts resolve GitHub references, wait for events and react to ch
   assert.ok(events.includes("done"));
   world.update({ ...data, pulls: [{ ...data.pulls[0], state: "merged" }, data.pulls[1]] });
   world.step();
-  assert.deepEqual(world.npc("d").memory.change, ["p1", ["state"], "open"]);
+  assert.deepEqual(world.npc("d").memory.change, ["p1", ["state", "debt"], "open"]);
 });
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {

@@ -199,7 +199,7 @@ it closes, even if you don't save them.
   unknown fields and executable expressions do not.
 - `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull` or
   `issue`) or `from` another query, not both. Optional filters are
-  `state: "open"`, `domain` and, for pulls, `checks` (`success`, `failure`,
+  `state: "open"`, `domain`, `priority`, `minDebt`, `minForecast` and, for pulls, `checks` (`success`, `failure`,
   `pending` or `running`). Use open targets for actionable work.
 - `simulation.metrics` accepts `ratioOfCounts: [numerator, denominator]`
   for two queries of the same kind. For a percentage, derive the numerator
@@ -349,7 +349,7 @@ The board does not spawn substitutes or teach people new skills.
 
 ```text
 score = base priority + preference + affinity + relationship + urgency
-        - risk - switching cost + 600 * coins / expected occupied minutes
+        - risk - switching cost + maintenance + 600 * coins / expected occupied minutes
 ```
 
 The estimate uses mean delay, work, travel and applicable setup, validation
@@ -418,6 +418,78 @@ domain. For `k` shared regions and `p = conflictPercent / 100` (default
 reconciliation per revision pair: 4, 8 or 16 hours with weights 50/35/15.
 It can interrupt a review or block an already approved head. This is separate
 from a feature stack's dependency order. Meetings never directly discount `p`.
+
+## Manage technical debt
+
+Debt is **simulated remediation work in minutes**, not a measurement of a
+repository. It is independent of defects, checks and floor health. A sound
+shortcut can ship sooner and still make a later change more expensive.
+See Ward Cunningham, *The WyCash Portfolio Management System* (1992),
+and Martin Fowler on [technical debt](https://martinfowler.com/bliki/TechnicalDebt.html)
+and [deliberate borrowing](https://martinfowler.com/bliki/TechnicalDebtQuadrant.html).
+
+In a synthetic town, choose **Implementation** on a Code or Delegate
+playbook. `action.strategy` overrides the issue's `work.strategy`, then
+`game.debt.strategy`. To choose based on pressure and return, paste this
+playbook into **Code**, preview, then assign a resident:
+
+```json
+{
+  "version": 1, "id": "team.tradeoffs",
+  "contributes": [
+    { "id": "open", "point": "simulation.queries", "query": { "kind": "issue", "state": "open" } },
+    { "id": "urgent", "point": "simulation.queries", "query": { "from": "open", "priority": "security" } },
+    { "id": "hot", "point": "simulation.queries", "query": { "from": "open", "minDebt": 10, "minForecast": 30 } },
+    { "id": "ship", "point": "simulation.rules", "rule": {
+      "action": { "id": "code", "targets": "urgent", "strategy": "rapid" }, "priority": 90, "cooldownMinutes": 0 } },
+    { "id": "clean", "point": "simulation.rules", "rule": {
+      "action": { "id": "code", "targets": "hot", "strategy": "refactor" }, "priority": 10, "cooldownMinutes": 0 } }
+  ]
+}
+```
+
+`priority` filters issue or PR work (`security`, `maintenance` or `ux`),
+not the numeric rule priority. `minDebt` and `minForecast` are inclusive
+integer minutes (1–1,000,000) across the target's planned regions. They
+also work in ratio metrics. Each region is scoped to its domain. Forecast
+is the current interest per touch times prior submissions (up to ten),
+not a peek at future events. Refactoring adds a maintenance score: expected
+interest avoided over that horizon minus repayment cost, divided by ten
+and rounded, bounded to -5 through +10. Other strategies score zero for maintenance.
+
+`RepoTown.defineDebt` validates `game.debt`. Set it to `false` to turn
+debt off. Defaults: `strategy: "standard"`, `savingPercent: 30` (0–50)
+and `interestPercent: 20` (0–100). All rates are integers.
+
+| Strategy | Immediate effort | Principal per touched region on merge |
+| --- | --- | --- |
+| `standard` | Base work plus interest | Twice the size multiplier, plus one each for reported health below 60 and competency below 70 |
+| `rapid` | Save the configured percentage of up to 60 base minutes per region, rounded down | Borrow 30 minutes even at perfect health |
+| `refactor` | Add one minute per minute of planned repayment | Repay up to 30 minutes of existing principal |
+
+The actual footprint after routing locks in the quote. Each indebted region
+costs `ceil(principal × interestPercent / 100)` minutes, capped at 30.
+Interest and repayment are each limited to an equal share of base work
+per region, rounded down. Only delivered work records interest, even if
+later closed. No idle interest or interest on interest. Human work occupies
+attention; delegation changes autonomous duration. Factory PR runs scale
+duration and AIC before budget caps, using a 60-minute reference task.
+Adoption Value and review requirements are unchanged.
+
+Only a merge changes principal. Concurrent refactors cannot repay more than
+remains in each region. Repayment reduces the oldest outstanding building's
+balance first; interest belongs to the building doing the work. Standalone
+PRs are their own buildings. `world.model.debt.regions` maps `domain:region`
+to `principal`, `interest`, `touches` and building `balances`. The journal
+preserves quotes, merge order and settings over a save. A town without a
+journal processes its initial PRs in source order.
+
+To reproduce the tradeoff, run `node --test --test-name-pattern='same-seed rapid' test/playbooks.test.mjs`.
+Seed 42 starts with 30 minutes owed. Deliver 12 successive changes in one
+region. Rapid wins the first deadline but incurs 300 interest minutes;
+continuous refactoring finishes the series first and incurs 6. Borrowing
+twice before switching to refactoring matches rapid's first two deadlines,
+repays all principal and incurs 54. These are scenario results, not universal rates.
 
 ## Follow quality through a revision
 

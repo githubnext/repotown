@@ -221,6 +221,11 @@
     { "id": "counter.merged", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
     }},
+    { "id": "counter.debt", "point": "hud.widgets", "widget": {
+      "type": "counter", "tone": "warn", "label": "simulated debt (min)", "value": { "field": "debt" },
+      "visible": { "field": "debt", "above": -1 }, "trend": { "samples": 12 },
+      "title": { "template": "Remediation minutes: {debtBorrowed} borrowed, {debtRepaid} repaid, {debtInterest} interest incurred" }
+    }},
     { "id": "counter.features", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
@@ -423,6 +428,9 @@
       { "type": "field", "label": "Closes", "relation": "closes", "value": { "field": "itemCloses" } }
     ] }},
     { "id": "item.floors", "point": "inspector.sections", "widget": { "type": "field", "label": "Floors", "value": { "field": "itemFloors" } }},
+    { "id": "item.debt-delta", "point": "inspector.sections", "widget": { "type": "field", "label": "Simulated debt change", "value": { "field": "itemDebtDelta" } }},
+    { "id": "item.debt", "point": "inspector.sections", "widget": { "type": "field", "label": "Simulated debt", "value": { "field": "itemDebt" } }},
+    { "id": "item.interest", "point": "inspector.sections", "widget": { "type": "field", "label": "Interest incurred", "value": { "field": "itemInterest" } }},
     { "id": "item.health", "point": "inspector.sections", "widget": { "type": "field", "label": "Health", "value": { "field": "itemHealth" }, "visible": { "field": "itemKind", "equals": "feature" } }},
     { "id": "item.blocked", "point": "inspector.sections", "widget": { "type": "field", "label": "Blocked", "value": { "field": "itemBlocked" }, "visible": { "field": "itemKind", "equals": "feature" } }},
     { "id": "item.facility", "point": "inspector.sections", "widget": { "type": "field", "label": "Facility", "value": { "field": "itemFacility" } }},
@@ -585,6 +593,20 @@
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
       "town": { "tint": 0.55, "levels": { "warn": 0.75 } },
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
+    }},
+    { "id": "debt", "point": "minimap.layers", "layer": {
+      "name": "Debt", "hint": "Simulated remediation minutes outstanding", "list": true,
+      "query": "SELECT title, debt AS value, debtLevel AS status FROM entities WHERE debt > 0 ORDER BY debt DESC",
+      "legend": "Simulated min: Low 1–9 · Medium 10–29 · High 30+",
+      "tones": { "Low": "warn", "Medium": "warn", "High": "warn" },
+      "town": { "levels": { "Low": 0.35, "Medium": 0.65, "High": 1 } }, "empty": "No outstanding debt"
+    }},
+    { "id": "interest", "point": "minimap.layers", "layer": {
+      "name": "Interest", "hint": "Extra minutes spent working around simulated debt", "list": true,
+      "query": "SELECT title, interest AS value, interestLevel AS status FROM entities WHERE interest > 0 ORDER BY interest DESC",
+      "legend": "Simulated min: Low 1–9 · Medium 10–29 · High 30+",
+      "tones": { "Low": "info", "Medium": "info", "High": "info" },
+      "town": { "levels": { "Low": 0.35, "Medium": 0.65, "High": 1 } }, "empty": "No interest incurred"
     }}
   ]
 }

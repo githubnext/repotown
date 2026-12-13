@@ -44,9 +44,9 @@ function townColor(def, row, theme, pack) {
 /** Only manifests supply a picker validator and can request a list. */
 function defineLayer(def, where, checkPicker = null) {
   if (!isObject(def)) fail(`${where} must be { name, query } or false`);
-  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty", "town"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty", "town", "legend"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
   if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
-  for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
+  for (const k of ["hint", "empty", "legend"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
   if (def.tones != null) {
     if (!isObject(def.tones)) fail(`${where}.tones must map statuses to tones`);
     for (const [k, v] of Object.entries(def.tones)) if (!TONES.includes(v)) fail(`${where}.tones.${k} must be one of ${TONES.join(", ")}`);
@@ -62,7 +62,7 @@ function defineLayer(def, where, checkPicker = null) {
   unit("dim", town.dim);
   for (const [key, value] of Object.entries(town.levels)) unit(`levels.${key}`, value);
   town.levels = { ...town.levels };
-  const layer = { name: def.name.trim(), hint: def.hint ?? "", tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show", town };
+  const layer = { name: def.name.trim(), hint: def.hint ?? "", legend: def.legend, tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show", town };
   if (checkPicker && def.picker) {
     checkPicker(def.picker);
     return { ...layer, picker: def.picker };
@@ -90,6 +90,9 @@ function bright(c) {
   return out;
 }
 
+const severity = n => !n ? null : n < 10 ? "Low" : n < 30 ? "Medium" : "High";
+const reading = row => [row.status, row.value].filter(v => v != null && v !== "").join(" · ");
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
@@ -111,7 +114,8 @@ export function createCityDatabase(host) {
       const health = host.health(e) ?? null;
       const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
       const attention = attentionFor(e, health);
-      return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health };
+      return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health,
+        debtLevel: severity(e.debt), interestLevel: severity(e.interest) };
     });
     const people = model.people.map(p => {
       const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
@@ -140,11 +144,12 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   let attention, attentionRules;
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
+  const legend = h("small", { class: "ccity-minimap-legend", hidden: true });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
   const listButton = h("button", { type: "button", "data-control": "minimap.list", hidden: true, "aria-haspopup": "dialog" }, "View list");
   const apply = h("input", { type: "checkbox" });
   const el = h("details", { class: "ccity-minimap", open }, group,
-    h("label", { class: "ccity-town-layer" }, apply, "Apply layer to town"), canvas,
+    h("label", { class: "ccity-town-layer" }, apply, "Apply layer to town"), canvas, legend,
     h("div", { class: "ccity-minimap-footer" }, caption, listButton));
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
@@ -169,6 +174,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   function contribute(owner, next) {
     const initial = !groups.size;
     if (initial) attention = next.get("attention");
+    if (initial && !host.model().debt) {
+      next = new Map(next);
+      next.delete("debt");
+      next.delete("interest");
+    }
     if (initial && custom != null) next = define(next, custom, "options.minimap.layers");
     const previous = groups.get(owner);
     if (!initial && next) {
@@ -211,6 +221,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     try {
       const reasons = l === attention ? new Map() : null;
       const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled, reasons);
+      const labels = l.legend ? new Map(found.map(row => [row.id, reading(row)])) : reasons;
       const items = new Set();
       if (l.list || l === attention) {
         for (const { id } of found) {
@@ -226,7 +237,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
         if (!item) { elsewhere++; continue; }
         if (!hits.has(item.id)) hits.set(item.id, row);
       }
-      result = { layer, model, at: now, rows: found, items: [...items], reasons, hits, elsewhere, error: null };
+      result = { layer, model, at: now, rows: found, items: [...items], reasons: labels, hits, elsewhere, error: null };
     }
     catch (error) { result = { layer, model, at: now, rows: [], items: [], hits: new Map(), elsewhere: 0, error: error.message }; }
     return result;
@@ -312,6 +323,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     // status's tone, larger when the layer picks out only some of them; the others stay small and dim.
     const previous = lastDrawn;
     const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items, hits, elsewhere } = current();
+    if (previous?.layer !== layer || previous?.legend !== l.legend) {
+      legend.hidden = !l.legend;
+      legend.textContent = l.legend ?? "";
+    }
+    result.legend = l.legend;
     lastDrawn = result;
     // People can change activity between model updates.
     if (l.list && previous !== result &&
@@ -329,7 +345,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const faded = hex(mix(INK, WHITE, 0.32));
     for (const { e, row, strong, p } of marks) {
       const s = e.kind === "hall" && row ? size * 1.6 : strong ? size * 1.3 : row ? size : size * 0.75;
-      ctx.fillStyle = row ? hex(bright(T[toneOf(row.status, l.tones)])) : faded;
+      if (row) {
+        const color = bright(T[toneOf(row.status, l.tones)]);
+        const level = l.legend && Object.hasOwn(l.town.levels, row.status) ? l.town.levels[row.status] : 0;
+        ctx.fillStyle = hex(mix(color, WHITE, level * 0.85));
+      } else ctx.fillStyle = faded;
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       // A dark rim separates each highlighted building from the streets and its neighbours.
       if (row) { ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); buildings++; }
@@ -377,7 +397,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (d) {
       const item = host.model().byId.get(d.id);
       // A row shows its own title and status; a building the layer leaves out shows what it is.
-      text = d.row ? [d.row.title ?? item?.label, d.row.status].filter(v => v != null && v !== "").join(" \u00B7 ") : item ? host.describe(item) : "";
+      text = d.row ? [d.row.title ?? item?.label, reading(d.row)].filter(v => v != null && v !== "").join(" \u00B7 ") : item ? host.describe(item) : "";
       const r = canvas.getBoundingClientRect();
       host.hover(d.id, { x: r.left - 300, y: e.clientY - 40 });
     } else {
@@ -435,7 +455,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     get queryList() {
       const def = layers.get(layer);
       if (attention && def === attention) return attentionList;
-      return def?.list ? { key: `map:${layer}`, heading: def.name, items: () => current().items } : null;
+      return def?.list ? { key: `map:${layer}`, heading: def.name, get reasons() { return current().reasons; }, items: () => current().items } : null;
     },
     start() { setLayer(wanted); },
     get layer() { return layer; },

@@ -28,6 +28,126 @@ function short(book, minutes = 5) {
     workMinutes: [[minutes, 50], [minutes + 1, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
   return copy;
 }
+
+test("debt settles once on merge, stays local and caps concurrent repayments at the remaining balance", () => {
+  const pull = (id, strategy, region = "form", domain = "ui") => ({
+    ...green(id), state: "open", feature: "", review: "approved", work: { domain, regions: [region], strategy },
+  });
+  const initial = { ...pull("fast", "rapid"), feature: "shop" };
+  const input = data({ features: [{ id: "shop" }], pulls: [initial] });
+  const w = C.createWorld(input, game());
+  const totals = () => {
+    const { debt, debtBorrowed, debtRepaid, debtInterest } = C.summarize(w.model);
+    assert.equal(debt, debtBorrowed - debtRepaid);
+    return [debt, debtBorrowed, debtRepaid, debtInterest];
+  };
+  assert.equal(w.model.byId.get("fast").debtDelta, 30);
+  assert.deepEqual(totals(), [0, 0, 0, 0]);
+  assert.ok(w.merge("fast"));
+  assert.equal(w.merge("fast"), false);
+  initial.state = "merged";
+  w.update(input);
+  ticks(w, 1000);
+  assert.deepEqual(totals(), [30, 30, 0, 0]);
+  assert.equal(w.model.byId.get("shop").debt, 30);
+  input.pulls.push(pull("other", "refactor", "list"), pull("api", "refactor", "form", "api"),
+    { ...pull("closed", "rapid"), state: "closed" }, pull("one", "refactor"), pull("two", "refactor"));
+  w.update(input);
+  assert.deepEqual(totals(), [30, 30, 0, 18]);
+  for (const id of ["other", "api"]) {
+    assert.equal(w.model.byId.get(id).debtDelta, 0);
+    assert.equal(w.model.byId.get(id).interest, 0);
+  }
+  assert.equal(w.model.byId.get("closed").interest, 6);
+  assert.equal(w.model.byId.get("one").debtDelta, -30);
+  assert.ok(w.merge("two"));
+  assert.ok(w.merge("one"));
+  assert.equal(w.model.byId.get("shop").debt, 0);
+  assert.equal(w.model.byId.get("one").debtDelta, 0);
+  assert.deepEqual(totals(), [0, 30, 30, 18]);
+  const copy = restore(json(saveOf(w)), game());
+  assert.deepEqual(copy.model.debt, w.model.debt);
+  assert.equal(copy.model.byId.get("two").debtDelta, -30);
+  assert.equal(C.createWorld(input, game(), { live: true }).model.debt, undefined);
+  assert.equal(C.createWorld(input, { debt: false }).model.byId.get("fast").debtDelta, undefined);
+});
+
+test("debt queries follow merges, rank forecast savings and allow borrowing on urgent issues", () => {
+  const work = region => ({ regions: [region], strategy: "rapid" });
+  const w = C.createWorld(data({
+    pulls: ["hot", "cold"].map(id => ({ ...green(id), review: "approved", work: work(id) })).concat(
+      Array.from({ length: 6 }, (_, i) => ({ ...green(`touch${i}`), review: "approved", work: work("hot"), state: "closed" }))),
+    issues: [{ id: "a", work: work("cold") }, { id: "b", work: work("hot") },
+      { id: "c", work: { priority: "security", regions: ["other"] } }],
+  }), game());
+  const book = short(code, 60), [query, rule] = book.contributes;
+  Object.assign(query.query, { minDebt: 10, minForecast: 1 });
+  rule.rule.action.strategy = "refactor";
+  w.playbooks.enable(book, ["mona"]);
+  assert.equal(w.playbooks.status("mona").todo.length, 0);
+  assert.ok(w.merge("hot") && w.merge("cold"));
+  const choices = w.playbooks.status("mona").todo;
+  assert.deepEqual(choices.map(o => o.target), ["b", "a"]);
+  assert.ok(choices[0].parts.maintenance > 0);
+  const urgent = short(code, 60);
+  urgent.contributes[0].query.priority = "security";
+  urgent.contributes[1].rule.action.strategy = "rapid";
+  assert.equal(w.playbooks.preview(urgent, ["mona"]).choices[0].pick.target, "c");
+  assert.throws(() => C.defineGame({ debt: { interestPercent: 101 } }), /interestPercent/);
+});
+
+test("same-seed rapid delivery wins the first deadline, continuous refactoring wins sustained work", () => {
+  function run(policy, reload = false) {
+    const input = data({ pulls: [{ id: "old", state: "merged", work: { strategy: "rapid", regions: ["r"] } }], issues: [] });
+    const options = { ...game({ developers: { mona: { skills: { ui: 100 } } } }), seed: 42 };
+    let w = C.createWorld(input, options);
+    for (const book of [code, review, repair]) w.playbooks.enable(short(book, book === code ? 60 : 2), [book === review ? "ducky" : "mona"]);
+    const times = [];
+    for (let i = 0; i < 12; i++) {
+      const strategy = policy === "deferred" ? i < 2 ? "rapid" : "refactor" : policy;
+      input.issues.push({ id: `i${i}`, work: { regions: ["r"], strategy } });
+      w.update(input);
+      if (reload && i === 2) {
+        ticks(w, 80);
+        w = restore(json(saveOf(w)), options);
+      }
+      for (let j = 0; j < 6000 && w.model.debt.entries.filter(e => e.order).length < i + 2; j++) w.step();
+      const { now, stats } = w.playbooks.snapshot();
+      assert.equal(stats.merges, i + 1);
+      times.push(now / 60 - 540);
+    }
+    assert.deepEqual(w.errors, []);
+    return { times, debt: w.model.debt, trace: json(w.playbooks.snapshot().trace) };
+  }
+  const rapid = run("rapid"), continuous = run("refactor"), deferred = run("deferred");
+  assert.deepEqual(run("deferred", true), deferred);
+  assert.ok(rapid.times[0] < continuous.times[0]);
+  assert.deepEqual(deferred.times.slice(0, 2), rapid.times.slice(0, 2));
+  assert.ok(continuous.times.at(-1) < rapid.times.at(-1) && continuous.times.at(-1) < deferred.times.at(-1));
+  assert.ok(continuous.debt.interest < deferred.debt.interest && deferred.debt.interest < rapid.debt.interest);
+  assert.equal(deferred.debt.principal, 0);
+  assert.equal(rapid.debt.interest, 300);
+});
+
+test("factory quotes price the same footprint into duration and AIC before applying caps", () => {
+  function run(strategy, maxAic = 100) {
+    const input = data({ issues: [{ id: "i", work: { regions: ["r"], strategy } }],
+      agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"], maxAic } }],
+      pulls: [{ id: "base", state: "merged", work: { regions: ["r"], strategy: "rapid" } }] });
+    const w = C.createWorld(input, { seed: 2 });
+    w.dispatch("f", "i");
+    w.step();
+    const until = w.workflowStatus("f").until;
+    ticks(w, 2400);
+    return { until, spent: w.economy().spent, pull: w.model.entities.find(e => e.closes === "i") };
+  }
+  const fast = run("rapid"), regular = run("standard"), clean = run("refactor");
+  assert.ok(fast.until < regular.until && regular.until < clean.until);
+  assert.ok(fast.spent < regular.spent && regular.spent < clean.spent);
+  assert.equal(clean.pull.debtDelta, -30);
+  assert.equal(clean.pull.interest, 6);
+  assert.equal(run("refactor", 5).pull, undefined);
+});
 function conserved(board) {
   const { payroll, ledger } = board.snapshot();
   const { items, jobs } = board.save();

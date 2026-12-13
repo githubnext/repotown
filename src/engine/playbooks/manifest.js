@@ -8,6 +8,7 @@ export const ACTIONS = Object.freeze({
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
 });
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
+export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue" };
 const points = { "simulation.queries": "query", "simulation.metrics": "metric", "simulation.rules": "rule" };
 const identifier = (id, at) => {
@@ -98,12 +99,14 @@ function graph(rows) {
     visiting.add(id);
     let kind;
     if (query) {
-      fields(query, ["kind", "from", "state", "checks", "domain"], id);
+      fields(query, ["kind", "from", "state", "checks", "domain", "priority", "minDebt", "minForecast"], id);
       if (("from" in query) === ("kind" in query)) fail(`${id} needs either kind or from`);
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue"], `${id}.kind`);
       if ("state" in query) oneOf(query.state, ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
+      if ("priority" in query) oneOf(query.priority, ["security", "maintenance", "ux"], `${id}.priority`);
+      for (const key of ["minDebt", "minForecast"]) if (key in query) whole(query[key], 1, 1000000, `${id}.${key}`);
       sorted.push({ id, query });
     } else if (metric) {
       fields(metric, ["ratioOfCounts"], id);
@@ -112,8 +115,9 @@ function graph(rows) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(ACTIONS), `${id}.action.id`);
+      if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
       if (ref(rule.action.targets, "query", `${id}.action.targets`) !== ACTION_TARGETS[action]) fail(`${id} needs ${ACTION_TARGETS[action]} targets`);
       if ("when" in rule) {
         fields(rule.when, ["metric", "abovePercent"], `${id}.when`);
@@ -197,11 +201,14 @@ export function materialize(manifest, model) {
     let changed = false;
     const dirty = new Set();
     for (const { id: name, query } of queries) {
-      if (query.from && !dirty.has(query.from) && !query.checks && !query.domain && !query.state) continue;
+      if (query.from && !dirty.has(query.from) && Object.keys(query).length === 1) continue;
       const set = sets.get(name);
       const match = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) &&
         (!query.state || entity.state === query.state) && (!query.checks || entity.checks === query.checks) &&
-        (!query.domain || (entity.work?.domain ?? "ui") === query.domain);
+        (!query.domain || (entity.work?.domain ?? "ui") === query.domain) &&
+        (!query.priority || (entity.work?.priority ?? "maintenance") === query.priority) &&
+        (!query.minDebt || entity.debtMetrics?.principal >= query.minDebt) &&
+        (!query.minForecast || entity.debtMetrics?.forecast >= query.minForecast);
       if (match === set.has(id)) continue;
       if (match) set.add(id); else set.delete(id);
       dirty.add(name);

@@ -1,6 +1,6 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
-import { fields, freeze, whole, DOMAINS, draw } from "./manifest.js";
+import { fields, freeze, whole, DOMAINS, STRATEGIES, draw } from "./manifest.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
@@ -28,7 +28,8 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives"])], at);
+  if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
   for (const key of ["head", "authorId", "sponsor"]) if (key in input) id(input[key], `${at}.${key}`);
