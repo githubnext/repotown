@@ -320,9 +320,15 @@ cityTest("live issue creation sends the description only after confirmation", as
       async act(action) { sent.push(action); return { id: "issue-2" }; } };
     const v = RepoTown.view(box, null, { live, renderer: "none" });
     try {
-      v.ui.install({ version: 1, id: "permit", contributes: [
-        { id: "follow", point: "issue.templates", view: { kind: "issue", labels: ["clock", "bug"], assignee: "ducky" } }
+      const rules = body => ({ version: 1, id: "permit", contributes: [
+        { id: "follow", point: "issue.templates", view: { kind: "issue", ...(body === undefined ? {} : { body }), labels: ["clock", "bug"], assignee: "ducky" } }
       ] });
+      const ext = v.ui.install(rules());
+      v.newIssue("issue-1");
+      const defaultReference = box.querySelector(".ccity-is-body").value;
+      v.closeIssue(); ext.reload(rules("x".repeat(4000))); v.newIssue("issue-1");
+      const bounded = box.querySelector(".ccity-is-body").value;
+      v.closeIssue(); ext.reload(rules("Investigate {label}"));
       v.newIssue("issue-1");
       const reference = box.querySelector(".ccity-is-body").value;
       box.querySelector(".ccity-is-name").value = "Clock";
@@ -330,9 +336,9 @@ cityTest("live issue creation sends the description only after confirmation", as
       box.querySelector(".ccity-is-file").click(); await frames2();
       const before = sent.length;
       box.querySelector(".ccity-real-yes").click(); await frames2();
-      return { before, reference, sent };
+      return { before, defaultReference, bounded: [bounded.length, bounded.endsWith("\\n\\nAbout #1")], reference, sent };
     } finally { v.destroy(); box.remove(); }
-  })()`), { before: 0, reference: "About #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: ["clock"], assignee: "" }] });
+  })()`), { before: 0, defaultReference: "About #1", bounded: [4000, true], reference: "Investigate issue-1\n\nAbout #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: ["clock"], assignee: "" }] });
 });
 
 cityTest("Close as not planned confirms the reason and sends one live edit", async ({ evaluate }) => {

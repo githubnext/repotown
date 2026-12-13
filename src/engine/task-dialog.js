@@ -1,6 +1,16 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
 
+function matchingSessionPrompts(prompts, item, intent = null) {
+  const scoped = [], generic = [];
+  for (const prompt of prompts) {
+    if (prompt.kind !== item.kind || (prompt.state !== undefined && prompt.state !== item.state)) continue;
+    if (!prompt.forAction) generic.push(prompt);
+    else if (intent && prompt.extension === intent.extension && prompt.forAction === intent.id) scoped.push(prompt);
+  }
+  return scoped.concat(generic);
+}
+
 function conversation(h, octicon, cloud, resolveFacts) {
   const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
   const status = h("span", { role: "status" });
@@ -8,7 +18,14 @@ function conversation(h, octicon, cloud, resolveFacts) {
   const context = h("div", { class: "ccity-task-context", hidden: true });
   // Keep source attribution local to this viewer, never in a prompt or cloud request.
   const sources = new Map();
-  let rows, current;
+  let rows, current, prompts = [];
+  function prefill(item, intent, live = null) {
+    const [match] = matchingSessionPrompts(prompts, item, intent);
+    if (!match) return initialPrompt(item, live);
+    return match.template.replace(/\{(label|repo|number|state)\}/g, (_, field) =>
+      String(field === "number" && !item.number ? "" : item[field] ?? "").slice(0, 512))
+      .slice(0, SESSION_PROMPT_LIMIT);
+  }
   function showContext(source, review = false) {
     current = source && { source, review };
     context.replaceChildren();
@@ -110,7 +127,8 @@ function conversation(h, octicon, cloud, resolveFacts) {
     if (!event.repeat && !send.disabled) form.requestSubmit();
   });
   close.addEventListener("click", () => el.close());
-  return { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources };
+  return { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources,
+    prefill, setPrompts: next => { prompts = next; } };
 }
 
 function initialPrompt(item, live = null) {
@@ -158,7 +176,7 @@ function initialPrompt(item, live = null) {
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
 function taskDialog(h, octicon, live, selected, resolveFacts) {
-  const { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources } = conversation(h, octicon, true, resolveFacts);
+  const { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, true, resolveFacts);
   const pull = h("button", { type: "button" }, "Create draft PR");
   const link = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer" }, "Open on GitHub \u2197");
   const actions = h("div", { class: "ccity-is-actions" }, link, pull);
@@ -234,12 +252,12 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
     for (const key of sources.keys()) if (!active.has(key)) sources.delete(key);
     if (el.open && id) render();
   }
-  return { el, refresh, setContext, open(at, existing, { item = null, facts = null, draft = "", intent = null } = {}) {
+  return { el, refresh, setContext, setPrompts, open(at, existing, { item = null, facts = null, draft = "", intent = null } = {}) {
     lot = at; id = existing; busy = false;
     source = facts && { facts, intent, url: (item?.kind === "dependency" || item?.kind === "scan") && item.url };
     error.textContent = "";
     showContext(source);
-    prompt.value = item ? initialPrompt(item, live) : draft;
+    prompt.value = item ? (existing ? initialPrompt(item, live) : prefill(item, intent, live)) : draft;
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
@@ -255,7 +273,7 @@ export function sessionStatus(session) {
 }
 
 function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }) {
-  const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources } = conversation(h, octicon, false, resolveFacts);
+  const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, false, resolveFacts);
   let lot, id, source;
   const responses = { pending: "Waiting for a task agent to arrive at the lab.", running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
     idle: "Ready for your next message.", failure: "The simulation failed. Send a message to try again." };
@@ -298,12 +316,12 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
     el.close();
     selected(started);
   });
-  return { el, refresh, setContext, open(at, existing, { item = null, facts = null, intent = null } = {}) {
+  return { el, refresh, setContext, setPrompts, open(at, existing, { item = null, facts = null, intent = null } = {}) {
     lot = at; id = existing;
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
     source = facts && { facts, intent };
     showContext(source);
-    prompt.value = item ? initialPrompt(item) : "";
+    prompt.value = item ? (existing ? initialPrompt(item) : prefill(item, intent)) : "";
     log.replaceChildren(); mode(!!id);
     el.showModal();
     if (id) refresh();
@@ -313,4 +331,4 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
   } };
 }
 
-export { taskDialog, simulatedTaskDialog };
+export { taskDialog, simulatedTaskDialog, matchingSessionPrompts };

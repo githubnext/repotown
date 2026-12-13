@@ -9,6 +9,7 @@ import * as L from "../src/engine/layout.js";
 import * as P from "../src/engine/picker.js";
 import * as Q from "../src/engine/query.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
+import { buildLayer, drawSignals } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
 const state = (extra = {}) => ({
@@ -20,6 +21,26 @@ const state = (extra = {}) => ({
   ...extra,
 });
 const run = (world, seconds) => { for (let i = 0; i < Math.round(seconds * 30); i++) world.step(); return world; };
+
+test("Planetariums round-trip as town data and local edits survive repository polls", () => {
+  const tile = { id: "sky", name: "Night sky", summary: "Review issues", contributes: [
+    { id: "review", point: "picker.views", view: { heading: "Review", filter: { kind: "issue" } } },
+  ] };
+  const world = C.createWorld(state({ planetariums: [tile] }));
+  const lot = world.plan.lots.get(tile.id);
+  assert.ok(lot);
+  const saved = C.toState(world.model);
+  assert.deepEqual(saved.planetariums, [tile]);
+  saved.planetariums[0].contributes[0].view.heading = "Triage";
+  assert.equal(world.model.byId.get(tile.id).contributes[0].view.heading, "Review");
+  world.setPlanetarium(saved.planetariums[0]);
+  world.update(state());
+  assert.deepEqual(C.toState(world.model).planetariums, saved.planetariums);
+  assert.deepEqual(world.plan.lots.get(tile.id), lot);
+  assert.throws(() => world.setPlanetarium({ ...tile, id: "i1" }), /occupied/);
+  world.update(state({ name: "other/repo" }));
+  assert.equal(world.model.byId.has(tile.id), false);
+});
 
 // Mirror the diagnostic page's import map for one isolated world, never the production module graph.
 async function loadFixture() {
@@ -1134,6 +1155,33 @@ test("players build on free lots in any district: lotAt finds them, and new issu
   assert.equal(world.plan.blocks.get(L.keyOf(pulls.bx, pulls.bz)).kind, "pull");
 });
 
+test("circuit dots use the line colour at half opacity in the blended pass", () => {
+  const solid = buffer(), alpha = buffer(), signals = [];
+  const T = { bg: [0, 0, 0], road: [0, 0, 0], accent: [0.25, 0.5, 1] };
+  const path = [{ x: 0, z: 0 }, { x: 3, z: 0 }];
+  buildLayer({ solid, T, c: (rgb, a, glow) => [...rgb, a, glow] }, [{ from: "a", to: "b", path, length: 3 }], "accent", null, signals);
+  drawSignals({ alpha, time: 1 }, signals);
+  assert.deepEqual([...alpha.view().slice(6, 10)], [...T.accent, 0.5]);
+});
+
+test("circuit dots follow the source-to-target direction around corners and down a tower", () => {
+  const centre = (path, time, vertical = false) => {
+    const alpha = buffer();
+    drawSignals({ alpha, time }, [{ path, vertical, distance: 2, count: 1, phase: 0, light: [1, 1, 1, 0.5] }]);
+    const vertices = alpha.view();
+    return [0, 1, 2].map(axis => {
+      const coords = vertices.filter((_, i) => i % STRIDE === axis);
+      return (Math.min(...coords) + Math.max(...coords)) / 2;
+    });
+  };
+  const road = [{ x: 1, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 1 }];
+  const [x1, , z1] = centre(road, 0.4), [x2, , z2] = centre(road, 1.2);
+  assert.ok(x1 > 0 && x1 < 1 && z1 === 0);
+  assert.ok(x2 === 0 && z2 > 0 && z2 < 1);
+  const tower = [{ x: 0, y: 2, z: 0 }, { x: 0, y: 0, z: 0 }];
+  assert.ok(centre(tower, 0.4, true)[1] > centre(tower, 1.2, true)[1]);
+});
+
 test("an issue is a low zoned plot: its Octicon on the ground, stakes while open, cones and a trailer once assigned", () => {
   const rgb = [0.5, 0.5, 0.5], T = Object.fromEntries(["road", "fg", "bg", "park", "building", "roof", "open", "done", "idle", "warn"].map(k => [k, rgb]));
   const draw = e => {
@@ -1151,13 +1199,23 @@ test("an issue is a low zoned plot: its Octicon on the ground, stakes while open
 test("the issue tool prefills a permit from its target and links GitHub's new issue page", () => {
   const model = C.normalize(state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
     agents: [{ id: "a", name: "Docs", engine: "claude" }] }));
-  assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", labels: ["bug"], assignee: "", about: "r1" });
+  assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", body: "", labels: ["bug"], assignee: "", about: "r1" });
   assert.equal(I.suggestIssue(model.byId.get("a")).assignee, "claude", "pointing at an agent factory assigns its engine");
   assert.equal(I.suggestIssue(model.people.find(p => p.avatar === "ducky")).assignee, "ducky", "pointing at a person assigns them");
-  assert.deepEqual(I.suggestIssue(null), { title: "", labels: [], assignee: "", about: "" });
+  assert.deepEqual(I.suggestIssue(null), { title: "", body: "", labels: [], assignee: "", about: "" });
   assert.equal(I.newIssueUrl(model, { title: "Fix CI & more", labels: ["bug", "good first issue"], about: "r1" }),
     "https://github.com/octo-org/engine/issues/new?title=Fix%20CI%20%26%20more&labels=bug%2Cgood%20first%20issue&body=Related%20to%20https%3A%2F%2Fgithub.com%2Focto-org%2Fengine%2Factions%2Fruns%2F7");
   assert.equal(I.newIssueUrl(C.normalize(state({ host: false })), { title: "x" }), "", "no link without a repository host");
+});
+
+test("issue body templates substitute labels literally and bound the expanded draft", () => {
+  const target = { kind: "issue", id: "i", label: "$& $' $` $$ <b>" };
+  const templates = [{ kind: "issue", body: "Inspect {label}\r\nAgain: {label}" }];
+  const expected = `Inspect ${target.label}\nAgain: ${target.label}`;
+  assert.equal(I.suggestIssue(target, templates).body, expected);
+  assert.equal(I.suggestIssue(target, [{ kind: "issue", body: "{label}".repeat(600) }]).body,
+    target.label.repeat(600).slice(0, I.MAX_BODY));
+  assert.equal(I.suggestIssue(target, [{ kind: "run", body: "no" }]).body, "");
 });
 
 // A minimal in-memory IndexedDB factory: open/upgrade, one object store, get/getAllKeys/put/delete/clear.
@@ -1274,6 +1332,32 @@ const restPoll = () => ({
     { id: 99, workflow_id: 10, name: "CI", status: "completed", conclusion: "success", head_branch: "main" },
     { id: 101, workflow_id: 11, name: "Triage", status: "in_progress", head_branch: "main" },
   ],
+});
+
+test("public related work keeps all closing issues, mentions and off-town references separate", () => {
+  const raw = restPoll();
+  Object.assign(raw.pulls[0], { body: "Fixes #1, resolves #3. Closes Other/Repo#1. See #6, https://github.com/octo/pub/pull/6 and `#99`. https://example.org/octo/pub/issues/12",
+    requested_reviewers: [{ login: "review-person" }], requested_teams: [{ slug: "private-team" }] });
+  const data = C.fromRest(raw);
+  const { byId } = C.normalize(data);
+  const pull = byId.get("pull-4");
+  assert.deepEqual(pull.related.map(r => [r.relation, r.id || r.url]), [
+    ["closes", "issue-1"], ["closes", "issue-3"], ["closes", "https://github.com/other/repo/issues/1"], ["mentions", "pull-6"],
+  ]);
+  assert.deepEqual(byId.get("issue-3").related.map(r => r.relation), ["closedBy"]);
+  assert.deepEqual(byId.get("pull-6").related.map(r => r.relation), ["mentionedBy"]);
+  assert.deepEqual(pull.reviewers, ["ducky", "team"]);
+  assert.doesNotMatch(JSON.stringify(data), /review-person|private-team|Fixes #1/);
+});
+
+test("related work resolves in the source repository and deduplicates inverse relationships", () => {
+  const { byId } = C.normalize({ name: "town/main", host: false, issues: [
+    { id: "local", number: 1 }, { id: "remote", number: 1, repo: "other/repo", related: [{ relation: "blocks", ref: "task" }] },
+    { id: "task", repo: "other/repo", number: 2, related: [{ relation: "blockedBy", ref: "#1" }, { relation: "parent", ref: "#8" }] },
+  ] });
+  assert.deepEqual(byId.get("local").related, []);
+  assert.deepEqual(byId.get("task").related.map(r => [r.relation, r.ref, r.url]), [["blockedBy", "other/repo#1", ""], ["parent", "other/repo#8", ""]]);
+  assert.throws(() => C.normalize({ issues: [{ id: "bad", related: [{ relation: "blocks", ref: "missing" }] }] }), /unknown related work/);
 });
 
 test("fromRest maps an anonymous REST poll to city data without logins", () => {
@@ -1400,6 +1484,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
     if (limited) return { ok: false, status: 403, headers: { get: k => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "0" })[k] ?? null }, json: async () => ({}) };
     const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
     const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs }, "/deployments": [],
+      "/contents/.github/workflows/triage.md": { type: "file", content: btoa("---\non:\n  workflow_dispatch:\n    inputs:\n      issue:\n        type: string\n---\n") },
       "/releases": [{ id: 88, tag_name: "v1", body: "Changes", assets: [{ name: "bundle" }], published_at: "2026-01-02T00:00:00Z" }] }[path];
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
   };
@@ -1416,7 +1501,8 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   assert.equal(client.data.name, "octo/pub");
   assert.equal((await client.description("pull-4")).body, "Fixes #1");
   assert.equal(client.data.pulls[0].body, undefined);
-  assert.equal(calls.length, 7, "a poll without deployments costs seven requests, and a refresh during it joins it");
+  assert.equal(calls.length, 8, "seven base requests and one workflow source; a simultaneous refresh joins the poll");
+  assert.equal(client.data.agents[0].dispatchRole, "worker");
   assert.deepEqual(client.data.releases, [{ id: "release-88", tag: "v1", name: "v1", state: "published", notes: "Changes", assets: 1, publishedAt: "2026-01-02T00:00:00Z" }]);
   client.stop();
   assert.equal((await store.get("github")).data.name, "octo/pub", "the snapshot is saved");

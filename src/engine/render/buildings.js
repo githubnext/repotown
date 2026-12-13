@@ -4,7 +4,7 @@ import { hash } from "../util.js";
 import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } from "../catalog.js";
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
-import { architecture, PREFABS } from "./architecture.js";
+import { architecture, PREFABS, dome, sphere } from "./architecture.js";
 import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
 import { mix } from "./style.js";
 import { BERTH, heightOf } from "../layout.js";
@@ -125,6 +125,20 @@ const ALWAYS = -1000;
 
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
+  planetarium({ T, solid: g, c }, _e, { x, z }, t0) {
+    const trim = c(T.accent, 1, 0.4), stone = c(mix(T.building, T.fg, 0.32));
+    ring(g, x, z, 0, 0.45, 0, 0.06, c(T.roof), t0);
+    ring(g, x, z, 0, 0.39, 0.06, 0.31, stone, t0);
+    ring(g, x, z, 0, 0.42, 0.31, 0.35, trim, t0);
+    dome(g, x, z, 0.39, 0.35, 0.74, c(mix(T.roof, T.agent, 0.55)), t0);
+    box(g, x - 0.13, 0.05, z + 0.33, x + 0.13, 0.26, z + 0.46, c(T.roof), t0, stone);
+    box(g, x - 0.07, 0.06, z + 0.46, x + 0.07, 0.21, z + 0.47, trim, t0);
+    const star = c(T.fg, 1, 1);
+    for (let i = 0; i < 18; i++) {
+      const y = 0.07 + (i % 5) * 0.074, r = Math.sqrt(0.39 ** 2 - y ** 2);
+      sphere(g, x + Math.cos(i * 2.4) * r, 0.35 + y, z + Math.sin(i * 2.4) * r, 0.019, star, t0);
+    }
+  },
   hall({ T, solid: g, c }, _e, lot, t0) {
     const { x, z, hall = HALLS.capital } = lot;
     const stone = c(mix(T.building, T.light ? T.bg : T.fg, 0.78)), trim = c(T.roof);
@@ -349,6 +363,18 @@ const STRUCTURES = {
       box(g, x + 0.3, 0.14, (sz0 + sz1) / 2 - 0.04, x + 0.38, 0.22, (sz0 + sz1) / 2 + 0.04, c(mix(T[OUTPUTS[out][2]], wall, 0.25), 1, 0.3), t0);
     });
     box(g, x - 0.015, e.farm ? 0.32 : 0.42, z + 0.1, x + 0.015, 0.95, z + 0.13, c(mix(T.fg, T.bg, 0.3)), t0);
+    if (e.dispatchRole === "orchestrator") {
+      // A branching signal mast, with one beacon at each end.
+      box(g, x - 0.2, 0.85, z + 0.09, x + 0.2, 0.89, z + 0.14, c(T.fg), t0);
+      for (const dx of [-0.2, 0, 0.2]) {
+        const y = dx ? 0.85 : 0.95;
+        box(g, x + dx - 0.05, y, z + 0.065, x + dx + 0.05, y + 0.1, z + 0.165, c(T.agent, 1, 0.6), t0);
+      }
+    } else if (e.dispatchRole === "worker") {
+      // A receiving hopper with a wide rim and a narrow feed.
+      box(g, x - 0.075, 0.67, z + 0.04, x + 0.075, 0.8, z + 0.19, c(T.roof), t0);
+      box(g, x - 0.15, 0.8, z - 0.01, x + 0.15, 0.9, z + 0.24, c(T.info), t0, c(T.bg));
+    }
     memory(ctx, e, lot, wf, wall, t0);
   },
   memory(ctx, e, lot, t0) {

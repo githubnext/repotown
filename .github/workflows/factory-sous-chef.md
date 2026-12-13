@@ -2,7 +2,19 @@
 name: Factory PR Sous Chef
 on:
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        type: number
+        required: true
+      head:
+        description: Exact PR head SHA
+        type: string
+        required: true
   bots: [github-actions]
+run-name: "factory-sous-chef:${{ inputs.pr }}:${{ inputs.head }}"
+concurrency:
+  job-discriminator: ${{ github.run_id }}
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 15
@@ -14,7 +26,6 @@ network:
   allowed: []
 tools:
   cli-proxy: false
-  work-queue: {require-assignment: true, worker: true}
   bash: false
   edit: false
 safe-outputs:
@@ -28,7 +39,7 @@ safe-outputs:
 # PR Sous Chef
 
 Accept only a `finish` task. The assigned PR is the only permitted comment
-target; "*" accommodates queue dispatch without a PR event. Require the
+target; "*" accommodates workflow dispatch without a PR event. Require the
 trusted ten-minute activity cooldown and factory:help gate. Recheck open,
 ready, same-repository, same-head, nonpaused metadata through pull_request_read/get.
 Read review comments, reviews and check status through pull_request_read.

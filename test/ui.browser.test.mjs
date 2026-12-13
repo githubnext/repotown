@@ -2,6 +2,66 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {
+  const planetariums = ["north", "south"].map(id => ({ id, name: `${id} dome`, contributes: [
+    { id, point: "picker.views", view: { heading: `${id} issues`, filter: { kind: "issue" } } },
+  ] }));
+  await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums }, game: { features: { clover: false } } }))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const headings = () => v.ui.savedSearches.filter(({search}) => ["north", "south"].includes(search.id)).map(({search}) => search.heading);
+    const before = headings();
+    const state = RepoTown.toState(v.world.model);
+    const lot = v.layout.lots.get("north");
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new Error("Storage full"); };
+    const revision = structuredClone(state.planetariums[0]);
+    revision.contributes[0].view.heading = "Not saved";
+    let failure;
+    try { await v.planetariums.save(revision, "New summary"); }
+    catch (error) { failure = error.message; }
+    finally { IDBObjectStore.prototype.put = put; }
+    const restored = headings();
+    const original = v.model.byId.get("north").contributes[0].view.heading;
+    v.inspect("north");
+    state.planetariums.pop();
+    state.planetariums[0].contributes[0].view.heading = "Updated";
+    v.update(state);
+    const after = headings();
+    return [!!document.querySelector(".clover-toggle"), before, failure, restored, original, after, !!lot, v.layout.lots.has("south"),
+      document.querySelector(".ccity-details pre").textContent.includes("Updated")];
+  })()`), [false, ["north issues", "south issues"], "Could not save the Planetarium: Storage full",
+    ["north issues", "south issues"], "north issues", ["Updated"], true, false, true]);
+});
+
+cityTest("goal widgets bind outside campaigns and follow host command and extension lifetimes", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const manifest = { version: 1, id: "lesson.queue", contributes: [{
+      id: "review", point: "hud.widgets", widget: {
+        type: "goal", label: "Review <b>work</b>", value: { template: "{running} running" },
+        title: "Check the queue", avatar: "ducky", command: "goal"
+      }
+    }] };
+    const ext = v.ui.install(manifest);
+    await v.ui.ready;
+    const card = v.el.querySelector(".ccity-goal");
+    const before = [card.querySelector("h2").innerText, card.querySelector("p").innerText,
+      /^\\d+ running$/.test(card.querySelector("small").innerText), !!card.querySelector("button")];
+    let clicks = 0;
+    v.setCommand("goal", { label: "Review", run: () => clicks++ });
+    card.querySelector("button").click();
+    v.setCommand("goal", null);
+    const removed = !card.querySelector("button");
+    ext.reload(manifest);
+    await v.ui.ready;
+    const count = v.el.querySelectorAll(".ccity-goal").length;
+    ext.dispose();
+    return [...before, clicks, removed, count, !!v.el.querySelector(".ccity-goal")];
+  })()`), ["Review <b>work</b>", "Check the queue", true, false, 1, true, 1, false]);
+});
+
 cityTest("GitHub notifications quietly seed, alert on new revisions and clear only locally", async ({ evaluate }) => {
   assert.equal(await evaluate(`!!document.querySelector(".ccity-bell")`), false);
   const result = await evaluate(`(async () => {
@@ -15,7 +75,7 @@ cityTest("GitHub notifications quietly seed, alert on new revisions and clear on
         data: { name: "octo/repo", issues: [issue] } });
     } });
     await client.refresh();
-    const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    const v = RepoTown.view(box, null, { live: client, active: false, renderer: "none", sound: false });
     await v.ui.ready;
     const find = s => box.querySelector(s), bell = find(".ccity-bell"), panel = find(".ccity-notifications");
     const out = [bell.textContent, panel.hidden];
@@ -54,7 +114,8 @@ cityTest("notification recipes preview locally and filter future alerts only aft
       mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo" }, notifications: inbox,
     }) });
     await live.refresh();
-    window.mountInbox = () => RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    // Drive refreshes explicitly so a mount-time poll cannot coalesce with a fixture update.
+    window.mountInbox = () => RepoTown.view(box, null, { live, active: false, renderer: "none", sound: false });
     window.v = mountInbox();
     await v.ui.ready;
     window.q = selector => box.querySelector(selector);
@@ -136,6 +197,44 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
     reloaded: ["Updates", "Private event <b>text</b> at 12:10"], retained: true, safe: true,
     untimed: ["Advisor", "Untimed event"], hidden: true, empty: true, restored: true,
     registered: true, private: true,
+  });
+});
+
+cityTest("trend counters record distinct values and reveal an accessible chart on focus", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = async count => {
+      v.update({ name: "sample/trend", issues: Array.from({ length: count }, (_, i) => ({ id: "issue-" + i, title: "Issue " + i })) });
+      await v.ui.ready;
+    };
+    await update(0);
+    const ext = v.ui.install({ version: 1, id: "sample.trends", contributes: [{
+      id: "issue-trend", point: "hud.widgets", widget: {
+        type: "counter", label: "Trend issues", value: { field: "openIssues" }, trend: { samples: 4 }
+      }
+    }] });
+    await v.ui.ready;
+    await update(1);
+    await update(3);
+    await update(2);
+    const root = [...v.el.querySelectorAll(".ccity-trend")].find(el => el.textContent.includes("Trend issues"));
+    const control = root.querySelector(".ccity-chip"), tip = root.querySelector('[role="tooltip"]');
+    const id = control.getAttribute("aria-describedby");
+    const chart = tip.querySelector(".ccity-ui-history");
+    const chartHeight = getComputedStyle(chart).height;
+    const accessibleChart = tip.querySelector('[role="img"]').getAttribute("aria-label");
+    control.focus();
+    const focusedVisible = getComputedStyle(tip).display !== "none";
+    control.blur();
+    const blurredHidden = getComputedStyle(tip).display === "none";
+    ext.dispose();
+    return { value: control.querySelector("b").textContent, samples: chart.children.length,
+      chartHeight, chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
+  })()`);
+  assert.deepEqual(result, {
+    value: "2", samples: 4, chartLabel: "Trend issues trend: 0, 1, 3, 2",
+    chartHeight: "42px",
+    described: true, focusedVisible: true, blurredHidden: true,
   });
 });
 
@@ -328,6 +427,32 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
     [["reviewed", "changes"], ["unreviewed", "open"], ["top", "Blocked by #12"]],
     [["lib", "high"], ["pkg", "alert"]],
   ]);
+});
+
+cityTest("saved searches filter by rendered plain-text facts and override queue and person defaults", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", people: [{ id: "visitor", avatar: "mona" }], queues: [{ id: "work", items: [{ id: "1" }] }],
+      issues: Array.from({ length: 9 }, (_, i) => ({ id: "i" + i, title: i ? "Other" : "<b>Clock</b> $&" })) });
+    const view = (id, kind, template) => ({ id, point: "picker.views", view: { heading: id, filter: { kind }, secondary: { template } } });
+    v.ui.install({ version: 1, id: "details", contributes: [
+      view("plots", "issue", "Topic: {itemLabel} / {itemAssignee}"),
+      view("visitors", "person", "Guest: {itemId}"), view("jobs", "queue", "Queue: {itemId}")
+    ] });
+    await v.ui.ready;
+    const detail = key => {
+      v.pickVital(key);
+      const text = v.el.querySelector(".ccity-pick-items small")?.textContent;
+      v.closeVital();
+      return text ?? null;
+    };
+    const defaults = ["people", "queues", "visitors", "jobs"].map(detail);
+    v.pickVital("plots");
+    const filter = v.el.querySelector(".ccity-pick-filter");
+    filter.value = "topic: <b>clock";
+    filter.dispatchEvent(new Event("input"));
+    return [...defaults, ...Array.from(v.el.querySelectorAll(".ccity-pick-items small"), el => el.textContent)];
+  })()`), [null, "1 waiting", "Guest: visitor", "Queue: work", "Topic: <b>Clock</b> $& / —"]);
 });
 
 cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
@@ -744,28 +869,28 @@ cityTest("issue templates seed only new drafts and field copy never changes the 
   const result = await evaluate(`(() => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock $&", body: "Original" }] });
-    const rules = title => ({ version: 1, id: "drafts", contributes: [
-      { id: "draft", point: "issue.templates", view: { kind: "issue", title, labels: ["bug", "not offered"], assignee: "ducky" } },
+    const rules = (title, body) => ({ version: 1, id: "drafts", contributes: [
+      { id: "draft", point: "issue.templates", view: { kind: "issue", title, body, labels: ["bug", "not offered"], assignee: "ducky" } },
       { id: "title", point: "dialog.fields", dialog: { target: "issue", control: "title", order: 10,
         label: "Goal", placeholder: "What changes?", guidance: "Describe <scope>" } }
     ] });
-    const ext = v.ui.install(rules("Repair {label}"));
+    const ext = v.ui.install(rules("Repair {label}", "Inspect {label}\\n<b>Steps</b>"));
     v.newIssue("i");
     const field = v.el.querySelector(".ccity-is-name"), body = v.el.querySelector(".ccity-is-body");
-    const out = { draft: field.value, label: field.labels[0].textContent, placeholder: field.placeholder,
+    const out = { draft: field.value, body: body.value, label: field.labels[0].textContent, placeholder: field.placeholder,
       help: document.getElementById(field.getAttribute("aria-describedby")).textContent,
       selected: [...v.el.querySelectorAll('.ccity-is-chip[aria-pressed=true]')].map(b => b.textContent) };
     field.value = "Player"; body.value = "Scope";
-    ext.reload(rules("New title"));
+    ext.reload(rules("New title", "New {label}"));
     out.retained = [field.value, body.value, document.activeElement === field];
-    v.closeIssue(); v.newIssue("i"); out.next = field.value;
+    v.closeIssue(); v.newIssue("i"); out.next = [field.value, body.value];
     v.closeIssue(); v.editIssue("i"); out.edit = [field.value, body.value];
     field.value = "Edited"; ext.dispose();
     out.restored = [field.value, field.labels[0].textContent, field.placeholder, field.hasAttribute("aria-describedby")];
     return out;
   })()`);
-  assert.deepEqual(result, { draft: "Repair Clock $&", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
-    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: "New title", edit: ["Clock $&", "Original"],
+  assert.deepEqual(result, { draft: "Repair Clock $&", body: "Inspect Clock $&\n<b>Steps</b>", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
+    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: ["New title", "New Clock $&"], edit: ["Clock $&", "Original"],
     restored: ["Edited", "Title", "What needs doing?", false] });
 });
 
@@ -794,6 +919,96 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
   assert.deepEqual(result.restored, result.before);
   assert.equal(result.heading, "Repo memory");
   assert.equal(result.open, true);
+});
+
+cityTest("startup locale packs are viewer-local and preserve camera shortcuts", async ({ evaluate, navigate }) => {
+  const config = { locale: "fr-CA", extensions: [{ version: 1, id: "french", contributes: [
+    { id: "fr", point: "ui.locales", view: { locale: "fr", messages: { "legend.label": "Légende" } } },
+  ] }] };
+  await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, {}, { locale: "es-MX", extensions: [{version: 1, id: "spanish", contributes: [
+      { id: "es", point: "ui.locales", view: {locale: "es", messages: {
+        "legend.label": "Leyenda", "camera.fit": "Ajustar", "minimap.label": "Mapa"
+      }} }
+    ]}] });
+    try {
+      await v.ui.ready;
+      const legend = viewer => viewer.el.querySelector(".ccity-legend summary").textContent;
+      const fit = v.el.querySelector('[aria-keyshortcuts="0"]');
+      return [v.ui.locale, v.el.lang, legend(v), legend(town.viewer), fit.title, fit.getAttribute("aria-label"),
+        v.el.querySelector('[data-control="minimap.toggle"]').textContent, v.ui.messages["legend.label"]];
+    } finally { v.destroy(); box.remove(); }
+  })()`), ["es-MX", "es", "Leyenda", "Légende", "Ajustar (0)", "Ajustar (0)", "Mapa", "Legend"]);
+});
+
+cityTest("locale packs layer by language and region without losing the active search or changing repository text", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    v.update({ name: "sample/test", issues: Array.from({length: 10}, (_, i) => ({id: "i"+i, title: "Filter " + i})),
+      pulls: [{ id: "p", state: "draft", title: "Patch" }] });
+    const pack = (locale, messages) => ({version: 1, id: locale.toLowerCase(), contributes: [
+      {id: "pack", point: "ui.locales", view: {locale, messages}}
+    ]});
+    ui.setLocale("fr-ca");
+    const region = ui.install(pack("fr-CA", {"issues.heading": "Billets"}));
+    const base = ui.install(pack("fr", {
+      "issues.heading": "Tickets", "picker.filter": "Filtrer", "picker.empty": "Aucun résultat",
+      "counter.issues.label": "<b>tickets</b>", "counter.pulls.label.then": "{drafts} brouillon",
+      "navigation.buildings": "Bâtiments", "legend.label": "Légende"
+    }));
+    await ui.ready;
+    v.pickVital("issues");
+    const get = s => v.el.querySelector(s);
+    const filter = get(".ccity-pick-filter");
+    const read = () => [v.el.lang, get(".ccity-pick .ccity-build-head").textContent, filter.placeholder,
+      get(".ccity-legend summary").textContent, get(".ccity-sr[role=group]").getAttribute("aria-label")];
+    const initial = [ui.locale, ...read(), get('[data-pick="issues"] .ccity-chip-label').textContent,
+      get('[data-pick="pulls"] .ccity-chip-label').textContent, get(".ccity-pick-label").textContent.includes("Filter")];
+    filter.focus(); filter.value = "absent"; filter.dispatchEvent(new Event("input"));
+    region.reload(pack("fr-CA", {"issues.heading": "Demandes"}));
+    try { region.reload(pack("fr-CA", {"issues.heading": "{itemLabel}"})); }
+    catch (err) { if (!(err instanceof TypeError)) throw err; }
+    const changed = [get(".ccity-pick .ccity-build-head").textContent, filter.value, document.activeElement === filter,
+      get(".ccity-pick-empty").textContent, ui.diagnostics.at(-1).id];
+    region.dispose();
+    const fallback = read();
+    ui.setLocale("de");
+    await ui.ready;
+    const english = read();
+    ui.setLocale("fr");
+    base.dispose();
+    await ui.ready;
+    return { initial, changed, fallback, english, restored: read() };
+  })()`);
+  const english = ["en", "Open issues", "Filter", "Legend", "Buildings"];
+  assert.deepEqual(result, {
+    initial: ["fr-CA", "fr-CA", "Billets", "Filtrer", "Légende", "Bâtiments", "<b>tickets</b>", "1 brouillon", true],
+    changed: ["Demandes", "absent", true, "Aucun résultat", "fr-ca"],
+    fallback: ["fr", "Tickets", "Filtrer", "Légende", "Bâtiments"], english,
+    restored: ["fr", "Tickets ouverts", "Filtrer", "Légende", "Bâtiments"],
+  });
+});
+
+cityTest("Buildings row templates preserve item identity and keyboard focus", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "<b>Clock</b> $&" }] });
+    const list = v.el.querySelector('[aria-label="Buildings"]');
+    const button = () => list.querySelector('[data-id="i"]');
+    const original = button().textContent;
+    button().focus();
+    const manifest = row => ({ version: 1, id: "rows", contributes: [
+      { id: "issues", point: "navigation.groups", view: { kind: "issue", row } }
+    ] });
+    const ext = v.ui.install(manifest("{itemLabel} / {itemAssignee}"));
+    const before = [button().textContent, button().childElementCount, document.activeElement === button()];
+    ext.reload(manifest("State: {itemState}"));
+    const after = [button().textContent, button().getAttribute("aria-label").includes(original), document.activeElement === button()];
+    ext.dispose();
+    return [before, after, button().textContent === original, !button().hasAttribute("aria-label"), document.activeElement === button()];
+  })()`), [["<b>Clock</b> $& / —", 0, true], ["State: open", true, true], true, true, true]);
 });
 
 cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
@@ -874,7 +1089,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -1015,6 +1230,61 @@ cityTest("work dialogs show state, branch direction and safe descriptions across
   })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
 });
 
+cityTest("city layers draw independent street circuits and track extensions and town updates", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, panel = v.el.querySelector(".ccity-layers"), canvas = v.el.querySelector(".ccity-labels");
+    const update = include => v.update({ name: "demo/repo", issues: [{ id: "issue", number: 12 }],
+      pulls: [{ id: "fix", number: 14, closes: "issue" }], runs: include ? [{ id: "build" }] : [],
+      flows: [{ from: "branch", to: "issue", label: "publishes" }] });
+    const manifest = name => ({ version: 1, id: "team.delivery", contributes: [{
+      id: "publishing", point: "city.layers", layer: { name, tone: "info", enabled: true, flow: "publishes",
+        connections: [{ from: "#12", to: "build" }, { from: "branch", to: "issue" }] }
+    }] });
+    update(true);
+    v.el.querySelector('[title="Layers"]').click();
+    const input = key => panel.querySelector('[data-layer="' + key + '"]');
+    const builtIn = () => input("repotown.hud:layers.closes"), custom = () => input("team.delivery:publishing");
+    await frames2();
+    const baseline = v.snapshot(), labels = canvas.toDataURL();
+    const result = [panel.open, builtIn().checked, builtIn().parentElement.lastChild.textContent];
+    builtIn().click(); await frames2();
+    const single = v.snapshot();
+    if (canvas.toDataURL() !== labels) throw new Error("Street wires painted on top of the 3D scene");
+    const ext = v.ui.install(manifest("Publishing")); await frames2();
+    result.push(single !== baseline, custom().checked, custom().parentElement.lastChild.textContent, v.snapshot() !== single);
+    custom().click(); await frames2();
+    result.push(v.snapshot() === single);
+    ext.reload(manifest("Renamed")); await frames2();
+    result.push(!custom().checked, panel.innerText.includes("Renamed"));
+    custom().click(); update(false); await frames2();
+    result.push(custom().parentElement.lastChild.textContent);
+    ext.dispose(); update(true); await frames2();
+    result.push(!custom(), builtIn().checked);
+    builtIn().click(); panel.querySelector("button").click(); await frames2();
+    return [...result, !panel.open, v.snapshot() === baseline];
+  })()`), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
+});
+
+cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
+  assert.deepEqual(await evaluate(`
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    const update = links => v.update({ name: "octo/town", issues: [
+      { id: "bug", number: 1, title: "Fix navigation", related: links ? [{ relation: "blockedBy", ref: "#3" }] : [] },
+      { id: "prereq", number: 3, title: "Restore focus" }
+    ], pulls: [{ id: "pr", number: 2, title: "Patch", closes: "prereq", reviewers: ["mona"],
+      related: [{ relation: "mentions", ref: "other/town#1" }] }] });
+    const edge = name => dialog.querySelector('[data-edge="' + name + '"]');
+    const back = () => dialog.querySelector('[data-control="inspector.back"]');
+    update(true); v.inspect("bug"); edge("blockedBy").click(); edge("closedBy").click();
+    [dialog.querySelector("h2").textContent, dialog.innerText.includes("Mona"),
+      dialog.querySelector(".ccity-related a").href, dialog.scrollWidth === dialog.clientWidth]`),
+    ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
+  assert.equal(await evaluate(`back().click(); update(true); document.activeElement === edge("closedBy")`), true);
+  assert.equal(await evaluate(`back().click(); document.activeElement === edge("blockedBy")`), true);
+  assert.equal(await evaluate(`edge("blockedBy").click(); update(false); back().hidden && document.activeElement.title === "Close"`), true);
+});
+
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
@@ -1087,6 +1357,35 @@ cityTest("source contributions mount, reload and dispose without fetching or res
   assert.deepEqual(result, [2, 0, 1, "hello", 1, ["path=", "path=hello.js"], false]);
 });
 
+cityTest("tooltip fields refresh on focused buildings without changing the inspector", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "octo/test", issues: [{ id: "bug", number: 4, title: "<b>Clock</b>" }] });
+    const tip = v.el.querySelector(".ccity-tip"), row = v.el.querySelector(".ccity-sr [data-id=bug]");
+    const manifest = value => ({ version: 1, id: "tips", contributes: [
+      { id: "extra", point: "tooltip.fields", widget: { type: "field", target: "issue", label: "Extra", value } },
+      { id: "other", point: "inspector.sections", widget: { type: "field", label: "Details only", value: "Yes" } }
+    ] });
+    row.focus();
+    const original = tip.textContent, ext = v.ui.install(manifest({ field: "itemLabel" }));
+    const out = { installed: tip.textContent.includes("Extra<b>Clock</b>") && !tip.querySelector("b") &&
+      !tip.textContent.includes("Details only") && row.getAttribute("aria-describedby") === tip.id };
+    ext.reload(manifest({ template: "No. {itemNumber}" }));
+    try { ext.reload(manifest({ field: "running" })); } catch { out.retained = tip.textContent.includes("ExtraNo. 4"); }
+    v.el.querySelector(".ccity-sr [data-id=branch]").focus();
+    out.scoped = !tip.textContent.includes("Extra");
+    row.dispatchEvent(new MouseEvent("click", { altKey: true }));
+    const details = v.el.querySelector(".ccity-details[open]");
+    out.separate = details.textContent.includes("Details only") && !details.textContent.includes("Extra");
+    details.close();
+    row.focus();
+    ext.dispose();
+    out.restored = !tip.hidden && tip.textContent === original;
+    return out;
+  })()`);
+  assert.deepEqual(result, { installed: true, retained: true, scoped: true, separate: true, restored: true });
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
@@ -1120,6 +1419,81 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
   })()`);
   assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
     updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
+});
+
+cityTest("session prompt contributions prefill editable simulated drafts and follow extension lifecycle", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock $& <b>" }, { id: "missing", title: "Unnumbered" }],
+      pulls: [{ id: "p", number: 9, title: "Pull" }] });
+    const manifest = (id, entries) => ({ version: 1, id, contributes: entries.map((view, i) =>
+      ({ id: "prompt" + i, point: "session.prompts", view })) });
+    const a = v.ui.install(manifest("first", [{ kind: "issue", state: "open", template: "A {label} {repo} #{number} {state}" }]));
+    const open = id => {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+      v.el.querySelector("dialog[open] .ccity-session").click();
+      return prompt.value;
+    };
+    const out = { first: open("i"), before: v.model.entities.some(e => e.lab), editable: !prompt.disabled };
+    prompt.value = "My edited request";
+    const b = v.ui.install(manifest("second", [{ kind: "issue", state: "closed", template: "Closed" },
+      { kind: "issue", template: "B {label}" }]));
+    out.unchanged = prompt.value;
+    chat.close(); out.second = open("i"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", state: "open", template: "Specific #{number}" },
+      { kind: "issue", template: "General #{number}" }]));
+    out.ordered = open("i"); chat.close(); out.missing = open("missing"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", template: "General #{number}" },
+      { kind: "issue", state: "open", template: "Specific #{number}" }]));
+    out.generalFirst = open("i"); chat.close();
+    out.fallback = open("p"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", state: "closed", template: "Closed" }]));
+    out.reloaded = open("i"); chat.close();
+    try { a.reload(manifest("first", [{ kind: "issue", template: "{secret}" }])); } catch {}
+    out.rejected = open("i"); chat.close();
+    a.dispose(); out.removed = open("i"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", template: "Suggested {label}" }]));
+    out.lastDraft = open("i");
+    prompt.value += " Player decides.";
+    chat.querySelector("form").requestSubmit();
+    out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
+    b.dispose();
+    return out;
+  })()`);
+  assert.deepEqual(result, { first: "A Clock $& <b> octo/test #4 open", before: false, editable: true,
+    unchanged: "My edited request", second: "B Clock $& <b>", ordered: "Specific #4", missing: "Specific #",
+    generalFirst: "General #4", fallback: "Work on pull request octo/test#9.",
+    reloaded: "A Clock $& <b> octo/test #4 open", rejected: "A Clock $& <b> octo/test #4 open",
+    removed: "Work on issue octo/test#4.", lastDraft: "Suggested Clock $& <b>", sent: "Suggested Clock $& <b> Player decides." });
+});
+
+cityTest("scoped simulated prompts outrank newer generic prompts only for their own action", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock" }] });
+    const action = { id: "plan", point: "actions", action: { title: "Plan", command: "session.create", placements: ["inspector"] } };
+    const first = v.ui.install({ version: 1, id: "first", contributes: [
+      { id: "draft", point: "session.prompts", view: { kind: "issue", forAction: "plan", template: "Plan {label}" } }, action
+    ] });
+    v.ui.install({ version: 1, id: "second", contributes: [action,
+      { id: "generic", point: "session.prompts", view: { kind: "issue", template: "General #{number}" } }
+    ] });
+    const open = selector => {
+      v.el.querySelector('.ccity-sr [data-id="i"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+      v.el.querySelector("dialog[open] " + selector).click();
+      return prompt.value;
+    };
+    const ordinary = open(".ccity-session"); chat.close();
+    const other = open('[data-action="second:plan"]'); chat.close();
+    const scoped = open('[data-action="first:plan"]');
+    prompt.value += " My edit.";
+    first.dispose();
+    const edited = prompt.value, started = v.model.entities.some(e => e.lab);
+    chat.querySelector("form").requestSubmit();
+    return { ordinary, other, scoped, edited, started, sent: v.model.entities.find(e => e.lab)?.sessionPrompt };
+  })()`);
+  assert.deepEqual(result, { ordinary: "General #4", other: "General #4", scoped: "Plan Clock",
+    edited: "Plan Clock My edit.", started: false, sent: "Plan Clock My edit." });
 });
 
 cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
@@ -1619,6 +1993,38 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     reloaded: [[...base, "reviews", "other"], "reviews", "Revised: None waiting", true, "reviews"],
     disposed: [[...base, "other"], "status", "status", true],
   });
+});
+
+cityTest("minimap town layers tint matching buildings at configured levels and restore the scene", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, original = v.snapshot();
+    const reviews = { name: "Reviews", query: "SELECT kind AS status FROM pulls", tones: { pull: "fail" } };
+    const set = level => v.minimapLayers({ reviews: { ...reviews, town: { tint: 1, levels: { pull: level } } } });
+    set(1);
+    v.minimap(true);
+    v.el.querySelector('[data-layer="reviews"]').click();
+    const unchanged = v.snapshot() === original;
+    v.el.querySelector(".ccity-town-layer input").click();
+    const redness = async () => {
+      const image = new Image(); image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(image, 0, 0, 300, 150);
+      const pixels = ctx.getImageData(0, 0, 300, 150).data;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) sum += Math.max(0, pixels[i] - Math.max(pixels[i+1], pixels[i+2]));
+      return sum;
+    };
+    const full = await redness();
+    set(0.5); const half = await redness();
+    set(0); const gray = await redness();
+    v.minimapLayers({ reviews: { ...reviews, query: "SELECT kind AS status FROM pulls WHERE kind = 'issue'" } });
+    const empty = await redness();
+    v.minimap(false);
+    return { unchanged, full, half, gray, empty, restored: v.snapshot() === original };
+  })()`);
+  assert.ok(result.unchanged && result.restored);
+  assert.ok(result.full > result.half && result.half > result.gray, JSON.stringify(result));
+  assert.equal(result.empty, result.gray);
 });
 
 cityTest("minimap layers fit the map and respect the shared limit on reload", async ({ evaluate }) => {

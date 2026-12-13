@@ -2,13 +2,11 @@
 name: Daily City Backend
 on:
   workflow_dispatch:
-  bots: [github-actions]
+  schedule: daily
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 30
 permissions: {contents: read, issues: read, pull-requests: read, copilot-requests: write}
-tools:
-  work-queue: {require-assignment: true, worker: true}
 description: Inspect synthetic multiplayer, room and hosted-service boundaries for reliability, security and scalability gaps.
 intent: Keep multiplayer authoritative, bounded and reliable as concurrent players and repositories increase.
 imports: [shared/factory-research.md]
@@ -16,7 +14,7 @@ imports: [shared/factory-research.md]
 
 # Multiplayer backend / DevOps specialist
 
-Process a research Claim only. Read the shared multiplayer and hosted security
+Read the shared multiplayer and hosted security
 sections of skills/repotown/references/city.md, plus room.md and
 hosted-auth-spec.md in that same references directory, and spec/city.proto.
 Use source inspection and synthetic local tests only; never probe deployed

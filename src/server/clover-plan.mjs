@@ -1,14 +1,58 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
+import { points, validate } from "../engine/ui/manifest.js";
+import hud from "../engine/ui/hud.json" with { type: "json" };
 
-// Private stdio MCP server. It can propose a prompt, never start a session or choose a lot.
-const tool = {
+// Private stdio MCP server. Only the player can accept a proposal.
+const plan = {
   name: "create_agent_session", title: "Create Agent Session",
   description: "Show the player a proposed agent session. Write the exact prompt as a short title followed by actionable plan steps. Only the player can start it.",
   inputSchema: { type: "object", required: ["prompt"], additionalProperties: false,
     properties: { prompt: { type: "string", minLength: 1, maxLength: SESSION_PROMPT_LIMIT } } },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
+const ui = {
+  name: "ui", title: "Inspect RepoTown UI",
+  description: "Read the player's current WebMCP ui diagnostics: extensions, contributions, visibility, picker counts, minimap and errors. Includes supported contribution points and the approved Clover manifest, if any.",
+  inputSchema: { type: "object", additionalProperties: false, properties: {
+    match: { type: "string", description: "Substring of extension, contribution ID or point." },
+    customOnly: { type: "boolean" }, offset: { type: "integer", minimum: 0 },
+    limit: { type: "integer", minimum: 1, maximum: 500 },
+  } },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+const extension = {
+  name: "propose_extension", title: "Propose a RepoTown extension",
+  description: "Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {\"id\":\"triage\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Triage\",\"filter\":{\"kind\":\"issue\",\"state\":\"open\"}}}.",
+  inputSchema: { type: "object", required: ["contributes"], additionalProperties: false, properties: {
+    contributes: { type: "array", minItems: 1, items: { type: "object", required: ["id", "point"],
+      properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },
+  } },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+
+const pickers = hud.contributes.filter(c => c.point === "picker.views");
+const picks = new Set(pickers.map(c => `pick.${c.id}`));
+
+function validateProposal(contributes) {
+  const { manifest } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
+  const warnings = [];
+  const names = new Map();
+  function register(id, view, path = "") {
+    for (const label of [view.heading, ...view.aliases ?? []]) {
+      const name = label.trim().toLowerCase();
+      const previous = names.get(name);
+      if (path && previous && previous !== id)
+        warnings.push(`${path}: "${label}" also names picker ${previous}. Use a distinct heading or alias.`);
+      names.set(name, id);
+    }
+  }
+  for (const { id, view } of pickers) register(id, view);
+  for (const [index, entry] of manifest.contributes.entries()) {
+    if (entry.point === "picker.views") register(entry.id, entry.view, `extension.contributes[${index}].view`);
+  }
+  return warnings;
+}
 
 function respond({ method, params, id }) {
   if (id == null) return;
@@ -17,12 +61,26 @@ function respond({ method, params, id }) {
     protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "repotown", version: "1.0.0" },
   } };
   if (method === "ping") return { ...reply, result: {} };
-  if (method === "tools/list") return { ...reply, result: { tools: [tool] } };
+  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension] } };
   if (method !== "tools/call") return { ...reply, error: { code: -32601, message: "Unknown method" } };
-  if (params?.name !== tool.name) return { ...reply, error: { code: -32602, message: "Unknown tool" } };
+  const text = value => ({ ...reply, result: { content: [{ type: "text", text: value }] } });
+  // The SDK post-tool hook supplies the result from the current chat's viewer.
+  if (params?.name === ui.name) {
+    const { match, customOnly, offset = 0, limit = 50 } = params.arguments ?? {};
+    if (match !== undefined && typeof match !== "string" || customOnly !== undefined && typeof customOnly !== "boolean" ||
+      !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500)
+      return { ...reply, error: { code: -32602, message: "Invalid UI query filters" } };
+    return text("UI unavailable.");
+  }
   try {
+    if (params?.name === extension.name) {
+      const warnings = validateProposal(params.arguments?.contributes);
+      return text(["Extension proposed for player review. Nothing has been installed.",
+        ...warnings.map(warning => `Warning: ${warning}`)].join("\n"));
+    }
+    if (params?.name !== plan.name) return { ...reply, error: { code: -32602, message: "Unknown tool" } };
     defineSessionPrompt(params.arguments?.prompt);
-    return { ...reply, result: { content: [{ type: "text", text: "Plan proposed for player review. No session has started." }] } };
+    return text("Plan proposed for player review. No session has started.");
   } catch (error) {
     return { ...reply, result: { isError: true, content: [{ type: "text", text: error.message }] } };
   }

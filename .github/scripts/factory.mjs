@@ -12,8 +12,7 @@ export const researchers = [
  * @typedef {{number: number, state: string, draft: boolean, updated_at: string,
  * head: {sha: string, repo: {full_name: string} | null},
  * base: {repo: {full_name: string}}, labels: {name: string}[]}} Pull
- * @typedef {{graph_id: string, node_key: string, pool: string, priority: number,
- * fairness_key: string, worker_profile: string, payload: Record<string, unknown>}} Node
+ * @typedef {{issue?: number | string, pr?: number | string, head?: string}} Inputs
  */
 
 /** @param {{labels: {name: string}[]}} item @param {string} name */
@@ -27,44 +26,53 @@ export function eligiblePull(pr, repository) {
 }
 
 /**
- * @param {{repository: string, revision: string, now: Date, issues: Issue[],
- * pulls: Pull[]}} input
+ * @param {string} workflow
+ * @param {Inputs} inputs
+ * @param {{repository: string, revision: string}} context
+ * @returns {Task}
  */
-export function planFactory({ repository, revision, now, issues, pulls }) {
-  /** @type {Node[]} */
-  const nodes = [];
-  const day = now.toISOString().slice(0, 10);
-  /** @param {string} key @param {string} pool @param {string} profile
-   * @param {Record<string, unknown>} payload @param {number} priority */
-  function add(key, pool, profile, payload, priority) {
-    nodes.push({
-      graph_id: `repotown:${key}`, node_key: "root", pool, priority,
-      fairness_key: profile, worker_profile: profile,
-      payload: { ...payload, repository, revision },
-    });
-  }
-  for (const profile of researchers) {
-    add(`research:${day}:${profile}`, "research", profile, { kind: "research", day }, 3);
-  }
-  // New coding is weekday-only; reviews and handoffs continue every day.
-  if (now.getUTCDay() !== 0 && now.getUTCDay() !== 6) {
-    for (const issue of issues.filter(issue => !issue.pull_request &&
-      issue.state === "open" && labelled(issue, "factory:approved") &&
-      !labelled(issue, "factory:pause")).slice(0, 10)) {
-      add(`issue:${issue.number}`, "coding", "factory-code",
-        { kind: "code", issue: issue.number }, 2);
+export function factoryTarget(workflow, inputs, { repository, revision }) {
+  if (researchers.includes(workflow)) return { kind: "research", repository, revision };
+  const number = Number(workflow === "factory-code" ? inputs.issue : inputs.pr);
+  if (!Number.isSafeInteger(number) || number <= 0) throw new Error("Invalid factory target number");
+  if (workflow === "factory-code") return { kind: "code", repository, revision, issue: number };
+  if (!["factory-review", "factory-sous-chef"].includes(workflow) ||
+      !inputs.head || !/^[a-f0-9]{40}$/.test(inputs.head)) throw new Error("Invalid factory PR target");
+  return { kind: workflow === "factory-review" ? "review" : "finish",
+    repository, revision, pr: number, head: inputs.head };
+}
+
+/**
+ * @param {{repository: string, revision: string, now: Date, issues: Issue[],
+ * pulls: Pull[], recent: Set<string>}} context
+ * @param {ReadAPI} read
+ */
+export async function planFactory(context, read) {
+  const { repository, issues, pulls, recent } = context;
+  /** @type {{workflow: string, inputs: Inputs}[]} */
+  const dispatches = [];
+  for (const issue of issues.filter(issue => !issue.pull_request &&
+    issue.state === "open" && labelled(issue, "factory:approved") &&
+    !labelled(issue, "factory:pause")).slice(0, 10)) {
+    if (recent.has(`factory-code:${issue.number}`)) continue;
+    const inputs = { issue: issue.number };
+    if (await publicationReady(factoryTarget("factory-code", inputs, context), context, read)) {
+      dispatches.push({ workflow: "factory-code", inputs });
+      break;
     }
   }
-  for (const pr of pulls.filter(pr => eligiblePull(pr, repository)).slice(0, 5)) {
-    add(`review:${pr.number}:${pr.head.sha}`, "review", "factory-review",
-      { kind: "review", pr: pr.number, head: pr.head.sha }, 2);
-    if (labelled(pr, "factory:help") &&
-      now.getTime() - Date.parse(pr.updated_at) >= 10 * 60 * 1000) {
-      add(`finish:${pr.number}:${pr.head.sha}`, "review", "factory-sous-chef",
-        { kind: "finish", pr: pr.number, head: pr.head.sha }, 1);
+  for (const pr of pulls.filter(pr => eligiblePull(pr, repository))) {
+    const inputs = { pr: pr.number, head: pr.head.sha };
+    for (const workflow of ["factory-review", "factory-sous-chef"]) {
+      if (workflow === "factory-sous-chef" && !labelled(pr, "factory:help")) continue;
+      if (recent.has(`${workflow}:${pr.number}:${pr.head.sha}`)) continue;
+      if (await publicationReady(factoryTarget(workflow, inputs, context), context, read)) {
+        dispatches.push({ workflow, inputs });
+        return dispatches;
+      }
     }
   }
-  return nodes;
+  return dispatches;
 }
 
 /**
@@ -129,8 +137,7 @@ export async function publicationReady(task, { repository, now }, read) {
   const [owner, repo] = repository.split("/");
   if (task.kind === "research") return true;
   if (task.kind === "code") {
-    if (!Number.isSafeInteger(task.issue) || !task.issue ||
-      [0, 6].includes(now.getUTCDay())) return false;
+    if (!Number.isSafeInteger(task.issue) || !task.issue) return false;
     if (!await approvedIssue(read, repository, task.issue)) return false;
     const prs = /** @type {{body: string | null}[]} */ (
       await read("GET /repos/{owner}/{repo}/pulls", { owner, repo, state: "open", per_page: 100 }));

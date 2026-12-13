@@ -11,6 +11,9 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
+They occasionally call out their destination. Select either walker to stop
+them for a greeting, then click again to open their details. Select something
+else or press Escape on the map to let them continue.
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
@@ -24,7 +27,9 @@ with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
-the toolbar opens the music and sound controls directly.
+the toolbar opens [language](contributes.md#localize-the-ux), music and sound
+controls. Language changes apply without restarting. Choose **Default** to
+clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. In Creative, open **Settings > Creative features** to
 turn features on or off and choose **Town hall size**, then **Apply features**.
@@ -51,7 +56,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 }
 ```
 
-`data` replaces the sample [repository data](#data). `extensions` adds
+`data` replaces the sample [repository data](#data). `locale` selects a
+[language pack](contributes.md#localize-the-ux) instead of using the browser language. `extensions` adds
 [declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
@@ -144,6 +150,11 @@ SDK with `npm install --no-save @github/copilot-sdk@1.0.34` and run
 using an account with Copilot Fusion access. The server also accepts
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
 trying `gh`. Only sending a message starts a session and may use credits.
+To select another model available to your account, set `REPOTOWN_CLOVER_MODEL`
+before starting the server. Both authoring and independent review use it;
+only the default `fusion` uses the standard Fusion tier. Set
+`REPOTOWN_CLOVER_EXTENSIONS_ONLY=1` to omit GitHub reads, workflow tools
+and agent session proposals while authoring extensions.
 
 Signing in to the Copilot app does not necessarily sign in the terminal
 running the preview. If Clover asks for a GitHub sign-in, run
@@ -220,18 +231,36 @@ the editable cloud prompt; only **Start cloud task** launches billable
 work. In towns without agent sessions you can still read the plan.
 
 Clover can inspect the current town's item names, IDs, references, kinds and
-states. These go to the local server with each message. Copilot receives
-your prompts, skill instructions and any requested tool results. GitHub
+states. These go to the local server with each message. Its `repotown-ui`
+tool reads the sending viewer's WebMCP `ui` diagnostics on demand, along
+with supported contribution points and the last approved Clover manifest.
+Copilot receives your prompts, skill instructions and any requested tool results. GitHub
 reads are **real**, even in a simulated town. The greeting names the
 repository: the live city's repository, otherwise `REPO`, `GH_REPO`,
 `GITHUB_REPOSITORY`, the checkout's origin, or `githubnext/repotown`.
 Changing the simulated town does not change that scope.
 
+Try “Build a picker for open issues.” Before showing a proposal, Clover's
+MCP tool runs the viewer's manifest validator. It returns errors to Clover
+for correction and warns about ambiguous picker headings or aliases.
+A separate Copilot session compares the installed and proposed contributions
+without Clover's chat history, tools, skills or memory. This extra request uses
+credits. The [review style](contributes.md#configure-clovers-extension-summary)
+is configurable. Check the generated summary against **Review JSON**, then choose **Install extension**
+or **Dismiss**. Ask for a revision, then choose **Reload extension** to
+replace the selected [Planetarium](contributes.md#embed-a-planetarium-in-a-town)
+manifest in place. Dismissing or failing validation leaves the installed
+version intact. For the server operator, that same approval automatically
+saves the contributions, summary and lot under `.repotown/extensions/` in
+the target repository's local checkout. Run the server in a checkout whose
+`origin` matches the target. Nothing is committed or pushed. Reopen the
+building and choose **Edit with Clover** to draft another revision.
+
 GitHub MCP runs read-only with selected tools for issues, PRs, reviews,
 commits, branches, tags, releases, Actions, collaborators and Dependabot.
 Searches use simple terms and filters in that one repository, up to ten
 results. Repository metadata and deployment summaries use fixed GitHub
-REST reads. Clover cannot make changes, run a shell, browse the web or
+REST reads. Clover cannot change GitHub, run a shell, browse the web or
 read arbitrary files. Only the loopback preview offers chat, never hosted
 mode, shared join links or room phones.
 
@@ -260,8 +289,9 @@ with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
 Each level uses a small, simulated `octo/poem-generator` town. Mona walks
-out of Town Hall and gives you a challenge. Follow her checklist in order:
-choose an outlined tile (or press **B** for the nearest one), select
+out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
+attempt's completed steps and the next action, or who is working.
+Choose an outlined tile (or use **Choose nearest tile** or **B**), select
 **Assign to Copilot**, then wait for Mona to review and merge Copilot's
 pull request. The level button brings the tiles back into view or reopens
 a canceled task. Nothing is sent to GitHub.
@@ -806,6 +836,50 @@ As with other repository data, `update` replaces the pools; external feeds
 must reflect removals. Live GitHub views and client replicas are read only
 for queues; run simulation commands on the server world.
 
+### Related work
+
+Inspect an issue or pull request and follow **Related work** in either
+direction. For example, follow **Blocked by** to a prerequisite, then
+**Closing PR** to see the change and its requested reviewers. **Back**
+retraces the path without changing the town selection. Numbered items outside
+the loaded town open on the configured GitHub host, or appear as text when
+links are off. The graph is read-only; links do not close issues or gate merges.
+
+```js
+{
+  name: "octo/town",
+  issues: [
+    { id: "launch", number: 1, related: [{ relation: "blockedBy", ref: "#2" }] },
+    { id: "setup", number: 2 }
+  ],
+  pulls: [{ id: "patch", number: 3, closes: "setup", reviewers: ["mona"],
+    related: [{ relation: "closes", ref: "octo/tools#7" }] }]
+}
+```
+
+Each issue or pull can supply up to 512 `related` links. Use an item id,
+`#number` relative to the source item's repository, `owner/repo#number`, or
+an issue or PR URL. Supply one direction: `blocks` / `blockedBy`, `parent` /
+`subIssue`, `closes` / `closedBy`, or `mentions` / `mentionedBy`. The model
+adds inverse links for loaded items, including the primary `closes` issue
+and PR stack blockers. `reviewers` uses town avatars, engines or `team`.
+
+Public towns infer closing keywords from PR descriptions targeting the default
+branch. Other references are mentions. Live towns use GitHub's closing links
+and one additional batched GraphQL read per poll for parent issues and up to
+100 sub-issues, blockers, blocked issues and closing PRs each. If the host
+doesn't expose these fields, the other links remain available. Description
+scanning stops at 100 distinct references per item.
+
+Choose **Layers** in the camera toolbar to trace these connections along
+town streets. Turn on any combination of closing PRs, blockers, parent
+issues, mentions, and runs and agents. Wires sit on the road surface, so
+rotate the camera to see connections behind buildings. Select a building to
+dim unrelated lines. Small dots travel from source to destination along
+streets and between floors. Reduced motion leaves the arrows in place
+without moving dots. See
+[city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
+
 ## GitHub references
 
 `number` is the real issue, pull request or Actions run number (the run id
@@ -898,6 +972,16 @@ City draws a **farm** when `on: "schedule"` (daily) has `create-issue` or
 `create-pull-request` among its safe outputs. A red barn, grain silo and crop
 rows replace the factory hall and clock tower. Editing the trigger or outputs
 changes the building automatically without changing how the agent runs.
+
+In GitHub towns, an **orchestrator** has a branching signal mast and declares
+`safe-outputs.dispatch-workflow` in its Markdown frontmatter. Its local
+`workflows` targets and workflows with nonempty `on.workflow_dispatch.inputs`
+are **workers** with receiving hoppers. Orchestrator takes precedence.
+Connected factories settle together where zoning, pins and existing lots allow.
+Select a factory to see arrows toward its targets; inspect it for names.
+These are configured capabilities, not observed runs. They never start work.
+Synthetic towns can set `dispatchRole: "orchestrator"` or `"worker"` on agents
+and supply directed `flows` with `label: "dispatch-workflow"` and `active: false`.
 
 The building's 3D model shows the workflow. The intake or silo carries the
 trigger's Octicon, one roof unit stands for each tool, and one loading dock
@@ -1654,17 +1738,22 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 }
 ```
 
-**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
+**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, goal cards, toolbar
 buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
+[`tooltip.fields`](contributes.md#add-a-tooltip-field) (hover and keyboard facts),
+[`ui.locales`](contributes.md#localize-the-ux) (viewer language packs),
+[`settings.controls`](contributes.md#customize-settings) (bound Settings rows),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
-`session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
+[`session.prompts`](contributes.md#suggest-an-initial-session-message) (editable initial messages),
+`session.review` (completed work), [`queue.cards`, `queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
+[`city.layers`](contributes.md#connect-buildings-with-city-layers) (town connections),
 [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
@@ -1679,7 +1768,7 @@ Issue templates use the first match, newest extension first. Timeline, comment a
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension except for [layer ids](#minimap-layers), picker ids and brand ids,
+local to the extension except for [minimap layer ids](#minimap-layers), picker ids and brand ids,
 which are unique per viewer. Duplicates never overwrite anything.
 
 **Brands.** A `brands` contribution registers a decorative mark by id. Reference
@@ -1762,8 +1851,12 @@ with `"checks": "failure"`. At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
-beside each result. Missing values fall back to state. Omit `secondary` to
-keep the default (state, or the number waiting for queues).
+beside each result. Missing preset values fall back to state. For any kind,
+`"secondary": { "template": "Owner: {itemAssignee} · {itemState}" }`
+shows plain text that the list filter also searches. Use up to 160 characters
+and only `inspectorField` placeholders; missing facts render as `—`.
+Omit `secondary` to keep the default (state, the number waiting for queues,
+or no extra text for people).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
 even without a counter. Escape returns focus to Clover or, if unavailable,
@@ -1886,6 +1979,12 @@ bundled definition controls the default Advisor. The viewer still selects
 the latest event after an update and rotates every six seconds while active.
 Reduced motion keeps the current event instead of rotating.
 
+**Tooltips.** `tooltip.fields` adds up to three compact, read-only `field`
+widgets across installed extensions without replacing host facts. Bindings use
+only local facts for the hovered or keyboard-focused item, not the selection
+or inspector. Set `widget.target` to limit a row to one town kind. Installing,
+reloading or removing rows updates the open tooltip in that viewer.
+
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.
 The bundled `repotown.source` extension contributes a `sourceBrowser`
@@ -1955,6 +2054,12 @@ destination, code, credentials or submission. The host rechecks the item and
 action on invocation. These are not model tools or slash commands.
 See the [human-directed example](contributes.md#design-a-human-directed-agent-handoff).
 
+**Session prompts.** A separate [`session.prompts`](contributes.md#suggest-an-initial-session-message)
+entry can suggest an editable initial message. Set `view.forAction` to a
+`session.create` contribution ID in the same manifest, in either order.
+Matching prompts for that extension and action precede unscoped matches.
+Changes affect future drafts only; the player decides what to send.
+
 **Session context.** Add a `field` or `section` above the editable prompt
 when a player starts a simulated or cloud session from a town item. For
 example, add this entry to `contributes`:
@@ -2009,8 +2114,8 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 44 picker views, 32 minimap layers
+only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -2071,6 +2176,28 @@ zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
+
+Open **Map** with **N**, select a layer and check **Apply layer to town**
+to highlight the same results on the town's lots and buildings. Uncheck it
+or close Map to restore normal colours. Reopening Map remembers the check
+for this viewer. This visual filter leaves signs, people and selection
+available, even when no buildings match.
+
+SQL and picker layers accept an optional `town` object. For example:
+
+```json
+{
+  "name": "Reviews", "query": "SELECT state AS status FROM pulls",
+  "tones": { "draft": "info" },
+  "town": { "levels": { "draft": 0.5 }, "tint": 0.4, "dim": 0.25 }
+}
+```
+
+All values range from 0 to 1. `tint` blends the original colour toward
+the row's theme tone; `dim` darkens the grayscale background (both default
+to 0.35). `levels` maps exact status values to strengths between that
+background (0) and full tint (1). Matches default to 1, other lots to 0.
+The first matching row wins. These settings do not change the map dots.
 
 A contributed layer requires `name` and exactly one of `picker` or `query`.
 For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
@@ -2193,7 +2320,7 @@ code.
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset, after }`:
+  `{ what, ref, action, kind, state, script, type, match, limit, customOnly, offset, after }`:
 
   | `what` | Result |
   |---|---|
@@ -2213,6 +2340,18 @@ code.
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`. Use `offset` to skip matches
   in any paged query.
+
+  For `ui`, `resolution` explains which contributions would apply to the
+  selected item, or to `ref` without selecting it. It is null without either.
+  Start with `{"what":"ui","ref":"#4"}` for the generic draft. Choose an
+  eligible ID from `resolution.actions.items` and repeat with
+  `"action":"team:plan"` to check an action-specific draft. An unknown item
+  or unavailable action is an error. `winner` identifies the prompt rule
+  (`{extension,id}` or null for the built-in prompt), `overridden` lists
+  other matches in priority order and `tooltipFields` lists up to three
+  contributed field IDs in display order. No text or editor values are
+  returned. `offset` and `limit` page `actions` and `overridden`; `match`
+  and `customOnly` don't change resolution.
 
   For `ui` only, `customOnly: true` excludes built-in extensions, their
   contributions and runtime errors, and pickers without a custom owner.
@@ -2515,7 +2654,7 @@ The built-in scripts, available in every game, are:
   floors whose health is below 50; merge ready floors; mark drafts ready; and
   build new draft floors on features.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
-- `guide`: leave Town Hall on `level:start`, announce the goal and emit
+- `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot
   pull request on `level:review` (`id` and `issue`).
 - `coder`: the [coding agent](#coding-agents) the simulation summons when an
@@ -2809,14 +2948,16 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 - You (the `gh` account) are Mona and Copilot is the Copilot coding agent.
   Everyone else is Ducky ("Contributors").
 - Issues and pull requests keep their numbers, states, labels and assignees.
-  Pull requests also keep their checks, review decision and the issue they
-  close. Each workflow's newest run is an Actions factory, and its workflow's
+  Pull requests also keep their checks, review decision and [related work](#related-work).
+  Each workflow's newest run is an Actions factory, and its workflow's
   real triggers become the run's `workflow.on` (see
   [Actions crafting table](#actions-crafting-table)). Events the catalog has no
   name for map to the nearest one, for example `pull_request_target` to
   `pull_request` and `issue_comment` to `issues`, and any other event to
   `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
-  workflows (gh-aw `.lock.yml` files) are agent factories. The default branch's
+  workflows (gh-aw `.lock.yml` files) are agent factories. The city reads their
+  Markdown frontmatter for dispatch roles and links, caching that metadata for
+  ten minutes. Unavailable sources do not block the poll. The default branch's
   newest runs set the town hall.
 - Every issue, pull request, run, agent factory and the branch link to their
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
@@ -3007,8 +3148,10 @@ everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
 limit of 60 requests an hour per address and one poll makes seven to eleven
-depending on the [deployment environments](#deployment-stadiums), so it
-polls every 12 minutes by default (minimum interval one minute). When the limit is
+depending on the [deployment environments](#deployment-stadiums), plus one
+Markdown read per visible agentic workflow (cached for an hour per client).
+It polls every 12 minutes by default, or 20 minutes with more than five agentic
+workflows (minimum interval one minute). When the limit is
 used up, the picker says when it resets. A repository that does not exist or
 is private shows "Could not open" on the picker.
 

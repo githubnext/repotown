@@ -2,7 +2,13 @@
 name: Factory Coding Worker
 on:
   workflow_dispatch:
+    inputs:
+      issue:
+        description: Maintainer-approved issue number
+        type: number
+        required: true
   bots: [github-actions]
+run-name: "factory-code:${{ inputs.issue }}"
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 35
@@ -11,13 +17,13 @@ description: Implement one maintainer-approved issue as a focused draft PR.
 intent: Turn approved, reproducible game improvements into small reviewable changes.
 imports: [shared/factory-worker.md, shared/factory-browser.md]
 concurrency:
+  job-discriminator: ${{ github.run_id }}
   group: repotown-coding
   cancel-in-progress: false
   queue: max
 network:
   allowed: [defaults, node, playwright]
 tools:
-  work-queue: {require-assignment: true, worker: true}
   bash:
     - "node scripts/build.mjs"
     - "node scripts/build.mjs --check"
@@ -82,4 +88,4 @@ evidence, tradeoffs and the markers `<!-- factory-issue:N -->` and
 `<!-- repotown-factory-code -->`. Include available screenshot artifacts;
 failed screenshot upload alone need not block an otherwise verified fix.
 No Agent assessment block. Missing evidence, failed tests or an out-of-scope
-fix means report_incomplete and a failed Claim, never a success-shaped PR.
+fix means report_incomplete, never a success-shaped PR.

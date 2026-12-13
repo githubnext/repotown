@@ -213,6 +213,7 @@ function createEditor(env, profile = AGENT) {
   const n = ++editors, readOnly = !!env.readOnly;
   // Read only: only the stations that show the workflow, never those that change it.
   const SHOWN = readOnly ? STATIONS.filter(st => st.id !== "recipes" && st.id !== "search") : STATIONS;
+  let orderedTabs = SHOWN;
   let id = null, returnFocus = null, note = "", tab = profile.home, held = null, query = "", job = null;
   // Where each block sits in each station's grid, per building (and per job), so blocks stay where they were placed.
   const layouts = new Map();
@@ -518,7 +519,7 @@ function createEditor(env, profile = AGENT) {
     meta.replaceChildren(...profile.meta(e, keyed));
     meta.title = profile.metaTitle?.(e) || "";
     const s = profile.status(world, e.id), counts = profile.counts(spec, s, job);
-    tabs.replaceChildren(...SHOWN.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
+    tabs.replaceChildren(...orderedTabs.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
       "aria-selected": String(tab === st.id), "aria-controls": panels[st.id].id, tabindex: tab === st.id ? "0" : "-1", title: st.title },
     octicon(st.icon, "currentColor"), h("span", {}, st.tab || st.title), ...(counts[st.id] ? [h("span", { class: "ccity-wf-badge" }, String(counts[st.id]))] : []))));
     for (const st of SHOWN) panels[st.id].hidden = st.id !== tab;
@@ -611,8 +612,8 @@ function createEditor(env, profile = AGENT) {
     const t = e.target;
     if (t.getAttribute?.("role") === "tab" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       e.preventDefault();
-      const i = SHOWN.findIndex(st => st.id === tab), last = SHOWN.length - 1;
-      return select(SHOWN[e.key === "Home" ? 0 : e.key === "End" ? last : (i + (e.key === "ArrowRight" ? 1 : last)) % SHOWN.length].id, true);
+      const i = orderedTabs.findIndex(st => st.id === tab), last = orderedTabs.length - 1;
+      return select(orderedTabs[e.key === "Home" ? 0 : e.key === "End" ? last : (i + (e.key === "ArrowRight" ? 1 : last)) % orderedTabs.length].id, true);
     }
     if (e.key === "Enter" && e.shiftKey && t.dataset?.block) { e.preventDefault(); return quickMove(t.dataset.block); }
     const box = t.closest?.(".ccity-wf-grid,.ccity-wf-row");
@@ -710,14 +711,15 @@ function createEditor(env, profile = AGENT) {
       for (const st of SHOWN) {
         const view = views.get(`${profile.kind}.${st.id}`);
         if (!view) continue;
-        const { title, tab, icon, hint, empty } = view;
-        Object.assign(st, { title, tab, icon, empty });
+        const { title, tab, icon, hint, empty, order } = view;
+        Object.assign(st, { title, tab, icon, empty, order });
         if (st.id === "search") search.placeholder = hint;
         hints[st.id].textContent = hint ?? "";
         hints[st.id].hidden = !hint;
         grids[st.id]?.setAttribute("aria-label", readOnly ? `${title} grid, read only` : `${title} grid: pick a block up, then choose a slot`);
         pickers[st.id]?.setAttribute("aria-label", `Job whose ${title.toLowerCase()} you craft`);
       }
+      orderedTabs = [...SHOWN].sort((a, b) => a.order - b.order);
       api.refresh();
     },
     refresh() { if (el.hidden) return; if (!entity()) api.close(); else render(); },

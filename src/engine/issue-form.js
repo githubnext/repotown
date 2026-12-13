@@ -251,9 +251,13 @@ function createIssueForm(env) {
     initial = next; draft = { ...next, labels: [...next.labels] }; lot = at;
     busy = false; loading = !!(id && env.loadIssue); error = ""; loadError = "";
     title.value = draft.title;
-    body.value = id && !loading ? target.body : "";
+    body.value = id ? (loading ? "" : target.body) : draft.body;
     // In live mode the reference is part of the submitted body and counts toward its limit.
-    if (!id && env.submit && draft.about) body.value = `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}`;
+    if (!id && env.submit && draft.about) {
+      const reference = `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}`.slice(0, MAX_BODY);
+      const prefix = draft.body.slice(0, Math.max(0, MAX_BODY - reference.length - 2));
+      body.value = prefix ? `${prefix}\n\n${reference}` : reference;
+    }
     originalBody = body.value;
     closeReason = CLOSE_REASONS[0]; hideReasons();
     posting = false; comment.value = ""; feedback.textContent = "";

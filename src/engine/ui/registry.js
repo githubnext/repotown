@@ -1,13 +1,16 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
+import { matchingSessionPrompts } from "../task-dialog.js";
 import hud from "./hud.json" with { type: "json" };
+import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
 
-// Tooltips share the built-in inspector's rows, not third-party contributions.
+// Only built-in inspector rows double as tooltip fields.
 const tooltipRows = [];
 const sessionButton = hud.contributes.find(c => c.widget?.command === "session.create").widget;
 function scopedRows(view) {
@@ -21,16 +24,30 @@ for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.c
 function itemRows(widgets, facts) {
   const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
   const rows = [];
-  for (const { type, label, value, visible, title, target } of widgets) {
+  for (const { type, label, value, visible, title, target, extension, id } of widgets) {
     if (target && target !== facts.itemKind) continue;
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
     const text = read(value);
-    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
+    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title), extension, id });
   }
   return rows;
 }
-export function tooltipFields(facts) {
-  return itemRows(tooltipRows, facts).map(({ label, value }) => [label, value]);
+export function tooltipAdditions(facts, widgets) {
+  const fields = [];
+  const compact = (text, limit) => {
+    const line = String(text ?? "").trim().replace(/\s+/g, " ");
+    return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+  };
+  for (const { label, value, extension, id } of itemRows(widgets, facts)) {
+    const key = compact(label, 16), text = compact(value, 48);
+    if (!key || !text) continue;
+    fields.push({ extension, id, label: key, value: text });
+    if (fields.length === 3) break;
+  }
+  return fields;
+}
+export function tooltipFields(facts, widgets = []) {
+  return [...itemRows(tooltipRows, facts), ...tooltipAdditions(facts, widgets)].map(({ label, value }) => [label, value]);
 }
 
 let worker, next = 0;
@@ -69,14 +86,18 @@ export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
-  const mount = renderer({ ...host, legendItems });
+  let locale = host.locale;
+  let settings = [];
+  let message = key => messages[key];
+  host.localeChanged(message, "en");
+  const mount = renderer({ ...host, legendItems, message: key => message(key) });
   const extensions = new Map(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
   let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
-  let interactions;
+  let interactions, prompts = [];
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message, reason = "runtime", contribution = null) => {
@@ -212,12 +233,18 @@ export function createUI(host) {
     barCache = { model, at: now, items };
     return items;
   }
-  function rebuild(lotsChanged, previous, next) {
-    const context = [], review = [], crates = [], filters = [];
-    const tabs = new Map();
+  function rebuild(lotsChanged, previous, next, changeLocale = previous?.locales.size || next?.locales.size) {
+    if (changeLocale) {
+      const localized = translate(extensions.get(hud.id).manifest, [...extensions.values()], locale);
+      message = localized.message;
+      host.localeChanged(message, localized.language);
+    }
+    const context = [], review = [], crates = [], filters = [], tooltips = [];
+    const tabs = new Map(), preferences = new Map();
     barViews = [];
-    let attention;
+    let attention, subtitle;
     const groups = new Map(), lotActions = new Map(), templates = [];
+    prompts = [];
     const controls = new Map();
     const lots = new Map();
     interactions = {};
@@ -226,21 +253,29 @@ export function createUI(host) {
       for (const [kind, group] of ext.groups) groups.set(kind, { ...groups.get(kind), ...group });
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
+      prompts.unshift(...ext.prompts);
       if (rules) attention = rules;
+      if (ext.queueCards) subtitle = ext.queueCards.subtitle;
       for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
+      for (const [key, control] of ext.settings) preferences.set(key, { ...preferences.get(key), ...control });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
-      for (const { point, widget, view } of manifest.contributes) {
+      for (const { point, widget, view, id } of manifest.contributes) {
         if (point === "notifications.filters") filters.push(view);
         if (point === "queue.review") crates.push(widget);
+        if (point === "tooltip.fields") tooltips.push({ ...widget, extension: manifest.id, id });
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (changeLocale || previous?.cityLayers.length || next?.cityLayers.length) {
+      host.cityLayers.replace([...extensions.values()].flatMap(ext => ext.cityLayers), message);
+    }
+    if (tooltips.length || previous?.manifest.contributes.some(c => c.point === "tooltip.fields")) host.tooltipsChanged(tooltips);
     if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
       barAttention = attention;
       watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
@@ -248,19 +283,25 @@ export function createUI(host) {
       host.barsChanged();
     }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
-    if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
+    if (changeLocale || previous?.settings.size || next?.settings.size) {
+      settings = ordered(preferences);
+      commands.get("settings")?.refresh?.();
+    }
+    if (changeLocale || previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
     if (attention) minimap?.setAttention(attention);
     host.notifications?.setRecipes(filters);
     host.agentTable?.setTabs(tabs);
     host.actionsTable?.setTabs(tabs);
-    host.queueTable?.setReview(facts => itemRows(crates, facts));
+    host.queueTable?.setViews(facts => itemRows(crates, facts),
+      facts => typeof subtitle === "string" ? subtitle : evaluate(subtitle, facts));
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
     host.session?.setContext((facts, reviewing, intent) => itemRows((reviewing ? review : context).filter(row =>
       !row.forAction || (intent?.extension === row.extension && intent.id === row.forAction)), facts));
+    host.session?.setPrompts(prompts);
     const unique = new Map();
     for (const ext of extensions.values()) for (const node of ext.nodes) {
       node.bindings = node.inputs.map(spec => {
@@ -294,6 +335,8 @@ export function createUI(host) {
     schedule();
   }
   function attach(ext, id, w, parent, alert = false, nested = false) {
+    const source = w;
+    if (parent === legendItems) w = { type: "legend-item", ...w };
     if (w.command === "session.create") w = { ...sessionButton, ...w };
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
@@ -306,10 +349,11 @@ export function createUI(host) {
     };
     const numeric = spec => read(spec?.format ? { ...spec, format: undefined } : spec);
     const optional = w.type === "field" || w.type === "section" || w.type === "sourceBrowser";
+    const caption = (key, missing = "\u2014") => typeof source[key] === "string" ? () => source[key] : read(w[key], missing);
     const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
       w.picker && w.type === "counter" ? () => commands.get(w.command).count :
-      w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
-    const title = read(w.title), label = read(w.label), max = numeric(w.max);
+      w.type === "progress" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
+    const title = caption("title"), label = caption("label"), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     // The work header supplies these built-in rows, but tooltips still need them.
     const inHeader = ext.manifest.id === hud.id && ["itemCondition", "itemAuthor"].includes(w.value?.field);
@@ -344,6 +388,7 @@ export function createUI(host) {
         if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let cityLayers = checked.cityLayers.length;
         let barCount = checked.bars.length;
         let views = checked.views.size;
         let actionCount = checked.actions.length;
@@ -361,14 +406,16 @@ export function createUI(host) {
           }
           count += ext.count;
           layers += ext.layers.size;
+          cityLayers += ext.cityLayers.length;
           barCount += ext.bars.length;
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (cityLayers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} city layers`);
         if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
-        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
+        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
@@ -411,9 +458,13 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
+        if (point === "city.layers") {
+          current.snapshots.set(id, () => host.cityLayers.status(`${manifest.id}:${id}`));
+          continue;
+        }
+        if (point === "minimap.layers" || point === "queue.review" || point === "tooltip.fields" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
-          attach(current, id, { type: "legend-item", ...item }, legendItems);
+          attach(current, id, item, legendItems);
           continue;
         }
         if (widget.type === "minimap") {
@@ -430,7 +481,7 @@ export function createUI(host) {
           continue;
         }
         const alert = point === "alerts";
-        attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
+        attach(current, id, widget, alert || widget.type === "goal" ? head : widget.type === "button" ? bar : stats, alert);
       }
       rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();
@@ -453,6 +504,22 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get cloverProjection() { return [...extensions.values()].findLast(ext => ext.projection)?.projection; },
+    messages,
+    get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },
+    message: key => message(key),
+    settings(facts) {
+      return settings.map(({ control, label, hint }) => ({ control, label,
+        hint: typeof hint === "object" ? evaluate(hint, facts) : hint }));
+    },
+    get locale() { return locale; },
+    setLocale(tag) {
+      if (closed) throw new Error("UI is closed");
+      const next = canonicalLocale(tag);
+      if (next === locale) return;
+      locale = next;
+      rebuild(false, null, null, true);
+    },
     get savedSearches() {
       return [...extensions.values()].flatMap(ext => ext.searches.map(search => ({
         search, count: commands.get(`pick.${search.id}`).count,
@@ -477,6 +544,7 @@ export function createUI(host) {
   install(hud);
   install(sourcePack);
   install(codeScanningPack);
+  install(french, true);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   function minimapDiagnostics() {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
@@ -484,6 +552,9 @@ export function createUI(host) {
   }
   return {
     ui, update, rows, inspect, cityBars, minimapDiagnostics,
+    promptMatches(item, intent) {
+      return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));
+    },
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
@@ -510,11 +581,12 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, french.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
+      if (name === "sound") commands.get("settings")?.refresh?.();
       if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {
         counts[name] = patch[name] = action?.count;
         schedule();

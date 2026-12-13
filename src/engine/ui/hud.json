@@ -3,6 +3,13 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "clover.summary", "point": "clover.projections", "view": { "target": "contributes", "audience": "player", "detail": "brief" } },
+    { "id": "settings.language", "point": "settings.controls", "view": { "control": "language", "label": "Language", "order": 10 } },
+    { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },
+    { "id": "settings.music", "point": "settings.controls", "view": { "control": "music", "label": "Music", "order": 30 } },
+    { "id": "settings.effects", "point": "settings.controls", "view": { "control": "effects", "label": "Sound effects", "hint": "Cues for city events and your clicks", "order": 40 } },
+    { "id": "settings.hall", "point": "settings.controls", "view": { "control": "townHall", "label": "Town hall size", "order": 10 } },
+    { "id": "settings.features", "point": "settings.controls", "view": { "control": "features", "label": "Creative features", "hint": { "template": "{enabledFeatures} features enabled" }, "order": 20 } },
     { "id": "filter.ci", "point": "notifications.filters", "view": { "label": "CI activity", "reasons": ["ci_activity"] } },
     { "id": "filter.watching", "point": "notifications.filters", "view": { "label": "Watched issues", "types": ["Issue"], "reasons": ["subscribed"] } },
     { "id": "filter.releases", "point": "notifications.filters", "view": { "label": "Release announcements", "types": ["Release"] } },
@@ -77,6 +84,7 @@
     { "id": "nav.release", "point": "navigation.groups", "view": { "kind": "release", "order": 70 } },
     { "id": "nav.agent", "point": "navigation.groups", "view": { "kind": "agent", "order": 80 } },
     { "id": "nav.memory", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Repo memory", "order": 90 } },
+    { "id": "nav.planetarium", "point": "navigation.groups", "view": { "kind": "planetarium", "heading": "Planetariums", "order": 95 } },
     { "id": "nav.queue", "point": "navigation.groups", "view": { "kind": "queue", "heading": "Work queues", "order": 100 } },
     { "id": "nav.dependency", "point": "navigation.groups", "view": { "kind": "dependency", "heading": "Dependencies", "order": 110 } },
     { "id": "nav.person", "point": "navigation.groups", "view": { "kind": "person", "heading": "People", "order": 120 } },
@@ -202,7 +210,7 @@
       "title": { "field": "liveHint" }
     }},
     { "id": "counter.issues", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
+      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues", "trend": { "samples": 12 }
     }},
     { "id": "counter.pulls", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-pull-request", "tone": "open", "picker": "pulls",
@@ -433,25 +441,28 @@
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create", "label": "Create agent session", "icon": "copilot" }},
 
-    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "title": "Crafting", "tab": "Craft", "icon": "workflow", "empty": "Nothing to add" } },
-    { "id": "agent.engine", "point": "crafting.tabs", "view": { "target": "agent", "station": "engine", "title": "Engine", "icon": "cpu", "hint": "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults.", "empty": "Nothing to add" } },
-    { "id": "agent.network", "point": "crafting.tabs", "view": { "target": "agent", "station": "network", "title": "Network", "icon": "globe", "empty": "Nothing to add" } },
-    { "id": "agent.permissions", "point": "crafting.tabs", "view": { "target": "agent", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
-    { "id": "agent.settings", "point": "crafting.tabs", "view": { "target": "agent", "station": "settings", "title": "Settings", "icon": "gear" } },
-    { "id": "agent.recipes", "point": "crafting.tabs", "view": { "target": "agent", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run." } },
-    { "id": "agent.search", "point": "crafting.tabs", "view": { "target": "agent", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: trigger, tool, output, engine, network, permission…", "empty": "No block matches" } },
-    { "id": "agent.md", "point": "crafting.tabs", "view": { "target": "agent", "station": "md", "title": "gh-aw", "icon": "file-code" } },
-    { "id": "run.jobs", "point": "crafting.tabs", "view": { "target": "run", "station": "jobs", "title": "Jobs", "icon": "stack", "empty": "Nothing to add" } },
-    { "id": "run.steps", "point": "crafting.tabs", "view": { "target": "run", "station": "steps", "title": "Steps", "icon": "terminal", "empty": "Nothing to add" } },
-    { "id": "run.needs", "point": "crafting.tabs", "view": { "target": "run", "station": "needs", "title": "Needs", "icon": "git-merge", "empty": "Add another job on the Jobs tab first" } },
-    { "id": "run.triggers", "point": "crafting.tabs", "view": { "target": "run", "station": "triggers", "title": "Triggers", "tab": "on", "icon": "zap", "empty": "Nothing to add" } },
-    { "id": "run.runner", "point": "crafting.tabs", "view": { "target": "run", "station": "runner", "title": "Runner", "icon": "cpu", "empty": "Nothing to add" } },
-    { "id": "run.permissions", "point": "crafting.tabs", "view": { "target": "run", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
-    { "id": "run.settings", "point": "crafting.tabs", "view": { "target": "run", "station": "settings", "title": "Settings", "icon": "gear" } },
-    { "id": "run.recipes", "point": "crafting.tabs", "view": { "target": "run", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Applying it does not start a run." } },
-    { "id": "run.search", "point": "crafting.tabs", "view": { "target": "run", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: job, step, need, trigger, runner, permission…", "empty": "No block matches" } },
-    { "id": "run.yaml", "point": "crafting.tabs", "view": { "target": "run", "station": "yaml", "title": "YAML", "icon": "file-code" } },
+    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "order": 10, "title": "Crafting", "tab": "Craft", "icon": "workflow", "empty": "Nothing to add" } },
+    { "id": "agent.engine", "point": "crafting.tabs", "view": { "target": "agent", "station": "engine", "order": 20, "title": "Engine", "icon": "cpu", "hint": "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults.", "empty": "Nothing to add" } },
+    { "id": "agent.network", "point": "crafting.tabs", "view": { "target": "agent", "station": "network", "order": 30, "title": "Network", "icon": "globe", "empty": "Nothing to add" } },
+    { "id": "agent.permissions", "point": "crafting.tabs", "view": { "target": "agent", "station": "permissions", "order": 40, "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "agent.settings", "point": "crafting.tabs", "view": { "target": "agent", "station": "settings", "order": 50, "title": "Settings", "icon": "gear" } },
+    { "id": "agent.recipes", "point": "crafting.tabs", "view": { "target": "agent", "station": "recipes", "order": 60, "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run." } },
+    { "id": "agent.search", "point": "crafting.tabs", "view": { "target": "agent", "station": "search", "order": 70, "title": "Search", "icon": "search", "hint": "Search blocks: trigger, tool, output, engine, network, permission…", "empty": "No block matches" } },
+    { "id": "agent.md", "point": "crafting.tabs", "view": { "target": "agent", "station": "md", "order": 80, "title": "gh-aw", "icon": "file-code" } },
+    { "id": "run.jobs", "point": "crafting.tabs", "view": { "target": "run", "station": "jobs", "order": 10, "title": "Jobs", "icon": "stack", "empty": "Nothing to add" } },
+    { "id": "run.steps", "point": "crafting.tabs", "view": { "target": "run", "station": "steps", "order": 20, "title": "Steps", "icon": "terminal", "empty": "Nothing to add" } },
+    { "id": "run.needs", "point": "crafting.tabs", "view": { "target": "run", "station": "needs", "order": 30, "title": "Needs", "icon": "git-merge", "empty": "Add another job on the Jobs tab first" } },
+    { "id": "run.triggers", "point": "crafting.tabs", "view": { "target": "run", "station": "triggers", "order": 40, "title": "Triggers", "tab": "on", "icon": "zap", "empty": "Nothing to add" } },
+    { "id": "run.runner", "point": "crafting.tabs", "view": { "target": "run", "station": "runner", "order": 50, "title": "Runner", "icon": "cpu", "empty": "Nothing to add" } },
+    { "id": "run.permissions", "point": "crafting.tabs", "view": { "target": "run", "station": "permissions", "order": 60, "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "run.settings", "point": "crafting.tabs", "view": { "target": "run", "station": "settings", "order": 70, "title": "Settings", "icon": "gear" } },
+    { "id": "run.recipes", "point": "crafting.tabs", "view": { "target": "run", "station": "recipes", "order": 80, "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Applying it does not start a run." } },
+    { "id": "run.search", "point": "crafting.tabs", "view": { "target": "run", "station": "search", "order": 90, "title": "Search", "icon": "search", "hint": "Search blocks: job, step, need, trigger, runner, permission…", "empty": "No block matches" } },
+    { "id": "run.yaml", "point": "crafting.tabs", "view": { "target": "run", "station": "yaml", "order": 100, "title": "YAML", "icon": "file-code" } },
 
+    { "id": "crate.card", "point": "queue.cards", "view": {
+      "subtitle": { "template": "{cratePosition} · {crateId}" }
+    } },
     { "id": "crate.target", "point": "queue.review", "widget": {
       "type": "section", "value": { "when": { "field": "crateTarget" }, "then": "Target: {crateTarget}", "else": "No target" }
     }},
@@ -526,6 +537,12 @@
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},
+    { "id": "layers", "point": "hud.widgets", "widget": { "type": "button", "icon": "stack", "title": "Layers", "command": "layers" }},
+    { "id": "layers.closes", "point": "city.layers", "layer": { "name": "Closing PRs", "relations": ["closes"], "tone": "accent" }},
+    { "id": "layers.blocks", "point": "city.layers", "layer": { "name": "Blockers", "relations": ["blocks"], "tone": "fail" }},
+    { "id": "layers.parent", "point": "city.layers", "layer": { "name": "Parent issues", "relations": ["parent"], "tone": "info" }},
+    { "id": "layers.mentions", "point": "city.layers", "layer": { "name": "Mentions", "relations": ["mentions"], "tone": "idle" }},
+    { "id": "layers.work", "point": "city.layers", "layer": { "name": "Runs and agents", "relations": ["for"], "tone": "info" }},
     { "id": "settings", "point": "hud.widgets", "widget": { "type": "button", "icon": "gear", "title": "Settings", "command": "settings" }},
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
@@ -564,6 +581,7 @@
     ] }},
     { "id": "attention", "point": "minimap.layers", "layer": {
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
+      "town": { "tint": 0.55, "levels": { "warn": 0.75 } },
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
     }}
   ]

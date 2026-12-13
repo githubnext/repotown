@@ -3,23 +3,28 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI, tooltipFields } from "./ui/registry.js";
-import { evaluate } from "./ui/bindings.js";
+import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
+import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
+import { canonicalLocale } from "./ui/locales.js";
+import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
+import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
+import { relationLabels } from "./related.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
-import { STRIDE, buffer, tri, box, flat, ring, dot } from "./render/mesh.js";
+import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
+import { drawSignals } from "./render/layers.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -53,6 +58,7 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 let tooltipId = 0;
 function view(container, input, options = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
+  const locale = canonicalLocale(options.locale ?? win.navigator?.language ?? "en");
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
@@ -62,9 +68,11 @@ function view(container, input, options = {}) {
   if (options.world != null && (input != null || options.game != null || options.map != null)) fail("pass either options.world or the data and game, not both");
   // options.live: a for-real client (see real.js) whose repository state the city follows; writes go to GitHub.
   const live = options.live ?? null;
+  let greeting = null;
   if (live && (options.world != null || typeof live.act !== "function" || typeof live.on !== "function" || !live.data)) fail("options.live must be a connected for-real client with data (await client.ready) and no options.world");
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
+    get heldWalker() { return greeting?.npc; },
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const features = world.plan.features || {};
@@ -85,8 +93,8 @@ function view(container, input, options = {}) {
   // Let the browser handle modified clicks and context menus on the underlying item link.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
-  const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
-  const bar = h("div", { class: "ccity-bar", role: "toolbar", "aria-label": "City camera" });
+  const stats = h("div", { class: "ccity-stats", role: "list" });
+  const bar = h("div", { class: "ccity-bar", role: "toolbar" });
   const head = h("div", { class: "ccity-head" }, stats);
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
@@ -102,7 +110,7 @@ function view(container, input, options = {}) {
     if (history.length > 100) history.shift();
   }
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
-  const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
+  const list = h("div", { class: "ccity-sr", role: "group" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
   const brands = new Map(Object.entries(nativeIcons).map(([id, paths]) => [id, { paths, ...nativeColors[id] }]));
   // Inline Octicons and brand marks are decorative; the label carries the meaning.
@@ -278,7 +286,7 @@ function view(container, input, options = {}) {
   const buildMenu = h("div", { class: "ccity-build", role: "menu", "aria-label": "Build on this empty lot", hidden: true }, buildHead);
   // Clicking a vital sign (open issues, PRs, ...) opens a picker of those buildings; choosing one centres the view on it.
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
-  const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
+  const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" });
@@ -351,8 +359,9 @@ function view(container, input, options = {}) {
       listButton.dataset.pick = key;
       listButton.disabled = !enabled;
       listButton.setAttribute("aria-expanded", String(pickKey === key));
-      const empty = queryList && minimap.hasRows ? "No matching IDs" : "No matches";
-      listButton.setAttribute("aria-label", `View list: ${list.heading}${enabled ? "" : `: ${empty}`}`);
+      const empty = message(queryList && minimap.hasRows ? "map.emptyIds" : "picker.empty");
+      const name = message("map.listLabel").replaceAll("{heading}", () => list.heading);
+      listButton.setAttribute("aria-label", enabled ? name : `${name}: ${empty}`);
       listButton.title = enabled ? list.heading : empty;
     } else delete listButton.dataset.pick;
     if (focused && pickAnchor !== listButton) {
@@ -391,7 +400,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null;
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -653,6 +662,8 @@ function view(container, input, options = {}) {
       return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
     });
   }
+  let townLayer = null;
+  const signals = [];
   function buildStatic() {
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
@@ -665,6 +676,8 @@ function view(container, input, options = {}) {
       }
     }
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
+    signals.length = 0;
+    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -700,6 +713,7 @@ function view(container, input, options = {}) {
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
+        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T, c);
         if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
         else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
         else drawFreeLot(lotCtx, x, z, r);
@@ -708,7 +722,8 @@ function view(container, input, options = {}) {
     const still = !local || reducedMotion();
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
-      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
@@ -726,6 +741,7 @@ function view(container, input, options = {}) {
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+    if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
@@ -739,6 +755,7 @@ function view(container, input, options = {}) {
           boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
+      if (townLayer) fx.c = townLayer.color(e.id, T, c);
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -747,11 +764,23 @@ function view(container, input, options = {}) {
         else flash.delete(e.id);
       }
     }
+    fx.c = c;
     const glow = !still && beaconState();
     if (glow) {
       // A column of light that rises and fades over the centred item.
       const fade = 1 - glow.p, r = 0.3 + 0.25 * glow.p;
       box(dynAlpha, glow.x - r, 0, glow.z - r, glow.x + r, 0.2 + 2.6 * Math.sin(Math.min(1, glow.p * 2) * Math.PI / 2) * fade, glow.z + r, c(T.accent, 0.4 * fade, 1), ALWAYS);
+    }
+    // Show only the selected factory's dispatch links, with an arrow toward each receiver.
+    if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
+      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
+      const a = lotOf(from), d = lotOf(to);
+      if (a?.kind !== "agent" || d?.kind !== "agent") continue;
+      const dx = d.x - a.x, dz = d.z - a.z, scale = 0.12 / Math.hypot(dx, dz);
+      const point = t => [a.x + dx * t, 0.96, a.z + dz * t + 0.11];
+      const col = c(T.accent, 1, 1), tip = point(0.65), [x, y, z] = point(0.65 - scale);
+      beam(dynSolid, point(0), point(1), 0.025, col, ALWAYS);
+      for (const side of [-0.6, 0.6]) beam(dynSolid, [x + side * dz * scale, y, z - side * dx * scale], tip, 0.035, col, ALWAYS);
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
@@ -784,8 +813,10 @@ function view(container, input, options = {}) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
-      const x = n.px + (n.x - n.px) * t + ox, z = n.pz + (n.z - n.pz) * t + oz;
-      const hop = still || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
+      // Keep the exact click position, even when a shared world's walkers keep moving.
+      const spot = n === greeting?.npc ? greeting.spot : null;
+      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox), z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz);
+      const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
       const y = (n.seated ? 0.24 : 0.3) + hop;
@@ -872,6 +903,8 @@ function view(container, input, options = {}) {
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     if (!theme) theme = readTheme();
+    const layer = minimap?.townLayer() ?? null;
+    if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
     for (const [id, trip] of voyages) {
       trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
@@ -1038,7 +1071,8 @@ function view(container, input, options = {}) {
       }
       ctx.restore();
     }
-    // Speech bubbles from NPC scripts (api.say), above the walker.
+    // Stagger travel updates and leave scripted dialogue uninterrupted.
+    let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
       if (!at) continue;
@@ -1048,7 +1082,17 @@ function view(container, input, options = {}) {
       }
       const hasBar = values.has(n.id);
       if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0), 1);
-      if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
+      let line = n.speech?.text;
+      if (AVATARS.includes(n.person.avatar) && model.byId.has(n.id)) {
+        const turn = (world.time + speaker++ * 4) % 13 < 3;
+        if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
+        else if (!line && turn && n.target) {
+          const dest = model.byId.get(n.target);
+          if (dest) line = dest.kind === "hall" ? `Back to ${hallName()}!` :
+            `${n.script === "reviewer" && dest.kind === "pull" ? "Off to review" : "Heading to"} ${dest.ref || dest.label}`;
+        }
+      }
+      if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
     if (overReleaseBoat(b, hoverPoint)) {
@@ -1154,6 +1198,7 @@ function view(container, input, options = {}) {
     if (e.kind === "feature") s += `, ${e.stack.merged} of ${e.stack.floors.length} floors occupied${e.stack.blocked ? `, ${e.stack.blocked} blocked` : ""}`;
     if (e.kind === "feature" && e.stack.health != null) s += `, health ${e.stack.health}`;
     if (e.kind === "agent") s += `, ${ENGINE_NAMES[e.engine]}${e.farm ? ", farm" : ""}`;
+    if (e.dispatchRole) s += `, ${e.dispatchRole}`;
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
@@ -1202,7 +1247,8 @@ function view(container, input, options = {}) {
   function refreshHud() {
     refreshStars();
     if (details.open) refreshDetails?.();
-    if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
+    if (tooltipTarget && tooltipWidgets.length) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    else if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
@@ -1230,13 +1276,16 @@ function view(container, input, options = {}) {
   }
   function refreshBuildings() {
     const focused = list.contains(doc.activeElement) && doc.activeElement.dataset.id;
-    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading }) => {
+    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading, row }) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
       heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
+        const description = describe(e);
+        const text = row ? renderTemplate(row, itemFacts(e)) : description;
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
-          "aria-keyshortcuts": "Alt+Enter", "aria-description": "Alt+Enter for details" }, describe(e));
+          "aria-keyshortcuts": "Alt+Enter", "aria-description": message("navigation.details") }, text);
+        if (text !== description) b.setAttribute("aria-label", `${text} — ${description}`);
         b.addEventListener("keydown", event => {
           if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
@@ -1270,7 +1319,6 @@ function view(container, input, options = {}) {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;
   }
-  let closingPRs;
   function itemFacts(e) {
     const facts = {
       itemKind: e.kind, itemId: e.id, itemLabel: e.label, itemRef: itemRef(e), itemRepo: e.repo || model.name,
@@ -1302,14 +1350,8 @@ function view(container, input, options = {}) {
     }
     if (e.kind === "issue") {
       if (e.body) facts.itemBody = e.body;
-      if (!closingPRs) {
-        closingPRs = new Map();
-        for (const pull of model.entities) if (pull.kind === "pull" && pull.closes) {
-          if (!closingPRs.has(pull.closes)) closingPRs.set(pull.closes, []);
-          closingPRs.get(pull.closes).push(pull.ref || pull.id);
-        }
-      }
-      if (closingPRs.has(e.id)) facts.itemRelatedPRs = closingPRs.get(e.id).join(", ");
+      const pulls = e.related.filter(link => link.relation === "closedBy");
+      if (pulls.length) facts.itemRelatedPRs = pulls.map(link => link.ref).join(", ");
       if (e.labels.length) facts.itemLabels = e.labels.filter(Boolean).join(", ");
       if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
@@ -1339,12 +1381,15 @@ function view(container, input, options = {}) {
     }
     if (e.lab) facts.itemFacility = e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D";
     else if (e.kind === "agent") {
+      if (e.dispatchRole) facts.itemFacility = e.dispatchRole === "orchestrator" ? "Orchestrator" : "Worker";
       facts.itemEngine = ENGINE_NAMES[e.engine];
       facts.itemTrigger = TRIGGERS[e.workflow.on][0];
       if (e.workflow.tools.length) facts.itemTools = e.workflow.tools.map(t => TOOLS[t][0]).join(", ");
       const kept = e.workflow.tools.filter(t => MEMORY_TOOLS.includes(t));
       if (kept.length) facts.itemMemory = `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`;
-      facts.itemOutputs = e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none";
+      const outputs = e.workflow.outputs.map(o => OUTPUTS[o][0]);
+      if (e.dispatchRole === "orchestrator") outputs.push("Dispatch workflow");
+      facts.itemOutputs = outputs.join(", ") || "none";
     }
     if (e.kind === "memory") {
       facts.itemBranch = e.branch;
@@ -1374,6 +1419,13 @@ function view(container, input, options = {}) {
     if ((e.kind === "run" || e.kind === "agent") && e.for) facts.itemFor = model.byId.get(e.for).label;
     const inflows = model.flows.filter(f => f.to === e.id).length, outflows = model.flows.filter(f => f.from === e.id).length;
     if (inflows + outflows) facts.itemFlows = `${inflows} in / ${outflows} out`;
+    if (e.dispatchRole) {
+      const links = model.flows.filter(f => f.label === "dispatch-workflow");
+      const destinations = links.filter(f => f.from === e.id).map(f => model.byId.get(f.to).label);
+      const sources = links.filter(f => f.to === e.id).map(f => model.byId.get(f.from).label);
+      if (destinations.length || sources.length) facts.itemFlows = [destinations.length && `Dispatches: ${destinations.join(", ")}`,
+        sources.length && `Dispatched by: ${sources.join(", ")}`].filter(Boolean).join("; ");
+    }
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
@@ -1432,10 +1484,25 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
+  const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
+  function promptSelection(item = model.byId.get(selected)) {
+    const facts = item && itemFacts(item);
+    const actions = facts && (chat || simChat) ? definitions.filter(action =>
+      action.command === "session.create" && matches(action.when, facts) && matches(action.enablement, facts)) : [];
+    return { item, actions, facts };
+  }
+  function uiResolution(item, action) {
+    const { actions, facts } = promptSelection(item);
+    const keys = actions.map(a => `${a.extension}:${a.id}`);
+    const intent = actions[keys.indexOf(action)];
+    if (action !== undefined && !intent) return null;
+    const [winner = null, ...overridden] = hud.promptMatches(item, intent);
+    return { item: item.id, actions: keys, action: action ?? null, winner, overridden,
+      tooltipFields: tooltipAdditions(facts, tooltipWidgets).map(({ extension, id }) => ({ extension, id })) };
+  }
   function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
-    const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
     return definitions.flatMap(action => {
       if (!action.placements.includes(place) || !matches(action.when, facts)) return [];
       const session = action.command === "session.create";
@@ -1501,28 +1568,60 @@ function view(container, input, options = {}) {
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
     const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
-    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" }, "Back to PR");
+    const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
+    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
+      model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
+      if (origin.edge) return pull?.related?.some(link => link.id === e.id && link.relation === origin.edge) ? pull : null;
       return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
     };
+    function renderRelated(item) {
+      related.hidden = !item.related.length && !item.reviewers?.length;
+      if (related.hidden) { related.replaceChildren(); return; }
+      const rows = [];
+      if (item.reviewers?.length) rows.push(h("li", {}, h("strong", {}, "Review requested"),
+        item.reviewers.map(r => r === "team" ? "Team" : who(r)).join(", ")));
+      for (const { relation, id, ref, url } of item.related) {
+        const target = model.byId.get(id);
+        let control;
+        if (target) {
+          const label = `${target.kind === "pull" ? "PR" : "Issue"} ${ref} · ${target.label} (${target.state})`;
+          control = h("button", { type: "button", class: "ccity-relation", "data-edge": relation, "data-id": id }, label);
+          control.onclick = () => {
+            if (details.open && control.isConnected) showDetails(target, { id: item.id, previous: origin, edge: relation });
+          };
+        } else {
+          control = links && url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, `${ref} on GitHub`) : h("span", {}, ref);
+        }
+        rows.push(h("li", {}, h("strong", {}, relationLabels[relation]), control));
+      }
+      related.replaceChildren(h("header", {}, "Related work"), h("ul", {}, rows));
+    }
+    const edgeButton = (relation, id) => [...details.querySelectorAll("[data-edge]")].find(b => b.dataset.edge === relation && b.dataset.id === id);
     if (back) {
       bar.insertBefore(back, title.status);
       back.addEventListener("click", () => {
         const pull = source();
         if (!pull || !details.open || !back.isConnected) return;
         showDetails(pull, origin.previous);
-        if (origin.button.dataset.action) {
+        if (origin.edge) edgeButton(origin.edge, e.id)?.focus();
+        else if (origin.button.dataset.action) {
           const original = [...inspectorActions.children].find(b => b.dataset.action === origin.button.dataset.action);
           (original ?? detailFields.querySelector(`[data-relation="${origin.relation}"]`))?.focus();
         } else if (origin.button.isConnected) origin.button.focus();
       });
     }
+    const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
       title.render(item, item.kind === "hall" ? model.name : item.label);
+      if (extension) {
+        extension.summary.textContent = item.summary;
+        extension.json.textContent = JSON.stringify(tileManifest(item), null, 2);
+      }
       if (summary) summary.render(item, model.branch.label);
       else {
         icon?.remove();
@@ -1531,19 +1630,27 @@ function view(container, input, options = {}) {
       }
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
+      if (work) renderRelated(item);
       hud.inspect(itemFacts(item));
       inspectorActions.replaceChildren(...actionButtons("inspector", item));
       if (focused?.dataset.action) {
         const next = [...inspectorActions.children].find(b => b.dataset.action === focused.dataset.action && !b.disabled);
         (next ?? close).focus({ preventScroll: true });
       }
-      if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
+      if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
+      else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
       ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, summary.card] : [bar, title.heading]),
-      detailFields, sections,
+      detailFields, ...(work ? [related] : []), sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (e.kind === "hall") details.append(starButton);
+    if (extension) {
+      const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
+        onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
+      details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
+        h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
+    }
     if (islands) details.append(...islands.links(e, () => details.close()));
     details.append(inspectorActions, actions);
     refreshDetails();
@@ -1573,7 +1680,8 @@ function view(container, input, options = {}) {
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = tooltipFields(itemFacts(e));
+    tooltipItem = id;
+    const fields = tooltipFields(itemFacts(e), tooltipWidgets);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -1688,12 +1796,16 @@ function view(container, input, options = {}) {
       if (!e) fail(`select: unknown id ${id}`);
       id = e.id;
     }
-    if (selected !== id) navigate("select", id);
+    if (selected !== id) {
+      navigate("select", id);
+      if (cityLayers.active) staticDirty = true;
+    }
     selected = id;
     browser.refresh();
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
+    greeting = e?.kind === "person" && AVATARS.includes(e.avatar) ? { npc: world.npc(id), spot: npcAt.get(id) } : null;
     if (e?.kind === "release") {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
@@ -1943,13 +2055,18 @@ function view(container, input, options = {}) {
     pickHead.textContent = picker.heading;
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
-    const reasons = picker.reasons;
-    const secondary = e => e.queuePosition ? sessionStatus(e) : pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
-      reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
-    const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
-    pickItems.replaceChildren(...shown.map(e => {
-      const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", { class: "ccity-pick-label" }, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
+    const { secondary, reasons } = picker;
+    const shown = items.flatMap(e => {
+      const label = pickText(e), title = describe(e);
+      const detail = pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
+        secondary?.template ? renderTemplate(secondary.template, itemFacts(e)) :
+        e.queuePosition ? sessionStatus(e) :
+        reasons?.get(e.id) ?? (secondary ? e[secondary] : "");
+      if (q && !`${label} ${title} ${detail}`.toLowerCase().includes(q)) return [];
+      const text = !secondary?.template && e.kind === "queue" ? `${e.count} waiting` : detail || e.state;
+      const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title },
+        pickIcon(e), h("span", { class: "ccity-pick-label" }, label));
+      if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
         if (!event.detail || !gl) { choosePick(e.id); return; }
@@ -1959,7 +2076,8 @@ function view(container, input, options = {}) {
       });
       const extra = actionButtons("picker", e);
       return extra.length ? h("div", { class: "ccity-pick-row-actions" }, b, h("div", { class: "ccity-context-actions" }, extra)) : b;
-    }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
+    });
+    pickItems.replaceChildren(...(shown.length ? shown : [h("p", { class: "ccity-pick-empty" }, message("picker.empty"))]));
     if (items.length && focused && !switching) {
       const buttons = [...pickItems.querySelectorAll("button")];
       (buttons.find(b => b.dataset.id === focused.id && b.dataset.action === focused.action && !b.disabled) ??
@@ -2059,7 +2177,7 @@ function view(container, input, options = {}) {
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
-    if (e?.kind === "memory" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -2161,7 +2279,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || chat?.el.open || simChat?.el.open) return;
+    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -2289,6 +2407,8 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); });
+  commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
       const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
@@ -2299,12 +2419,13 @@ function view(container, input, options = {}) {
       delete VITALS[key];
       commands.delete(`pick.${key}`);
     }
-    for (const [key, { heading, headingWithLab, order, filter, secondary }] of next) {
+    for (const [key, view] of next) {
+      const { order, filter, secondary } = view;
       const { kind, state, review, checks, severity, ...stack } = filter;
       const terms = Object.entries({ state, review, checks, severity }).filter(([, value]) => value !== undefined)
         .map(([field, value]) => ({ field, values: [value].flat() }));
       const facts = Object.entries(stack);
-      const title = () => headingWithLab && model.entities.some(e => e.lab) ? headingWithLab : heading;
+      const title = () => view.headingWithLab && model.entities.some(e => e.lab) ? view.headingWithLab : view.heading;
       const items = () => {
         if (kind === "person") return model.people.filter(p => model.byId.has(p.id));
         const matches = model.entities.filter(e =>
@@ -2331,7 +2452,7 @@ function view(container, input, options = {}) {
   commands.set("fullscreen", fullCommand);
   const toggleMap = {
     pressed: !!minimap?.open,
-    run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
+    run() { minimap.open = !minimap.open; announceText(message(minimap.open ? "map.shown" : "map.hidden")); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
   const notifications = live && "notifications" in live ? notificationCenter({
@@ -2339,7 +2460,19 @@ function view(container, input, options = {}) {
     setBell: action => hud.command("github.notifications", action),
     inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
   }) : null;
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  let message;
+  function localeChanged(translate, language) {
+    message = translate;
+    host.lang = language;
+    stats.setAttribute("aria-label", message("navigation.stats"));
+    bar.setAttribute("aria-label", message("navigation.camera"));
+    list.setAttribute("aria-label", message("navigation.buildings"));
+    pickFilter.placeholder = message("picker.filter");
+    pickFilter.setAttribute("aria-label", message("picker.filterLabel"));
+    if (minimap) minimap.listButton.textContent = message("map.list");
+    refreshMapList();
+  }
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
@@ -2352,7 +2485,11 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
-    database, barsChanged: schedule,
+    tooltipsChanged(widgets) {
+      tooltipWidgets = widgets;
+      if (tooltipTarget) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    },
+    database, barsChanged: schedule, cityLayers,
     lotActionsChanged(actions) {
       lotActions = actions;
       if (!buildMenu.hidden) {
@@ -2390,13 +2527,14 @@ function view(container, input, options = {}) {
     world.update(state, live?.lots);
     return sync();
   }
+  const planetariums = createPlanetariums(world, hud.ui, sync, options.savedPlanetariums, options.extensionFiles);
   // Redraws after the world's model changed: on update(), or when a client replica merges server state.
   function sync() {
     if (destroyed || (world.model === model && seenVersion === world.version)) return api;
     seenVersion = world.version;
     const before = model.byId;
     model = world.model; plan = world.plan;
-    closingPRs = null;
+    planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
     if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
@@ -2420,7 +2558,7 @@ function view(container, input, options = {}) {
     }
     seedBirths(before);
     syncOwnerPhotos();
-    if (selected && !model.byId.has(selected)) { selected = null; navigate("select", null); }
+    if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
@@ -2449,6 +2587,7 @@ function view(container, input, options = {}) {
     .map(type => world.on(type, () => { if (!destroyed) refreshEconomy(); }));
   const api = {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
+    planetariums,
     get debugId() { return debugId; },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
@@ -2583,7 +2722,7 @@ function view(container, input, options = {}) {
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       notifications?.destroy();
-      hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      planetariums.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -2618,7 +2757,7 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;
@@ -2637,7 +2776,8 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
-    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud);
+    planetariums.sync();
+    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {

@@ -2,13 +2,11 @@
 name: Daily City Playtest
 on:
   workflow_dispatch:
-  bots: [github-actions]
+  schedule: daily
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 30
 permissions: {contents: read, issues: read, pull-requests: read, copilot-requests: write}
-tools:
-  work-queue: {require-assignment: true, worker: true}
 description: A SimCity and Minecraft expert explores seeded player journeys and reports reproducible bugs or missing gameplay.
 intent: Help players complete ordinary City tasks by finding reproducible gameplay bugs and evidence-backed missing features.
 imports: [shared/factory-research.md, shared/factory-browser.md]
@@ -16,7 +14,7 @@ imports: [shared/factory-research.md, shared/factory-browser.md]
 
 # SimCity / Minecraft expert player
 
-Process a research Claim only. Read the standalone play, crafting table,
+Read the standalone play, crafting table,
 filing issues and coding agents sections of skills/repotown/references/city.md. Play as a creative
 builder who understands SimCity's legibility and progression and Minecraft's
 discovery and construction loops, without assuming RepoTown implements

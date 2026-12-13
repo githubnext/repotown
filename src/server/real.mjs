@@ -30,8 +30,9 @@ import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
+import { bodyLinks, issueRef, pullLinks } from "../engine/related.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
-import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
+import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, dispatchReader, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -39,8 +40,8 @@ const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown
 export const CITY_PREFIX = "/.repotown/city/api/";
 export const MODES = Object.freeze(["read", "write"]);
 export const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, events: 12, visits: 4, title: 256, body: MAX_BODY, labels: 8, label: 50, source: 64 * 1024, lock: 1024 * 1024, bytes: 160 * 1024 });
-export const ISSUE_FIELDS = "number,title,state,stateReason,assignees,labels,url,updatedAt,createdAt";
-export const PULL_FIELDS = "number,title,state,isDraft,additions,deletions,statusCheckRollup,reviewDecision,author,url,closingIssuesReferences,headRefName,updatedAt,mergedAt";
+export const ISSUE_FIELDS = "id,number,title,body,state,stateReason,assignees,labels,url,updatedAt,createdAt";
+export const PULL_FIELDS = "number,title,body,state,isDraft,additions,deletions,statusCheckRollup,reviewDecision,reviewRequests,author,url,closingIssuesReferences,headRefName,updatedAt,mergedAt";
 export const RUN_FIELDS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headBranch,event,url,createdAt,updatedAt";
 export const WORKFLOW_FIELDS = "id,name,path,state";
 /** How long a workflow's triggers stay cached before gh workflow view reads them again. */
@@ -279,20 +280,27 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     const labels = (i.labels || []).map(l => clip(l.name ?? l, 40)).filter(Boolean).slice(0, 8);
     timeline.push({ time: i.updatedAt || i.createdAt, text: `Issue #${i.number} ${issueActivity(state, closeReason, i.createdAt, i.updatedAt)}: ${clip(i.title, 100)}` });
     if (state === "open") visit(id, assignee || "ducky", i.updatedAt);
-    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.url };
+    const related = bodyLinks(i.body, host);
+    if (i.parent) related.push({ relation: "parent", ref: issueRef(i.parent, repo) });
+    for (const [field, relation] of [["subIssues", "subIssue"], ["blockedBy", "blockedBy"], ["blocking", "blocks"], ["closedByPullRequestsReferences", "closedBy"]]) {
+      for (const node of i[field]?.nodes ?? []) if (node) related.push({ relation, ref: issueRef(node, repo) });
+    }
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(related.length && { related }), ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.url };
   });
   const cityPulls = pulls.map(p => {
     const id = `pull-${p.number}`;
     const state = p.state === "MERGED" ? "merged" : p.state === "CLOSED" ? "closed" : p.isDraft ? "draft" : "open";
     const author = who([p.author?.login].filter(Boolean), me);
-    const closes = (p.closingIssuesReferences || []).map(r => `issue-${r.number}`).find(x => issueIds.has(x));
+    const related = (p.closingIssuesReferences || []).map(r => ({ relation: "closes", ref: issueRef(r, repo) }));
+    related.push(...bodyLinks(p.body, host));
+    const reviewers = (p.reviewRequests ?? []).map(r => r.login ? who([r.login], me) : "team").filter(Boolean);
     const checks = state === "merged" ? "success" : checksOf(p.statusCheckRollup);
     const review = state === "merged" ? "approved" : REVIEW[p.reviewDecision] || "pending";
     timeline.push({ time: p.mergedAt || p.updatedAt, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updatedAt);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state, size: (p.additions || 0) + (p.deletions || 0),
       ...(p.headRefName ? { branch: clip(p.headRefName, 255) } : {}),
-      ...(checks ? { checks } : {}), ...(state === "draft" || state === "closed" ? {} : { review }), ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.url };
+      ...(checks ? { checks } : {}), ...(state === "draft" || state === "closed" ? {} : { review }), ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.url };
   });
 
   // Each workflow's newest run (gh lists newest first): agentic workflows (gh-aw .lock.yml) are agent factories and
@@ -548,6 +556,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   /** @type {Promise<unknown>} */
   let queue = Promise.resolve();
   const triggerCache = new Map();
+  const dispatches = dispatchReader(path => json(["api", `repos/${repo}${path}`]), now, TRIGGER_TTL, debug.poll);
   let rateLimits = null, throttleUntil = 0;
   let notifications, nextInbox = 0;
 
@@ -643,7 +652,24 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       optionalRead(CODE_SCANNING_PATH),
       inbox(),
     ]);
-    const triggers = await triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId));
+    async function issueLinks() {
+      const ids = issues.map(i => i.id).filter(Boolean);
+      if (!ids.length) return;
+      const fields = "number repository { nameWithOwner }";
+      const query = `query($ids:[ID!]!) { nodes(ids:$ids) { ... on Issue {
+        id parent { ${fields} }
+        subIssues(first:100) { nodes { ${fields} } }
+        blockedBy(first:100) { nodes { ${fields} } }
+        blocking(first:100) { nodes { ${fields} } }
+        closedByPullRequestsReferences(first:100, includeClosedPrs:true) { nodes { ${fields} } }
+      } } } }`;
+      try {
+        const result = await json(["api", "graphql", "-f", `query=${query}`, ...ids.flatMap(id => ["-f", `ids[]=${id}`])]);
+        const nodes = new Map(result.data.nodes.filter(Boolean).map(node => [node.id, node]));
+        for (const issue of issues) Object.assign(issue, nodes.get(issue.id));
+      } catch (e) { debug.poll("issue relationships unavailable: %s", e.message); }
+    }
+    const [triggers] = await Promise.all([triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId)), issueLinks()]);
     await labs?.poll(pulls);
     return { repo: info, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases, codeScanning };
   }
@@ -666,9 +692,11 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       return Promise.resolve();
     }
     if (!inflight) nextPoll = t0 + interval;
-    return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(raw => {
+    return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(async raw => {
       const starred = mode === "write" ? raw.repo.viewerHasStarred : undefined;
-      const out = toCityData(raw, { host }), text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
+      const out = toCityData(raw, { host });
+      await dispatches(out.data, raw.workflows);
+      const text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
       if (text !== body) { body = text; version++; }
       const me = (login || "").toLowerCase();
       snapshot = { data: out.data, starred, dispatch: out.dispatch, branch: out.branch, labels: labelsIn(raw.labels),

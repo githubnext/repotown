@@ -1,12 +1,14 @@
 // A public GitHub repository read anonymously from the REST API (no token, no cookies): the "public repository"
 // choice of the city's repo picker (see city.md, Repo picker). publicRepo() returns a read-only client with the same
 // shape as a for-real client (see real.js), so the viewer follows it like --city-read. Anonymous REST calls share a
-// limit of 60 requests an hour per address and one poll makes seven to eleven, so it polls rarely and keeps the last snapshot in
+// limit of 60 requests an hour per address, so it polls rarely and keeps the last snapshot in
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
 import { validReleaseTag } from "./refs.js";
+import { bodyLinks, pullLinks } from "./related.js";
 import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
-import { SCAN_SEVERITIES } from "./catalog.js";
+import { MAX_FLOWS, SCAN_SEVERITIES } from "./catalog.js";
+import { readDispatch } from "./source.js";
 
 const HOST = "https://github.com", API = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
@@ -118,8 +120,54 @@ function branchStatus(runs, branch, agentIds) {
   return states.includes("success") ? "success" : "pending";
 }
 const isAgentic = path => /\.lock\.ya?ml$/i.test(String(path || ""));
+
+// Resolve only local workflow file ids, never display names or paths supplied by a safe output.
+export function dispatchReader(read, now, ttl, log) {
+  const cache = new Map();
+  return async (data, workflows) => {
+    const paths = new Map(workflows.map(w => [`agent-${w.id}`, w.path]));
+    const ids = new Map(), metadata = new Map();
+    for (const agent of data.agents) {
+      const stem = /^\.github\/workflows\/(\w[\w.-]*)\.lock\.ya?ml$/i.exec(paths.get(agent.id))?.[1];
+      if (stem) ids.set(stem, agent);
+    }
+    const entries = [...ids];
+    for (let i = 0; i < entries.length; i += 4) {
+      await Promise.all(entries.slice(i, i + 4).map(async ([stem, agent]) => {
+        const path = `.github/workflows/${stem}.md`, key = `${data.branch.name}:${path}`;
+        let hit = cache.get(key);
+        if (!hit || now() - hit.at >= ttl) {
+          let value = null;
+          try {
+            const file = await browseContents(read, data.branch.name, path);
+            if (file.content) value = readDispatch(file.content);
+          } catch (e) { log("dispatch metadata unavailable for %s: %s", path, e.message); }
+          cache.set(key, hit = { at: now(), value });
+        }
+        if (hit.value) metadata.set(agent.id, hit.value);
+      }));
+    }
+    const flows = [];
+    for (const agent of data.agents) {
+      const info = metadata.get(agent.id);
+      if (!info?.dispatchRole) continue;
+      agent.dispatchRole = info.dispatchRole;
+      agent.workflow = info.workflow;
+      if (info.dispatchRole !== "orchestrator") continue;
+      const targets = new Set(info.targets.map(name => name.replace(/^\.github\/workflows\//, "").replace(/\.(?:md|(?:lock\.)?ya?ml)$/i, "")));
+      for (const stem of targets) {
+        const target = ids.get(stem);
+        if (!target || target === agent) continue;
+        if (flows.length >= MAX_FLOWS) { log("dispatch graph limited to %d flows", MAX_FLOWS); break; }
+        flows.push({ from: agent.id, to: target.id, label: "dispatch-workflow", active: false });
+        target.dispatchRole ??= "worker";
+        if (metadata.has(target.id)) target.workflow = metadata.get(target.id).workflow;
+      }
+    }
+    if (flows.length) data.flows = flows;
+  };
+}
 // Closing keywords in a pull request body: GitHub's list, for this repository's issues only.
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
 
 // Both readers use the same REST list. Never forward unpublished drafts, asset URLs or author data.
 function cityReleases(releases) {
@@ -171,20 +219,22 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     const labels = (i.labels || []).map(l => clip(l?.name ?? l, 40)).filter(Boolean).slice(0, 8);
     timeline.push({ time: i.updated_at || i.created_at, text: `Issue #${i.number} ${issueActivity(state, closeReason, i.created_at, i.updated_at)}: ${clip(i.title, 100)}` });
     if (state === "open") visit(id, assignee || mascot(i.user?.login, i.author_association) || "ducky", i.updated_at);
-    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.html_url };
+    const related = bodyLinks(i.body, host);
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(related.length && { related }), ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.html_url };
   });
   const cityPulls = pulls.map(p => {
     const id = `pull-${p.number}`;
     const state = p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open";
     const author = mascot(p.user?.login, p.author_association);
-    let closes = "";
-    for (const m of String(p.body || "").matchAll(CLOSES)) if (issueIds.has(`issue-${m[1]}`)) { closes = `issue-${m[1]}`; break; }
+    const related = bodyLinks(p.body, host, !p.base?.ref || p.base.ref === branch);
+    const reviewers = (p.requested_reviewers || []).map(r => mascot(r.login, r.login === raw.repo.owner?.login ? "OWNER" : "")).filter(Boolean);
+    if (p.requested_teams?.length) reviewers.push("team");
     timeline.push({ time: p.merged_at || p.updated_at, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
       ...(p.head?.ref ? { branch: clip(p.head.ref, 255) } : {}),
       ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
-      ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.html_url };
+      ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.html_url };
   });
 
   // Each workflow's newest run (the API lists newest first): active gh-aw workflows (.lock.yml) are agent factories
@@ -229,7 +279,7 @@ function publicRepo(name, options = {}) {
   const get = options.fetch ?? (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
   if (!get) throw new Error("publicRepo needs fetch");
   const timer = options.timer ?? root, now = options.now ?? Date.now, store = options.store ?? null;
-  const interval = Math.max(60000, Number(options.interval) || 720000);
+  let interval = Math.max(60000, Number(options.interval) || 720000);
   const listeners = new Set();
   const descriptions = new Map();
   let state = { version: -1, updated: "", fetched: 0, error: "", data: null }, attempted = 0, handle = 0, running = false, pending = null, cached = null;
@@ -251,6 +301,7 @@ function publicRepo(name, options = {}) {
     try { message = (await res.json())?.message || ""; } catch {}
     throw new Error(`GitHub said ${res.status}${message ? `: ${clip(message, 120)}` : ""}`);
   };
+  const dispatches = dispatchReader(path => call(path, true), now, 3600000, log);
   const apply = (data, fetched, error = "") => {
     state = { version: state.version + 1, updated: new Date(fetched).toISOString(), fetched, error, data };
     emit();
@@ -272,6 +323,9 @@ function publicRepo(name, options = {}) {
       call(RELEASES_PATH, true),
     ]);
     const data = fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [], ...sites, releases }, { host });
+    // Leave room for up to 24 hourly source reads alongside the usual 7-11 requests per poll.
+    if (!options.interval) interval = data.agents.length > 5 ? 1200000 : 720000;
+    await dispatches(data, workflows?.workflows || []);
     descriptions.clear();
     for (const item of issues) if (!item.pull_request) descriptions.set(`issue-${item.number}`, workDescription(item));
     for (const item of pulls) descriptions.set(`pull-${item.number}`, workDescription(item));

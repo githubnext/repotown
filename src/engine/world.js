@@ -3,7 +3,7 @@
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
 import { HALL, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
-import { normalize, withFeatures } from "./model.js";
+import { normalize, planetariumOf, withFeatures, withPlanetariums } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
@@ -349,6 +349,8 @@ function createWorld(state, gameInput, options = {}) {
   function move(n, r, dt) {
     const w = r.walk;
     if (!w || time < (w.start ?? 0)) return;
+    n.walking = n !== options.heldWalker;
+    if (!n.walking) return;
     w.d = Math.min(w.length, w.d + r.speed * dt);
     const p = pathAt(w.path, w.d);
     n.x = p.x; n.z = p.z;
@@ -388,8 +390,33 @@ function createWorld(state, gameInput, options = {}) {
   const fieldsOf = e => Object.keys(e).filter(k => k !== "id" && k !== "kind" && (e[k] == null || typeof e[k] !== "object"));
   // Lots the player chose for buildings the next update adds (see layout's wanted).
   const wanted = new Map();
+  // Locally approved tiles survive repository polls without becoming GitHub writes.
+  const planetariums = new Map();
+  function setPlanetarium(tile, lot) {
+    const item = planetariumOf(tile);
+    const existing = model.byId.get(item.id);
+    if (existing && existing.kind !== "planetarium" || reserved.has(item.id)) fail(`occupied Planetarium id ${item.id}`);
+    if (!existing && model.entities.length + reserved.size >= MAX_ENTITIES) fail("no room for another building");
+    const previous = planetariums.get(item.id);
+    planetariums.set(item.id, item);
+    if (lot) wanted.set(item.id, lot);
+    update(model);
+    return () => {
+      if (planetariums.get(item.id) !== item) return;
+      if (previous) planetariums.set(item.id, previous);
+      else planetariums.delete(item.id);
+      const entities = existing ? model.entities.map(e => e.id === item.id ? existing : e)
+        : model.entities.filter(e => e.id !== item.id);
+      const byId = new Map(model.byId);
+      if (existing) byId.set(item.id, existing);
+      else byId.delete(item.id);
+      update({ ...model, entities, byId });
+    };
+  }
   function update(next, lots) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
+    if (next.name !== model.name || next.host !== model.host) planetariums.clear();
+    next = withPlanetariums(next, planetariums);
     for (const p of next.people) { const name = scriptName(p); if (!game.scripts.has(name)) fail(`person ${p.id} script "${name}" is not defined`); }
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
@@ -490,7 +517,7 @@ function createWorld(state, gameInput, options = {}) {
     resolve,
     random: () => rng(),
     step() { step(); return world; },
-    advance, update, on, emit, createPlayer, deliverSession,
+    advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
     dispatchWork: (id, item, agent) => workflows.dispatchWork(id, item, agent),
     cancelWork: (id, item) => workflows.cancelWork(id, item),

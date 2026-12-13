@@ -10,8 +10,16 @@ const classes = {
   fullscreen: "ccity-full", "github.merge": "ccity-act", "github.run": "ccity-act",
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
+let nextTrendId = 0;
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions, browse }) {
+function trendBars(h, series, ink, className) {
+  const low = Math.min(...series), high = Math.max(...series);
+  return h("span", { class: className }, ...series.map(value => h("i", {
+    style: { background: ink, height: `${high === low ? 50 : (value - low) / (high - low) * 100}%` },
+  })));
+}
+
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions, browse, message }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -29,7 +37,9 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     const { type, command } = widget;
     const anchor = doc.createComment(type);
     parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
-    let item, el, count, caption, mark, previousInk, sourceKey;
+    let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip, status;
+    const trendSamples = [];
+    const trendId = widget.trend ? `repotown-trend-${++nextTrendId}` : null;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
       const action = commands.get(command);
@@ -46,8 +56,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
       }
       el.disabled = !action.enabled;
       el.setAttribute("aria-expanded", String(action.expanded()));
-      el.setAttribute("aria-label", `View ${value}`);
-      el.title = action.enabled ? "Choose one to centre the view on it" : "No matches";
+      el.setAttribute("aria-label", message("picker.viewLabel").replaceAll("{value}", () => String(value)));
+      el.title = message(action.enabled ? "picker.hint" : "picker.empty");
       return el;
     }
     const layout = type === "row" || type === "column";
@@ -73,6 +83,37 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = h("details", { class: "ccity-legend" }, caption, legendItems);
         }
         if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "goal") {
+        if (!item) {
+          count = h("small");
+          caption = h("h2");
+          status = h("p");
+          const header = h("header", {}, h("div", {}, count, caption));
+          if (widget.avatar) header.prepend(face(widget.avatar));
+          item = h("aside", { class: "ccity-goal", role: "status", "aria-atomic": "true" }, header, status);
+        }
+        const complete = !!action?.complete;
+        item.classList.toggle("complete", complete);
+        item.style.borderColor = tone ? ink : "";
+        count.textContent = action?.progress ?? value ?? "";
+        count.hidden = !count.textContent;
+        caption.textContent = action?.heading ?? label;
+        status.textContent = action?.status ?? title;
+        status.hidden = !status.textContent;
+        const link = !!action?.href;
+        if (!action || action.disabled) {
+          el?.remove();
+          el = null;
+        } else {
+          if (!el || link !== (el.tagName === "A")) {
+            el?.remove();
+            el = link ? h("a") : h("button", { type: "button" });
+            if (!link) el.addEventListener("click", run);
+            item.append(el);
+          }
+          if (link) el.href = action.href;
+          el.textContent = action.label;
+        }
       } else if (type === "ticker") {
         if (!item) {
           caption = h("b");
@@ -121,7 +162,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = el = link ? h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer" }) :
             h("button", { type: "button", class: classes[command] ?? "" });
           if (!link) el.addEventListener("click", run);
-          if (command === "settings" || command === "level" || command === "session.create") el.setAttribute("aria-haspopup", "dialog");
+          if (command === "settings" || command === "level" || command === "session.create" || command === "layers") el.setAttribute("aria-haspopup", "dialog");
           if (command === "level") el.setAttribute("aria-live", "polite");
           const shortcut = shortcuts[command];
           if (shortcut && !link) el.setAttribute("aria-keyshortcuts", shortcut.ariaKey ?? shortcut.key);
@@ -139,7 +180,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           el.setAttribute("aria-expanded", String(action.expanded));
           if (action.count) el.append(h("span", { "aria-hidden": "true" }, action.count));
         }
-        el.title = action.title || title || (shortcuts[command] ? shortcutHint(command) : text || (link ? "" : command));
+        el.title = action.title || title || (shortcuts[command] ? shortcutHint(command, message(command)) : text || (link ? "" : command));
         el.setAttribute("aria-label", el.title);
       } else if (type === "counter") {
         // Keep a button between pointerdown and pointerup, even across economy ticks.
@@ -149,14 +190,43 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
             h("span", { class: "ccity-chip", ...role });
           if (pick) el.addEventListener("click", run);
-          item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
+          if (widget.trend) {
+            item = h("span", { class: "ccity-trend ccity-chip-item", ...role });
+            trendTip = h("span", { id: trendId, class: "ccity-trend-tip", role: "tooltip" });
+            item.append(el, trendTip);
+            el.setAttribute("aria-describedby", trendId);
+            if (!pick) el.tabIndex = 0;
+          } else item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
           count = h("b");
           caption = h("span", { class: "ccity-chip-label" });
           el.append(count, caption);
+          if (widget.trend) {
+            spark = trendBars(h, [], ink, "ccity-ui-chart ccity-ui-spark");
+            spark.setAttribute("aria-hidden", "true");
+            el.append(spark);
+          }
           mark = null;
         }
         if (pick) el.setAttribute("aria-expanded", String(action.expanded()));
-        el.title = [label, title, pick && "Choose one to centre the view on it"].filter(Boolean).join(". ");
+        if (widget.trend) {
+          if (typeof value === "number" && Number.isFinite(value) && trendSamples.at(-1) !== value) {
+            trendSamples.push(value);
+            trendSamples.splice(0, trendSamples.length - (widget.trend.samples ?? 12));
+          }
+          el.removeAttribute("title");
+          const reading = trendSamples.map(n => formatValue(n, widget.value?.format)).join(", ");
+          const chartLabel = `${label || "Counter"} trend: ${reading || "waiting for a numeric reading"}`;
+          spark.replaceWith(trendBars(h, trendSamples, ink, "ccity-ui-chart ccity-ui-spark"));
+          spark = el.lastChild;
+          spark.setAttribute("aria-hidden", "true");
+          trendTip.replaceChildren(
+            h("strong", {}, label || "Trend"),
+            ...(title ? [h("span", { class: "ccity-trend-note" }, title)] : []),
+            h("span", { class: "ccity-trend-note" }, `${trendSamples.length} recent readings`),
+            trendBars(h, trendSamples, ink, "ccity-ui-chart ccity-ui-history"),
+            h("span", { class: "ccity-sr", role: "img", "aria-label": chartLabel }, chartLabel),
+          );
+        } else el.title = [label, title, pick && message("picker.hint")].filter(Boolean).join(". ");
         if (widget.icon && (!mark || previousInk !== ink || widget.icon === "people")) {
           mark?.remove();
           mark = icon(widget.icon, ink);
@@ -171,7 +241,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           caption = h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
           item = widget.picker ? h("span", { class: "ccity-alert-action" }, caption) : caption;
         }
-        if (widget.picker) pickerButton(action, value).textContent = "View";
+        if (widget.picker) pickerButton(action, value).textContent = message("picker.view");
         item.title = title;
         caption.style.color = ink;
         item.classList.toggle("ccity-live-error", !alert && tone === "fail");

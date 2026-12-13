@@ -17,6 +17,7 @@ import { basename, dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { resolveRepo } from "./repo.mjs";
+import { issueRef } from "../engine/related.js";
 import { rowsOf, diffOps } from "../engine/net/store.js";
 import { definePlaylist, FORMAT, VERSION, MAX_FRAMES } from "../engine/playlist.js";
 
@@ -129,11 +130,10 @@ export function githubEvents({ pulls = [], issues = [], tasks = [] }, { repo = "
   const events = [];
   for (const p of pulls) {
     const title = clip(p.title, TITLE), number = p.number, by = mascot(p.author?.login, team);
-    const closes = (p.closingIssuesReferences || [])
-      .filter(i => !repo || !i.repository || `${i.repository.owner?.login}/${i.repository.name}`.toLowerCase() === repo.toLowerCase())
-      .map(i => i.number);
+    const related = (p.closingIssuesReferences || []).map(i => ({ relation: "closes", ref: issueRef(i, repo) }));
+    const closes = related.filter(link => link.ref.startsWith("#")).map(link => Number(link.ref.slice(1)));
     const finished = p.mergedAt || p.closedAt;
-    events.push({ time: p.createdAt, kind: "pull", action: "opened", number, title, by, draft: !!p.isDraft && !finished, size: (p.additions || 0) + (p.deletions || 0), closes });
+    events.push({ time: p.createdAt, kind: "pull", action: "opened", number, title, by, draft: !!p.isDraft && !finished, size: (p.additions || 0) + (p.deletions || 0), closes, related });
     if (p.mergedAt) events.push({ time: p.mergedAt, kind: "pull", action: "merged", number, title, by });
     else if (p.closedAt) events.push({ time: p.closedAt, kind: "pull", action: "closed", number, title, by });
   }
@@ -255,6 +255,7 @@ export function compile(events, options = {}) {
       if (e.size != null) item.size = e.size;
       if (e.by) item.author = e.by; else if (e.by === "") delete item.author;
       if (e.closes?.length) item.closes = e.closes;
+      if (e.related?.length) item.related = e.related;
       Object.assign(item, state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { checks: "pending", review: "pending" } : {});
       if (state === "draft" || state === "closed") { delete item.checks; delete item.review; }
       pulls.set(id, item);
@@ -274,6 +275,7 @@ export function compile(events, options = {}) {
   const state = () => {
     const pullList = [...pulls.values()].map(p => {
       const { closes, ...rest } = p, target = (closes || []).find(n => issues.has(`issue-${n}`));
+      if (closes?.length && !rest.related) rest.related = closes.map(number => ({ relation: "closes", ref: `#${number}` }));
       return target ? { ...rest, closes: `issue-${target}` } : rest;
     });
     const present = id => issues.has(id) || pulls.has(id);

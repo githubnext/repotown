@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseSource, renderSource } from "../src/engine/source.js";
+import { parseSource, readDispatch, renderSource } from "../src/engine/source.js";
 import { createDrafts, liveProfile } from "../src/engine/live-table.js";
 import { AGENT } from "../src/engine/editor.js";
 import { ACTIONS } from "../src/engine/actions-table.js";
 import { toMarkdown } from "../src/engine/workflow.js";
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS } from "../src/engine/catalog.js";
+
+test("dispatch roles use frontmatter only and require nonempty manual inputs for inferred workers", () => {
+  const read = yaml => readDispatch(`---\n${yaml}\n---\nsafe-outputs:\n  dispatch-workflow:\n`);
+  assert.equal(read("on:\n  workflow_dispatch:\n    inputs: {}").dispatchRole, null);
+  assert.equal(read("on:\n  workflow_dispatch:\n  push:\n    inputs:\n      task:").dispatchRole, null);
+  assert.equal(read("on:\n  schedule: daily\n  workflow_dispatch:\n    inputs: { task: { type: string } }").dispatchRole, "worker");
+  assert.equal(read("safe-outputs:\n  dispatch-workflow: {}").dispatchRole, "orchestrator");
+  assert.deepEqual(read("safe-outputs:\n  dispatch-workflow: { workflows: [a, 'b'] }").targets, ["a", "b"]);
+});
 
 const AGENTIC = `---
 # Triage new issues

@@ -58,9 +58,9 @@ const reviewer = {
 // Stay at the hall until the lesson starts, then review only the pull the lesson hands us.
 function* guide(_npc, api) {
   api.place(api.lot(HALL));
-  const { goal } = yield api.waitFor("level:start");
+  const { goal, hint } = yield api.waitFor("level:start");
   yield api.walkTo(HALL);
-  api.say(goal, 5);
+  api.say(hint ?? goal, 5);
   api.emit("level:briefed");
   for (;;) {
     const { id, issue } = yield api.waitFor("level:review");

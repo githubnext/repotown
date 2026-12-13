@@ -2,7 +2,7 @@
 name: Factory Dreamer
 on:
   workflow_dispatch:
-  bots: [github-actions]
+  schedule: daily
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 15
@@ -14,7 +14,6 @@ network:
   allowed: []
 tools:
   cli-proxy: false
-  work-queue: {require-assignment: true, worker: true}
   bash: false
   edit: false
 safe-outputs:
@@ -57,7 +56,7 @@ steps:
 
 # Observe and improve, not self-modify
 
-Process a research Claim only. Read the bounded public outcome file
+Read the bounded public outcome file
 `/tmp/gh-aw/agent/factory-outcomes.json`. Null means report_incomplete; empty
 or fewer than five terminal outcomes means noop: insufficient history.
 Use only this anonymous public evidence and approved public issue searches.

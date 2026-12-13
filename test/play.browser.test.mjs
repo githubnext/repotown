@@ -1,16 +1,49 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Mona and Ducky announce trips and stay put for a second click", async ({ evaluate }) => {
+  const results = await evaluate(`(async () => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
+    const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), draw = ctx.fillText.bind(ctx), lines = [];
+    ctx.fillText = (line, ...args) => { lines.push(line); draw(line, ...args); };
+    const advance = wall => { lines.length = 0; RepoTown.advanceTime("town", { wall }); };
+    const click = p => canvas.dispatchEvent(new MouseEvent("click", {
+      bubbles: true, cancelable: true, clientX: box.x + p.x, clientY: box.y + p.y,
+    }));
+    const results = [];
+    for (const id of ["mona", "ducky-1"]) {
+      advance(0.5);
+      const n = v.world.npc(id), { x, z } = n;
+      if (id === "mona") results.push(lines.includes("Off to review " + v.model.byId.get(n.target).ref));
+      click(v.locate(id));
+      await frames2();
+      const centered = v.locate(id);
+      advance(4);
+      results.push(!n.walking && n.x === x && n.z === z, lines.find(line => line.includes("What's up?")));
+      click(centered);
+      const details = v.el.querySelector(".ccity-details");
+      results.push(details.open);
+      details.close();
+      v.select(null);
+      advance(0.5);
+      results.push(n.x !== x || n.z !== z);
+    }
+    return results;
+  })()`);
+  assert.deepEqual(results, [true, true, "Hi! What's up?", true, true, true, "Quack! What's up?", true, true]);
+});
+
 cityTest("the town keeps running after P and while the menu is open", async ({ evaluate, navigate, send }) => {
   for (const value of ["no-preference", "reduce"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
@@ -451,6 +484,105 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
 
+let extensionRoot;
+cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate, navigate }) => {
+  const propose = text => evaluate(`(async () => {
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = ${JSON.stringify(text)};
+    chat.querySelector("form").requestSubmit();
+    for (let i=0; i<60 && card.hidden; i++) await frames2();
+    card.querySelector("summary")?.click();
+    return [card.querySelector("button")?.textContent, card.querySelector("details[open] code")?.textContent,
+      card.querySelector(".clover-summary")?.textContent, !!card.querySelector(".clover-summary b")];
+  })()`);
+  const installed = () => evaluate(`town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading)`);
+  const decide = accept => evaluate(`(async () => {
+    const button = document.querySelector(".clover-actions button:${accept ? "first" : "last"}-child");
+    button.click();
+    for (let i=0; i<60 && button.disabled; i++) await frames2();
+    await frames2();
+  })()`);
+  let visit = 0;
+  const reopen = async () => {
+    await navigate(`?demo&cityTime&visit=${++visit}`);
+    await evaluate(`window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      (async () => {
+        await town.viewer.planetariums.ready;
+        for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+      })()`);
+  };
+  const tiles = () => evaluate(`RepoTown.query("town", { what: "entities", kind: "planetarium" }).items`);
+  const [action, json, summary, markup] = await propose("Triage");
+  assert.equal(action, "Install extension");
+  assert.equal(summary, "Adds a <b>picker</b>.");
+  assert.equal(markup, false);
+  assert.equal(JSON.parse(json).contributes[0].view.heading, "Triage");
+  assert.deepEqual(await installed(), []);
+  await decide(false);
+  assert.deepEqual(await installed(), []);
+  assert.deepEqual(await tiles(), []);
+  assert.equal(existsSync(extensionRoot), false);
+  await propose("Triage");
+  await decide(true);
+  assert.deepEqual(await installed(), ["Triage"]);
+  const [folder] = await readdir(extensionRoot);
+  const file = join(extensionRoot, folder, "clover.planetarium.json");
+  const saved = async () => JSON.parse(await readFile(file, "utf8"));
+  assert.equal((await saved()).contributes[0].view.heading, "Triage");
+  const first = await tiles();
+  assert.equal(first.length, 1);
+  assert.ok(first[0].lot);
+  await reopen();
+  assert.deepEqual(await tiles(), first);
+  assert.deepEqual(await installed(), ["Triage"]);
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, id = "clover.planetarium";
+    v.inspect(id);
+    const dialog = document.querySelector(".ccity-details[open]");
+    const heading = JSON.parse(dialog.querySelector("pre").textContent).contributes[0].view.heading;
+    const edit = dialog.querySelector(".ccity-memory-files button");
+    const icon = edit.querySelector('svg[aria-hidden="true"] path').getAttribute("d");
+    edit.click();
+    return [heading, icon, document.activeElement.value];
+  })()`), ["Triage", OCTICONS.clover[0], "Update the Planetarium extension clover.planetarium: "]);
+  assert.equal((await propose("Issues to fix"))[0], "Reload extension");
+  assert.deepEqual(await installed(), ["Triage"]);
+  await decide(true);
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  assert.equal((await saved()).contributes[0].view.heading, "Issues to fix");
+  await propose("Invalid");
+  await decide(true);
+  assert.ok(await evaluate(`document.querySelector(".clover-plan [role=alert]").textContent`));
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  await reopen();
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  assert.deepEqual(await tiles(), first);
+  await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "other/town" } }))}`);
+  await evaluate("town.viewer.planetariums.ready");
+  assert.deepEqual(await tiles(), []);
+  assert.deepEqual(await installed(), []);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-extensions-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/octo/demo.git"], { cwd });
+  extensionRoot = join(cwd, ".repotown", "extensions");
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send(prompt, _town, queryUi) {
+    const ui = await queryUi({ customOnly: true, match: "clover.planetarium" });
+    const expected = prompt === "Triage" ? undefined : prompt === "Invalid" ? "Issues to fix" : "Triage";
+    if (ui.city !== "town" || ui.approved?.contributes[0].view.heading !== expected ||
+      ui.projection.detail !== (expected === "Triage" ? "detailed" : "brief") ||
+      ui.contributions.total !== (ui.approved?.contributes.length ?? 0)) throw new Error("Unexpected UI snapshot");
+    const picker = { id: "cloverIssues", point: "picker.views",
+      view: { heading: prompt, filter: { kind: prompt === "Invalid" ? "unknown" : "issue" } } };
+    const projection = { id: "review", point: "clover.projections", view: { target: "contributes", detail: "detailed" } };
+    return { summary: "Adds a <b>picker</b>.", contributes: prompt === "Triage" ? [picker, projection] : [picker] };
+  }, async close() {},
+  }) };
+});
+
 const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
 cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
@@ -520,12 +652,15 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
         v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
     })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
     assert.deepEqual(await evaluate(`(() => {
-      const v = town.viewer, card = document.querySelector("#challenge");
-      const before = [card.hidden, v.buildMenu()];
+      const v = town.viewer, card = v.el.querySelector(".ccity-goal");
+      const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
       RepoTown.advanceTime("town", { wall: 2 });
       document.querySelector(".level").click();
-      return [...before, card.hidden, card.querySelector("h2").textContent, card.querySelectorAll("li").length, document.querySelector("#mission").open];
-    })()`), [true, false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1], 3, false]);
+      const action = card.querySelector("button");
+      return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
+        action.checkVisibility(), action.innerText, document.querySelector("#mission").open];
+    })()`), [true, "Mona is on her way…", false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+      `Level ${n} · 0/3 steps done`, true, "Choose nearest tile (B)", false]);
     if (n === 1) {
       const point = await evaluate(`(() => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
@@ -535,18 +670,23 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       })()`);
       assert.ok(point, "Mona's issue tiles are in view");
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-    } else await evaluate("town.viewer.buildMenu()");
+    } else await evaluate(`document.querySelector(".ccity-goal button").click()`);
     const result = await evaluate(`(() => {
-      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = document.querySelector("#challenge");
+      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = v.el.querySelector(".ccity-goal");
       if (!d.open) throw new Error("Missing mission");
-      if (card.querySelectorAll(".done").length !== 1) throw new Error("Tile selection did not advance the challenge");
+      const progress = card.querySelector("small"), action = card.querySelector("button");
+      if (!progress.innerText.includes("1/3")) throw new Error("Tile selection did not advance the challenge");
+      d.close();
+      action.click();
+      if (!d.open) throw new Error("Goal did not reopen the canceled task");
       const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
-      if (card.querySelectorAll(".done").length !== 2) throw new Error("Task did not advance the challenge");
+      if (!progress.innerText.includes("2/3") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
       RepoTown.advanceTime("town", { wall: 30 });
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
+      if (!progress.innerText.includes("3/3") || card.querySelector("button")) throw new Error("Goal did not finish");
       goal.click();
       return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").search,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,
@@ -563,7 +703,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
     v.buildMenu();
-    return [!!document.querySelector(".level"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
+    return [!!document.querySelector(".level, .ccity-goal"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
   })()`), [false, true, true, ["issue", "agent", "task"]]);
 });
@@ -583,6 +723,49 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["daylight", "light", "?level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
   await evaluate(`document.querySelector('#theme input[value="night"]').click()`);
   assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
+});
+
+cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
+  await navigate("?creative");
+  const state = await evaluate(`(async () => {
+    const v = town.viewer, d = document.querySelector("#settings");
+    document.querySelector("button.settings").click();
+    const language = d.querySelector("#language"), music = d.querySelector("[name=music]");
+    const select = tag => { language.value = tag; language.dispatchEvent(new Event("change")); };
+    const manifest = order => ({version: 1, id: "lesson", contributes: [
+      {id:"volume", point:"settings.controls", view:{control:"music", order, label:"<b>Level</b>",
+        hint:{when:{field:"soundEnabled"},then:"{musicVolume}%",else:"Muted"}}},
+      {id:"es", point:"ui.locales", view:{locale:"es",messages:{"settings.title":"Ajustes"}}}
+    ]});
+    d.querySelector('[data-feature="releases"]').click();
+    d.querySelector("#town-hall").value = "city";
+    v.setSound(false);
+    const ext = v.ui.install(manifest(1));
+    const row = music.closest("label"), first = () => d.querySelector("[data-setting]").dataset.setting;
+    const before = [first(), row.querySelector("strong").textContent, row.querySelector("small").textContent,
+      [...language.options].map(o => o.value)];
+    music.focus(); music.value = 40; music.dispatchEvent(new Event("input"));
+    ext.reload(manifest(50));
+    const after = [first(), row.querySelector("small").textContent, document.activeElement === music];
+    select("es");
+    const custom = d.querySelector("h2").textContent;
+    select("fr"); ext.dispose(); await v.ui.ready;
+    return { before, after, custom, restored: [row.querySelector("strong").textContent, language.value, d.lang,
+      d.querySelector("h2").textContent, d.querySelector('[data-feature="releases"]').getAttribute("aria-pressed"),
+      d.querySelector("#town-hall").value, v.sound.volume.music, d.open, [...language.options].map(o => o.value)] };
+  })()`);
+  assert.deepEqual(state, {
+    before: ["music", "<b>Level</b>", "Muted", ["", "en", "fr", "es"]],
+    after: ["language", "40%", true], custom: "Ajustes",
+    restored: ["Musique", "fr", "fr", "Paramètres", "false", "city", 0.4, true, ["", "en", "fr"]],
+  });
+  await navigate("?demo");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const language = document.querySelector("#language"), stored = language.value;
+    language.value = ""; language.dispatchEvent(new Event("change"));
+    return [stored, town.viewer.ui.locale === new Intl.Locale(navigator.language).baseName, localStorage.getItem("repotown-language")];
+  })()`), ["fr", true, null]);
 });
 
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
@@ -621,11 +804,13 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     await frames2();
     const stats = main.querySelector(".ccity-stats");
     const chip = stats.querySelector('[data-pick="issues"]');
+    chip.focus();
+    const tooltip = document.getElementById(chip.getAttribute("aria-describedby"));
     const labels = [...stats.querySelectorAll(".ccity-chip-label")];
     return { cityWidth: town.viewer.el.clientWidth, chipWidth: chip.getBoundingClientRect().width,
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
-      hint: chip.title };
+      hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
   })()`);
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
@@ -811,7 +996,7 @@ cityTest("missing levels offer accessible themed recovery and capture startup tr
       links: theme === "night" ? ["", "?creative="] : ["?theme=daylight", "?creative=&theme=daylight"],
       overflow: false,
       trace: {
-        state: null, events: { total: 0, items: [] },
+        state: null, navigation: null, events: { total: 0, items: [] },
         errors: { total: 1, items: [{ phase: "startup", message: `Unknown level: ${missing}` }] },
         entities: { total: 0, items: [] },
       },
@@ -925,6 +1110,9 @@ test("two browsers play one shared city without a room", {
   // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
   assert.ok(await b(`!sessionStorage.getItem("repotown-clover")`));
   await a(`(() => {
+    town.viewer.world.setPlanetarium({ id: "local.sky", contributes: [
+      { id: "sky", point: "picker.views", view: { heading: "Local issues", filter: { kind: "issue" } } }
+    ] });
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });
   })()`);
@@ -937,4 +1125,6 @@ test("two browsers play one shared city without a room", {
       setTimeout(poll, 50);
     })();
   })`), "Filed in browser A");
+  assert.equal(await a(`town.viewer.model.byId.has("local.sky")`), true);
+  assert.equal(await b(`town.viewer.model.byId.has("local.sky")`), false);
 });

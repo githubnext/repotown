@@ -31,7 +31,8 @@ function mount(container, options = {}) {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
           game: { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
-          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions,
+          savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
+          assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
         });
         options.onReady?.(neighbor);

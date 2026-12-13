@@ -1,6 +1,6 @@
 function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, onClose, onChange, onDispatch }) {
   let id = null, selected = null, returnFocus = null, previous = [];
-  let rows;
+  let rows, subtitle;
   const count = h("p", { class: "ccity-wf-meta" });
   const close = h("button", { type: "button", class: "ccity-wf-x", "aria-label": "Close work queue (Escape)" }, octicon("x", "currentColor"));
   const header = tableHeader(null, close, count);
@@ -13,17 +13,22 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
     header.el, inventory, detail,
     h("div", { class: "ccity-wf-foot" }, ...(readOnly ? ["Read only"] : [dispatch, cancel]), status));
 
-  function review() {
-    const pool = world.model.byId.get(id), item = pool.items.find(i => i.id === selected);
-    for (const card of inventory.children) card.setAttribute("aria-pressed", String(card.dataset.item === selected));
+  function workflow(pool) {
     const agent = world.model.byId.get(pool.agent);
-    const factory = agent?.kind === "agent" && !agent.lab ? agent : null;
-    const target = world.model.byId.get(item?.target || factory?.for);
+    return agent?.kind === "agent" && !agent.lab ? agent : null;
+  }
+  function crateFacts(item, index, factory) {
+    const target = world.model.byId.get(item.target || factory?.for);
+    return { crateId: item.id, crateTitle: item.title, cratePosition: index + 1, crateWorkflow: factory?.label,
+      crateTarget: target ? `${target.ref || target.id} · ${target.label}` : null };
+  }
+  function review() {
+    const pool = world.model.byId.get(id), index = pool.items.findIndex(i => i.id === selected);
+    const item = pool.items[index], factory = workflow(pool);
+    for (const card of inventory.children) card.setAttribute("aria-pressed", String(card.dataset.item === selected));
     detail.replaceChildren(h("h3", {}, item ? item.title : pool.count ? "Select a crate" : "Queue empty"));
     if (item) {
-      const facts = { crateId: item.id, crateTitle: item.title, crateWorkflow: factory?.label,
-        crateTarget: target ? `${target.ref || target.id} · ${target.label}` : null };
-      for (const { type, label, value, title } of rows(facts)) {
+      for (const { type, label, value, title } of rows(crateFacts(item, index, factory))) {
         if (value === "") continue;
         detail.append(h(type === "field" ? "span" : "p", { title: title ?? "" },
           label == null ? "" : `${label}: `, String(value)));
@@ -40,14 +45,22 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
     header.render(pool);
     el.setAttribute("aria-label", `Work queue: ${pool.label}`);
     count.textContent = `Work queue · ${pool.count} waiting`;
-    if (previous.length === pool.count && previous.every((item, i) => item.id === pool.items[i].id && item.title === pool.items[i].title)) return review();
+    const factory = workflow(pool);
+    const caption = (item, i) => String(subtitle(crateFacts(item, i, factory)));
+    if (previous.length === pool.count && previous.every((item, i) => item.id === pool.items[i].id && item.title === pool.items[i].title)) {
+      pool.items.forEach((item, i) => {
+        const small = inventory.children[i].lastElementChild, text = caption(item, i);
+        if (small.textContent !== text) small.textContent = text;
+      });
+      return review();
+    }
     previous = pool.items;
     if (!pool.items.some(i => i.id === selected)) selected = null;
     const focused = inventory.contains(el.ownerDocument.activeElement);
     inventory.replaceChildren(...pool.items.map((item, i) => {
       const card = h("button", { type: "button", class: "ccity-wf-card", "data-item": item.id },
         h("span", { class: "ccity-wf-item" }, octicon("package", "currentColor")),
-        h("strong", {}, item.title), h("small", {}, `${i + 1} · ${item.id}`));
+        h("strong", {}, item.title), h("small", {}, caption(item, i)));
       card.addEventListener("click", () => { selected = item.id; status.textContent = ""; review(); });
       return card;
     }));
@@ -69,7 +82,7 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
   }
   const api = {
     el, kind: "queue", get id() { return id; }, refresh, cancel: () => false,
-    setReview(resolve) { rows = resolve; refresh(); },
+    setViews(reviewRows, cardSubtitle) { rows = reviewRows; subtitle = cardSubtitle; refresh(); },
     open(next) {
       const pool = world.model.byId.get(next);
       if (pool?.kind !== "queue") return false;
