@@ -10,7 +10,8 @@ The Release workflow files these entries under the new version.
 
 `picker.views` now rejects impossible filters instead of silently matching
 nothing. Use a `state` valid for the selected `kind` and specify `review`
-and `checks` only for `pull`. See `viewer.ui.diagnostics` for the offending
+and `checks` only for `pull`. Remove contradictory PR terms such as
+`"ready": true` with `"blocked": true`. See `viewer.ui.diagnostics` for the offending
 field and allowed values.
 
 The built-in HUD now uses 22 of the 38 `picker.views` slots, leaving 16

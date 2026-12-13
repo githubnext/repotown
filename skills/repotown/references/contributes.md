@@ -62,7 +62,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 
 - **Narrow the list:** `"state":["open","draft"]` matches either state.
   Combine it with `"conflict":true` to find PRs waiting on earlier floors.
-  PR filters also accept `blocked` and `ready` booleans. Beside `filter`,
+  `ready: true` requires an open, approved PR without a conflict and with
+  passing or missing checks. `blocked: true` requires an open PR with a
+  conflict or without approval. Drafts can have conflicts but are never
+  blocked or ready. At least one listed state must allow all the other
+  terms, even if no current PR matches. Beside `filter`,
   set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
   The built-in **Blocked pull requests** and **Dependabot alerts** searches
   show review and severity respectively. Rows without that value show the state.

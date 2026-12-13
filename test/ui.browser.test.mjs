@@ -345,9 +345,9 @@ cityTest("saved searches share results with counters and Clover across updates, 
     update(2); await ui.ready;
     out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
     const invalid = manifest("open");
-    invalid.contributes[0].view.filter.review = "typo";
+    invalid.contributes[0].view.filter.ready = true;
     try { ext.reload(invalid); } catch (err) {
-      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message,
+      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message && err.message.includes(".view.filter.checks:"),
         chip.isConnected, v.pickingVital(), items()];
     }
     try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }

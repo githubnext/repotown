@@ -11,8 +11,13 @@ import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAM
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
-// A pull request may merge once it is approved and its checks are not failing or still going.
-const green = pull => pull.checks === "" || pull.checks === "success";
+
+export function pullStatus({ state, review, checks }, hasBlocker) {
+  const conflict = hasBlocker && (state === "open" || state === "draft");
+  const blocked = state === "open" && (review !== "approved" || conflict);
+  const ready = state === "open" && !blocked && (checks === "" || checks === "success");
+  return { blocked, conflict, ready };
+}
 
 /**
  * Stacks every feature's pull requests into floors and marks what blocks each building. Merged pull requests are
@@ -28,9 +33,8 @@ function stack(entities, byId) {
   for (const e of entities) if (e.kind === "pull" && e.feature) floors.get(e.feature).push(e);
   for (const e of entities) {
     if (e.kind !== "pull" || e.feature) continue;
-    const blocked = e.state === "open" && e.review !== "approved";
-    e.stack = { feature: "", floor: e.state === "closed" ? -1 : 0, base: 0.05, top: e.state === "closed" ? 0.25 : 0.05 + constructionHeight(e), blocked, conflict: false,
-      ready: e.state === "open" && !blocked && green(e), last: true };
+    e.stack = { feature: "", floor: e.state === "closed" ? -1 : 0, base: 0.05, top: e.state === "closed" ? 0.25 : 0.05 + constructionHeight(e),
+      ...pullStatus(e, false), last: true };
   }
   for (const [id, pulls] of floors) {
     const feature = byId.get(id);
@@ -39,11 +43,10 @@ function stack(entities, byId) {
     for (const p of pulls) {
       count[p.state]++;
       if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, blocked: false, conflict: false, ready: false, debris: broke++, last: false }; continue; }
-      const h = constructionHeight(p) + 0.08, conflict = blocker !== null && p.state !== "merged";
-      const blocked = p.state === "open" && (p.review !== "approved" || conflict);
-      if (blocked) count.blocked++;
-      p.stack = { feature: id, floor: floor++, base: y, top: y + h, blocked, conflict, ready: p.state === "open" && !blocked && green(p), last: false };
-      if (conflict) p.stack.blockingPR = blocker;
+      const h = constructionHeight(p) + 0.08;
+      p.stack = { feature: id, floor: floor++, base: y, top: y + h, ...pullStatus(p, blocker !== null), last: false };
+      if (p.stack.blocked) count.blocked++;
+      if (p.stack.conflict) p.stack.blockingPR = blocker;
       if (p.state !== "merged") blocker ??= p.id;
       y += h;
     }

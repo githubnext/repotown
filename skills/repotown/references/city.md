@@ -1658,8 +1658,9 @@ includes draft conflicts even though drafts aren't counted as blocked.
 Reuse `pulls`, `checksFailing`, `changesRequested` and `conflicts` for searches
 that include both open and draft PRs. `blocked` uses the stack's blocked flag
 and excludes drafts. `closedIssues` lists only closed issues.
-Invalid filters reject
-installation or reload; a valid filter can match no buildings.
+Installation or reload rejects contradictory terms such as `"ready": true`
+with `"checks": "failure"`. A state array is valid if at least one of its
+states can satisfy the other terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies, to show that value
 beside each result. Missing values fall back to state. Omit `secondary` to

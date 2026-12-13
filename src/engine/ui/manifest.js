@@ -1,5 +1,6 @@
 import schema from "./extension.schema.json" with { type: "json" };
 import { BRANCH_STATES, CHECKS, REVIEWS, STATES } from "../catalog.js";
+import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
 import { dependencies } from "./bindings.js";
@@ -81,6 +82,13 @@ function checkFilterState({ kind, state }, path) {
   check([state].flat().every(s => states.includes(s)), `${path}.state: expected one of ${states.join(", ")} for ${kind ?? "any building"}`);
 }
 
+// Enumerate the model's possible PRs, not the current town's search results.
+const possiblePulls = [];
+for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (const checks of [...CHECKS, ""]) {
+  const pull = { state, review, checks };
+  for (const blocker of [false, true]) possiblePulls.push({ ...pull, ...pullStatus(pull, blocker) });
+}
+
 function checkPickerFilter(filter, path) {
   const { kind, review, checks } = filter;
   checkFilterState(filter, path);
@@ -92,6 +100,18 @@ function checkPickerFilter(filter, path) {
     check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
     // Pulls without a review or checks use the empty string in the model.
     check(value === "" || allowed.includes(value), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+  }
+  if (kind !== "pull" || (filter.ready === undefined && filter.blocked === undefined && filter.conflict === undefined)) return;
+  let candidates = possiblePulls;
+  for (const field of ["ready", "blocked", "conflict", "state", "review", "checks"]) {
+    if (!(field in filter)) continue;
+    const values = [filter[field]].flat();
+    const matches = candidates.filter(pull => values.includes(pull[field]));
+    if (!matches.length) {
+      const allowed = new Set(candidates.map(pull => JSON.stringify(pull[field])));
+      throw new TypeError(`${path}.${field}: incompatible with other PR filters; expected one of ${[...allowed].join(", ")}`);
+    }
+    candidates = matches;
   }
 }
 

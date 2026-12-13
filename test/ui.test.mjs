@@ -104,6 +104,10 @@ test("saved searches validate terms against the selected building kind, not curr
   check({ kind: "feature", state: "building" });
   check({ kind: "pull", state: "draft", review: "", checks: "" });
   check({ kind: "pull", state: ["open", "draft"], blocked: false, ready: false, conflict: true }, { secondary: "review" });
+  check({ kind: "pull", state: ["closed", "open"], ready: true, checks: "" });
+  check({ kind: "pull", blocked: true, review: "approved" });
+  check({ kind: "pull", state: "open", blocked: false, ready: false, checks: "pending" });
+  check({ kind: "pull", state: "open", blocked: true, review: "", conflict: false });
   check({ kind: "dependency", state: ["alert"] }, { secondary: "severity" });
   for (const state of [[], ["open", "open"], ["open", "queued"], [1], [["open"]]]) {
     assert.throws(() => check({ kind: "pull", state }), TypeError);
@@ -123,6 +127,22 @@ test("saved searches validate terms against the selected building kind, not curr
     [{ kind: "issue", review: "pending" }, "review: requires kind pull; issue allows only kind and state"],
     [{ kind: "run", checks: "" }, "checks: requires kind pull; run allows only kind and state"],
   ]) assert.throws(() => check(filter), { name: "TypeError", message: `extension.contributes[1].view.filter.${message}` });
+  /** @type {[object, string, string][]} */
+  const contradictions = [
+    [{ ready: true, blocked: true }, "blocked", "false"],
+    [{ ready: true, conflict: true }, "conflict", "false"],
+    [{ ready: true, state: "draft" }, "state", '"open"'],
+    [{ ready: true, review: "" }, "review", '"approved"'],
+    [{ ready: true, checks: "failure" }, "checks", '"success", ""'],
+    [{ blocked: true, state: ["merged", "draft"] }, "state", '"open"'],
+    [{ conflict: true, state: ["merged", "closed"] }, "state", '"draft", "open"'],
+    [{ conflict: true, blocked: false, state: "open" }, "state", '"draft"'],
+    [{ blocked: true, conflict: false, review: "approved" }, "review", '"changes", "pending", ""'],
+    [{ state: "open", blocked: false, ready: false, checks: "" }, "checks", '"failure", "running", "pending"'],
+  ];
+  for (const [terms, field, allowed] of contradictions) assert.throws(() => check({ kind: "pull", ...terms }), {
+    name: "TypeError", message: `extension.contributes[1].view.filter.${field}: incompatible with other PR filters; expected one of ${allowed}`,
+  });
 });
 
 test("session context only permits display rows bound to the source item", () => {
