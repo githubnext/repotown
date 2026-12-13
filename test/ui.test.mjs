@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { matchingSessionPrompts } from "../src/engine/task-dialog.js";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
+import { tooltipFields } from "../src/engine/ui/registry.js";
 import { messages } from "../src/engine/ui/locales.js";
 import { economy, entities, eventState, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
@@ -103,6 +105,23 @@ test("session prompts validate kinds, states, templates and duplicate matches", 
     { ...valid, template: { field: "label" } }, { ...valid, command: "session.create" },
   ]) assert.throws(() => validate(manifest(entry(view)), new Set()), TypeError);
   assert.throws(() => validate(manifest(entry(valid), { ...entry(valid), id: "again" }), new Set()), /duplicate session.prompts/);
+});
+
+test("session prompts resolve local actions in either order and rank only matching scopes first", () => {
+  const action = (id, command = "session.create") => ({ id, point: "actions", action: { title: id, command, placements: ["inspector"] } });
+  const prompt = (id, filter = {}) => ({ id, point: "session.prompts", view: { kind: "issue", template: id, ...filter } });
+  const scoped = prompt("plan", { forAction: "draft" });
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  assert.throws(() => check(scoped), /view.forAction/);
+  assert.throws(() => check(scoped, action("draft", "inspect.closes")), /view.forAction/);
+  assert.throws(() => check(scoped, action("draft"), prompt("again", { forAction: "draft" })), /duplicate session.prompts/);
+  const { prompts } = check(prompt("any"), scoped, action("draft"), action("review"),
+    prompt("open", { forAction: "draft", state: "open" }), prompt("other", { forAction: "review" }));
+  const matches = (extension, state = "open") => matchingSessionPrompts(prompts, { kind: "issue", state },
+    { extension, id: "draft" }).map(p => [p.extension, p.id]);
+  assert.deepEqual(matches("sample"), [["sample", "plan"], ["sample", "open"], ["sample", "any"]]);
+  assert.deepEqual(matches("sample", "closed"), [["sample", "plan"], ["sample", "any"]]);
+  assert.deepEqual(matches("another"), [["sample", "any"]]);
 });
 
 test("Buildings row templates accept only bounded text with known item facts", () => {
@@ -372,6 +391,17 @@ test("context actions accept only explicit placements and host commands, never t
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
 });
 
+test("city layers accept bounded connection sources, not arbitrary styling or minimap queries", () => {
+  const check = layer => validate(manifest({ id: "wires", point: "city.layers", layer: { name: "Wires", ...layer } }), new Set());
+  const pair = { from: "#3", to: "build" };
+  check({ relations: ["closes", "blocks"], connections: [pair], flow: "dispatch-workflow", tone: "warn" });
+  for (const invalid of [{}, { query: "SELECT * FROM issues" }, { relations: ["unknown"] }, { relations: ["blocks", "blocks"] },
+    { flow: "dispatch", tone: "#ff0000" }, { flow: "dispatch", enabled: 1 }, { connections: [{ from: "a", to: "a" }] },
+    { connections: [pair], script: "run()" }, { connections: Array(101).fill(pair) }]) {
+    assert.throws(() => check(invalid), TypeError);
+  }
+});
+
 test("city bars require read-only queries, positive scales and ordered theme bands", () => {
   const query = "SELECT health AS value FROM pulls";
   const check = view => validate(manifest({ id: "rating", point: "city.bars", view: { query, bands: [], ...view } }), new Set());
@@ -438,6 +468,30 @@ test("crate, crafting and attention contributions cannot change host mechanics",
   for (const patch of [{ command: "session.create" }, { value: { field: "itemPrompt" } }, { value: { aggregate: "count" } }]) {
     assert.throws(() => check({ point: "queue.review", widget: { type: "section", value: "Review", ...patch } }), TypeError);
   }
+});
+
+test("tooltip fields accept only read-only item bindings and optional town targets", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "tooltip.fields" }), new Set(["pick.issues"]));
+  const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
+  check(field);
+  check({ ...field, target: "pull", visible: { field: "itemChecks" }, value: { template: "{itemChecks}" } });
+  for (const patch of [
+    { type: "section" }, { target: "unknown" }, { command: "session.create" }, { relation: "closes", value: { field: "itemCloses" } },
+    { tone: "warn" }, { visible: { field: "running" } }, { label: { template: "{openPulls}" } },
+    { value: { aggregate: "count" } }, { value: { pickerCount: "issues" } }, { visible: { itemInPicker: "issues" } },
+    { value: { when: { field: "itemChecks" }, then: "yes", else: "{eventText}" } },
+  ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
+  assert.throws(() => validate(manifest({ ...widget({ ...field, target: "pull" }), point: "inspector.sections" }), new Set()), TypeError);
+});
+
+test("tooltip fields bound the visible additions without truncating built-in rows", () => {
+  const facts = { itemKind: "release", itemAssets: 0, itemNotes: "x".repeat(100) };
+  const field = { type: "field", label: "Assets", value: { field: "itemAssets" } };
+  const builtins = tooltipFields(facts);
+  assert.deepEqual(tooltipFields(facts, [
+    { ...field, target: "issue" }, { ...field, visible: { field: "itemAssets" } }, { ...field, value: { field: "itemAuthor" } },
+    field, { ...field, label: "Notes", value: { field: "itemNotes" } }, { ...field, label: "Line", value: "One\nTwo" }, field,
+  ]), [...builtins, ["Assets", "0"], ["Notes", "x".repeat(47) + "…"], ["Line", "One Two"]]);
 });
 
 for (const point of ["session.context", "session.review"]) test(`${point} only permits display rows bound to the source item`, () => {

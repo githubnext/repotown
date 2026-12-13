@@ -10,6 +10,12 @@
         "locale": "fr",
         "messages": {
           "settings.close": "Fermer les paramètres",
+          "layers.title": "Calques",
+          "layers.closes.name": "PR de résolution",
+          "layers.blocks.name": "Blocages",
+          "layers.parent.name": "Issues parentes",
+          "layers.mentions.name": "Mentions",
+          "layers.work.name": "Exécutions et agents",
           "settings.done": "Terminé",
           "settings.general": "Préférences",
           "settings.default": "Par défaut",

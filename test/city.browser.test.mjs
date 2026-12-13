@@ -3,6 +3,43 @@ import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Town Hall occludes a street circuit until the camera turns around", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { issues: [{ id: "left", related: [{ relation: "blocks", ref: "right" }] }, { id: "right" }] }, {
+      motion: false, map: { grid: "1H2", pins: { 1: "left", 2: "right" }, townHall: "capital" }
+    });
+    try {
+      v.focus("branch");
+      await frames2();
+      const input = v.el.querySelector('[data-layer="repotown.hud:layers.blocks"]');
+      // The road at z=-1.5 crosses the camera's centre line at x=-1.5.
+      // At 45 degrees this point is directly behind the clock tower.
+      const sample = async side => {
+        const image = new Image();
+        image.src = v.snapshot(); await image.decode();
+        const scale = image.width / v.el.querySelector(".ccity-gl").clientWidth;
+        const ctx = document.createElement("canvas").getContext("2d");
+        const p = v.locate("branch"), { zoom, pitch } = v.camera(), angle = pitch * Math.PI / 180;
+        const height = v.layout.lots.get("branch").hall.height;
+        const y = p.y + zoom * (height / 2 * Math.cos(angle) + side * 1.5 * Math.SQRT2 * Math.sin(angle));
+        ctx.drawImage(image, p.x * scale - 6, y * scale - 6, 12, 12, 0, 0, 12, 12);
+        return ctx.canvas.toDataURL();
+      };
+      const behind = await sample(-1);
+      input.click();
+      const hidden = behind === await sample(-1);
+      v.rotate(2);
+      const front = await sample(1);
+      input.click();
+      return { hidden, visible: front !== await sample(1) };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { hidden: true, visible: true });
+});
+
 cityTest("city bars follow query matches on buildings and people without a minimap", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);

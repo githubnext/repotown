@@ -174,7 +174,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
-  const bars = [], locales = new Map(), settings = new Map();
+  const bars = [], cityLayers = [], locales = new Map(), settings = new Map();
   let attention, queueCards, projection;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -201,16 +201,6 @@ export function validate(input, picks) {
       check(view.assignee !== "avatar" || view.kind === "person", `${path}.view.assignee: avatar requires person`);
       check(view.assignee !== "engine" || view.kind === "agent", `${path}.view.assignee: engine requires agent`);
       templates.push(view);
-      nodes++;
-    }
-    if (point === "session.prompts") {
-      check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
-      checkFilterState(view, `${path}.view`);
-      check(!prompts.some(p => p.kind === view.kind && p.state === view.state), `${path}.view: duplicate session.prompts kind and state`);
-      checkTemplate(view.template, `${path}.view.template`, (field, at) => {
-        check(["label", "repo", "number", "state"].includes(field), `${at}: unknown field ${field} in session.prompts`);
-      });
-      prompts.push(view);
       nodes++;
     }
     if (lot) {
@@ -252,12 +242,17 @@ export function validate(input, picks) {
   function checkPicker(key, path) {
     check(pickerCommands.has(`pick.${key}`), `${path}: unknown picker ${key}`);
   }
+  function sessionAction(id) {
+    return actions.some(a => a.id === id && a.command === "session.create");
+  }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
+    const itemOnly = session || point === "tooltip.fields";
     const crate = point === "queue.review" || point === "queue.cards";
     const setting = point === "settings.controls";
-    const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
-    if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
+    const inspector = point === "inspector.sections" || point === "dialog.views" || itemOnly || crate;
+    if (w.target) check(point === "tooltip.fields", `${path}.target: requires tooltip.fields`);
+    if (w.forAction) check(session && sessionAction(w.forAction),
       `${path}.forAction: expected a local session.create action on a session row`);
     nodes++;
     if (w.type === "legend") {
@@ -314,19 +309,19 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(!session && !crate && !setting, `${from}.pickerCount: not allowed in ${point}`);
+        check(!itemOnly && !crate && !setting, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
         const allowed = setting ? schema.definitions.settingField.enum.includes(field)
           : crate ? schema.definitions.crateField.enum.includes(field)
-          : session ? isInspectorField(field) || point === "session.review" && field === "initialState"
+          : itemOnly ? isInspectorField(field) || point === "session.review" && field === "initialState"
           : fields.has(field) || inspector && isInspectorField(field);
         check(allowed, `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(!session && !crate && !setting, `${at}.aggregate: not allowed in ${point}`);
+        check(!itemOnly && !crate && !setting, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
@@ -344,8 +339,21 @@ export function validate(input, picks) {
   }
   for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
-        point === "navigation.groups" || point === "lots.actions" || point === "issue.templates" || point === "session.prompts") continue;
+        point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "session.prompts") {
+      check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
+      checkFilterState(view, `${path}.view`);
+      if (view.forAction) check(sessionAction(view.forAction), `${path}.view.forAction: expected a local session.create action`);
+      check(!prompts.some(p => p.kind === view.kind && p.state === view.state && p.forAction === view.forAction),
+        `${path}.view: duplicate session.prompts kind, state and action`);
+      checkTemplate(view.template, `${path}.view.template`, (field, at) => {
+        check(["label", "repo", "number", "state"].includes(field), `${at}: unknown field ${field} in session.prompts`);
+      });
+      prompts.push({ ...view, extension: manifest.id, id });
+      nodes++;
+      continue;
+    }
     if (recipe) {
       const { title, icon = "book", tone = "info", agent, actions } = recipe;
       check(Object.hasOwn(OCTICONS, icon), `${path}.recipe.icon: unknown icon`);
@@ -453,6 +461,12 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "city.layers") {
+      for (const { from, to } of layer.connections ?? []) check(from !== to, `${path}.layer: connection loops on ${from}`);
+      cityLayers.push({ key: `${manifest.id}:${id}`, layer });
+      nodes++;
+      continue;
+    }
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `${path}.layer`, key => checkPicker(key, `${path}.layer.picker`))); }
@@ -463,5 +477,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection };
 }

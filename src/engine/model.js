@@ -6,6 +6,7 @@ import { defineActions } from "./actions.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { KIND_FEATURE } from "./features.js";
+import { linkWork } from "./related.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
@@ -177,6 +178,7 @@ function normalize(input) {
     add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels,
       ...(o.state === "closed" && o.closeReason != null ? { closeReason: oneOf(o.closeReason, CLOSE_REASONS, `${where} closeReason`) } : {}),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
+      related: o.related ?? [],
       assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...github(o, where) });
   });
   list("pulls").forEach((o, i) => {
@@ -185,7 +187,9 @@ function normalize(input) {
     if (!Number.isFinite(size) || size < 0) fail(`${where}: size must be a non-negative number of changed lines`);
     const health = o.health == null ? null : Number(o.health);
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);
+    if (o.reviewers != null && !Array.isArray(o.reviewers)) fail(`${where} reviewers must be an array`);
     add({ id, kind: "pull", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.pull, `${where} state`), size, health: health == null ? null : Math.round(health), ...commentMemory(o, where),
+      related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255),
       body: issueBody(o.body, `${where} body`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
@@ -320,6 +324,7 @@ function normalize(input) {
     }
   }
   stack(entities, byId);
+  linkWork({ entities, byId, repo, host });
   linkDependencies(entities);
   for (const p of people) p.visits = p.visits.map(v => ref(v, ["hall", ...KINDS, "feature", "release"], `person ${p.id} visits`));
   list("flows").forEach((o, i) => {
@@ -351,6 +356,7 @@ function withFeatures(model, features) {
   const byId = new Map([...entities, ...people].map(e => [e.id, e]));
   const ref = id => byId.has(id) ? id : "";
   for (const e of entities) {
+    if (e.related) e.related = e.related.filter(link => !link.id || byId.has(link.id));
     if (e.kind === "pull") { e.closes = ref(e.closes); e.feature = ref(e.feature); }
     if (e.kind === "agent" || e.kind === "run") e.for = ref(e.for);
     if (e.kind === "queue") {

@@ -1,6 +1,16 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
 
+function matchingSessionPrompts(prompts, item, intent = null) {
+  const scoped = [], generic = [];
+  for (const prompt of prompts) {
+    if (prompt.kind !== item.kind || (prompt.state !== undefined && prompt.state !== item.state)) continue;
+    if (!prompt.forAction) generic.push(prompt);
+    else if (intent && prompt.extension === intent.extension && prompt.forAction === intent.id) scoped.push(prompt);
+  }
+  return scoped.concat(generic);
+}
+
 function conversation(h, octicon, cloud, resolveFacts) {
   const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
   const status = h("span", { role: "status" });
@@ -9,8 +19,8 @@ function conversation(h, octicon, cloud, resolveFacts) {
   // Keep source attribution local to this viewer, never in a prompt or cloud request.
   const sources = new Map();
   let rows, current, prompts = [];
-  function prefill(item, live) {
-    const match = prompts.find(p => p.kind === item.kind && (p.state === undefined || p.state === item.state));
+  function prefill(item, intent, live = null) {
+    const [match] = matchingSessionPrompts(prompts, item, intent);
     if (!match) return initialPrompt(item, live);
     return match.template.replace(/\{(label|repo|number|state)\}/g, (_, field) =>
       String(field === "number" && !item.number ? "" : item[field] ?? "").slice(0, 512))
@@ -247,7 +257,7 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
     source = facts && { facts, intent, url: (item?.kind === "dependency" || item?.kind === "scan") && item.url };
     error.textContent = "";
     showContext(source);
-    prompt.value = item ? (existing ? initialPrompt(item, live) : prefill(item, live)) : draft;
+    prompt.value = item ? (existing ? initialPrompt(item, live) : prefill(item, intent, live)) : draft;
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
@@ -305,7 +315,7 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
     source = facts && { facts, intent };
     showContext(source);
-    prompt.value = item ? (existing ? initialPrompt(item) : prefill(item)) : "";
+    prompt.value = item ? (existing ? initialPrompt(item) : prefill(item, intent)) : "";
     log.replaceChildren(); mode(!!id);
     el.showModal();
     if (id) refresh();
@@ -315,4 +325,4 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
   } };
 }
 
-export { taskDialog, simulatedTaskDialog };
+export { taskDialog, simulatedTaskDialog, matchingSessionPrompts };

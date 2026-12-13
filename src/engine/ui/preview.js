@@ -39,7 +39,7 @@ function states(row, data) {
   return labels.join(" · ") || "installed";
 }
 
-export function extensionPreview(h, host, hud) {
+export function extensionPreview(h, host, hud, promptSelection) {
   const button = text => h("button", { type: "button" }, text);
   const launch = button("Extension preview");
   launch.setAttribute("aria-haspopup", "dialog");
@@ -49,6 +49,9 @@ export function extensionPreview(h, host, hud) {
   const apply = button("Install preview"), remove = button("Remove preview"), refresh = button("Refresh");
   remove.disabled = true;
   const status = h("div", { role: "status" });
+  const action = h("select");
+  const selection = h("p");
+  const matches = h("div", { "aria-live": "polite" });
   const results = h("div");
   const dialog = h("dialog", { class: "ccity-preview", "aria-label": launch.textContent },
     h("header", {}, h("h2", {}, launch.textContent), close),
@@ -56,12 +59,33 @@ export function extensionPreview(h, host, hud) {
     h("label", {}, "Extension manifest (JSON)", editor),
     h("div", { class: "ccity-preview-actions" }, apply, remove),
     status,
+    h("section", { "aria-label": "Session prompts" },
+      h("h3", {}, "Session prompts"), selection, h("label", {}, "Session action", action), matches),
     h("header", {}, h("h3", {}, "Custom contributions"), refresh),
     results);
   let preview, id;
+  function inspectPrompts() {
+    const { item, actions } = promptSelection();
+    selection.textContent = item ? [item.kind, item.id, item.state].filter(Boolean).join(" · ") :
+      "Select an item in town to check its prompt rules.";
+    const key = a => `${a.extension}:${a.id}`;
+    const intent = actions.find(a => key(a) === action.value);
+    action.replaceChildren(h("option", { value: "" }, "Generic (no action)"),
+      ...actions.map(a => h("option", { value: key(a) }, `${a.title} (${a.extension} / ${a.id})`)));
+    action.disabled = !actions.length;
+    if (intent) action.value = key(intent);
+    const rules = item ? hud.promptMatches(item, intent) : [];
+    matches.replaceChildren();
+    if (!item) return;
+    if (!rules.length) matches.append(h("p", {}, "No matching rules. The built-in prompt applies."));
+    else matches.append(h("ul", {}, rules.map(({ extension, id }, i) =>
+      h("li", {}, i ? "Overridden" : "Winner", h("code", {}, `${extension} / ${id}`)))));
+  }
+  action.onchange = inspectPrompts;
   async function inspect() {
     await hud.ui.ready;
     if (!dialog.open) return;
+    inspectPrompts();
     const data = hud.diagnostics();
     const rows = data.contributions.filter(row => !data.builtins.includes(row.extension));
     results.replaceChildren(rows.length ? h("ul", {}, rows.map(row => h("li", {},

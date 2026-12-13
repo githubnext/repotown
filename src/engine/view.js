@@ -3,7 +3,7 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI, tooltipFields } from "./ui/registry.js";
+import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
@@ -11,17 +11,20 @@ import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
+import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
+import { relationLabels } from "./related.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
 import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
+import { drawSignals } from "./render/layers.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -397,7 +400,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null;
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -660,6 +663,7 @@ function view(container, input, options = {}) {
     });
   }
   let townLayer = null;
+  const signals = [];
   function buildStatic() {
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
@@ -672,6 +676,8 @@ function view(container, input, options = {}) {
       }
     }
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
+    signals.length = 0;
+    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -735,6 +741,7 @@ function view(container, input, options = {}) {
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+    if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
@@ -1239,7 +1246,8 @@ function view(container, input, options = {}) {
   function refreshHud() {
     refreshStars();
     if (details.open) refreshDetails?.();
-    if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
+    if (tooltipTarget && tooltipWidgets.length) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    else if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
@@ -1310,7 +1318,6 @@ function view(container, input, options = {}) {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;
   }
-  let closingPRs;
   function itemFacts(e) {
     const facts = {
       itemKind: e.kind, itemId: e.id, itemLabel: e.label, itemRef: itemRef(e), itemRepo: e.repo || model.name,
@@ -1342,14 +1349,8 @@ function view(container, input, options = {}) {
     }
     if (e.kind === "issue") {
       if (e.body) facts.itemBody = e.body;
-      if (!closingPRs) {
-        closingPRs = new Map();
-        for (const pull of model.entities) if (pull.kind === "pull" && pull.closes) {
-          if (!closingPRs.has(pull.closes)) closingPRs.set(pull.closes, []);
-          closingPRs.get(pull.closes).push(pull.ref || pull.id);
-        }
-      }
-      if (closingPRs.has(e.id)) facts.itemRelatedPRs = closingPRs.get(e.id).join(", ");
+      const pulls = e.related.filter(link => link.relation === "closedBy");
+      if (pulls.length) facts.itemRelatedPRs = pulls.map(link => link.ref).join(", ");
       if (e.labels.length) facts.itemLabels = e.labels.filter(Boolean).join(", ");
       if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
@@ -1482,10 +1483,25 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
+  const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
+  function promptSelection(item = model.byId.get(selected)) {
+    const facts = item && itemFacts(item);
+    const actions = facts && (chat || simChat) ? definitions.filter(action =>
+      action.command === "session.create" && matches(action.when, facts) && matches(action.enablement, facts)) : [];
+    return { item, actions, facts };
+  }
+  function uiResolution(item, action) {
+    const { actions, facts } = promptSelection(item);
+    const keys = actions.map(a => `${a.extension}:${a.id}`);
+    const intent = actions[keys.indexOf(action)];
+    if (action !== undefined && !intent) return null;
+    const [winner = null, ...overridden] = hud.promptMatches(item, intent);
+    return { item: item.id, actions: keys, action: action ?? null, winner, overridden,
+      tooltipFields: tooltipAdditions(facts, tooltipWidgets).map(({ extension, id }) => ({ extension, id })) };
+  }
   function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
-    const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
     return definitions.flatMap(action => {
       if (!action.placements.includes(place) || !matches(action.when, facts)) return [];
       const session = action.command === "session.create";
@@ -1551,18 +1567,45 @@ function view(container, input, options = {}) {
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
     const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
-    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" }, "Back to PR");
+    const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
+    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
+      model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
+      if (origin.edge) return pull?.related?.some(link => link.id === e.id && link.relation === origin.edge) ? pull : null;
       return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
     };
+    function renderRelated(item) {
+      related.hidden = !item.related.length && !item.reviewers?.length;
+      if (related.hidden) { related.replaceChildren(); return; }
+      const rows = [];
+      if (item.reviewers?.length) rows.push(h("li", {}, h("strong", {}, "Review requested"),
+        item.reviewers.map(r => r === "team" ? "Team" : who(r)).join(", ")));
+      for (const { relation, id, ref, url } of item.related) {
+        const target = model.byId.get(id);
+        let control;
+        if (target) {
+          const label = `${target.kind === "pull" ? "PR" : "Issue"} ${ref} · ${target.label} (${target.state})`;
+          control = h("button", { type: "button", class: "ccity-relation", "data-edge": relation, "data-id": id }, label);
+          control.onclick = () => {
+            if (details.open && control.isConnected) showDetails(target, { id: item.id, previous: origin, edge: relation });
+          };
+        } else {
+          control = links && url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, `${ref} on GitHub`) : h("span", {}, ref);
+        }
+        rows.push(h("li", {}, h("strong", {}, relationLabels[relation]), control));
+      }
+      related.replaceChildren(h("header", {}, "Related work"), h("ul", {}, rows));
+    }
+    const edgeButton = (relation, id) => [...details.querySelectorAll("[data-edge]")].find(b => b.dataset.edge === relation && b.dataset.id === id);
     if (back) {
       bar.insertBefore(back, title.status);
       back.addEventListener("click", () => {
         const pull = source();
         if (!pull || !details.open || !back.isConnected) return;
         showDetails(pull, origin.previous);
-        if (origin.button.dataset.action) {
+        if (origin.edge) edgeButton(origin.edge, e.id)?.focus();
+        else if (origin.button.dataset.action) {
           const original = [...inspectorActions.children].find(b => b.dataset.action === origin.button.dataset.action);
           (original ?? detailFields.querySelector(`[data-relation="${origin.relation}"]`))?.focus();
         } else if (origin.button.isConnected) origin.button.focus();
@@ -1586,17 +1629,19 @@ function view(container, input, options = {}) {
       }
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
+      if (work) renderRelated(item);
       hud.inspect(itemFacts(item));
       inspectorActions.replaceChildren(...actionButtons("inspector", item));
       if (focused?.dataset.action) {
         const next = [...inspectorActions.children].find(b => b.dataset.action === focused.dataset.action && !b.disabled);
         (next ?? close).focus({ preventScroll: true });
       }
-      if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
+      if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
+      else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
       ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, summary.card] : [bar, title.heading]),
-      detailFields, sections,
+      detailFields, ...(work ? [related] : []), sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (e.kind === "hall") details.append(starButton);
     if (extension) {
@@ -1634,7 +1679,8 @@ function view(container, input, options = {}) {
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = tooltipFields(itemFacts(e));
+    tooltipItem = id;
+    const fields = tooltipFields(itemFacts(e), tooltipWidgets);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -1749,7 +1795,10 @@ function view(container, input, options = {}) {
       if (!e) fail(`select: unknown id ${id}`);
       id = e.id;
     }
-    if (selected !== id) navigate("select", id);
+    if (selected !== id) {
+      navigate("select", id);
+      if (cityLayers.active) staticDirty = true;
+    }
     selected = id;
     browser.refresh();
     refreshLink();
@@ -2228,7 +2277,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || chat?.el.open || simChat?.el.open) return;
+    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -2356,6 +2405,8 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); });
+  commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
       const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
@@ -2432,7 +2483,11 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
-    database, barsChanged: schedule,
+    tooltipsChanged(widgets) {
+      tooltipWidgets = widgets;
+      if (tooltipTarget) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    },
+    database, barsChanged: schedule, cityLayers,
     lotActionsChanged(actions) {
       lotActions = actions;
       if (!buildMenu.hidden) {
@@ -2478,7 +2533,6 @@ function view(container, input, options = {}) {
     const before = model.byId;
     model = world.model; plan = world.plan;
     planetariums.sync();
-    closingPRs = null;
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
     if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
@@ -2701,7 +2755,7 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;
@@ -2721,7 +2775,7 @@ function view(container, input, options = {}) {
       }
     }
     planetariums.sync();
-    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud);
+    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {

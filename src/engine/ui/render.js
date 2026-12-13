@@ -162,7 +162,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = el = link ? h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer" }) :
             h("button", { type: "button", class: classes[command] ?? "" });
           if (!link) el.addEventListener("click", run);
-          if (command === "settings" || command === "level" || command === "session.create") el.setAttribute("aria-haspopup", "dialog");
+          if (command === "settings" || command === "level" || command === "session.create" || command === "layers") el.setAttribute("aria-haspopup", "dialog");
           if (command === "level") el.setAttribute("aria-live", "polite");
           const shortcut = shortcuts[command];
           if (shortcut && !link) el.setAttribute("aria-keyshortcuts", shortcut.ariaKey ?? shortcut.key);

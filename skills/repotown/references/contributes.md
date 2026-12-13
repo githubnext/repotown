@@ -19,18 +19,20 @@ payload. Combine entries only when the player needs both behaviors.
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
+| Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
 | Suggest a new issue about an item | `issue.templates` | `view` with a `kind` and draft suggestions |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
+| Show a fact on hover or keyboard focus | `tooltip.fields` | `field` widget with optional `target` |
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
 | Arrange the issue permit and editor | `dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions` | `dialog` with `target`, `control` and numeric `order` |
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
 | Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
-| Suggest an editable initial session message | `session.prompts` | `view` with item `kind`, optional `state` and text `template` |
+| Suggest an editable initial session message | `session.prompts` | `view` with item `kind`, text `template` and optional `state` and `forAction` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Suggest a rule to hide GitHub notifications | `notifications.filters` | `view` with a label and matching conditions |
@@ -351,6 +353,42 @@ Selecting a card previews its source, permissions and proposed workflow.
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
 
+## Connect buildings with city layers
+
+Each `city.layers` contribution adds an independent checkbox to **Layers**
+in the camera toolbar, even without a minimap. For example, connect the
+release checklist to its build, plus all flows labelled `publishes`:
+
+```json
+{
+  "version": 1, "id": "team.delivery",
+  "contributes": [{
+    "id": "publishing", "point": "city.layers",
+    "layer": {
+      "name": "Publishing", "tone": "info", "enabled": true,
+      "connections": [{ "from": "#12", "to": "build" }],
+      "flow": "publishes"
+    }
+  }]
+}
+```
+
+Set `name` (1–48 characters) and at least one source. Sources combine:
+
+- `connections`: 1–100 directed pairs of building ids or [GitHub references](city.md#github-references).
+- `flow`: exact label of a town `flows` edge, including idle routes.
+- `relations`: one or more of `closes` (PR to issue), `blocks` (prerequisite
+  to dependent), `parent` (child to parent), `mentions`, or `for` (run or
+  agent to target). Inverse links don't draw a second wire.
+
+`tone` uses a theme tone (default `accent`). `enabled` defaults to false.
+Players can toggle layers independently; choices stay local to the viewer
+and survive a reload of the same extension and layer id. Removing the
+extension removes its layers. Up to 32 layers including built-ins can be
+installed. Each draws up to 400 distinct directed pairs (`400+` indicates
+more). Missing endpoints are skipped until both buildings are in town.
+These overlays do not modify the repository, simulation or minimap.
+
 ## Query city bars
 
 Use `city.bars` with the [minimap SQL tables](city.md#minimap-layers),
@@ -460,8 +498,33 @@ require a label and appear in the facts list; `section` rows follow it.
 Both take `value` and optional `title` and `visible` bindings. Missing values
 hide their rows. Pull request fields can use `relation` with a matching
 direct binding: `closes` with `itemCloses`, `feature` with `itemFeature`, or
-`blockingPR` with `itemBlockingPR`. Use `actions` for commands. Only built-in fields appear
-in hover tooltips; dialog rows don't change what clicking a building opens.
+`blockingPR` with `itemBlockingPR`. Use `actions` for commands. Dialog rows
+don't change tooltips or what clicking a building opens.
+
+## Add a tooltip field
+
+Show a short fact when a player hovers over a building or focuses it in
+Buildings, without adding it to the inspector:
+
+```json
+{
+  "version": 1, "id": "example.package",
+  "contributes": [
+    { "id": "version", "point": "tooltip.fields", "widget": {
+      "type": "field", "target": "dependency", "label": "Installed",
+      "value": { "field": "itemVersion" }
+    } }
+  ]
+}
+```
+
+Omit `target` for all items, or choose one `townKind`. `label`, `value`
+and optional `visible` can bind only to the hovered or focused item's
+`inspectorField` facts, not world state, pickers or aggregates. No commands,
+links or styling. Missing direct bindings and blank rows are skipped.
+The first three visible additions across extensions appear in registration
+order alongside the built-in facts. Text is flattened and shortened to
+16 characters for labels and 48 for values.
 
 ## Customize town choices and new issues
 
@@ -628,18 +691,26 @@ session from an item, in live or simulated towns:
   "version": 1, "id": "team.session-drafts",
   "contributes": [{
     "id": "open-issue", "point": "session.prompts",
-    "view": { "kind": "issue", "state": "open",
+    "view": { "kind": "issue", "state": "open", "forAction": "plan",
       "template": "Investigate {label} in {repo} (#{number}, {state}). Propose a plan before changing files." }
+  }, {
+    "id": "plan", "point": "actions",
+    "action": { "title": "Plan a fix", "command": "session.create", "placements": ["inspector"] }
   }]
 }
 ```
 
 `kind` is any town building kind or `person`. An optional `state` must be
-valid for that building; people have no state filter. Within one extension,
-each kind/state pair (including an omitted state) must be unique. The first
-match wins: newest installed extension first, then manifest order. Put a
-state-specific entry before a general one to prefer it. If nothing matches,
-the existing built-in prompt is unchanged.
+valid for that building; people have no state filter. Optional `view.forAction`
+names the contribution ID of a `session.create` action in the same manifest,
+even if declared later. Each combination of kind, state and action (including
+omitted filters) must be unique within the manifest.
+
+Matching rules for the chosen extension and action ID take priority over
+all matching rules without `forAction`. Ordinary item drafts use only those
+unscoped rules. Within each group the first match wins: newest installed
+extension first, then manifest order. Put a state-specific entry before a
+general one to prefer it. If nothing matches, the built-in prompt is unchanged.
 
 The nonblank plain-text template is limited to 512 characters and supports
 only `{label}`, `{repo}`, `{number}` and `{state}`. Missing values become
@@ -781,6 +852,17 @@ on rejection. **Refresh** shows current custom contributions and recent
 diagnostics; **Remove preview** leaves other extensions alone. For actions,
 the read-only UI query exposes the host command, placements and whether any
 displayed instance is enabled, without the goal, item content or messages.
+
+Select an item in town, then open **Extension preview → Session prompts**.
+Choose **Generic (no action)** or an available `session.create` action to
+see the winning rule and overridden matches in priority order, by extension
+and contribution ID. If none match, the built-in prompt applies. This check
+doesn't show prompt text, open a draft or change the town selection.
+
+Agents can check the same rules without opening preview. Call
+`repotown_city_query` with `{"what":"ui","ref":"#4"}`, then pass an
+`action` ID from `resolution.actions.items`. Inspect `resolution.winner`,
+`overridden` and `tooltipFields` in the [UI diagnostics](city.md#webmcp-and-agent-access).
 
 After `await viewer.ui.ready`, discover your additions without knowing their
 IDs with `RepoTown.query("town", { what: "ui", customOnly: true })` or WebMCP

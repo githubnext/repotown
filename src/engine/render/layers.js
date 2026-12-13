@@ -1,0 +1,91 @@
+import { MAX_FLOWS } from "../catalog.js";
+import { heightOf, lengthOf, pathAt, route } from "../layout.js";
+import { resolveRef } from "../refs.js";
+import { hash } from "../util.js";
+import { box, flat, ring, tri } from "./mesh.js";
+import { mix } from "./style.js";
+
+const ALWAYS = -1000;
+
+// End the trace at the curb, not underneath the centre of the building.
+function terminal(lot, toward) {
+  const radius = lot.hall ? lot.hall.width / 2 : lot.kind === "release" || lot.kind === "dependency" ? 0.65 : 0.5;
+  return { x: lot.x + Math.sign(toward.x - lot.x) * radius, z: lot.z + Math.sign(toward.z - lot.z) * radius };
+}
+
+export function layerPaths(layer, model, plan) {
+  const paths = new Map();
+  function connect(from, to) {
+    if (!from || !to || from === to || !plan.lots.has(from) || !plan.lots.has(to)) return;
+    const key = JSON.stringify([from, to]);
+    if (paths.has(key) || paths.size > MAX_FLOWS) return;
+    const a = plan.lots.get(from), b = plan.lots.get(to);
+    let path;
+    if (a.x === b.x && a.z === b.z) {
+      // Floors sharing a tower connect along its outside wall.
+      path = [from, to].map(id => ({ x: a.x + 0.43, z: a.z, y: heightOf(model.byId.get(id)) }));
+    } else {
+      path = route(plan, from, to);
+      const start = terminal(a, path[1]), end = terminal(b, path.at(-2));
+      path[0] = start;
+      path[path.length - 1] = end;
+    }
+    paths.set(key, { from, to, path, length: lengthOf(path) });
+  }
+  for (const { from, to } of layer.connections ?? []) connect(resolveRef(model, from)?.id, resolveRef(model, to)?.id);
+  if (layer.flow) for (const flow of model.flows) if (flow.label === layer.flow) connect(flow.from, flow.to);
+  if (layer.relations) for (const item of model.entities) {
+    if (layer.relations.includes("for")) connect(item.id, item.for);
+    for (const link of item.related ?? []) if (layer.relations.includes(link.relation)) connect(item.id, link.id);
+    if (paths.size > MAX_FLOWS) break;
+  }
+  return { paths: [...paths.values()].slice(0, MAX_FLOWS), limited: paths.size > MAX_FLOWS };
+}
+
+export function buildLayer({ solid, T, c }, paths, tone, selected, signals) {
+  const rim = c(T.bg), ink = c(T[tone], 1, 0.85), muted = c(mix(T.road, T[tone], 0.32));
+  const light = c(T[tone], 0.5, ink[4]);
+  for (const { from, to, path, length } of paths) {
+    const dim = selected && selected !== from && selected !== to;
+    const color = dim ? muted : ink;
+    if (!dim) {
+      const distance = length || Math.abs(path[1].y - path[0].y);
+      const count = Math.min(6, Math.max(1, Math.round(distance / 2.5)));
+      if (distance) signals.push({ path, vertical: !length, distance, count, phase: hash(`${from}:${to}`), light });
+    }
+    if (!length) {
+      const [a, b] = path;
+      box(solid, a.x - 0.035, Math.min(a.y, b.y), a.z - 0.035, a.x + 0.035, Math.max(a.y, b.y), a.z + 0.035, color, ALWAYS);
+      box(solid, b.x - 0.06, b.y - 0.06, b.z - 0.06, b.x + 0.06, b.y + 0.06, b.z + 0.06, rim, ALWAYS, color);
+      continue;
+    }
+    // The road markings reach 0.004. Lay the circuit just above them, below the selection ring.
+    const y = dim ? 0.012 : 0.018;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
+      flat(solid, x0 - 0.075, z0 - 0.075, x1 + 0.075, z1 + 0.075, y - 0.004, rim, ALWAYS);
+      flat(solid, x0 - 0.045, z0 - 0.045, x1 + 0.045, z1 + 0.045, y, color, ALWAYS);
+    }
+    for (const { x, z } of path) box(solid, x - 0.085, 0, z - 0.085, x + 0.085, y + 0.024, z + 0.085, rim, ALWAYS, color);
+    const { x, z, dx, dz } = pathAt(path, length - 0.12);
+    const wing = side => [x - dx * 0.24 + dz * side, y + 0.004, z - dz * 0.24 - dx * side];
+    tri(solid, [x, y + 0.004, z], wing(-0.14), wing(0.14), color, ALWAYS);
+  }
+}
+
+export function drawSignals({ alpha, time }, signals) {
+  for (const { path, vertical, distance, count, phase, light } of signals) {
+    const spacing = distance / count;
+    const offset = (time * Math.min(1.2, spacing / 1.6) + phase * spacing) % spacing;
+    for (let i = 0; i < count; i++) {
+      const d = offset + i * spacing;
+      const { x, z } = vertical ? path[0] : pathAt(path, d);
+      const y = vertical ? path[0].y + (path[1].y - path[0].y) * d / distance : 0.045;
+      // Ease dots into and out of each terminal instead of blinking at the wrap.
+      const radius = 0.062 * Math.min(1, d / 0.16, (distance - d) / 0.16);
+      // A single face keeps the translucent dot from blending with its own sides.
+      ring(alpha, x, z, 0, radius, y, y, light, ALWAYS, 8);
+    }
+  }
+}

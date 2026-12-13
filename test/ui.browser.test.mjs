@@ -1089,7 +1089,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "clover.projections"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -1230,6 +1230,61 @@ cityTest("work dialogs show state, branch direction and safe descriptions across
   })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
 });
 
+cityTest("city layers draw independent street circuits and track extensions and town updates", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, panel = v.el.querySelector(".ccity-layers"), canvas = v.el.querySelector(".ccity-labels");
+    const update = include => v.update({ name: "demo/repo", issues: [{ id: "issue", number: 12 }],
+      pulls: [{ id: "fix", number: 14, closes: "issue" }], runs: include ? [{ id: "build" }] : [],
+      flows: [{ from: "branch", to: "issue", label: "publishes" }] });
+    const manifest = name => ({ version: 1, id: "team.delivery", contributes: [{
+      id: "publishing", point: "city.layers", layer: { name, tone: "info", enabled: true, flow: "publishes",
+        connections: [{ from: "#12", to: "build" }, { from: "branch", to: "issue" }] }
+    }] });
+    update(true);
+    v.el.querySelector('[title="Layers"]').click();
+    const input = key => panel.querySelector('[data-layer="' + key + '"]');
+    const builtIn = () => input("repotown.hud:layers.closes"), custom = () => input("team.delivery:publishing");
+    await frames2();
+    const baseline = v.snapshot(), labels = canvas.toDataURL();
+    const result = [panel.open, builtIn().checked, builtIn().parentElement.lastChild.textContent];
+    builtIn().click(); await frames2();
+    const single = v.snapshot();
+    if (canvas.toDataURL() !== labels) throw new Error("Street wires painted on top of the 3D scene");
+    const ext = v.ui.install(manifest("Publishing")); await frames2();
+    result.push(single !== baseline, custom().checked, custom().parentElement.lastChild.textContent, v.snapshot() !== single);
+    custom().click(); await frames2();
+    result.push(v.snapshot() === single);
+    ext.reload(manifest("Renamed")); await frames2();
+    result.push(!custom().checked, panel.innerText.includes("Renamed"));
+    custom().click(); update(false); await frames2();
+    result.push(custom().parentElement.lastChild.textContent);
+    ext.dispose(); update(true); await frames2();
+    result.push(!custom(), builtIn().checked);
+    builtIn().click(); panel.querySelector("button").click(); await frames2();
+    return [...result, !panel.open, v.snapshot() === baseline];
+  })()`), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
+});
+
+cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
+  assert.deepEqual(await evaluate(`
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    const update = links => v.update({ name: "octo/town", issues: [
+      { id: "bug", number: 1, title: "Fix navigation", related: links ? [{ relation: "blockedBy", ref: "#3" }] : [] },
+      { id: "prereq", number: 3, title: "Restore focus" }
+    ], pulls: [{ id: "pr", number: 2, title: "Patch", closes: "prereq", reviewers: ["mona"],
+      related: [{ relation: "mentions", ref: "other/town#1" }] }] });
+    const edge = name => dialog.querySelector('[data-edge="' + name + '"]');
+    const back = () => dialog.querySelector('[data-control="inspector.back"]');
+    update(true); v.inspect("bug"); edge("blockedBy").click(); edge("closedBy").click();
+    [dialog.querySelector("h2").textContent, dialog.innerText.includes("Mona"),
+      dialog.querySelector(".ccity-related a").href, dialog.scrollWidth === dialog.clientWidth]`),
+    ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
+  assert.equal(await evaluate(`back().click(); update(true); document.activeElement === edge("closedBy")`), true);
+  assert.equal(await evaluate(`back().click(); document.activeElement === edge("blockedBy")`), true);
+  assert.equal(await evaluate(`edge("blockedBy").click(); update(false); back().hidden && document.activeElement.title === "Close"`), true);
+});
+
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
@@ -1300,6 +1355,35 @@ cityTest("source contributions mount, reload and dispose without fetching or res
     return out;
   })()`);
   assert.deepEqual(result, [2, 0, 1, "hello", 1, ["path=", "path=hello.js"], false]);
+});
+
+cityTest("tooltip fields refresh on focused buildings without changing the inspector", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "octo/test", issues: [{ id: "bug", number: 4, title: "<b>Clock</b>" }] });
+    const tip = v.el.querySelector(".ccity-tip"), row = v.el.querySelector(".ccity-sr [data-id=bug]");
+    const manifest = value => ({ version: 1, id: "tips", contributes: [
+      { id: "extra", point: "tooltip.fields", widget: { type: "field", target: "issue", label: "Extra", value } },
+      { id: "other", point: "inspector.sections", widget: { type: "field", label: "Details only", value: "Yes" } }
+    ] });
+    row.focus();
+    const original = tip.textContent, ext = v.ui.install(manifest({ field: "itemLabel" }));
+    const out = { installed: tip.textContent.includes("Extra<b>Clock</b>") && !tip.querySelector("b") &&
+      !tip.textContent.includes("Details only") && row.getAttribute("aria-describedby") === tip.id };
+    ext.reload(manifest({ template: "No. {itemNumber}" }));
+    try { ext.reload(manifest({ field: "running" })); } catch { out.retained = tip.textContent.includes("ExtraNo. 4"); }
+    v.el.querySelector(".ccity-sr [data-id=branch]").focus();
+    out.scoped = !tip.textContent.includes("Extra");
+    row.dispatchEvent(new MouseEvent("click", { altKey: true }));
+    const details = v.el.querySelector(".ccity-details[open]");
+    out.separate = details.textContent.includes("Details only") && !details.textContent.includes("Extra");
+    details.close();
+    row.focus();
+    ext.dispose();
+    out.restored = !tip.hidden && tip.textContent === original;
+    return out;
+  })()`);
+  assert.deepEqual(result, { installed: true, retained: true, scoped: true, separate: true, restored: true });
 });
 
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
@@ -1381,6 +1465,35 @@ cityTest("session prompt contributions prefill editable simulated drafts and fol
     generalFirst: "General #4", fallback: "Work on pull request octo/test#9.",
     reloaded: "A Clock $& <b> octo/test #4 open", rejected: "A Clock $& <b> octo/test #4 open",
     removed: "Work on issue octo/test#4.", lastDraft: "Suggested Clock $& <b>", sent: "Suggested Clock $& <b> Player decides." });
+});
+
+cityTest("scoped simulated prompts outrank newer generic prompts only for their own action", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock" }] });
+    const action = { id: "plan", point: "actions", action: { title: "Plan", command: "session.create", placements: ["inspector"] } };
+    const first = v.ui.install({ version: 1, id: "first", contributes: [
+      { id: "draft", point: "session.prompts", view: { kind: "issue", forAction: "plan", template: "Plan {label}" } }, action
+    ] });
+    v.ui.install({ version: 1, id: "second", contributes: [action,
+      { id: "generic", point: "session.prompts", view: { kind: "issue", template: "General #{number}" } }
+    ] });
+    const open = selector => {
+      v.el.querySelector('.ccity-sr [data-id="i"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+      v.el.querySelector("dialog[open] " + selector).click();
+      return prompt.value;
+    };
+    const ordinary = open(".ccity-session"); chat.close();
+    const other = open('[data-action="second:plan"]'); chat.close();
+    const scoped = open('[data-action="first:plan"]');
+    prompt.value += " My edit.";
+    first.dispose();
+    const edited = prompt.value, started = v.model.entities.some(e => e.lab);
+    chat.querySelector("form").requestSubmit();
+    return { ordinary, other, scoped, edited, started, sent: v.model.entities.find(e => e.lab)?.sessionPrompt };
+  })()`);
+  assert.deepEqual(result, { ordinary: "General #4", other: "General #4", scoped: "Plan Clock",
+    edited: "Plan Clock My edit.", started: false, sent: "Plan Clock My edit." });
 });
 
 cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
