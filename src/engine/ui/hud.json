@@ -3,6 +3,7 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "item-click", "point": "interactions", "interaction": { "itemClick": "centerThenOpen", "ctrlClick": "openLink" } },
     { "id": "show-blocker", "point": "actions", "action": {
       "title": "Show blocking PR", "command": "inspect.blockingPR", "placements": ["clover"],
       "when": { "field": "itemBlockingPR" }

@@ -10,6 +10,17 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("item interactions only accept distinct, built-in click behaviors", () => {
+  const rule = { id: "map", point: "interactions", interaction: { itemClick: "centerThenOpen" } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(rule, { ...rule, id: "links", interaction: { ctrlClick: "openLink" } });
+  assert.throws(() => check(rule, { ...rule, id: "again" }), /duplicate interaction/);
+  for (const interaction of [{}, { ctrlClick: "session.create" }, { itemClick: "openLink" }, { itemClick: "centerOnly", url: "custom" }]) {
+    assert.throws(() => check({ ...rule, interaction }), TypeError);
+  }
+  assert.throws(() => check({ ...widget(), interaction: rule.interaction }), TypeError);
+});
+
 test("source browsers are inspector-only and cannot supply a reader or bind private source data", () => {
   const source = { type: "sourceBrowser" };
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());

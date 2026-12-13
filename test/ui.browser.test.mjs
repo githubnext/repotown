@@ -73,7 +73,7 @@ cityTest("ui diagnostics separate mounted roots, visible content and enabled act
     const active = [read("key"), read("total")];
     legend.style.display = "none";
     const hidden = read("key");
-    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
     const inspected = read("info");
     v.el.querySelector(".ccity-details").close();
     const dismissed = read("info");
@@ -413,7 +413,7 @@ cityTest("stack searches share live matches with legend, counts, inspector and m
     };
     const out = ["features", "conflicts", "cross", "blockedStack", "green", "risk"].map(rows);
     const dialog = el.querySelector(".ccity-details");
-    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     const snapshot = () => [el.querySelector('[title=Conflicts]').textContent, dialog.innerText.includes("In conflict"),
       el.querySelector(".ccity-minimap-caption").textContent];
     out.push(snapshot());
@@ -430,7 +430,7 @@ cityTest("stack searches share live matches with legend, counts, inspector and m
     await v.ui.ready; await frames2();
     out.push([back().hidden, document.activeElement.title]);
     dialog.close();
-    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     out.push(snapshot(), !!dialog.querySelector("[data-relation=blockingPR]"));
     return out;
   })()`);
@@ -524,7 +524,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -579,7 +579,7 @@ cityTest("picker bindings follow count and membership changes independently", as
     ] });
     update("one");
     const ext = ui.install(manifest("failure"));
-    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
     const snapshot = async () => {
       await ui.ready;
       const badge = v.el.querySelector('[title="Check count"]');
@@ -660,7 +660,7 @@ cityTest("inspector Closes follows model IDs and restores focus without changing
       { id: "plain", point: "inspector.sections", widget: field },
       { id: "link", point: "inspector.sections", widget: { ...field, relation: "closes" } }
     ] });
-    v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     const links = () => [...dialog.querySelectorAll("dd button")];
     const builtIn = links()[0];
     builtIn.focus();
@@ -677,7 +677,7 @@ cityTest("inspector Closes follows model IDs and restores focus without changing
   assert.deepEqual(await evaluate(`links()[1].click(); update(null);
     [dialog.open, !!dialog.querySelector(".ccity-details-bar .ccity-relation:not([hidden])"), document.activeElement.title]`),
     [true, false, "Close"]);
-  assert.deepEqual(await evaluate(`dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+  assert.deepEqual(await evaluate(`dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     [links().length, dialog.innerText.includes("Closes")]`), [0, false]);
   assert.equal(await evaluate(`update("first"); links()[0].click();
     v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); dialog.open`), false);
@@ -728,7 +728,7 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
     ] });
     const ext = ui.install(manifest({ template: "{itemLabel} v{itemVersion} / {alerts} alerts" }));
     v.select("branch");
-    const inspect = id => v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const inspect = id => v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
     inspect("pkg");
     const d = v.el.querySelector(".ccity-details[open]"), start = d.querySelector(".ccity-session");
     const hint = () => d.querySelector("section")?.textContent;
@@ -763,7 +763,7 @@ cityTest("session context stays with the source across selection changes and rel
       pulls: [{ id: "p", number: 9, title: "<a>source</a>", branch: "fix/clock", closes: "i", checks: "failure", review: "pending" }] });
     const ext = v.ui.install(manifest("Display only: {itemLabel}"));
     const open = id => {
-      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
       v.el.querySelector("dialog[open] .ccity-session").click();
     };
     const rows = () => Array.from(context.children, row => row.textContent);
@@ -800,7 +800,7 @@ cityTest("every item inspector can draft a session without submitting or confusi
     for (const button of el.querySelectorAll(".ccity-sr [data-id]")) {
       const item = v.model.byId.get(button.dataset.id);
       if (drafts[item.kind] || item.kind === "dependency") continue;
-      button.dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      button.dispatchEvent(new MouseEvent("click", { altKey: true }));
       el.querySelector("dialog[open] .ccity-session").click();
       drafts[item.kind] = chat.open && document.activeElement === prompt && prompt.value;
       chat.close();

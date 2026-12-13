@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+Item clicks now centre the view before opening an editor or details. Click an
+already centred item to open it. Ctrl-click (⌘-click on macOS) opens the item
+link in a new tab; use Alt-click for the previous direct inspector shortcut.
+Hosts can override these gestures with the `interactions` contribution.
+
 `picker.views` now rejects impossible filters instead of silently matching
 nothing. Use a `state` valid for the selected `kind` and specify `review`
 and `checks` only for `pull`. Remove contradictory PR terms such as

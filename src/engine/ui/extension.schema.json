@@ -13,7 +13,10 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions"] },
+          "interaction": { "type": "object", "additionalProperties": false,
+            "anyOf": [{ "required": ["itemClick"] }, { "required": ["ctrlClick"] }],
+            "properties": { "itemClick": { "enum": ["centerThenOpen", "centerOnly"] }, "ctrlClick": { "enum": ["openLink", "inspect"] } } },
           "view": { "$ref": "#/definitions/pickerView" },
           "action": { "$ref": "#/definitions/action" },
           "widget": { "$ref": "#/definitions/widget" },
@@ -22,17 +25,18 @@
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
-          { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
-          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review"] }, "widget": {
+          { "required": ["interaction"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "interactions" }, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "interaction": false, "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
           }, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
+          { "required": ["item"], "properties": { "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false, "action": false } },
           { "required": ["layer"], "properties": {
-            "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false, "brand": false, "action": false
+            "interaction": false, "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false, "brand": false, "action": false
           } },
-          { "required": ["brand"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "widget": false, "item": false, "layer": false, "view": false, "action": false } },
-          { "required": ["action"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "actions" }, "widget": false, "item": false, "layer": false, "view": false, "brand": false } }
+          { "required": ["brand"], "properties": { "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "widget": false, "item": false, "layer": false, "view": false, "action": false } },
+          { "required": ["action"], "properties": { "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "actions" }, "widget": false, "item": false, "layer": false, "view": false, "brand": false } }
         ]
       }
     }

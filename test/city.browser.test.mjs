@@ -429,6 +429,8 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const pull = link();
     window.open = (...args) => { opened.push(args); return null; };
     v.el.querySelector(".ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }));
+    v.el.querySelector('.ccity-sr [data-id="i"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const unchanged = a.textContent === pull.text && !v.el.querySelector("dialog[open]");
     // Items without a page of their own still lead back to GitHub: a search, the Actions tab or the repository.
     const fallback = ["f", "a", "m"].map(id => { v.select(id); return { href: a.href, text: a.textContent }; });
     const focusTip = id => { const b = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`); b.focus(); const t = v.el.querySelector(".ccity-tip-gh")?.textContent; b.blur(); return t; };
@@ -437,19 +439,23 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const wf = v.el.querySelector('[data-table="agent"] h2 a'), editor = { href: wf.href, text: wf.textContent, target: wf.target };
     window.open = open;
     v.destroy(); div.remove();
-    return { repo, pull, opened, fallback, tips, editor };
+    return { repo, pull, opened, unchanged, fallback, tips, editor };
   })()`);
   assert.deepEqual(linked.repo, { hidden: false, href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197", rel: "noopener noreferrer", target: "_blank" });
   assert.equal(linked.pull.href, "https://github.com/octo-org/linked/pull/13");
   assert.equal(linked.pull.text, "#13 \u2197");
-  assert.deepEqual(linked.opened, [["https://github.com/octo-org/linked/pull/13", "_blank", "noopener,noreferrer"]]);
+  assert.equal(linked.unchanged, true);
+  assert.deepEqual(linked.opened, [
+    ["https://github.com/octo-org/linked/pull/13", "_blank", "noopener,noreferrer"],
+    ["https://github.com/octo-org/linked/issues/12", "_blank", "noopener,noreferrer"],
+  ]);
   assert.deepEqual(linked.fallback, [
     { href: `https://github.com/search?type=issues&q=${encodeURIComponent('repo:octo-org/linked "Dark mode"')}`, text: "Search \u2197" },
     { href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197" },
     { href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197" }]);
   const mod = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl"`);
-  assert.equal(linked.tips.pull, `${mod}-click for details \u00B7 Select then O \u2197 github.com/octo-org/linked/pull/13`);
-  assert.equal(linked.tips.feature, `${mod}-click for details \u00B7 Select then O \u2197 github.com/search`);
+  assert.equal(linked.tips.pull, `Alt-click for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
+  assert.equal(linked.tips.feature, `Alt-click for details \u00B7 ${mod}-click \u2197 github.com/search`);
   assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
 
   const titles = await evaluate(`(async () => {
@@ -499,7 +505,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const open = id => {
       v.select(id);
       const item = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`);
-      if (item) item.dispatchEvent(new MouseEvent("click", { ctrlKey: true, metaKey: true }));
+      if (item) item.dispatchEvent(new MouseEvent("click", { altKey: true }));
       else v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const dialog = v.el.querySelector("dialog:modal"), a = dialog.querySelector("h2 a"), url = new URL(a.href), q = Object.fromEntries(url.searchParams);
       const out = { path: url.pathname.replace(/^.*\\//, ""), ...q, text: a.textContent, copy: !!dialog.querySelector('h2 button[aria-label="Copy link"]'),
@@ -519,7 +525,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     real: `https://github.com/search?type=issues&q=${encodeURIComponent('repo:octo-org/hello-city is:pr "Faster"')}`, text: "p", copy: true, toolbar: "Faster \u2197" });
   assert.deepEqual(fictional.issue, ["#12 \u2197", "https://github.com/octo-org/hello-city/issues/12"]);
 
-  // Plain clicks select, Ctrl/Cmd-click inspects, Shift- and middle-click follow the link.
+  // Alt-click inspects; native link gestures leave selection and camera alone.
   // Real input goes through CDP; a document listener records whether
   // the viewer let the browser follow the link, then cancels it so no tab opens during the test.
   const target = await evaluate(`(() => {
@@ -541,7 +547,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...target.at });
   const hovered = await evaluate(`document.querySelector("#cover-city a.ccity-cover").href`);
-  const inspect = await click("left", mod === "Ctrl" ? 2 : 4);
+  const camera = await evaluate("coverCity.camera()");
+  const native = await click("left", mod === "Ctrl" ? 2 : 4);
+  assert.deepEqual(native, { followed: [{ type: "click", button: 0, follows: true }], selected: "octo-org/linked \u2197" });
+  assert.deepEqual(await evaluate("coverCity.camera()"), camera);
+  assert.equal(await evaluate(`!!coverCity.el.querySelector("dialog[open]")`), false);
+  const inspect = await click("left", 1);
   assert.deepEqual(inspect, { followed: [{ type: "click", button: 0, follows: false }], selected: "octo-org/linked \u2197" });
   assert.deepEqual(await evaluate("window.errors"), []);
   const detail = await evaluate(`(async () => {
@@ -580,7 +591,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       const item = v.el.querySelector('.ccity-sr button[data-id="road"]');
       item.focus();
       const hint = v.el.querySelector(".ccity-tip-gh").textContent;
-      item.dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      item.dispatchEvent(new MouseEvent("click", { altKey: true }));
       const dialog = v.el.querySelector("dialog:modal");
       dialog.querySelector('button[aria-label="Copy item ID"]').click();
       dialog.querySelector('button[aria-label="Close"]').click();
@@ -593,7 +604,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
   })()`);
   await send("Emulation.setUserAgentOverride", { userAgent: "" });
-  assert.deepEqual(local, { hint: "Ctrl-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
+  assert.deepEqual(local, { hint: "Alt-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
 
   const sound = await evaluate(`(() => {
     localStorage.removeItem("repotown-city-sound");

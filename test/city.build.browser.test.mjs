@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { heightOf } from "../src/engine/layout.js";
 import { cityTest } from "./city-browser.mjs";
 
-cityTest("clicking a sinking boat keeps its Dependabot details open beside the Shipyard", async ({ send, evaluate }) => {
+cityTest("a sinking boat centers before opening details, even after moving away from a selection", async ({ send, evaluate }) => {
   const at = await evaluate(`(async () => {
     const v = town.viewer;
     v.update({ name: "octo/harbor", releases: [{ id: "ship", tag: "v1" }],
@@ -12,7 +12,29 @@ cityTest("clicking a sinking boat keeps its Dependabot details open beside the S
     const r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate("pkg");
     return { x: r.x + p.x, y: r.y + p.y };
   })()`);
-  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  const click = async point => {
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  };
+  const centered = `(() => {
+    const v = town.viewer, lot = v.layout.lots.get("pkg"), cam = v.camera();
+    return Math.hypot(cam.x - lot.x, cam.z - lot.z) < 1e-6 && !v.el.querySelector("dialog[open]");
+  })()`;
+  await click(at);
+  assert.equal(await evaluate(centered), true);
+  await evaluate("town.viewer.fit(); frames2()");
+  await click(at);
+  assert.equal(await evaluate(centered), true);
+  const target = await evaluate(`(() => {
+    const v = town.viewer, r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate("pkg");
+    window.rule = v.ui.install({ version: 1, id: "navigation", contributes: [
+      { id: "click", point: "interactions", interaction: { itemClick: "centerOnly" } }
+    ] });
+    return { x: r.x + p.x, y: r.y + p.y };
+  })()`);
+  await click(target);
+  assert.equal(await evaluate(centered), true);
+  await evaluate("rule.dispose(); town.viewer.select(null); frames2()");
+  await click(target);
   const details = await evaluate(`(() => {
     const dialog = town.viewer.el.querySelector(".ccity-details[open]");
     return [dialog.textContent, dialog.querySelector("a").href];
@@ -502,7 +524,8 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     return out;
   })()`);
   assert.deepEqual(picker, { open: true, expanded: "true", heading: "Open issues", items: true, focused: true, escaped: true, chosen: true, selected: "true", centred: true, nothing: true });
-  // Clicking an issue's plot reopens the permit to edit it: prefilled, with a state, and saved in place.
+  // Start away from the plot, then open the permit once the plot is centred.
+  await evaluate("town.viewer.fit(); frames2()");
   const plot = await evaluate(`(() => {
     const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
     for (const e of town.viewer.model.entities.filter(e => e.kind === "issue" && e.state === "open")) {
@@ -515,6 +538,13 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...plot.at });
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...plot.at, button: "left", clickCount: 1 });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...plot.at, button: "left", clickCount: 1 });
+  assert.equal(await evaluate(`town.viewer.el.querySelector(".ccity-is").hidden`), true);
+  const centeredPlot = await evaluate(`(async () => {
+    await frames2();
+    const v = town.viewer, r = v.el.querySelector(".ccity-gl").getBoundingClientRect(), p = v.locate(${JSON.stringify(plot.id)});
+    return { x: r.x + p.x, y: r.y + p.y };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...centeredPlot, button: "left", clickCount: 1 });
   // The click also zooms in on the plot, landing it beside the permit it opened (not under it), and a glow marks it.
   await new Promise(r => setTimeout(r, 600));
   assert.deepEqual(await evaluate(`(() => {
