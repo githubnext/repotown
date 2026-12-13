@@ -9,7 +9,7 @@ import { compile, table, rows } from "./query.js";
 import { shortcuts } from "./ui/shortcuts.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
-const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
+const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
 const TABLES = ["entities", "people", ...Object.keys(KIND_TABLES)];
 const TONES = Object.keys(DARK);
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.

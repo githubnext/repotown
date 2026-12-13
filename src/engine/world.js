@@ -12,10 +12,12 @@ import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
 import { defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
+import { createPlaybooks } from "./playbooks/simulation.js";
+import { HOUR, settings } from "./playbooks/settings.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "features"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "features", "simulation"];
 const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -59,7 +61,7 @@ function defineGame(def = {}) {
   const quality = defineQuality(def.quality);
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
-    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, features,
+    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -88,6 +90,7 @@ function createWorld(state, gameInput, options = {}) {
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
+  let playbooks;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -195,6 +198,8 @@ function createWorld(state, gameInput, options = {}) {
         const until = time + seconds;
         return signal(() => time >= until - 1e-9);
       },
+      // A reviewer or builder can hand off only between jobs, never in the middle of a scripted action.
+      rest(seconds) { r.resting = true; return api.wait(seconds); },
       until(test) {
         if (typeof test !== "function") fail("until: expects a function");
         return signal(() => !!test());
@@ -231,6 +236,7 @@ function createWorld(state, gameInput, options = {}) {
     if (r.wait && !r.wait.done()) return;
     const value = r.wait ? r.wait.value() : undefined;
     r.wait = null;
+    r.resting = false;
     guard(n, r, () => {
       const res = r.iter.next(value);
       if (res.done) r.iter = null;
@@ -346,12 +352,13 @@ function createWorld(state, gameInput, options = {}) {
       });
     }
   }
-  function move(n, r, dt) {
+  function move(n, r, dt, speed = r.speed) {
     const w = r.walk;
     if (!w || time < (w.start ?? 0)) return;
-    n.walking = n !== options.heldWalker;
+    // A greeting can pause a scripted walker, not travel billed to a playbook job.
+    n.walking = n !== options.heldWalker || !!playbooks?.holds(n.id);
     if (!n.walking) return;
-    w.d = Math.min(w.length, w.d + r.speed * dt);
+    w.d = Math.min(w.length, w.d + speed * dt);
     const p = pathAt(w.path, w.d);
     n.x = p.x; n.z = p.z;
     if (p.dx || p.dz) { n.dx = p.dx; n.dz = p.dz; }
@@ -367,11 +374,12 @@ function createWorld(state, gameInput, options = {}) {
     const events = queue; queue = [];
     for (const event of events) dispatch(event);
     try { workflows.tick(); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
+    playbooks?.tick();
     for (const [id, r] of runtime) {
-      if (r.player) continue;
+      if (r.player || playbooks?.holds(id)) continue;
       resume(npcs.get(id), r);
     }
-    for (const [id, r] of runtime) move(npcs.get(id), r, dt);
+    for (const [id, r] of runtime) if (!playbooks?.holds(id)) move(npcs.get(id), r, dt);
     time += dt; frame++;
     for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
   }
@@ -464,6 +472,7 @@ function createWorld(state, gameInput, options = {}) {
       const seat = n.seated && plan.lots.get(n.seated);
       if (seat) { n.x = n.px = seat.x; n.z = n.pz = seat.z; } else n.seated = null;
     }
+    playbooks?.observe(before, model);
     return world;
   }
 
@@ -510,6 +519,7 @@ function createWorld(state, gameInput, options = {}) {
     get version() { return version; },
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
+    get playbooks() { return playbooks?.api ?? null; },
     get rateLimits() { return options?.rateLimits ?? null; },
     get npcs() { return [...npcs.values()]; },
     get errors() { return errors.slice(); },
@@ -547,17 +557,64 @@ function createWorld(state, gameInput, options = {}) {
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; }, update, emit, on, economy,
+    permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`), live: !!options?.live });
   for (const p of model.people) spawn(p);
+  if (!options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls) {
+    const resident = id => {
+      const n = npcs.get(id), r = runtime.get(id);
+      return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
+        ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
+    };
+    playbooks = createPlaybooks({
+      game, emit, get frame() { return frame; }, get model() { return model; },
+      report: message => record({ system: "playbooks", message }),
+      roster: () => model.people.map(p => p.id).filter(resident).sort(),
+      ready(id) {
+        const r = runtime.get(id);
+        return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
+      },
+      travel(id, target) {
+        const r = runtime.get(id), signal = go(npcs.get(id), r, target, false);
+        return signal.done() ? signal.value() && 0 : HOUR;
+      },
+      arrived: (id, target) => npcs.get(id)?.lot === target,
+      move(id, seconds) {
+        const r = runtime.get(id);
+        if (r.walk) move(npcs.get(id), r, seconds, r.walk.length / HOUR);
+      },
+      stop(id) { if (runtime.has(id)) endWalk(npcs.get(id), runtime.get(id), false); },
+      actor(id) {
+        const { x, z, dx, dz, lot } = npcs.get(id);
+        return { x, z, dx, dz, lot, walk: runtime.get(id).walk };
+      },
+      restore(id, { x, z, dx, dz, lot, walk }) {
+        const n = npcs.get(id), r = runtime.get(id);
+        if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) ||
+            walk && (!plan.lots.has(walk.target) || !Array.isArray(walk.path) || walk.path.length < 2 ||
+              !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
+              !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
+        endWalk(n, r, false);
+        Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, walking: !!walk, target: walk?.target ?? null });
+        r.walk = walk;
+      },
+      publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
+      awaitsAdoption: economy.awaitsAdoption,
+      submit: (id, producer, by, work, tested) => workflows.code(id, producer, by, {
+        work, checks: tested ? "success" : "pending", size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
+      }),
+      merge: id => workflows.merge(id, "Developers"),
+    }, options.playbookState);
+  }
   return world;
 }
 
 /** A plan's building lots as { [id]: { bx, bz, slot } } for createWorld's options.lots (the hall and floors have none). */
 function lotsOf(plan) {
   const out = {};
-  for (const [id, lot] of plan?.lots || []) if (lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
+  for (const [id, lot] of plan?.lots || []) if (lot.kind !== "playbook" && lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
   return out;
 }
 

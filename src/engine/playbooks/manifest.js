@@ -1,0 +1,214 @@
+// Portable playbooks describe observations and permitted work, never people, money or executable code.
+import { fail, isObject, oneOf, random } from "../util.js";
+import { CHECKS, MAX_PEOPLE } from "../catalog.js";
+
+export const MAX_BOOKS = 32, MAX_BYTES = 32768;
+export const ACTIONS = Object.freeze({
+  investigate: "Investigate failing PRs", review: "Review open PRs", repair: "Repair findings",
+  code: "Code an open issue", delegate: "Delegate an issue to Copilot",
+});
+export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
+export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue" };
+const points = { "simulation.queries": "query", "simulation.metrics": "metric", "simulation.rules": "rule" };
+const identifier = (id, at) => {
+  if (typeof id !== "string" || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(id)) fail(`${at} needs an identifier of up to 64 characters`);
+};
+export function fields(input, keys, at) {
+  if (!isObject(input)) fail(`${at} must be an object`);
+  for (const key of Object.keys(input)) if (!keys.includes(key)) fail(`${at}.${key} is not supported`);
+}
+export function whole(n, lo, hi, at) {
+  if (!Number.isSafeInteger(n) || n < lo || n > hi) fail(`${at} must be an integer from ${lo} to ${hi}`);
+  return n;
+}
+export function freeze(value) {
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value)) freeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+export const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+// Reject the incomplete tail of the uint32 ticket space, rather than biasing the first bins.
+export function ticket(n, rng) {
+  const limit = Math.floor(4294967296 / n) * n;
+  let word;
+  do word = Math.floor(rng() * 4294967296); while (word >= limit);
+  return word % n;
+}
+export const draw = (n, ...key) => ticket(n, random(JSON.stringify(["playbooks", 1, ...key])));
+export function quantile(rows, value) {
+  for (const [x, weight] of rows) if ((value -= weight) < 0) return x;
+  fail("Invalid playbook distribution");
+}
+export const sample = (rows, ...key) => quantile(rows, draw(100, ...key));
+export const minutes = (model, field) => model[`${field}Minutes`] ?? model[`${field}Hours`].map(([x, w]) => [60 * x, w]);
+export const expected = rows => rows.reduce((sum, [x, w]) => sum + x * w, 0); // hundredths of a minute
+
+function distribution(rows, at, check) {
+  if (!Array.isArray(rows) || rows.length < 2 || rows.length > 8) fail(`${at} needs 2 to 8 weighted choices`);
+  const seen = new Set();
+  let total = 0;
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 2) fail(`${at} expects [value, weight] pairs`);
+    const [x, weight] = row;
+    check(x);
+    if (seen.has(x)) fail(`${at} has a duplicate choice`);
+    seen.add(x);
+    total += whole(weight, 1, 100, `${at} weight`);
+  }
+  if (total !== 100) fail(`${at} weights must total 100`);
+}
+
+function profile(action, input, at) {
+  const investigating = action === "investigate", agent = action === "delegate";
+  if (input === undefined) input = {
+    version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
+    ...(agent ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: [[30, 25], [60, 50], [120, 25]] } :
+      { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
+    ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
+  };
+  fields(input, ["version", "preferenceOffset", "startDelayHours", "startDelayMinutes", "workHours", "workMinutes",
+    ...(investigating ? ["outcome"] : [])], at);
+  if (input.version !== 1) fail(`${at}.version must be 1`);
+  distribution(input.preferenceOffset, `${at}.preferenceOffset`, x => whole(x, -100, 100, `${at}.preferenceOffset`));
+  for (const name of ["startDelay", "work"]) {
+    const hours = `${name}Hours`, mins = `${name}Minutes`;
+    if (Object.hasOwn(input, hours) === Object.hasOwn(input, mins)) fail(`${at} needs exactly one of ${hours}, ${mins}`);
+    const key = Object.hasOwn(input, hours) ? hours : mins;
+    distribution(input[key], `${at}.${key}`, x => whole(x, name === "work" ? 1 : 0, key === hours ? 168 : 10080, `${at}.${key}`));
+  }
+  if (investigating) distribution(input.outcome, `${at}.outcome`, x => oneOf(x, ["investigated", "inconclusive", "blocked"], `${at}.outcome`));
+  return input;
+}
+
+// Resolve forward references independently of registration order, without reordering the editable file.
+function graph(rows) {
+  const all = new Map(rows.map(row => [row.id, row])), sorted = [], visiting = new Set(), kindsById = new Map();
+  function ref(id, kind, at) {
+    const row = all.get(id);
+    if (!row?.[kind]) fail(`${at} must reference a ${kind} in this playbook`);
+    if (!kindsById.has(id)) visit(row);
+    return kindsById.get(id);
+  }
+  function visit({ id, query, metric, rule }) {
+    if (visiting.has(id)) fail(`playbook cycle at ${id}`);
+    if (kindsById.has(id)) return;
+    visiting.add(id);
+    let kind;
+    if (query) {
+      fields(query, ["kind", "from", "state", "checks", "domain"], id);
+      if (("from" in query) === ("kind" in query)) fail(`${id} needs either kind or from`);
+      kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue"], `${id}.kind`);
+      if ("state" in query) oneOf(query.state, ["open"], `${id}.state`);
+      if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
+      if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
+      sorted.push({ id, query });
+    } else if (metric) {
+      fields(metric, ["ratioOfCounts"], id);
+      const pair = metric.ratioOfCounts;
+      if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
+      if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
+    } else {
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
+      fields(rule.action, ["id", "targets"], `${id}.action`);
+      const action = oneOf(rule.action.id, Object.keys(ACTIONS), `${id}.action.id`);
+      if (ref(rule.action.targets, "query", `${id}.action.targets`) !== ACTION_TARGETS[action]) fail(`${id} needs ${ACTION_TARGETS[action]} targets`);
+      if ("when" in rule) {
+        fields(rule.when, ["metric", "abovePercent"], `${id}.when`);
+        ref(rule.when.metric, "metric", `${id}.when.metric`);
+        whole(rule.when.abovePercent, 0, 100, `${id}.when.abovePercent`);
+      }
+      whole(rule.priority, -100, 100, `${id}.priority`);
+      whole(rule.cooldownMinutes, 0, 10080, `${id}.cooldownMinutes`);
+    }
+    visiting.delete(id);
+    kindsById.set(id, kind);
+  }
+  rows.forEach(visit);
+  return sorted;
+}
+
+export function definePlaybook(input) {
+  fields(input, ["version", "id", "contributes"], "playbook");
+  if (input.version !== 1) fail("playbook.version must be 1");
+  identifier(input.id, "playbook.id");
+  if (!Array.isArray(input.contributes) || !input.contributes.length || input.contributes.length > 32)
+    fail("playbook.contributes needs 1 to 32 contributions");
+  const ids = new Set();
+  const rows = input.contributes.map((row, i) => {
+    const at = `playbook.contributes[${i}]`;
+    const kind = points[oneOf(row?.point, Object.keys(points), `${at}.point`)];
+    fields(row, ["id", "point", kind], at);
+    identifier(row.id, `${at}.id`);
+    if (ids.has(row.id)) fail(`${at}: duplicate id ${row.id}`);
+    ids.add(row.id);
+    if (!isObject(row[kind])) fail(`${at}.${kind} must be an object`);
+    return { ...row, [kind]: { ...row[kind] } };
+  });
+  graph(rows);
+  if (!rows.some(row => row.rule)) fail("A playbook needs at least one rule");
+  for (const { id, rule } of rows) if (rule) rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+  const result = { version: 1, id: input.id, contributes: rows };
+  if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_BYTES) fail("Playbook exceeds 32 KiB");
+  return freeze(structuredClone(result));
+}
+
+export function bindings(input) {
+  if (!Array.isArray(input) || !input.length || input.length > MAX_PEOPLE) fail("Select one or more developers");
+  const seen = new Set();
+  return input.map(value => {
+    const entry = typeof value === "string" ? { id: value } : value;
+    fields(entry, ["id", "priority"], "developer");
+    if (typeof entry.id !== "string" || !entry.id || entry.id.length > 120 || seen.has(entry.id)) fail("Expected distinct developer IDs");
+    if ("priority" in entry) whole(entry.priority, -100, 100, `${entry.id}.priority`);
+    seen.add(entry.id);
+    return { ...entry };
+  }).sort((a, b) => compare(a.id, b.id));
+}
+
+export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
+  const triage = action === "investigate";
+  return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}`, contributes: [
+    { id: "open", point: "simulation.queries", query: { kind: ACTION_TARGETS[action], state: "open" } },
+    ...(triage ? [
+      { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
+      { id: "risk", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
+    ] : []),
+    { id: action, point: "simulation.rules", rule: {
+      ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
+      action: { id: action, targets: triage ? "red" : "open" },
+      priority: triage ? 10 : action === "review" ? 5 : 7, cooldownMinutes: triage ? 100 : 0,
+    } },
+  ] });
+}));
+
+/** Materialized ID sets, not just counts: two PRs can trade states in the same update. */
+export function materialize(manifest, model) {
+  const rows = manifest.contributes, queries = graph(rows);
+  const sets = new Map(queries.map(q => [q.id, new Set()]));
+  const metrics = new Map(rows.filter(r => r.metric).map(({ id, metric }) => [id, metric.ratioOfCounts.map(key => sets.get(key))]));
+  const rules = rows.filter(r => r.rule).map(({ id, rule }) => ({
+    ...rule, id: `${manifest.id}/${id}`, targets: sets.get(rule.action.targets),
+    counts: rule.when && metrics.get(rule.when.metric),
+  }));
+  function update(id, entity) {
+    let changed = false;
+    const dirty = new Set();
+    for (const { id: name, query } of queries) {
+      if (query.from && !dirty.has(query.from) && !query.checks && !query.domain && !query.state) continue;
+      const set = sets.get(name);
+      const match = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) &&
+        (!query.state || entity.state === query.state) && (!query.checks || entity.checks === query.checks) &&
+        (!query.domain || (entity.work?.domain ?? "ui") === query.domain);
+      if (match === set.has(id)) continue;
+      if (match) set.add(id); else set.delete(id);
+      dirty.add(name);
+      changed = true;
+    }
+    return changed;
+  }
+  for (const e of model.entities) if (e.kind === "issue" || e.kind === "pull") update(e.id, e);
+  return { rules, update };
+}

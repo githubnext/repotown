@@ -48,8 +48,9 @@ function layout(model, previous, map, wanted, features = previous?.features) {
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
     }
   }
-  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [];
+  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [];
   for (const e of model.entities) {
+    if (e.kind === "playbook") { tables.push(e); continue; }
     if (e.kind === "release") { docks.push(e); continue; }
     if (e.kind === "dependency") { boats.push(e); continue; }
     if (e.kind === "hall" || pinnedIds.has(e.id) || floorOf(e)) continue;
@@ -142,7 +143,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   const r = map.ring;
   const bounds = { minBx: Math.min(-1, minBx - r), maxBx: Math.max(1, maxBx + r), minBz: Math.min(-1, minBz - r), maxBz: Math.max(1, maxBz + r) };
   if (features?.dependencies === false && features?.releases === false) {
-    return { lots, blocks, bounds, river: null, terrain, map, features };
+    return withPlaybookLots({ lots, blocks, bounds, river: null, terrain, map, features }, tables, previous);
   }
   // Reserve a strip of land between the northern road and the river, outside player-buildable lots.
   const x0 = roadAt(bounds.minBx), x1 = roadAt(bounds.maxBx + 1), bank = roadAt(bounds.minBz) - 0.6;
@@ -165,7 +166,36 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     const x = pier + (i + 0.5) * BERTH;
     lots.set(id, { id, kind, bx: Math.round(x / PITCH), bz: bounds.minBz, slot: -1, x, z: z1 - 0.98 });
   });
-  return { lots, blocks, bounds, river, terrain, map, features };
+  return withPlaybookLots({ lots, blocks, bounds, river, terrain, map, features }, tables, previous);
+}
+
+// The local designer occupies free blocks south of the plaza. Work from a copy so
+// opening a checkout or importing a template cannot move a road, NPC or repository lot.
+function withPlaybookLots(plan, tiles, previous) {
+  if (!tiles.length) return plan;
+  const blocks = new Map(plan.blocks), lots = new Map(plan.lots), bounds = { ...plan.bounds };
+  const available = key => !plan.blocks.has(key) && !plan.terrain.has(key) && !plan.map.pinned.has(key) && !plan.map.zoned.has(key);
+  function place(tile, bx, bz, slot) {
+    const key = keyOf(bx, bz);
+    if (!blocks.has(key)) blocks.set(key, { kind: "playbook", bx, bz, slots: [null, null, null, null] });
+    blocks.get(key).slots[slot] = tile.id;
+    lots.set(tile.id, lotOf(tile, bx, bz, slot));
+    bounds.maxBz = Math.max(bounds.maxBz, bz);
+  }
+  for (const tile of tiles) {
+    const old = previous?.lots?.get(tile.id);
+    if (old?.kind === "playbook" && available(keyOf(old.bx, old.bz))) place(tile, old.bx, old.bz, old.slot);
+  }
+  const pending = tiles.filter(e => !lots.has(e.id));
+  let next = 0;
+  for (let bz = 1; next < pending.length; bz++) for (const bx of [0, -1, 1]) {
+    const key = keyOf(bx, bz);
+    if (!available(key)) continue;
+    for (let slot = 0; slot < 4 && next < pending.length; slot++) {
+      if (!blocks.get(key)?.slots[slot]) place(pending[next++], bx, bz, slot);
+    }
+  }
+  return { ...plan, lots, blocks, bounds, buildBounds: plan.bounds };
 }
 
 // Building kinds a player may raise on an empty lot.
@@ -179,7 +209,7 @@ function lotAt(plan, x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const bx = Math.round(x / PITCH) || 0, bz = Math.round(z / PITCH) || 0, dx = x - PITCH * bx, dz = z - PITCH * bz;
   if (Math.abs(dx) > 1 || Math.abs(dz) > 1) return null;
-  const { minBx, maxBx, minBz, maxBz } = plan.bounds;
+  const { minBx, maxBx, minBz, maxBz } = plan.buildBounds ?? plan.bounds;
   if (bx < minBx || bx > maxBx || bz < minBz || bz > maxBz) return null;
   const key = keyOf(bx, bz);
   if (plan.terrain.has(key) || plan.map?.pinned?.has(key)) return null;
@@ -241,6 +271,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "dependency") return 0.8;
   if (e.kind === "memory") return 0.55;
   if (e.kind === "planetarium") return 0.76;
+  if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
   if (e.stack) return e.stack.top;
@@ -255,4 +286,4 @@ function spansOf(e) {
 }
 const baseOf = e => (e.kind === "pull" && e.stack?.feature && e.stack.floor >= 0 ? e.stack.base : 0);
 
-export { PITCH, BERTH, roadAt, keyOf, layout, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pathAt, heightOf, baseOf, spansOf };
+export { PITCH, BERTH, roadAt, keyOf, layout, withPlaybookLots, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pathAt, heightOf, baseOf, spansOf };

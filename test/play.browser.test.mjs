@@ -87,6 +87,10 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), "false");
   const applied = waitForNavigation();
   await evaluate(`document.querySelector('[data-feature="releases"]').click();
+    document.querySelector('#settings [data-tab="work"]').click();
+    const npcEditor = document.querySelector('[data-feature="npcEditor"]');
+    if (!npcEditor.checkVisibility()) throw new Error("Missing Edit NPC behavior in Work");
+    npcEditor.click();
     document.querySelector('#settings [data-tab="town"]').click();
     document.querySelector("#town-hall").value = "city";
     document.querySelector("#feature-settings form").requestSubmit()`);
@@ -96,10 +100,12 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     town.viewer.layout.river,
     town.viewer.world.game.features.dependencies,
     town.viewer.world.game.features.releases,
+    town.viewer.world.game.features.npcEditor,
+    town.viewer.editPlaybooks("ducky-1"),
     town.viewer.world.game.cast.get("mona"),
     document.querySelector("#town-hall").value,
     town.viewer.layout.lots.get("branch").hall.name
-  ]`), [true, null, false, false, "reviewer", "city", "City Hall"]);
+  ]`), [true, null, false, false, false, false, "reviewer", "city", "City Hall"]);
   const automatic = waitForNavigation();
   await evaluate(`document.querySelector("#town-hall").value = "";
     document.querySelector("#feature-settings form").requestSubmit()`);
@@ -113,13 +119,15 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     const b = town.viewer.layout.bounds;
     return [
       document.querySelector("#feature-settings").hidden,
+      town.viewer.world.game.features.npcEditor,
+      town.viewer.world.playbooks.roster(),
       legend.includes("Village Hall:"),
       town.viewer.layout.river,
       b.minBx <= -1 && b.maxBx >= 1 && b.minBz <= -1 && b.maxBz >= 1,
       legend.includes("Issue plot:"), legend.includes("PR:"),
       ["Docked boat:", "Shipyard:", "Agent factory:", "Factory:", "Feature:", "Data center:"].some(text => legend.includes(text))
     ];
-  })()`), [true, true, null, true, true, true, false]);
+  })()`), [true, false, [], true, null, true, true, true, false]);
   const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
   await navigate(`?creative&config=${config}`);
   assert.deepEqual(await evaluate(`(async () => {
@@ -788,13 +796,14 @@ cityTest("Settings bind live controls and languages without losing focus or Crea
     const custom = d.querySelector("h2").textContent;
     select("fr"); ext.dispose(); await v.ui.ready;
     return { before, after, custom, restored: [row.querySelector("strong").textContent, language.value, d.lang,
+      d.querySelector('[data-feature="npcEditor"]').getAttribute("aria-label"),
       d.querySelector("h2").textContent, d.querySelector('[data-feature="releases"]').getAttribute("aria-pressed"),
       d.querySelector("#town-hall").value, v.sound.volume.music, d.open, [...language.options].map(o => o.value)] };
   })()`);
   assert.deepEqual(state, {
     before: ["music", "<b>Level</b>", "Muted", ["", "en", "fr", "es"]],
     after: ["language", "40%", true], custom: "Ajustes",
-    restored: ["Musique", "fr", "fr", "Paramètres", "false", "city", 0.4, true, ["", "en", "fr"]],
+    restored: ["Musique", "fr", "fr", "Modifier le comportement des PNJ", "Paramètres", "false", "city", 0.4, true, ["", "en", "fr"]],
   });
   await navigate("?demo");
   assert.deepEqual(await evaluate(`(() => {

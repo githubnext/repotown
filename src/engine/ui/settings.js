@@ -4,7 +4,7 @@ import { OCTICONS, octiconSvg } from "../octicons.js";
 const storageKey = "repotown-language";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
-  { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "links"] },
+  { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
   { id: "delivery", icon: OCTICONS.rocket, keys: ["runs", "editor", "dependencies", "codeScanning", "deployments", "releases"] },
   { id: "agents", icon: OCTICONS.cpu, keys: ["agents", "sessions", "memories", "clover", "economy"] },
 ];

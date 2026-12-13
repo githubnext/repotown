@@ -21,6 +21,21 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Design NPC behavior
+
+For a local synthetic town, start with a [playbook](playbooks.md) rather
+than a new script. Create one from scratch or a template at the **+**
+crafting table. Select its tile to edit shared rules or select a resident
+to assign competing playbooks and personal priorities. Put conditions and
+base priorities in the declaration,
+skills and incentives in `game.simulation`, and the scope of work on each
+issue or PR. Inspect a losing offer as well as the one that won.
+
+Before changing the engine, [formalize the state transitions](playbooks.md#formalize-a-change)
+and [validate a counterexample](playbooks.md#validate-in-layers). A shortage,
+an idle specialist or a queue of unreviewed agent PRs can be the intended
+result of the scenario.
+
 ### Design a HUD extension
 
 Start with what a player needs to do. Use `hud.widgets` for a count, trend,
@@ -92,6 +107,10 @@ For a [catalog lesson](city.md#levels), `features` is an allowlist.
 Start with `["task", "merge"]` for a first pull request. Add tools only
 as you teach them. Clover is available without an allowlist entry; set
 `config.game.features.clover` to `false` to disable her.
+Lessons [lock NPC behavior](playbooks.md#lock-npc-behavior) by default.
+Add `npcEditor` and an eligible resident in `config.data.people` to let
+players craft playbooks. `editor` controls workflows separately.
+
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
 5 or more **Capital** (2×2). To override, use `config: town("Hi", "city")`.
@@ -105,7 +124,7 @@ small tutorial without changing all the switches:
 {
   "data": { "name": "octo/poem-generator", "host": false },
   "game": {
-    "features": { "dependencies": false, "releases": false, "minimap": false },
+    "features": { "dependencies": false, "releases": false, "minimap": false, "npcEditor": false },
     "map": { "grid": "Hi", "ring": 0, "townHall": "village" }
   }
 }
@@ -147,7 +166,8 @@ node src/runtime/serve.mjs --port 0
 
 Use the [source layout](city.md#source-layout) to find the owning module:
 `src/engine/games.js`, `scripts.js` and `world.js` own the built-in
-games, NPC behavior and simulation. Theme and rendering live in
+games, NPC scripts and simulation loop. `src/engine/playbooks/` owns
+declarative work selection and execution. Theme and rendering live in
 `src/engine/render/`; the game page and controls also use `public/`.
 Edit source, not the generated `public/engine/city.js` or
 `public/engine/modules/`. Rebuild after engine changes; never commit

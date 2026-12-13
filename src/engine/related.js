@@ -58,17 +58,16 @@ export function linkWork({ entities, byId, repo, host }) {
   }
   for (const item of work) {
     if (!Array.isArray(item.related) || item.related.length > 512) fail(`${item.id} related must be an array of at most 512 links`);
-    const links = [...item.related, ...bodyLinks(item.body, host)];
-    if (item.closes) links.unshift({ relation: "closes", ref: item.closes });
-    if (item.stack?.blockingPR) links.push({ relation: "blockedBy", ref: item.stack.blockingPR });
-    for (const link of links) {
+    function connect(link, explicit = false) {
       const { relation, ref } = link ?? {};
       if (typeof relation !== "string" || !Object.hasOwn(inverse, relation) || typeof ref !== "string" || !ref || ref.length > 256) fail(`${item.id} invalid related link`);
       const parsed = parseRef(ref);
       const owner = parsed.repo || (item.repo || repo).toLowerCase();
       const key = `${owner}#${parsed.number}`;
       const target = byId.get(ref) || numbers.get(key);
-      if (target === item) continue;
+      if (target === item) return;
+      // Edits round-trip through toState. Rebuild inverse, body and stack edges rather than pinning them.
+      if (explicit) (item.explicitRelated ??= []).push({ relation, ref: target?.id ?? ref });
       if (target) {
         if (!graph.has(target.id)) fail(`${item.id} related target ${ref} is not an issue or pull request`);
         const type = relation === "closes" && target.kind === "pull" ? "mentions" : relation;
@@ -81,6 +80,10 @@ export function linkWork({ entities, byId, repo, host }) {
         add(item, relation, "", key, host && owner ? `${host}/${owner}/${path}/${parsed.number}` : "");
       }
     }
+    if (item.closes) connect({ relation: "closes", ref: item.closes });
+    for (const link of item.related) connect(link, true);
+    for (const link of bodyLinks(item.body, host)) connect(link);
+    if (item.stack?.blockingPR) connect({ relation: "blockedBy", ref: item.stack.blockingPR });
   }
   for (const item of work) {
     const edges = [...graph.get(item.id).values()];

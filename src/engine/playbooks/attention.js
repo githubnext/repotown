@@ -1,0 +1,217 @@
+import { clamp } from "../util.js";
+import { HOUR, DAY, WEEK, STEERING, developer, regionsOf } from "./settings.js";
+import { draw, minutes, sample } from "./manifest.js";
+import { assigned, attention, suspended } from "./board.js";
+
+const WINDOW = 30 * 60, TTL = 5 * 60;
+export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
+export const meeting = (ctx, id) => ctx.meeting?.people.includes(id);
+export const buildBand = minutes => minutes < 5 ? "fast" : minutes > 10 ? "slow" : "standard";
+
+export function calendarDeadline(ctx) {
+  const midnight = ctx.now - ctx.now % DAY;
+  let next = midnight + DAY;
+  for (const offset of [9 * HOUR, 17 * HOUR, ...ctx.config.meetings.map(m => 60 * m.start)]) {
+    if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
+  }
+  return Math.min(next, ctx.meeting?.end ?? Infinity);
+}
+
+function interrupt(ctx, job, resume) {
+  if (!job?.units || job.action === "investigate" || (!job.streak && !job.flow)) return;
+  if (job.flow) ctx.stats.flowBreaks++;
+  job.flow = false;
+  job.streak = 0;
+  if (resume) job.recovery = 60 * ctx.config.recoveryMinutes;
+}
+
+export function calendar(ctx) {
+  const { now, config, payroll } = ctx;
+  const period = Math.floor(now / WEEK);
+  if (period > payroll.period) {
+    payroll.expired += payroll.available;
+    payroll.available = config.weeklyCoins;
+    payroll.issued += payroll.available;
+    payroll.period = period;
+    ctx.dirty = true;
+  }
+  if (ctx.meeting && ctx.meeting.end <= now) {
+    for (const report of ctx.meeting.reports) {
+      if (draw(100, ctx.seed, now, report.key, "share") >= config.sharingPercent) continue;
+      for (const r of ctx.reports) if (r.key === report.key) r.to = r.to.filter(id => !report.to.includes(id));
+      ctx.reports = ctx.reports.filter(r => r.to.length);
+      ctx.reports.push({ ...report, expires: now + config.retentionHours * HOUR });
+    }
+    ctx.meeting = null;
+    ctx.dirty = true;
+  }
+  if (!onDuty(now)) {
+    if (now % DAY === 17 * HOUR) for (const job of ctx.jobs.values()) interrupt(ctx, job, false);
+    return;
+  }
+  if (now % DAY === 9 * HOUR) ctx.dirty = true;
+  const scheduled = config.meetings.find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
+  if (!scheduled || ctx.meeting) return;
+  const attends = id => !scheduled.teams || scheduled.teams.includes(developer(config, id).team);
+  const people = ctx.roster().filter(attends);
+  for (const id of people) interrupt(ctx, assigned(ctx, id), true);
+  const reports = [];
+  for (const p of ctx.items.values()) {
+    if (p.kind !== "pull" || ((p.author || p.sponsor) && !people.includes(p.author || p.sponsor))) continue;
+    reports.push({ key: p.key, head: p.head, domain: p.domain, regions: p.regions, to: people });
+  }
+  ctx.meeting = { people, reports, end: now - now % DAY + 60 * (scheduled.start + scheduled.minutes) };
+  ctx.dirty = true;
+}
+
+// Only reports available at planning time may influence a choice. Actual occupancy is used at merge.
+function footprint(ctx, job) {
+  const e = ctx.model.byId.get(job.target), regions = regionsOf(ctx.seed, e);
+  if (!e.work?.alternatives?.length || (job.action === "delegate" && draw(100, ...job.key, "briefed") >= ctx.config.briefPercent)) return regions;
+  const reports = ctx.reports.filter(r => r.domain === job.domain && r.expires > ctx.now && r.to.includes(job.owner));
+  const overlaps = plan => reports.filter(r => r.regions.some(v => plan.includes(v))).length;
+  const selected = e.work.alternatives.reduce((best, next) => overlaps(next) < overlaps(best) ? next : best, regions);
+  if (selected !== regions) ctx.stats.rerouted++;
+  return selected;
+}
+
+export function assignment(ctx, offer) {
+  const { owner, action, target, model, rule, key, size } = offer;
+  const person = developer(ctx.config, owner), item = ctx.items.get(target);
+  const samples = [...key, rule];
+  const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
+  const effort = sample(minutes(model, "work"), ...samples, "work") * 60 * size;
+  const agent = action === "delegate", cognitive = action !== "investigate";
+  const steering = STEERING[person.proficiency];
+  const job = {
+    owner, target, action, rule, key, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
+    score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
+    phase: agent ? "brief" : "preparing", ready: ctx.now,
+    left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
+    effort, after: cognitive ? ctx.config.manualMinutes * 60 : 0, recovery: 0,
+    units: (effort + (action === "review" || action === "repair" ? item.extra : 0)) * 100,
+    flow: false, streak: 0, opportunity: 0,
+    entry: !ctx.config.focusPercent ? 0 : clamp(ctx.config.focusPercent + (action === "code" || person.affinity[item.domain] > 0 ? 15 : 0)
+      - (size === 4 || item.conflicts ? 15 : 0), 0, 100),
+    outcome: cognitive ? null : sample(model.outcome, ...samples, "outcome"),
+  };
+  if (agent) {
+    interrupt(ctx, assigned(ctx, owner), true);
+    job.clarify = draw(100, ...samples, "clarify") < steering.clarify;
+  } else if (action === "code") job.regions = footprint(ctx, job);
+  return job;
+}
+
+export function startBuild(ctx, owner = null) {
+  return { start: ctx.now, attempt: 0, due: ctx.now + ctx.config.buildMinutes * 60, owner };
+}
+export function green(ctx, ci, key) {
+  if (draw(100, ctx.seed, key, "flake", ci.attempt++) >= ctx.config.flakePercent) return true;
+  ci.due += ctx.config.buildMinutes * 60;
+  ctx.stats.retries++;
+  return false;
+}
+
+// Normalized input-token equivalents: 1k fresh + 500 output at 5x and one 8k prefix per call.
+export function agentCost(elapsed) {
+  const warm = elapsed < TTL;
+  const read = warm ? 8000 : 0, write = warm ? 0 : 8000;
+  return { warm, read, write, input: 1000, output: 500, cost: 1000 + 5 * 500 + read * 0.1 + write * 1.25 };
+}
+function charge(ctx, elapsed) {
+  const { warm, read, write, input, output, cost } = agentCost(elapsed);
+  ctx.stats.tokenCost += cost;
+  ctx.stats.cacheReads += read;
+  ctx.stats.cacheWrites += write;
+  ctx.stats.inputTokens += input;
+  ctx.stats.outputTokens += output;
+  ctx.stats.calls++;
+  if (warm) ctx.stats.hits++;
+}
+function agentPhase(ctx, job) {
+  const profile = STEERING[developer(ctx.config, job.owner).proficiency];
+  if (job.phase === "brief" || job.phase === "redirect") {
+    if (job.phase === "brief") job.regions = footprint(ctx, job);
+    job.left = job.phase === "brief" ? job.effort : 30 * 60;
+    job.phase = "autonomous";
+  } else if (job.phase === "autonomous" && job.clarify) {
+    job.clarify = false;
+    job.phase = "redirect";
+    job.left = profile.redirect * 60;
+  } else if (job.phase === "autonomous") {
+    job.phase = "ci";
+    job.ci = startBuild(ctx);
+    charge(ctx, Infinity);
+  } else if (job.phase === "ci") {
+    if (!green(ctx, job.ci, job.key)) return;
+    charge(ctx, ctx.now - job.ci.start);
+    job.phase = "verify";
+    job.left = profile.verify * 60;
+  } else return "complete";
+  job.ready = ctx.now;
+  if (!suspended(job)) interrupt(ctx, assigned(ctx, job.owner), true);
+  ctx.dirty = true;
+}
+
+// Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
+export function transition(ctx, job, host) {
+  if (job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (job.action === "delegate") return agentPhase(ctx, job);
+  if (job.phase === "preparing") {
+    if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
+    const travel = host.travel(job.owner, job.target);
+    if (travel === false) return "route unavailable";
+    job.phase = "traveling";
+    job.left = travel;
+    if (travel) return;
+  }
+  if (job.phase === "traveling") {
+    if (!host.arrived(job.owner, job.target)) return "route unavailable";
+    job.phase = "working";
+  }
+  if (job.phase === "working") {
+    if (job.units > 0) {
+      if (job.action !== "investigate" && !job.flow && job.streak && job.streak % WINDOW === 0) {
+        job.flow = draw(100, ...job.key, "flow", job.opportunity++) < job.entry;
+      }
+      return;
+    }
+    job.flow = false;
+    job.streak = 0;
+    job.phase = "validating";
+    job.left = job.after;
+    if (job.left) return;
+  }
+  return "complete";
+}
+
+export function interval(ctx, end, host) {
+  let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
+  const active = [];
+  for (const job of ctx.jobs.values()) {
+    if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
+    if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
+    active.push(job);
+    if (job.recovery || job.left) dt = Math.min(dt, job.recovery || job.left);
+    else {
+      const speed = job.flow ? ctx.config.flowPercent : 100;
+      dt = Math.min(dt, Math.ceil(job.units / speed));
+      if (!job.flow && job.action !== "investigate") dt = Math.min(dt, WINDOW - job.streak % WINDOW);
+    }
+  }
+  if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
+  if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
+  for (const job of active) {
+    if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
+    if (job.recovery) job.recovery -= dt;
+    else if (job.left) {
+      if (job.phase === "traveling") host.move(job.owner, dt);
+      job.left -= dt;
+    } else {
+      job.units = Math.max(0, job.units - dt * (job.flow ? ctx.config.flowPercent : 100));
+      job.streak += dt;
+      if (job.flow) ctx.stats.flowSeconds += dt;
+    }
+  }
+  ctx.now += dt;
+}

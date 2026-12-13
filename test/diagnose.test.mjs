@@ -257,7 +257,11 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(live.frame, 0);
   assert.match(live.dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
   const town = await d("city", "town");
-  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 3]]);
+  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 9]]);
+  const tables = await d("city", "town", { what: "entities", kind: "playbook" });
+  assert.equal(tables.total, 6);
+  const empty = tables.items.find(e => e.state === "empty");
+  assert.deepEqual((await tool("repotown_city_query", { what: "entity", ref: empty.id })).lot, empty.lot);
   assert.equal(town.cities[0].vitals.openPulls, 1);
   assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query"]);
   assert.ok(await js("[...webMcpTools.values()].filter(t => t.name.startsWith('repotown_city_')).every(t => t.annotations.readOnlyHint && t.annotations.untrustedContentHint)"));

@@ -19,6 +19,14 @@ For the v0.0.1 layout, which has `serve.mjs` at the archive root, run
 in a WebGL browser. For local `gh aw` model discovery, use the private
 `models:` link when available. Never share links containing local keys.
 
+To discover [NPC playbooks](playbooks.md#author-a-portable-playbook), launch
+the server **from the project checkout** instead, using the absolute path to
+the runtime's `src/runtime/serve.mjs`. It reads `.repotown/playbooks/*.json`
+from that Git root at startup. Open the private `models:` or `clover:` link
+and choose **Creative**. Each playbook has a tile in town. Click the empty
+**+** table to design a new one or select a resident to assign work.
+No Copilot SDK is needed. The plain preview also supports manual **Import**.
+
 The default game needs no npm install. If `--help` lists `--copilot-sdk`,
 follow the [Clover console setup](city.md#clover-console) to add the optional
 local GitHub assistant. Open the private `clover:` link rather than the

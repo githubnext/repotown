@@ -48,7 +48,7 @@
             "type": "object", "additionalProperties": false, "required": ["district"],
             "anyOf": [{ "required": ["tone"] }, { "required": ["pattern"] }, { "required": ["scenes"] }],
             "properties": {
-              "district": { "enum": ["issue", "pull", "run", "agent", "queue", "deployment", "dependency", "open"] },
+              "district": { "enum": ["issue", "pull", "run", "agent", "queue", "deployment", "dependency", "playbook", "open"] },
               "tone": { "$ref": "#/definitions/tone" },
               "pattern": { "enum": ["plain", "corners", "grid", "stripes", "circuit", "rails", "checkerboard", "boardwalk"] },
               "scenes": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
@@ -285,7 +285,7 @@
         "row": { "$ref": "#/definitions/caption" }
       }
     },
-    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue", "planetarium"] },
+    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue", "planetarium", "playbook"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
       "properties": {

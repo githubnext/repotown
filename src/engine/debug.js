@@ -72,7 +72,7 @@ const lotOf = (plan, id) => {
 
 /** The one-line state of a tracked city. */
 function summary(entry) {
-  const { world } = entry, model = world.model;
+  const { world } = entry, model = entry.viewer?.model ?? world.model;
   return {
     id: entry.id,
     repo: model?.name ?? null,
@@ -103,15 +103,17 @@ const npcRow = n => ({
 });
 const entityRow = (e, plan) => ({ id: e.id, kind: e.kind, ref: e.ref || null, label: e.label, state: e.state ?? null, lot: lotOf(plan, e.id) });
 
-function entityDetail(world, e) {
+function entityDetail(world, e, plan) {
   const model = world.model, out = {};
   for (const [k, v] of Object.entries(e)) out[k] = plain(v);
-  out.lot = lotOf(world.plan, e.id);
+  out.lot = lotOf(plan, e.id);
   out.npcs = world.npcs.filter(n => n.lot === e.id || n.target === e.id || n.seated === e.id).map(n => n.id);
   out.flows = model.flows.filter(f => f.from === e.id || f.to === e.id).map(f => ({ from: f.from, to: f.to, label: f.label, active: f.active }));
-  if (e.kind === "feature") out.floors = model.entities.filter(p => p.kind === "pull" && p.feature === e.id).map(p => entityRow(p, world.plan));
+  if (e.kind === "feature") out.floors = model.entities.filter(p => p.kind === "pull" && p.feature === e.id).map(p => entityRow(p, plan));
   if (e.kind === "agent" && typeof world.workflowStatus === "function") out.workflowStatus = plain(world.workflowStatus(e.id));
   if (e.kind === "run" && typeof world.runStatus === "function") out.runStatus = plain(world.runStatus(e.id));
+  const work = world.playbooks?.inspect(e.id);
+  if (work) out.playbook = plain(work);
   return out;
 }
 
@@ -154,7 +156,7 @@ function read(entry, q) {
   const what = q.what ?? "state";
   if (!QUERIES.includes(what)) bad(`what must be one of ${QUERIES.join(", ")}`);
   if (what === "npcs" && q.state != null && !Object.hasOwn(NPC_STATES, q.state)) bad(`npcs state must be one of ${Object.keys(NPC_STATES).join(", ")}`);
-  const { world } = entry, model = world.model, limit = limitOf(q.limit);
+  const { world, viewer } = entry, model = viewer?.model ?? world.model, plan = viewer?.layout ?? world.plan, limit = limitOf(q.limit);
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
@@ -197,8 +199,11 @@ function read(entry, q) {
       if (!dataUrl?.startsWith("data:image/png;base64,")) bad(`screenshot unavailable for city ${entry.id}`);
       return { city: entry.id, time: r3(world.time), frame: world.frame, ...clockInfo(entry), dataUrl };
     }
-    case "state":
-      return { ...summary(entry), flows: model?.flows.length ?? 0, recentEvents: entry.events.length, economy: plain(world.economy?.() ?? null) };
+    case "state": {
+      const board = world.playbooks?.snapshot();
+      return { ...summary(entry), flows: model?.flows.length ?? 0, recentEvents: entry.events.length, economy: plain(world.economy?.() ?? null),
+        ...(board && { playbooks: plain({ ...board, trace: board.trace.slice(-10) }) }) };
+    }
     case "npcs":
       return { city: entry.id, time: r3(world.time), ...page(world.npcs.map(npcRow).filter(n =>
         (!q.script || n.script === q.script) && (!q.state || NPC_STATES[q.state]?.(n)) && matches(q.match, n.id, n.script, n.label, n.speech, n.lot))) };
@@ -206,16 +211,18 @@ function read(entry, q) {
       if (q.ref == null) bad("npc needs ref: a person id");
       const n = world.npc(q.ref) ?? world.npc(world.resolve?.(q.ref)?.id);
       if (!n) bad(`no NPC ${q.ref}; people: ${world.npcs.map(x => x.id).slice(0, 20).join(", ") || "none"}`);
-      return { city: entry.id, time: r3(world.time), ...npcRow(n), visits: plain(n.person?.visits ?? []), memory: plain(n.memory ?? null) };
+      const work = world.playbooks?.status(n.id);
+      return { city: entry.id, time: r3(world.time), ...npcRow(n), visits: plain(n.person?.visits ?? []), memory: plain(n.memory ?? null),
+        ...(work && { playbook: plain(work) }) };
     }
     case "entities":
       return { city: entry.id, ...page(model.entities.filter(e => (!q.kind || e.kind === q.kind) && (!q.state || e.state === q.state)
-        && matches(q.match, e.id, e.ref, e.label)).map(e => entityRow(e, world.plan))) };
+        && matches(q.match, e.id, e.ref, e.label)).map(e => entityRow(e, plan))) };
     case "entity": {
       if (q.ref == null) bad("entity needs ref: an id or GitHub reference such as #12");
-      const e = world.resolve?.(q.ref);
+      const e = viewer?.model.byId.get(String(q.ref)) ?? world.resolve?.(q.ref);
       if (!e) bad(`no building or person ${q.ref}`);
-      return { city: entry.id, ...entityDetail(world, e) };
+      return { city: entry.id, ...entityDetail(world, e, plan) };
     }
     case "events":
       return { city: entry.id, time: r3(world.time), ...page(entry.events.filter(({ event }) => (!q.type || event.type === q.type || (q.type.endsWith(":") && event.type.startsWith(q.type)))

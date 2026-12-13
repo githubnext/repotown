@@ -1,10 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { modelInventory } from "../src/server/models.mjs";
+import { discoverPlaybooks, PLAYBOOKS_PATH } from "../src/server/playbooks.mjs";
+import { STARTERS } from "../src/engine/playbooks/manifest.js";
+
+test("the private launch catalog snapshots only bounded, valid playbooks from the launching checkout", async t => {
+  const root = await mkdtemp(join(tmpdir(), "repotown-playbooks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, ".repotown", "playbooks");
+  await mkdir(dir, { recursive: true });
+  const book = id => JSON.stringify({ ...STARTERS[0], id });
+  for (const [name, content] of Object.entries({
+    "z.json": book("last"), "a.json": book("first"), "bad.json": "not JSON", "hidden.js": book("ignore"),
+    "one.json": book("duplicate"), "two.json": book("duplicate"), "big.json": " ".repeat(32769),
+  })) await writeFile(join(dir, name), content);
+  await symlink(join(dir, "a.json"), join(dir, "linked.json"));
+  const outside = await preview(t, { cwd: root });
+  assert.equal((await get(outside.url, PLAYBOOKS_PATH)).status, 404);
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  const { url, modelsUrl } = await preview(t, { cwd: dir });
+  const key = new URLSearchParams(new URL(modelsUrl).hash.slice(1)).get("playbooks");
+  const html = (await get(url, "/")).body;
+  assert.ok(key && !html.includes(key) && !html.includes("simulation.queries"));
+  assert.match(html, /<meta name="repotown-playbooks"/);
+  const headers = { authorization: `Bearer ${key}` };
+  assert.equal((await get(url, PLAYBOOKS_PATH)).status, 401);
+  assert.equal((await get(url, PLAYBOOKS_PATH, { headers: { ...headers, forwarded: "for=127.0.0.1" } })).status, 403);
+  assert.equal((await get(url, PLAYBOOKS_PATH, { headers: { ...headers, origin: "https://example.org" } })).status, 403);
+  assert.equal((await get(url, PLAYBOOKS_PATH, { method: "POST", headers })).status, 405);
+  await writeFile(join(dir, "a.json"), book("changed"));
+  const response = await get(url, PLAYBOOKS_PATH, { headers });
+  assert.equal(response.headers["cache-control"], "no-store");
+  const result = JSON.parse(response.body);
+  assert.deepEqual(result.manifests.map(m => m.id), ["first", "last"]);
+  assert.deepEqual(result.diagnostics.map(s => s.split(":")[0]).sort(), ["bad.json", "big.json", "linked.json", "one.json", "two.json"]);
+  assert.ok(!response.body.includes(root));
+  const room = await preview(t, { cwd: root, room: { host: "127.0.0.1", port: 0 } });
+  assert.equal((await get(room.url, PLAYBOOKS_PATH, { headers })).status, 404);
+  await rename(dir, join(root, "elsewhere"));
+  await symlink(join(root, "elsewhere"), dir, "junction");
+  const linked = await discoverPlaybooks(root);
+  assert.deepEqual(linked.manifests, []);
+  assert.match(linked.diagnostics[0], /regular directory/);
+});
 
 test("model discovery deduplicates local inventory and aliases, caches calls and retries failures", async () => {
   const calls = [];

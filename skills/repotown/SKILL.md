@@ -1,6 +1,6 @@
 ---
 name: repotown
-description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes authoring JSON contributes extensions for the HUD, searches, minimap and inspector, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
+description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes authoring JSON NPC playbooks and UI contributions, formalizing and validating behavior, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
 license: MIT
 ---
 
@@ -10,6 +10,9 @@ Use Node.js 24+. Choose the path that matches the work:
 
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.
+- **Design NPC behavior:** use the [playbook designer guide](references/playbooks.md)
+  to craft a rule at the empty **+** table, select residents to assign it,
+  explain their choices, formalize constraints and compare scenarios on the same seeds.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
   For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).

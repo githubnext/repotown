@@ -1,0 +1,19 @@
+{
+  "profiles": {
+    "perf":        {"reach": 35, "assertion": 65, "notice": 55, "repair": 85},
+    "security":    {"reach": 45, "assertion": 70, "notice": 60, "repair": 90},
+    "correctness": {"reach": 80, "assertion": 90, "notice": 80, "repair": 100},
+    "ux":          {"reach": 25, "assertion": 60, "notice": 90, "repair": 100},
+    "config":      {"reach": 55, "assertion": 80, "notice": 65, "repair": 95}
+  },
+  "mix": {
+    "ui":      {"perf":15,"security": 5,"correctness":30,"ux":45,"config": 5},
+    "a11y":    {"perf": 5,"security": 5,"correctness":25,"ux":60,"config": 5},
+    "api":     {"perf":20,"security":20,"correctness":45,"ux": 5,"config":10},
+    "db":      {"perf":35,"security":15,"correctness":35,"ux": 0,"config":15},
+    "ops":     {"perf":15,"security":20,"correctness":15,"ux": 0,"config":50},
+    "ci":      {"perf":10,"security":15,"correctness":20,"ux": 5,"config":50},
+    "test":    {"perf":10,"security": 5,"correctness":55,"ux":10,"config":20},
+    "release": {"perf": 5,"security":15,"correctness":20,"ux": 5,"config":55}
+  }
+}

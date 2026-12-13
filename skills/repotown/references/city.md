@@ -11,9 +11,10 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-They occasionally call out their destination. Select either walker to stop
-them for a greeting, then click again to open their details. Select something
-else or press Escape on the map to let them continue.
+They occasionally call out their destination. In the workday demo, select
+either walker to stop them for a greeting, then click again for details.
+Select something else or press Escape on the map to let them continue.
+In Creative, selecting an editable resident opens their [crafting grid](#npc-playbooks).
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
@@ -34,7 +35,8 @@ Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. Creative adds four Settings tabs: **Town** for town hall
-size, maps, animation and sound; **Work** for issues, pull requests and people;
+size, maps, animation and sound; **Work** for issues, pull requests, people
+and [NPC behavior editing](playbooks.md#lock-npc-behavior);
 **Delivery** for workflows, checks and releases; and **Agents** for sessions,
 memory and AI credits. **Apply features** applies changes across all four tabs.
 Applying restarts the town; the choices are kept in the URL. Levels keep their predefined
@@ -48,6 +50,13 @@ without changing how long agents take to finish their work.
 The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
+
+In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
+has a crafting table south of the plaza. Click the empty **+** table to
+design a new one from scratch or a template. Click a book to edit shared
+rules and assignees in the issue-style form, or a resident to assign
+playbooks and adjust personal priorities on their crafting grid.
+Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
@@ -348,7 +357,9 @@ Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` describes the review
 and `adds` supplies the new buildings after merge. Opt into `issues`,
-`sessions`, `editor` and `minimap` individually for additional tools.
+`sessions`, `editor`, `npcEditor` and `minimap` individually for additional
+tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
+the lesson's guide stays on script.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
 Use `town(grid)` for
 a single repository without an economy or extra parkland beyond the minimum
@@ -606,13 +617,13 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   stars: 5800,                            // optional non-negative count shown at Town Hall
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
   branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
-  issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory,
+  issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory, work,
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
             branch, base, body,           // optional head branch, base branch and description (up to 4,000 characters)
             checks: "success" | "failure" | "running" | "pending",
-            review: "approved" | "changes" | "pending", author, closes, url, commentMemory,
+            review: "approved" | "changes" | "pending", author, closes, url, commentMemory, work,
             feature,                      // optional feature id: stack in pulls[] dependency order
             health }],                    // optional floor quality, 0 to 100
   runs: [{ id, number, repo, name, status: "queued" | "running" | "success" | "failure" | "cancelled", for, url,
@@ -641,6 +652,12 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   events: [{ text, time }],               // the Advisor ticker, oldest first
 }
 ```
+
+For [NPC playbooks](#npc-playbooks), optional `work` describes `domain`,
+`priority` and `regions`. Issues can add equivalent `alternatives`; PRs
+can add `head`, `authorId`, `sponsor` and `requiredReviewers`. Use resident
+IDs for the people, and change `head` when replacing a revision. See the
+[scenario fields and constraints](playbooks.md#build-the-surrounding-town).
 
 Click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 repository details. Hover over an abbreviated star count (for example, `5.8k`)
@@ -756,6 +773,12 @@ lowest unmerged floor, skipping closed PRs. Drafts also show dependency conflict
 PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
+
+PRs managed by [playbooks](#npc-playbooks) additionally need green checks,
+the required number of independent human approvals on the current head
+and no outstanding findings or reconciliation. Conflicts from overlapping
+code regions are distinct from `stack.conflict`. The playbook's internal
+defect model does not replace the floor's visible `health`.
 
 `health` (0 to 100) is a floor's quality. Healthy floors have clean walls and
 lit windows; below 75 the walls tint toward the failure colour and below 50
@@ -1614,9 +1637,9 @@ call `attach(world)` and then `active(true)`.
   - `camera()`, `stats()`, `snapshot()`, `cancel()`, `resume()`, `destroy()`.
   - `editWorkflow(ref)` (an agent factory), `editActions(ref)` (an Actions
     run, see [Actions crafting table](#actions-crafting-table)), `editQueue(ref)`
-    (a [work queue](#work-queues)),
-    `closeEditor()` and `editing()` (the id whose crafting table is open, or
-    `null`).
+    (a [work queue](#work-queues)), `editPlaybooks(ref)` (a [playbook tile
+    or resident](#npc-playbooks)), `closeEditor()` and `editing()` (the
+    building or resident id whose crafting table is open, or `null`).
   - `newIssue(ref)` opens the [issue permit](#filing-issues) about `ref` (omit
     it for a general issue). `closeIssue()` closes the build menu and the
     permit, and `filingIssue()` reports whether the permit is open.
@@ -1667,7 +1690,8 @@ call `attach(world)` and then `active(true)`.
 
   Its options are `label`, `motion: false`, `active`, `assets`,
   `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
-  `editor: false` (no crafting table), `onWorkflow(agent, spec)`,
+  `editor: false` (hide all crafting tables), `playbooks: false` (no local
+  [playbook board or tables](#npc-playbooks)), `onWorkflow(agent, spec)`,
   `onActions(run, spec)`,
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
@@ -1689,7 +1713,7 @@ call `attach(world)` and then `active(true)`.
   `RepoTown.definePlaylist` validates one.
 - Pure helpers run in Node: `normalize`, `layout`, `route`, `summarize`,
   `defineMap`, `defineGame`, `createWorld`, `parseRef`, `resolveRef`, `linkOf`,
-  `defineWorkflow`, `toMarkdown`, `defineActions`, `toYaml`, `toState`, `defineEconomy`, `sampleRun`,
+  `defineWorkflow`, `toMarkdown`, `defineActions`, `toYaml`, `toState`, `definePlaybook`, `defineEconomy`, `sampleRun`,
   `defineSound`, `composeBar`, `cueEvents`, `lotsOf`, `emptyCity`, `parseRepo` and `fromRest`.
   `createWorld(state, game, { lots })` places buildings on the lots `lotsOf(world.plan)` returned
   (`{ id: { bx, bz, slot } }`) while those lots fit.
@@ -1722,8 +1746,11 @@ Click or tap an item to select it and centre the view, zooming in if needed.
 If the item is already centred, the click opens its editor, conversation or
 details instead. This also works after centring with a picker or the keyboard.
 Pan away and the next click centres it again. The same rule applies to map
-dots and pointer clicks in the building and picker lists. Keyboard activation
-and the non-WebGL fallback list do not require a second click.
+dots and pointer clicks in the building and picker lists. With `npcEditor`
+enabled, eligible residents and playbook tiles open their crafting tables
+on the first click.
+Alt-click or press Alt+Enter in Buildings for details instead. Keyboard
+activation and the non-WebGL fallback list do not require a second click.
 When the click opens a crafting table or the issue permit, the
 item lands in the widest part of the view the panel leaves free. Whenever the view centres on an item (a click, a vital sign's
 picker, `[` / `]`, `Enter` or `focus`), a short glow marks it: a column of light
@@ -1739,7 +1766,8 @@ buttons while they count something. Clicking one opens a picker that lists
 those items, with a filter when there are more than eight. If the list shrinks,
 the filter stays visible while it has text or focus. Switching searches clears
 the filter. Choosing an item
-selects it and centres the view on its tile. In the picker, the arrow keys
+selects it and centres the view on its tile. Choosing an eligible resident
+under **People** also opens that person's crafting table. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
 When the city is 900 CSS pixels wide or less, counting chips show just their
@@ -1881,6 +1909,7 @@ Building filters match `kind` and any supplied `state`, `checks`, `review`
 and `severity` exactly.
 Use a state valid for that kind (`hall` uses the default branch status),
 or a nonempty array of distinct states to match any of them.
+For `playbook`, use `enabled`, `disabled` or `empty` (the **+** table).
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
 and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
 check or review, or omit the field to match any value. Only `dependency`
@@ -2219,7 +2248,8 @@ as the camera rotates. Three built-in layers recolour the dots:
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
 Click open ground to glide the camera there, or drag to pan. Click a dot to
-centre its item or open it if already centred. Hover a dot to see its tooltip;
+centre its item or open it if already centred. Playbook tables and editable
+residents open on the first click, just as in town. Hover a dot to see its tooltip;
 the caption under the map then names it, or names the district under the
 pointer. With nothing hovered, the caption summarizes the layer. The wheel
 zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
@@ -2346,6 +2376,7 @@ Each select compiles to one ghql root field with Hasura-style arguments:
 | --- | --- |
 | `entities` | Every building |
 | `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind |
+| `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone` |
 
 Building rows hold the item's own fields (`id`, `kind`, `label`, `state`,
@@ -2374,15 +2405,15 @@ code.
 
   | `what` | Result |
   |---|---|
-  | `state` | The city summary. |
+  | `state` | The city summary and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
-  | `npc` | One NPC by `ref` (id or person reference), with visited lots and script memory. |
-  | `entities` | Buildings and people, by `kind` and `state`, with their lot. |
-  | `entity` | One entity by id or `#number`: its fields, lot, NPCs there, flows, a feature's floors, an agent's workflow status and a run's status. |
+  | `npc` | One NPC by `ref` (id or person reference), with visited lots, script memory and `playbook` activity when assigned. |
+  | `entities` | Buildings (including local playbook tables) and people, by `kind` and `state`, with their lot. |
+  | `entity` | One entity by id or `#number`: its fields, lot, NPCs there, flows, a feature's floors, an agent's workflow status, a run's status or an open item's `playbook` details. |
   | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
@@ -2550,6 +2581,9 @@ follows common sim-game patterns:
   - `npc:arrived`, with `{ id, lot }`
   - `npc:said`
   - `npc:error`
+  - `playbook:enabled`, `playbook:disabled`, `playbook:claimed`,
+    `playbook:completed`, `playbook:cancelled`, `playbook:checks`,
+    `playbook:merged` and `playbook:blocked` for [NPC playbooks](#npc-playbooks)
 - **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
   the renderer's registry (`src/engine/render/buildings.js`), with a static
   structure and per-frame effects.
@@ -2559,15 +2593,17 @@ Each step does the following, in order:
 1. Remember positions for interpolation.
 2. Dispatch queued events.
 3. Advance workflows.
-4. Resume NPC coroutines.
-5. Move walkers.
-6. Advance the clock and expire speech bubbles.
+4. Advance active playbooks, including their residents' walks.
+5. Resume other NPC coroutines.
+6. Move other walkers.
+7. Advance the clock and expire speech bubbles.
 
 The `world` object exposes:
 
 - `model`, `plan`, `game`, `time`, `frame`, `alpha`, `npcs` and `errors`.
 - `npc(id)`, `resolve(ref)`, `random()`, `step()`, `advance(dt)`,
   `update(data)`, `on`, `emit` and `snapshot()`.
+- `playbooks`, the [local work board](#npc-playbooks) or `null`.
 
 ## Maps
 
@@ -2653,13 +2689,14 @@ is either an id or an object of data options:
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
+| `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
 | `features` | Boolean feature switches (all default to `true`); see below |
 
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `queues`, `deployments`, `releases`, `memories`, `people`,
-`editor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
+`dependencies`, `codeScanning`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 
 ```js
@@ -2730,6 +2767,84 @@ unknown game or script ids. The runtime does not load game files.
 A script that throws stops only its own NPC. The world sets
 `npc.error`, adds the error to `world.errors` and emits `npc:error`, and the
 tooltip shows the error.
+
+### NPC playbooks
+
+Use the [designer guide](playbooks.md) for the JSON contract, a runnable
+scenario, formalization and validation. `RepoTown.playbooks` contains the
+five starters. `RepoTown.definePlaybook(input)` validates a version 1
+declaration and returns a frozen copy with defaults. Neither activates it.
+
+`world.playbooks` is available in synthetic worlds with `people` and `pulls`
+enabled, not live or replicated worlds. Pass `playbooks: false` in the
+third argument of `createWorld` or when creating a local world through
+the viewer to opt out. The standalone game disables playbooks in hosted
+games, rooms, shared cities, stories and playlists.
+
+Set `game.features.npcEditor` to `false` to [lock NPC behavior](playbooks.md#lock-npc-behavior)
+without stopping the simulation. The workday demo and catalog lessons
+default to locked. Existing assignments run and inspectors still show
+activity, but both editors disappear and the board rejects `pin`, `enable`,
+`disable` and `setAssignments`. `game.features.editor` controls workflows
+independently. A host can hide all crafting tables with `editor: false`.
+
+In an editable town with eligible residents, the viewer adds an empty **+**
+table and one table per starter, checkout, imported or pinned playbook.
+Pinned rules take precedence for the same ID. `viewer.model` and
+`viewer.layout` include these `kind: "playbook"` items; `world.model` and
+`world.plan` do not. The tables have no external links, map zoning character
+or saved lot positions. If the town builds over a block, its tables move.
+
+**Create playbook** closes the form and selects the new, unassigned tile.
+On an existing tile, **Blocks** and **Code** share a draft. The timeline
+shows recent activity; the **Assignees** chips allow multiple residents.
+Use **Enable playbook** to start offering work, **Save playbook** to save
+edits or **Cancel** to discard them. The form shares issue controls, not
+issue data: it never files an issue or opens a GitHub link.
+
+`viewer.editPlaybooks(ref)` opens an eligible resident's personal grid or
+the editor on a playbook tile. Pass a resident ID, a tile ID (normally
+`playbook:+` or `playbook:<id>`) or an unambiguous declaration ID. Use
+`viewer.model.entities` to find the actual tile by `playbookId` if a
+repository item already owns that ID. Omitting `ref` opens the selected
+resident or book, otherwise the empty table. It returns `false` for an
+unsupported selection or unavailable editor. `select` and `guide` alone
+do not open a table.
+
+On `world.playbooks`:
+
+- `roster()` lists eligible Mona and Ducky resident IDs. `idle`, `patrol`,
+  `wander` and `greeter` yield when not walking. `reviewer` and `developer`
+  yield between jobs. No developer is spawned.
+- `pin(manifest)` stores a disabled definition without starting work. It
+  cannot replace an enabled book. `entries()` lists pinned definitions,
+  bindings and enabled flags.
+- `preview(manifest, developers)` returns rule counts and proposed choices
+  or rejection reasons without taking work. Use `[]` for counts alone.
+  `enable(manifest, developers)` pins the definition and replaces bindings
+  for that book. Pass one or more resident IDs or `{ id, priority }`
+  overrides. `disable(id)` stops new claims, not work already accepted.
+- `previewAssignments(personId, grid)` returns that resident's projected
+  choice or `null` with no active assignments. `setAssignments(personId, grid)`
+  replaces the resident's complete list atomically. Use an array of
+  `{ manifest, priority? }`; omit `priority` to inherit the rules' values.
+  Use `[]` to clear the list. This cannot change shared rules or another
+  resident's assignments. A book with no remaining assignees stays pinned
+  but disabled.
+- `status(personId)` reports current and interrupted work, CI, sessions,
+  ranked offers, rejections and the last outcome. `inspect(itemId)` reports
+  ownership, waiting reason, alert, head, votes, required approvals, conflicts
+  and observed findings. Use IDs, not GitHub references.
+- `snapshot()` returns the simulation clock in seconds from Monday midnight,
+  duty, build band, payroll, counters, category ledger and up to 100 trace
+  entries. `settings` and `coverage()` expose scenario parameters. `version`
+  tracks board changes independently of `world.version`. `catalogVersion`
+  tracks changes to declarations and bindings, not the running clock.
+- `save()` returns `null` on an untouched board. Before first activation
+  it saves pinned designs as `unassigned`, while `snapshot()` stays `null`.
+  After activation it saves the running board. Resume with the corresponding
+  data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
+  See [Repo picker](#repo-picker) for browser persistence.
 
 ## Server and clients
 
@@ -3169,8 +3284,8 @@ the drafts and adapts the two table profiles.
 city. It offers:
 
 - **Start empty**, the default and focused choice: a synthetic repository
-  (`synthetic/empty`) with only the town hall, Mona and Ducky. File issues and
-  build on lots to grow it.
+  (`synthetic/empty`) with Town Hall, Mona and Ducky, but no work yet.
+  File issues, build on lots and use the local playbook tables to assign work.
 - **Open `<name>`**, when the picker also has `data`: that synthetic repository.
 - **Public GitHub repository**: an `owner/name` (or a URL on the configured host), read
   anonymously and read only from the GitHub REST API, with no token and no
@@ -3183,12 +3298,20 @@ with keys `<repo>#<key>`. IndexedDB is already separate per origin, so the
 deployment is the path of a GitHub Pages project site (`/<repo>/` on
 `<owner>.github.io`, which every project site of that owner shares) and the
 whole origin (`/`) anywhere else. `picker.database` names another database.
-A synthetic city saves its repository state and building lots under `state`
+A synthetic city saves its repository state, building lots and any pinned
+designs or active [playbook board](#npc-playbooks) under `state`
 about every 1.5 seconds while it changes, when the viewer is destroyed and when the
-page is hidden, and reopens where it was left. It does not save the AI
-Credits economy. A public repository saves only its lots, plus its last
+page is hidden. Playbook-only changes also trigger saves. Pinned declarations,
+bindings, jobs, walks, clocks, payroll, observations and pending PR adoption
+decisions resume before work selection. Query sets, personal lists and
+table locations are rebuilt. Drafts, arbitrary NPC coroutines and the full AI Credits economy are
+not saved. A public repository saves only its lots, plus its last
 snapshot from GitHub under `github`, so it reopens at once and asks GitHub
 again only when that snapshot is older than the poll interval. Without IndexedDB, nothing is saved.
+
+Only `repotown-city-save/2` is supported. Older towns start fresh, including
+lot positions; there is no migration. If a current save is invalid, the picker
+shows an error. Forget that town with `×` to start again.
 
 A public repository is followed like [`--city-read`](#for-real-mode): the
 live chip says `public · read only`, and every write is refused. It shows the
@@ -3368,6 +3491,9 @@ fails when a required output is missing or stale.
 | `islands.js`, `render/islands.js` | Repository placement, navigation, sea and cargo routes |
 | `layout.js` | Lots, blocks, roads and routing |
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
+| `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
+| `playbooks/simulation.js`, `playbooks/attention.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, time, supervision, payroll, PR revisions, defects and replay |
+| `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |

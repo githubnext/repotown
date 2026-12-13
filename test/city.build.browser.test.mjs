@@ -725,7 +725,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     const out = { shown: !!s.el.querySelector(".ccity-picker"), focused: document.activeElement?.dataset.pick, viewer: !!s.viewer };
     s.el.querySelector('[data-pick="empty"]').click();
     await until(() => s.viewer);
-    out.empty = { name: s.viewer.model.name, buildings: s.viewer.model.entities.filter(e => e.kind !== "hall").length, repo: s.repo?.kind };
+    out.empty = { name: s.viewer.model.name, buildings: s.viewer.world.model.entities.filter(e => e.kind !== "hall").length, repo: s.repo?.kind };
     s.viewer.newIssue();
     const permit = s.viewer.el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name");
     title.value = "Saved plot"; title.dispatchEvent(new Event("input")); permit.querySelector(".ccity-is-file").click();
