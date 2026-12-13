@@ -3,6 +3,13 @@
 Start with a player action and an observable result. Extend the existing UI
 with JSON rather than copying the built-in HUD or editing the renderer.
 
+For NPC behavior, author a separate [playbook](playbooks.md). Its
+`simulation.queries`, `simulation.metrics` and `simulation.rules` use
+the same `contributes` shape but belong on individual playbook tiles, not
+in `extensions` or `viewer.ui.install`. The empty **+** table offers a
+blank design and five templates. Select a resident to assign playbooks.
+`craft.recipes` offers workflow presets; it does not assign work to residents.
+
 In a source checkout, start the [Clover console](city.md#clover-console)
 and try `/extension Show a clickable count of open issues labelled Inbox`.
 Check **Review JSON** for a saved search and a counter using its ID.
@@ -477,7 +484,7 @@ Give the Issues district a blue grid and fill its vacant lots with trees:
 ```
 
 Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
-`deployment`, `dependency` or `open` (unzoned land). Code scanning alerts
+`deployment`, `dependency`, `playbook` or `open` (unzoned land). Code scanning alerts
 (`scan`) build in the `issue` district. Set at least one field:
 
 - `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
@@ -574,6 +581,10 @@ in that group. Use only `inspectorField` names such as `{itemLabel}`,
 name keeps the original description after the custom text. Omit `row` to
 show the original description alone.
 
+In editable local towns, `playbook` includes individual books (`enabled`
+or `disabled`) and the new-design table (`empty`). These are viewer items,
+not GitHub objects or issue targets.
+
 Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
 `copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
 (cloud task). The host selects eligible actions and runs them.
@@ -618,8 +629,9 @@ Issue `dialog.fields` may also set a plain-text `label`, `placeholder` and
 `guidance` linked to the input as its accessible description.
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
-`issue` targets the permit and editor. `pull` controls are reserved for a
-future editor; use `dialog.views` for the existing pull request inspector.
+`issue` targets the issue permit and editor, not the [playbook form](playbooks.md#choose-what-to-edit)
+that shares their controls. `pull` controls are reserved for a future
+editor; use `dialog.views` for the existing pull request inspector.
 
 ## Item clicks
 
@@ -635,8 +647,9 @@ The bundled HUD contributes these defaults for all item kinds:
 }
 ```
 
-`centerThenOpen` opens the item's editor or details only when the camera
-already centres on it. Use `centerOnly` for navigation without opening.
+`centerThenOpen` opens an item's editor or details when the camera already
+centres on it. Local playbook tiles and eligible residents open their
+crafting tables on the first click. Use `centerOnly` for navigation without opening.
 `openLink` uses the item's existing link in a new tab (Ctrl-click or ⌘-click);
 `inspect` shows details instead. Alt-click always inspects. Each gesture can
 appear once per extension. The last installed contribution for that gesture

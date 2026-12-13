@@ -2,12 +2,15 @@ import { textBox } from "../dictation/control.js";
 import { SIGNS } from "../catalog.js";
 import hud from "./hud.json" with { type: "json" };
 
+export function stateBadge(h, octicon, label, icon, tone) {
+  return h("span", { class: "ccity-work-state", "data-tone": tone }, octicon(icon, "currentColor"), label);
+}
+
 export function workState(h, octicon, item) {
   const state = item.closeReason === "not planned" ? "not-planned" : item.state;
   const [icon, tone] = SIGNS[`${item.kind}:${state}`];
   const label = item.state[0].toUpperCase() + item.state.slice(1);
-  return h("span", { class: "ccity-work-state", "data-tone": tone },
-    octicon(icon, "currentColor"), item.closeReason ? `${label} as ${item.closeReason}` : label);
+  return stateBadge(h, octicon, item.closeReason ? `${label} as ${item.closeReason}` : label, icon, tone);
 }
 
 // Only render lists and inline code. Repository HTML and links stay literal text.
@@ -67,13 +70,34 @@ export function workDetails(h, octicon, authorFace, load) {
   return { meta, card, render };
 }
 
+export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, onSubmit) {
+  const about = h("p", { class: "ccity-is-about" });
+  const close = h("button", { type: "button", "data-control": `${prefix}.dismiss`, class: "ccity-wf-x",
+    title: "Cancel (Escape)", "aria-label": "Cancel (Escape)" }, octicon("x", "currentColor"));
+  const header = tableHeader(id, close, about);
+  const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
+  const cancel = h("button", { type: "button", "data-control": `${prefix}.cancel` }, "Cancel");
+  const submit = h("button", { type: "submit", "data-control": `${prefix}.submit`, class: "ccity-is-file" });
+  const footer = h("div", { class: "ccity-is-actions" }, cancel, submit);
+  const form = h("form", { class: "ccity-is-form", noValidate: true }, status, footer);
+  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
+  close.addEventListener("click", onCancel);
+  cancel.addEventListener("click", onCancel);
+  form.addEventListener("submit", e => { e.preventDefault(); if (!submit.disabled) onSubmit(); });
+  return { el, header, about, close, form, status, footer, cancel, submit };
+}
+
+export function dialogField(h, input, caption = "") {
+  return [h("label", { for: input.id }, caption), textBox(input)];
+}
+
 export function dialogFields(h, n, maxTitle, maxBody) {
   const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(maxTitle), required: "", autocomplete: "off" });
   const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(maxBody) });
   const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(maxBody) });
   const captions = new Map();
   function field(control, input) {
-    const label = h("label", { for: input.id });
+    const [label, box] = dialogField(h, input);
     const help = h("small", { id: `${input.id}-help` });
     const defaults = hud.contributes.find(c => c.dialog?.target === "issue" && c.dialog.control === control).dialog;
     captions.set(control, entry => {
@@ -84,7 +108,7 @@ export function dialogFields(h, n, maxTitle, maxBody) {
       if (entry.guidance) input.setAttribute("aria-describedby", help.id);
       else input.removeAttribute("aria-describedby");
     });
-    return [label, textBox(input), help];
+    return [label, box, help];
   }
   const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
   const feedback = h("span", { role: "status" });
@@ -103,14 +127,14 @@ export function dialogChip(h, text, pressed, color, onClick) {
   button.addEventListener("click", () => {
     const group = button.parentElement;
     onClick();
-    [...group.children].find(child => child.textContent === text)?.focus({ preventScroll: true });
+    const selected = [...group.children].find(child => child.textContent === text);
+    (selected ?? group.firstElementChild)?.focus({ preventScroll: true });
   });
   return button;
 }
 
 // Contributions position host-owned nodes, never commands or draft values.
-export function dialogLayout(h, form, fields, status, actions, captions) {
-  const footer = h("div", { class: "ccity-is-actions" });
+export function dialogLayout({ form, status, footer }, fields, actions, captions) {
   let layout = [];
   function arrange(next) {
     if (layout.length === next.length && layout.every((c, i) => c === next[i])) return;

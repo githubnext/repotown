@@ -31,6 +31,8 @@ import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
+import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
+import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
@@ -73,6 +75,7 @@ function view(container, input, options = {}) {
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
+    playbooks: !room && !options.playlist && options.playbooks !== false, playbookState: options.playbookState,
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const features = world.plan.features || {};
@@ -81,7 +84,7 @@ function view(container, input, options = {}) {
   for (const key of ["issues", "editor", "sessions", "minimap", "links", "sound", "motion", "players"]) {
     if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
   }
-  let model = world.model, plan = world.plan, islands = null;
+  let source = world.model, model = source, plan = world.plan, islands = null;
   const sound = options.sound === false ? null : createSound(defineSound(options.sound ?? true), {
     audio: options.audio, timer: win,
     // Cues about a building pan towards where it stands on screen.
@@ -147,16 +150,35 @@ function view(container, input, options = {}) {
     onEditWithAgent: liveTasks || simulateTasks ? editWithAgent : null,
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
-    // Leave only the crafting table and city visible.
-    onOpen: e => { navigate("editor", e.id); sound?.ui("editor"); host.classList.add("ccity-crafting"); options.onEditor?.(true); },
+    onOpen: e => {
+      navigate("editor", e.id); sound?.ui("editor");
+      host.classList.toggle("ccity-crafting", e.kind !== "playbook");
+      options.onEditor?.(true);
+    },
     onDispatch: ok => sound?.ui("dispatch", { ok }),
-    onClose: () => { navigate("closeEditor", null); host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
+    onClose: () => {
+      navigate("closeEditor", null); host.classList.remove("ccity-crafting"); options.onEditor?.(false);
+      if (doc.activeElement === doc.body || doc.activeElement?.closest(".ccity-wf[hidden]")) canvas.focus({ preventScroll: true });
+      schedule();
+    },
   };
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
   const actionsTable = editing && features.runs !== false && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
   const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
-  const tables = [agentTable, actionsTable, queueTable].filter(Boolean);
+  const catalog = editing && world.playbooks && !room && !options.playlist && options.playbooks !== false ?
+    createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
+  if (catalog) ({ model, plan } = catalog.project(null));
+  const bookEnv = { ...tableEnv, catalog, face: avatar => face(avatar), entity: id => model.byId.get(id),
+    selectTile(id) {
+      select(id, true);
+      if (list.contains(doc.activeElement)) [...list.querySelectorAll("button")].find(b => b.dataset.id === id)?.focus({ preventScroll: true });
+    },
+  };
+  const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
+  const residentTable = catalog ? createResidentTable(bookEnv) : null;
+  const grids = [agentTable, actionsTable, queueTable, residentTable].filter(Boolean);
+  const tables = playbookTable ? [...grids, playbookTable] : grids;
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
   function loadDraft(id, t) {
@@ -173,12 +195,11 @@ function view(container, input, options = {}) {
   }
   // One facade over the crafting tables: at most one is open, and open() picks the table for the entity's kind.
   const editor = tables.length ? {
-    els: tables.map(t => t.el),
     get el() { return (tables.find(t => t.id) || tables[0]).el; },
     get id() { return tables.find(t => t.id)?.id ?? null; },
     open(id) {
       id = String(id);
-      const entity = world.model.byId.get(id);
+      const entity = model.byId.get(id);
       if (entity?.lab) return false;
       const t = tables.find(x => x.kind === entity?.kind);
       if (!t) return false;
@@ -292,7 +313,7 @@ function view(container, input, options = {}) {
   const foot = h("div", { class: "ccity-foot" });
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
-    foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
+    foot, tooltip, list, grids.map(t => t.el), permit?.el, playbookTable?.el, live ? realBox : null);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -461,7 +482,7 @@ function view(container, input, options = {}) {
   // The tone (a theme colour's name) a building's state is drawn in.
   const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan") return SIGNS[signOf(e)][1];
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook") return SIGNS[signOf(e)][1];
     if (s === "closed") return "fail";
     if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
     if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
@@ -515,7 +536,8 @@ function view(container, input, options = {}) {
         const [icon, tone] = SIGNS[slot];
         ctx.fillStyle = hex(mix(theme[tone], [0, 0, 0], theme.light ? 0 : 0.2)); ctx.fill();
         ctx.lineWidth = 7; ctx.strokeStyle = hex(theme.bg); ctx.stroke();
-        const s = r * 1.12 / 24; ctx.translate(cx - r * 0.56, cy - r * 0.56); ctx.scale(s, s); ctx.fillStyle = "#ffffff";
+        const size = r * (slot === "playbook:empty" ? 1.75 : 1.12);
+        ctx.translate(cx - size / 2, cy - size / 2); ctx.scale(size / 24, size / 24); ctx.fillStyle = "#ffffff";
         for (const d of OCTICONS[icon]) ctx.fill(new root.Path2D(d));
         ctx.restore();
       } else if (AVATARS.includes(slot)) {
@@ -661,6 +683,8 @@ function view(container, input, options = {}) {
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
       return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
     });
+    const table = [...plan.blocks.values()].find(b => b.kind === "playbook");
+    if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
   }
   let townLayer = null;
   const signals = [];
@@ -808,14 +832,24 @@ function view(container, input, options = {}) {
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
     if (islands?.overview) return;
-    const t = still ? 1 : world.alpha;
-    for (const n of visibleNpcs()) {
+    const t = still ? 1 : world.alpha, walkers = visibleNpcs();
+    // Residents can wait at the same door. Spread their sprites, never their simulated positions.
+    const doors = new Map();
+    if (catalog?.tiles.size) for (const n of walkers) if (n.lot && !n.seated && model.byId.has(n.id)) {
+      if (!doors.has(n.lot)) doors.set(n.lot, []);
+      doors.get(n.lot).push(n);
+    }
+    for (const n of walkers) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
+      const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
+      const offset = index >= 0 && group.length > 1 ?
+        (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
       const spot = n === greeting?.npc ? greeting.spot : null;
-      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox), z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz);
+      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
+      const z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
@@ -868,6 +902,7 @@ function view(container, input, options = {}) {
     }
     staticDirty = false;
   }
+  let previewFrame = -1, boardAt = 0;
   function render() {
     frame = 0;
     if (destroyed) return;
@@ -881,7 +916,15 @@ function view(container, input, options = {}) {
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
-    if (world.version !== seenVersion) sync();
+    if (world.version !== seenVersion || catalog?.dirty) sync();
+    // A draft's projected shift changes with world time even before the board is activated.
+    if (playbookTable && (playbookTable.id || residentTable.id || details.open) && previewFrame !== world.frame && (manual || now >= boardAt)) {
+      previewFrame = world.frame;
+      boardAt = now + 0.25;
+      playbookTable.refresh();
+      residentTable.refreshPreview();
+      if (details.open) refreshWork?.();
+    }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
     if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
@@ -999,7 +1042,8 @@ function view(container, input, options = {}) {
     if (camera.k >= 20) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
       ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = hex(T.muted);
-      ctx.fillText(plan.map.districts[d.kind].toUpperCase().split("").join("\u2009"), p.x, p.y); ctx.restore();
+      const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
+      ctx.fillText(name.toUpperCase().split("").join("\u2009"), p.x, p.y); ctx.restore();
     }
     const tag = (text, x, y, color, strong, icon) => {
       ctx.font = `${strong ? 700 : 600} ${strong ? 13 : 11}px ${strong ? T.sans : T.mono}`;
@@ -1140,12 +1184,20 @@ function view(container, input, options = {}) {
     for (const { e, p, r, alpha } of boatMarkers) {
       if (alpha && model.byId.has(e.id) && Math.hypot(p.x - x, p.y - y) <= r) return e.id;
     }
+    let person = null, closest = Math.max(11, camera.k * 0.28);
     for (const [id, at] of npcAt) {
       if (!model.byId.has(id)) continue;
       const p = project(b, at.x, 0.3, at.z);
-      if (Math.hypot(p.x - x, p.y - y) < Math.max(11, camera.k * 0.28)) return id;
+      const distance = Math.hypot(p.x - x, p.y - y);
+      if (distance < closest) { closest = distance; person = id; }
     }
-    let best = null, depth = Infinity;
+    if (person) return person;
+    let best = null, depth = Infinity, marker = null, nearest = Math.max(10, camera.k * 0.23);
+    // At low zoom a floating sign can overlap the next tabletop, even across the plaza.
+    function considerMarker(lot, height) {
+      const p = project(b, lot.x, height, lot.z), distance = Math.hypot(p.x - x, p.y - y);
+      if (distance < nearest) { nearest = distance; marker = lot.id; }
+    }
     function consider(lot, spans, rx, rz) {
       // A feature's floors share its lot: each is picked by its own storey.
       const hit = spans.find(span => hitSpan(b, x, y, lot, span, rx, rz));
@@ -1156,10 +1208,10 @@ function view(container, input, options = {}) {
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
       const lot = lotOf(e.id);
+      if (e.kind === "hall" || e.kind === "playbook") considerMarker(lot, signHeight(e, lot));
+      if (e.kind === "playbook") considerMarker(lot, heightOf(e));
       if (e.kind === "hall") {
         const { width, depth, eaves, height, tower } = lot.hall;
-        const sign = project(b, lot.x, signHeight(e, lot), lot.z);
-        if (Math.hypot(sign.x - x, sign.y - y) <= Math.max(10, camera.k * 0.23)) return e.id;
         consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
         consider(lot, [[eaves, height]], tower, tower);
         continue;
@@ -1171,7 +1223,7 @@ function view(container, input, options = {}) {
         consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
       } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
     }
-    return best;
+    return marker ?? best;
   }
 
   // ----- HUD -----
@@ -1209,7 +1261,7 @@ function view(container, input, options = {}) {
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = Object.create(null);
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
-  let simulatedStar = null, starring = false, refreshDetails = null;
+  let simulatedStar = null, starring = false, refreshDetails = null, refreshWork = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
   function refreshStars() {
     starButton.hidden = model.stars == null;
@@ -1437,6 +1489,7 @@ function view(container, input, options = {}) {
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
     if (e.kind === "memory") return e.branch;
+    if (e.kind === "playbook" && e.playbookId) return e.playbookId;
     if (e.ref) return e.ref;
     // A workflow may have its latest run's URL but no run number in the feed.
     const parsed = e.url && parseRef(e.url);
@@ -1455,7 +1508,7 @@ function view(container, input, options = {}) {
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
-      const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" ? "Edit issue: " : "";
+      const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
       heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
@@ -1612,6 +1665,13 @@ function view(container, input, options = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
+    const activity = playbookTable && ["person", "issue", "pull"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
+    refreshWork = !activity ? null : () => {
+      const item = world.model.byId.get(e.id);
+      const rows = item ? playbookDetails(world, item) : [];
+      activity.hidden = !rows.length;
+      activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
+    };
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
@@ -1631,6 +1691,7 @@ function view(container, input, options = {}) {
       if (back) back.hidden = !source();
       if (work) renderRelated(item);
       hud.inspect(itemFacts(item));
+      refreshWork?.();
       inspectorActions.replaceChildren(...actionButtons("inspector", item));
       if (focused?.dataset.action) {
         const next = [...inspectorActions.children].find(b => b.dataset.action === focused.dataset.action && !b.disabled);
@@ -1643,12 +1704,19 @@ function view(container, input, options = {}) {
       ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, summary.card] : [bar, title.heading]),
       detailFields, ...(work ? [related] : []), sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
+    if (activity) details.append(activity);
     if (e.kind === "hall") details.append(starButton);
     if (extension) {
       const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
       details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
+    }
+    if (canEditPlaybooks(e)) {
+      const open = h("button", { type: "button", "data-control": "playbooks" }, octicon("book", "currentColor"),
+        e.kind === "person" ? "Edit playbooks" : e.playbookId ? "Edit playbook" : "New playbook");
+      open.addEventListener("click", () => editPlaybooks(e.id));
+      details.append(open);
     }
     if (islands) details.append(...islands.links(e, () => details.close()));
     details.append(inspectorActions, actions);
@@ -1665,11 +1733,25 @@ function view(container, input, options = {}) {
     (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
   }
+  function canEditPlaybooks(e) {
+    return !!playbookTable && (e?.kind === "playbook" || e?.kind === "person" && residentTable.canEdit(e.id));
+  }
+  function editPlaybooks(ref) {
+    if (!catalog) return false;
+    if (catalog.dirty) sync();
+    if (ref === undefined) ref = canEditPlaybooks(model.byId.get(selected)) ? selected : null;
+    const e = resolveRef(model, ref) ?? catalog.tiles.get(ref);
+    if (!canEditPlaybooks(e)) return false;
+    if (details.open) { details.close(); canvas.focus({ preventScroll: true }); }
+    hideTooltip(); closeBuild(false); closePick(false); permit?.close(false);
+    return editor.open(e.id);
+  }
   on(details, "close", () => {
     if (details.open) return;
     navigate("closeInspector", inspected);
     inspected = null;
     refreshDetails = null;
+    refreshWork = null;
     inspectedPull = null;
     hud.inspect(null);
     hud.command("session.create", null);
@@ -1681,6 +1763,7 @@ function view(container, input, options = {}) {
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     tooltipItem = id;
     const fields = tooltipFields(itemFacts(e), tooltipWidgets);
+    if (e.playbookId) fields.push(["Playbook ID", e.playbookId]);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -1717,7 +1800,7 @@ function view(container, input, options = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt) return null;
+    if (!links || !e || e.sessionPrompt || e.kind === "playbook") return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -1736,7 +1819,7 @@ function view(container, input, options = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links) return null;
+    if (!links || e?.kind === "playbook") return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -1785,7 +1868,7 @@ function view(container, input, options = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if (centered && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -2004,7 +2087,7 @@ function view(container, input, options = {}) {
     schedule(); return true;
   }
   function renderBuildItems(kinds) {
-    const about = selected && model.byId.get(selected);
+    const about = selected && world.model.byId.get(selected);
     const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
       const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
       const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
@@ -2024,7 +2107,7 @@ function view(container, input, options = {}) {
   function build(kind) {
     const lot = menuLot;
     if (!lot) return false;
-    const about = selected && model.byId.get(selected);
+    const about = selected && world.model.byId.get(selected);
     closeBuild(kind === "task");
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
@@ -2067,6 +2150,11 @@ function view(container, input, options = {}) {
       if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
+        if (canEditPlaybooks(e) && hud.interactions.itemClick === "centerThenOpen") {
+          choosePick(e.id);
+          editPlaybooks(e.id);
+          return;
+        }
         if (!event.detail || !gl) { choosePick(e.id); return; }
         closePick(false);
         canvas.focus({ preventScroll: true });
@@ -2175,6 +2263,7 @@ function view(container, input, options = {}) {
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
+    if (canEditPlaybooks(e)) return editPlaybooks(e.id);
     if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
@@ -2196,7 +2285,7 @@ function view(container, input, options = {}) {
   function fileAbout(id) {
     if (!permit) return false;
     closeBuild(false); closePick(false);
-    const target = id == null ? null : resolveRef(model, id) || model.people.find(p => p.id === id) || null;
+    const target = id == null ? null : resolveRef(world.model, id);
     if (target && target.kind !== "person") select(target.id);
     editor?.close();
     return permit.open(target);
@@ -2320,7 +2409,7 @@ function view(container, input, options = {}) {
       if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if ((e.key === "Home" || e.key === "End") && e.target !== pickFilter) { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
-      else if (e.key === "Enter" && e.target === pickFilter) { e.preventDefault(); const first = pickItems.querySelector("button"); if (first) choosePick(first.dataset.id); }
+      else if (e.key === "Enter" && e.target === pickFilter) { e.preventDefault(); pickItems.querySelector("button")?.click(); }
       else if (e.key === "Tab") { e.preventDefault(); all[((i + (e.shiftKey ? -1 : 1)) % all.length + all.length) % all.length].focus(); }
       return;
     }
@@ -2528,10 +2617,12 @@ function view(container, input, options = {}) {
   const planetariums = createPlanetariums(world, hud.ui, sync, options.savedPlanetariums, options.extensionFiles);
   // Redraws after the world's model changed: on update(), or when a client replica merges server state.
   function sync() {
-    if (destroyed || (world.model === model && seenVersion === world.version)) return api;
+    if (destroyed || (world.model === source && seenVersion === world.version && !catalog?.dirty)) return api;
     seenVersion = world.version;
     const before = model.byId;
-    model = world.model; plan = world.plan;
+    source = world.model;
+    if (catalog) ({ model, plan } = catalog.project(plan));
+    else { model = source; plan = world.plan; }
     planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
@@ -2619,6 +2710,7 @@ function view(container, input, options = {}) {
     /** Opens the GitHub Actions crafting table for an Actions run; returns false for other buildings or without the table. */
     editActions: id => { const e = resolveRef(model, id); return !!(e?.kind === "run" && actionsTable && editor.open(e.id)); },
     editQueue: id => { const e = resolveRef(model, id); return !!(e?.kind === "queue" && queueTable && editor.open(e.id)); },
+    editPlaybooks,
     closeEditor: () => editor?.close(),
     /**
      * Opens the issue permit about ref (a building or person id or GitHub reference; omit for a general issue). Returns
@@ -2681,7 +2773,7 @@ function view(container, input, options = {}) {
     glowing: () => beaconState()?.id ?? null,
     /** Whether the issue permit is open. */
     filingIssue: () => !!permit?.isOpen,
-    /** The id of the agent, Actions run or work queue whose crafting table is open, or null. */
+    /** The id of the building or resident whose crafting table is open, or null. */
     editing: () => editor?.id ?? null,
     /** The for-real client (options.live) or null. */
     get live() { return live; },
@@ -2696,7 +2788,8 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const p = project(basis(), at.x, e.kind === "person" ? 0.3 : heightOf(e, at) / 2, at.z);
+      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" ? heightOf(e) : heightOf(e, at) / 2;
+      const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },
     /** The health bars drawn in the last frame: `{ id, health, x, y, width }` in unscaled canvas pixels. */
@@ -2729,7 +2822,7 @@ function view(container, input, options = {}) {
   if (options.screen) fullscreen(true);
   function interaction(offset, limit) {
     const focus = doc.activeElement;
-    const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.control ?? el.dataset.id ??
+    const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.template ?? el.dataset.control ?? el.dataset.id ?? el.dataset.key ??
       el.dataset.layer ?? el.dataset.pick ?? null;
     const describeControl = el => {
       const row = el.querySelector(".ccity-pick-label");
@@ -2740,7 +2833,7 @@ function view(container, input, options = {}) {
     const focused = host.contains(focus) ? {
       role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
     } : null;
-    const panel = details.open ? details : permit?.isOpen ? permit.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const panel = details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
     const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
@@ -2752,6 +2845,7 @@ function view(container, input, options = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
+    viewer: catalog ? api : null,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),

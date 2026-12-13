@@ -6,7 +6,7 @@
 // exported markdown. Blocks follow the Minecraft hand: click picks a block up onto the cursor, click a slot to place or
 // swap it, click the inventory to put it back; shift-click quick-moves; drag and drop works too.
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
-// their own table (see actions-table.js) with the same hand, drag and drop, search and keyboard.
+// their own table (see actions-table.js) and residents craft playbooks with the same hand, drag and drop and keyboard.
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
 import { toMarkdown, validModel } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
@@ -190,13 +190,13 @@ const AGENT = {
 
 /**
  * env: { h, octicon(name, color), tone(name) => css colour, world, branch() => name, onChange(entity), onOpen(entity), onDispatch(ok),
- *   onClose(), onEditWithAgent(entity), readOnly, tableHeader }. profile: the table's stations and blocks (AGENT, the default, or ACTIONS from
- *   actions-table.js). A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
+ *   onClose(), onEditWithAgent(entity), readOnly, tableHeader }. profile: the table's stations and blocks.
+ *   A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
  *   locked settings and an inert result slot. A profile that edits a real file (see live-table.js) also has
  *   exporter.kept(entity), the parts of the file kept as
  *   written, and save: { label, title, dirty(entity), run(entity) => promise of a status line } for the Propose button.
  * Returns { el, kind, open(id), close(), cancel() => whether a held block was dropped, refresh(), get id() }.
- * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS} [profile]
+ * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").residentProfile>} [profile]
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
@@ -275,7 +275,7 @@ function createEditor(env, profile = AGENT) {
   const search = h("input", { type: "search", class: "ccity-wf-search", "data-key": "search", "aria-label": "Search every block" });
   const found = h("div", { class: "ccity-wf-row", role: "group", "aria-label": "Search results: click to add or remove, drag into a grid" });
   const markdown = h("pre", { class: "ccity-wf-md" });
-  const copy = h("button", { type: "button", "data-act": "copy", title: profile.exporter.title, "aria-label": profile.exporter.title }, octicon("copy", "currentColor"), profile.exporter.copy);
+  const copy = profile.exporter && h("button", { type: "button", "data-act": "copy", title: profile.exporter.title, "aria-label": profile.exporter.title }, octicon("copy", "currentColor"), profile.exporter.copy);
   const kept = h("p", { class: "ccity-wf-hint ccity-wf-kept", hidden: true });
   const saveButton = profile.save ? h("button", { type: "button", class: "ccity-wf-save", "data-act": "save", "data-key": "save", title: profile.save.title }, octicon("git-pull-request", "currentColor"), profile.save.label) : null;
   let saving = false;
@@ -290,7 +290,7 @@ function createEditor(env, profile = AGENT) {
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
   const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
     ...(readOnly ? { "data-readonly": "true" } : {}), hidden: true },
-    header.el, tabs, ...Object.values(panels), h("div", { class: "ccity-wf-foot" }, status, ...(saveButton ? [saveButton] : [])), tip, cursor);
+    header.el, tabs, ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), tip, cursor);
 
   const entity = () => (id && world.model.byId.get(id)?.kind === profile.kind ? world.model.byId.get(id) : null);
   const station = sid => SHOWN.find(st => st.id === sid);
@@ -305,7 +305,7 @@ function createEditor(env, profile = AGENT) {
   function layout(st, spec) {
     const list = st.read(spec, jobOf(spec));
     if (st.slots) return st.slots.map(prefix => list.find(k => blockOf(k).prefix === prefix) || null);
-    const size = Math.max(st.size, Math.ceil(list.length / st.cols) * st.cols);
+    const size = Math.max(st.size, Math.ceil((list.length + (st.grow ? 1 : 0)) / st.cols) * st.cols);
     const pos = (layouts.get(slotKey(st)) || []).slice(0, size).map(k => (list.includes(k) ? k : null));
     while (pos.length < size) pos.push(null);
     for (const k of list) if (!pos.includes(k)) pos[pos.indexOf(null)] = k;
@@ -488,9 +488,10 @@ function createEditor(env, profile = AGENT) {
     if (!readOnly) invs[st.id].replaceChildren(...st.groups.flatMap(prefix => {
       const [section, about, blocks, oct] = GROUPS[prefix];
       const choices = Object.keys(blocks).map(b => `${prefix}:${b}`).filter(key => offered(st, key, spec));
-      const row = (items, routers = false) => h("div", { class: routers ? "ccity-wf-row ccity-wf-router-row" : "ccity-wf-row" }, ...items.map(key =>
+      const row = (items, routers = false) => h("div", { class: `ccity-wf-row${routers ? " ccity-wf-router-row" : st.labels ? " ccity-wf-named" : ""}` }, ...items.map(key =>
         slotButton(key, { "data-inv": key, "data-block": key, "data-key": `inv:${key}`, "aria-pressed": String(crafted.includes(key)), "aria-label": label(key) },
-          routers ? MODEL_ROUTERS[blockOf(key).id] : "")));
+          routers ? MODEL_ROUTERS[blockOf(key).id] : st.labels ? blockOf(key).block[0] : "")));
+      if (st.labels) return [row(choices)];
       if (prefix === "model") {
         const routers = [], pinned = [];
         for (const key of choices) (Object.hasOwn(MODEL_ROUTERS, blockOf(key).id) ? routers : pinned).push(key);
@@ -528,7 +529,8 @@ function createEditor(env, profile = AGENT) {
       renderGrid(st, spec);
       lines[st.id].replaceChildren(...profile.sentence(st, spec, e, keyed, job));
       const result = results[st.id], r = profile.result(e, s, lines[st.id].textContent);
-      result.replaceChildren(item(r.oct, r.tint), ...(r.count ? [h("span", { class: "ccity-wf-count" }, String(r.count))] : []));
+      result.replaceChildren(r.content ?? item(r.oct, r.tint), ...(r.count ? [h("span", { class: "ccity-wf-count" }, String(r.count))] : []));
+      result.disabled = !!r.disabled;
       result.classList.toggle("ccity-wf-running", !!r.running);
       result.title = readOnly ? "Read only" : r.title;
       result.setAttribute("aria-label", readOnly ? `${profile.kind === "run" ? "Actions workflow" : e.farm ? "Farm" : "Agent factory"}, read only: ${lines[st.id].textContent}` : r.aria);
@@ -674,6 +676,10 @@ function createEditor(env, profile = AGENT) {
     kind: profile.kind,
     readOnly,
     get id() { return el.hidden ? null : id; },
+    setBlocks(prefix, blocks) {
+      GROUPS[prefix][2] = Object.assign(Object.create(null), blocks);
+      api.refresh();
+    },
     setRecipes(all) {
       if (!station("recipes")) return;
       recipes = all.filter(recipe => recipe.kind === profile.kind);

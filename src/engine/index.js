@@ -17,6 +17,7 @@ import { layout, route } from "./layout.js";
 import { defineMap, mapInput } from "./map.js";
 import { parseRef, resolveRef, linkOf } from "./refs.js";
 import { createWorld, defineGame, lotsOf } from "./world.js";
+import { definePlaybook, STARTERS } from "./playbooks/manifest.js";
 import { GAMES, SCRIPTS } from "./games.js";
 import { view } from "./view.js";
 import { defineSound, composeBar, cueEvents, createSound, SCALES, VOICES } from "./sound.js";
@@ -39,6 +40,7 @@ const api = {
   commit: /** @type {string | null} */ (null),
   release: /** @type {Readonly<{repo: string, tag: string}> | null} */ (null),
   normalize, layout, route, summarize, view, mount, hostPlayers,
+  definePlaybook, playbooks: STARTERS,
   defineMap, mapInput, defineGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
   triggers: Object.keys(TRIGGERS), tools: Object.keys(TOOLS), outputs: Object.keys(OUTPUTS),
   defineActions, toYaml, actions: Object.freeze({ triggers: Object.keys(ACTION_TRIGGERS), jobs: Object.keys(ACTION_JOBS), steps: Object.keys(ACTION_STEPS),

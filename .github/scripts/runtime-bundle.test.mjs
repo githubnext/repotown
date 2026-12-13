@@ -25,6 +25,7 @@ const designReferences = [
   "references/copilot-sdk-commands.md",
   "references/design.md",
   "references/hosted-auth-spec.md",
+  "references/playbooks.md",
   "references/reflection.md",
   "references/room.md",
   "references/runtime.md",

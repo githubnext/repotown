@@ -38,7 +38,12 @@ checkout. The downloader independently resolves the latest runtime release.
 
 Use the [design guide](skills/repotown/references/design.md#design-a-scenario)
 and [engine manual](skills/repotown/references/city.md) for maps, repository
-data, and NPCs. For new mechanics, rendering, or NPC behavior, follow the
+data, and NPCs. For resident behavior, start with the
+[playbook designer guide](skills/repotown/references/playbooks.md). Edit
+shared rules on their tiles and personal assignments on the resident's
+crafting table. Run
+`node scripts/playbook-study.mjs` to compare incentives and constraints on
+the same synthetic workloads. For new mechanics, rendering or scripts, follow the
 [engine development workflow](skills/repotown/references/design.md#modify-the-engine).
 
 ## Build and test
@@ -172,8 +177,11 @@ Keep the [City server specification](skills/repotown/references/city-server-spec
 reconnection and convergence, [CityRoom](spec/CityRoom.tla) checks
 participant and transaction authority, and [CityClover](spec/CityClover.tla)
 checks private GitHub and Copilot access, key rotation and anonymous phone
-lookups. These are bounded models, not proof
-of the implementation. Reproduce counterexamples in the Node tests.
+lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
+episode claims and developer ownership; [CityReview](spec/CityReview.tla)
+checks review reservations, head changes and off-duty supervision.
+These are bounded models, not proof of the implementation. Reproduce
+counterexamples in the Node tests.
 
 City CI runs TLC on pull requests, pushes to `main` and release checks.
 To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
@@ -183,7 +191,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityReview; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

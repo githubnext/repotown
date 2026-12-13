@@ -87,6 +87,7 @@
           "nav.memory.heading": "Mémoire du dépôt",
           "nav.queue.heading": "Files d’attente",
           "nav.dependency.heading": "Dépendances",
+          "nav.playbook.heading": "Guides de travail",
           "nav.person.heading": "Personnes",
           "agents.heading": "Workflows agentiques",
           "agents.headingWithLab": "Agents",

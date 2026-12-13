@@ -16,6 +16,7 @@ import { parseRemote, repoFromEnv } from "../server/repo.mjs";
 import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
 import { modelInventory, MODELS_PATH } from "../server/models.mjs";
+import { discoverPlaybooks, PLAYBOOKS_PATH } from "../server/playbooks.mjs";
 import { directLoopback, localAccessError } from "../server/local-access.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
@@ -185,6 +186,9 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   // Resolve the checkout offline: no gh query before a private client connects.
   const git = (...args) => { try { return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   const here = cityOptions || copilotSdk ? parseRemote(git("remote", "get-url", "origin")) : "";
+  const library = !hostedOptions && !roomOptions && !sharedOptions && !cityOptions ?
+    await discoverPlaybooks(git("rev-parse", "--show-toplevel")) : null;
+  const libraryKey = library && (library.manifests.length || library.diagnostics.length) ? randomUUID() : null;
   const repo = cityOptions?.repo ?? (repoFromEnv(env) || here);
   if (cityOptions && !repo) throw new Error("Cannot resolve the repository; set --city-repo owner/name or run inside a GitHub checkout");
   if (copilotSdk && cityHost && cityHost !== "https://github.com") throw new Error("--copilot-sdk requires GitHub.com");
@@ -263,6 +267,12 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
+      if (libraryKey && req.url === PLAYBOOKS_PATH) {
+        if (req.method !== "GET") throw failure(405, "Only GET is supported");
+        const denied = localAccessError(req, libraryKey);
+        res.writeHead(denied?.status ?? 200, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify(denied ? { error: denied.error } : library));
+      }
       if (models && req.url === MODELS_PATH) {
         if (req.method !== "GET") throw failure(405, "Only GET is supported");
         const denied = localAccessError(req, modelsKey);
@@ -278,6 +288,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         }
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +
+        (hosted ? '<meta name="repotown-hosted" content="true">' : "") +
         (clover ? clover.meta(req) : "") +
         (models && directLoopback(req) ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
         (live ? '<script type="module" src="engine/room.js"></script>' : "") +
@@ -312,6 +324,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   function localLink(...parts) {
     if (clover) parts.push(`clover=${clover.token}`);
     if (modelsKey) parts.push(`models=${modelsKey}`);
+    if (libraryKey) parts.push(`playbooks=${libraryKey}`);
     return `${url}#${parts.join("&")}`;
   }
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
@@ -391,7 +404,7 @@ if (isMain(import.meta.url)) {
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
       if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
       if (cloverUrl) console.log(`clover: ${cloverUrl}`);
-      else if (modelsUrl) console.log(`models: ${modelsUrl}\n  Open this private link for local gh-aw model discovery. Do not share it.`);
+      else if (modelsUrl) console.log(`models: ${modelsUrl}\n  Open this private link for local model and playbook discovery. Do not share it.`);
       if (multiplayer) {
         console.log(`play: ${play}\n  Open this URL to play the shared city yourself.`);
         console.log(`join: ${multiplayer.join}\n  Share this link with other players (up to ${options.multiplayer.max}); it carries the join token.`);

@@ -21,6 +21,21 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Design NPC behavior
+
+For a local synthetic town, start with a [playbook](playbooks.md) rather
+than a new script. Create one from scratch or a template at the **+**
+crafting table. Select its tile to edit shared rules or select a resident
+to assign competing playbooks and personal priorities. Put conditions and
+base priorities in the declaration,
+skills and incentives in `game.simulation`, and the scope of work on each
+issue or PR. Inspect a losing offer as well as the one that won.
+
+Before changing the engine, [formalize the state transitions](playbooks.md#formalize-a-change)
+and [validate a counterexample](playbooks.md#validate-in-layers). A shortage,
+an idle specialist or a queue of unreviewed agent PRs can be the intended
+result of the scenario.
+
 ### Design a HUD extension
 
 Start with what a player needs to do. Use `hud.widgets` for a count, trend,
@@ -147,7 +162,8 @@ node src/runtime/serve.mjs --port 0
 
 Use the [source layout](city.md#source-layout) to find the owning module:
 `src/engine/games.js`, `scripts.js` and `world.js` own the built-in
-games, NPC behavior and simulation. Theme and rendering live in
+games, NPC scripts and simulation loop. `src/engine/playbooks/` owns
+declarative work selection and execution. Theme and rendering live in
 `src/engine/render/`; the game page and controls also use `public/`.
 Edit source, not the generated `public/engine/city.js` or
 `public/engine/modules/`. Rebuild after engine changes; never commit

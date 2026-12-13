@@ -6,7 +6,7 @@ import { definePlaylist, play as replayHistory } from "./playlist.js";
 import { live as connectLive } from "./real.js";
 import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
-import { renderPicker, autosave, emptyCity, loadOf } from "./picker.js";
+import { renderPicker, autosave, emptyCity, loadOf, FORMAT } from "./picker.js";
 import { createIslands } from "./islands.js";
 import { sharedRoom } from "./net/room.js";
 
@@ -20,9 +20,9 @@ function mount(container, options = {}) {
   const h = elements(container.ownerDocument);
   const el = h("div", { class: "ccity-root", style: "position:relative;width:100%;height:100%;" });
   let viewer = null, islands = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
-  const show = (data, client, lots) => {
+  const show = (data, client, lots, playbookState = options.playbookState) => {
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
-      label: options.title ?? options.label, lots: lots ?? options.lots });
+      label: options.title ?? options.label, lots: lots ?? options.lots, playbookState });
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
     const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
@@ -33,6 +33,7 @@ function mount(container, options = {}) {
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
+          playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
         });
         options.onReady?.(neighbor);
@@ -123,13 +124,20 @@ function mount(container, options = {}) {
     const saved = await db?.get("state").catch(() => null) ?? null;
     if (mine !== turn || destroyed) { db?.close(); return; }
     store = db; picked = choice;
-    const state = loadOf(saved), lots = saved?.lots && typeof saved.lots === "object" ? saved.lots : undefined;
+    const state = loadOf(saved), lots = saved?.format === FORMAT && saved.lots && typeof saved.lots === "object" ? saved.lots : undefined;
     if (choice.kind === "github") {
       liveClient = publicRepo(choice.repo, { ...github, store: db, fetch: picker.fetch, interval: picker.interval });
       return goLive(lots, error => { const repo = choice.repo; unpick(); showPicker(`Could not open ${repo}: ${error}`); });
     }
     const sample = choice.sample ? (typeof options.data === "function" ? options.data() : options.data) : null;
-    show(state?.data ?? sample ?? emptyCity(choice.repo), null, state ? lots : undefined);
+    try {
+      if (saved?.format === FORMAT && !state) fail("Invalid town save. Forget the saved town to start fresh.");
+      show(state?.data ?? sample ?? emptyCity(choice.repo), null, state ? lots : undefined, state?.playbooks ?? null);
+    } catch (error) {
+      unpick();
+      showPicker(`Could not open ${choice.repo}: ${error.message}`);
+      return;
+    }
     afterPick();
   }
   function destroy() {

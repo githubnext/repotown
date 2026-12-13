@@ -1,0 +1,587 @@
+# Design NPC behavior with playbooks
+
+Start with a question a player can ask about a specific item: **Why is this
+PR still waiting?** Write down a cause, what the player should be able to
+observe, and a result that would contradict your explanation.
+
+For example, a higher review reward might attract developers away from their
+own issues but exhaust payroll earlier. Look for a change in the first
+accepted job, coins reserved, and reviews still waiting on Friday. If nobody
+is qualified to review the PR, changing pay alone must not unblock it.
+Keep that shortage visible. Do not add a fallback worker to hit a merge target.
+
+The loop is **observe the town, find eligible work, rank offers, reserve
+resources, execute, observe again**. A playbook describes observations and
+offers. The engine controls time, movement, money, randomness and mutations.
+Residents persist between jobs. Each has a ranked to-do list derived from
+one shared board, not a private copy of the backlog.
+
+Start with the [crafting table](#try-two-developers-and-five-prs) or
+[JSON contract](#author-a-portable-playbook). For a simulation study, see
+[scenario settings](#build-the-surrounding-town), [revision quality](#follow-quality-through-a-revision),
+[formalization](#formalize-a-change) and [validation](#validate-in-layers).
+
+Use a **local synthetic town**. No playbook starts a real agent, writes to
+GitHub, runs user code, downloads a model or needs inference. The standalone
+game does not offer the table in levels, stories, history playback, hosted,
+live or multiplayer games.
+
+## Try two developers and five PRs
+
+Use the [Node example](#reproduce-the-decision-in-node) below to print a
+scenario query. Append it to the [local preview URL](runtime.md#start-a-local-game).
+It starts a paused town on Monday at 09:00. For ordinary play without a
+manual clock, open **Creative** or a synthetic town in `?picker`.
+
+1. Find the **Playbooks** district south of the plaza. Click the empty
+   crafting table with the **+** sign, or activate **New playbook** in
+   the keyboard-accessible Buildings list. Choose **Investigate failing PRs**
+   and set **Playbook ID** to `team.triage`.
+2. In **Blocks**, change **When** to more than `40` percent. Two of five
+   open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
+   choose **Create playbook**. The form closes and selects the new tile.
+   The starter is unchanged and the **+** table is still empty. Nobody has a job.
+3. Click **Ducky** in town or choose Ducky under **People**.
+   Pick up `team.triage` in **Inventory** and click an empty grid slot.
+   Under **Priorities**, enter `12`. The preview shows `investigate #1`.
+   Choose **Apply changes**. In the paused example, run
+   `RepoTown.advanceTime("town", { game: 0.1 })` in the browser console.
+4. Close Ducky's table and select **Mona**. Shift-click `team.triage`
+   and click the Mona result slot to apply. Advance again. Ducky keeps
+   PR #1 and Mona takes PR #2, using the shared priority of `10`.
+   Alt-click either resident (Alt+Enter in Buildings) for **Doing**, **To do**
+   and **Last outcome**. Inspect a PR to see its owner or blocking reason.
+5. Advance by `{ game: 140 }` (one simulated week). Expect two claims total,
+   even though the checks are still red. Investigation reports an outcome;
+   it does not fix CI. Only a confirmed recovery followed by another failure
+   creates another alert on the same open PR. Test that transition below.
+
+### Choose what to edit
+
+**New behavior:** click **+** and choose **Start from scratch** or one of
+the five starter templates. The blank design starts with open issues.
+Set **Action** and **Domain**; for example, investigating failures targets
+PRs with failing checks. **More** sets priority and cooldown. **Templates**
+returns to the choices without creating anything. **Create playbook** saves
+an unassigned definition. A different ID on an existing tile also creates
+an unassigned copy, never a rename or an overwrite of another tile.
+
+**Shared behavior:** click a book to open the same form used for issues.
+The heading shows the action, the copyable playbook ID and its current
+state. **Blocks** and **Code** edit one draft. Use Code for dependent
+queries, multiple rules or custom distributions. Switching back preserves
+these; invalid JSON stays editable but cannot be saved, enabled or exported.
+The timeline shows up to three recent events for this book from the board's
+trace. **Preview** predicts choices, not past activity.
+
+Under **Assignees**, select one or more residents by name. A starter may
+suggest Ducky and Mona for preview. Choose **Nobody** and **Save playbook**
+to keep a design inactive, or select residents and choose **Enable playbook**
+to start offering work. On an enabled book, **Save playbook** updates the
+rules and selected assignees, preserving their personal priority overrides.
+**Cancel**, the close button and Escape discard edits. Enter in a single-line
+field can create or save, never enable.
+
+**One resident:** select the person, not a book. Add several blocks to
+let rules compete. Drag between grid and inventory, or use Shift-click or
+Shift+Enter to add or remove a block. Grid positions do not rank jobs.
+Under **Priorities**, a value from -100 to 100 replaces the base priority
+of every rule in that book for this person only. Leave it blank to inherit
+each rule's priority. The result slot and **Apply changes** both commit
+the whole grid. Escape puts back a held block, then closes without applying
+unsaved changes. Skills, team and agent proficiency belong to the scenario.
+
+Preview evaluates the draft with the other enabled playbooks. **More** on
+a book explains pay, expected effort and the score. The town can change
+while you edit; an offer is not a reservation. Save or cancel edits before
+choosing **Disable playbook** to stop new claims for everyone on that book.
+Removing the last resident through their personal grid also disables it,
+but leaves the tile. Accepted jobs retain their terms unless invalidated.
+Enrolled PRs still require valid reviews. If they stall, inspect the PR and
+assign a suitable playbook rather than bypassing the requirement.
+
+## Author a portable playbook
+
+This is the investigation starter with a new ID. Save it as
+`.repotown/playbooks/triage.json` in the Git checkout where you launch the
+server, or choose **Import** at a playbook table. **Export** downloads the
+declaration, not the resident assignments, payroll, town settings or saved jobs.
+
+```json
+{
+  "version": 1,
+  "id": "team.triage",
+  "contributes": [
+    { "id": "open", "point": "simulation.queries",
+      "query": { "kind": "pull", "state": "open" } },
+    { "id": "red", "point": "simulation.queries",
+      "query": { "from": "open", "checks": "failure" } },
+    { "id": "risk", "point": "simulation.metrics",
+      "metric": { "ratioOfCounts": ["red", "open"] } },
+    { "id": "investigate", "point": "simulation.rules", "rule": {
+      "when": { "metric": "risk", "abovePercent": 25 },
+      "action": { "id": "investigate", "targets": "red" },
+      "priority": 10,
+      "cooldownMinutes": 100,
+      "model": {
+        "version": 1,
+        "preferenceOffset": [[-3, 20], [0, 60], [3, 20]],
+        "startDelayHours": [[0, 50], [2, 35], [8, 15]],
+        "workHours": [[3, 50], [6, 35], [18, 15]],
+        "outcome": [["investigated", 80], ["inconclusive", 15], ["blocked", 5]]
+      }
+    } }
+  ]
+}
+```
+
+The local server reads `.repotown/playbooks/*.json` **once at startup**
+from the launching Git root. Use the private `models:` link (or `clover:`
+when enabled) on direct loopback. Never share that link. Valid declarations
+get individual **Checkout** tiles and inventory blocks. The server considers
+the first 32 `.json` names in sorted order, rejects symlinks and nonregular files, and
+excludes every file with a duplicate playbook ID. Check the table's warnings.
+Restart to rescan. The game never watches or writes the checkout. Static
+sites support manual import and export. Neither path activates a playbook.
+An imported ID that already exists opens a draft on that tile. A pinned
+definition takes precedence over a checkout file with the same ID. Use
+**Save playbook** or explicitly assign it to keep a definition in a
+[saved synthetic town](city.md#repo-picker). Cancelling an edit restores
+the original definition. New imports remain available in the viewer until
+it closes, even if you don't save them.
+
+### Declaration rules
+
+- Use `version: 1`, one playbook ID and 1-32 contributions, including a
+  rule. IDs begin with an ASCII letter, followed by letters, digits, `_`,
+  `.` or `-`, up to 64 characters total. Contribution IDs are unique within
+  the book. References stay in that book. Forward references work; cycles,
+  unknown fields and executable expressions do not.
+- `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull` or
+  `issue`) or `from` another query, not both. Optional filters are
+  `state: "open"`, `domain` and, for pulls, `checks` (`success`, `failure`,
+  `pending` or `running`). Use open targets for actionable work.
+- `simulation.metrics` accepts `ratioOfCounts: [numerator, denominator]`
+  for two queries of the same kind. For a percentage, derive the numerator
+  from the denominator so it is a subset. An empty denominator never fires.
+- `simulation.rules` needs `action: { id, targets }`, integer `priority`
+  (-100 to 100) and `cooldownMinutes` (0-10080). Optional `when` requires
+  `metric` and `abovePercent` (0-100). The comparison is strict, before
+  rounding. Cooldown is per rule and target after release, not an alarm
+  that recreates completed work.
+- Omit `model` for the action's defaults or provide the complete version 1
+  profile. Each distribution has 2-8 distinct `[value, weight]` pairs with
+  positive integer weights totaling 100. Preference offsets are integers
+  from -100 to 100. Use one unit per field: `startDelayHours` or
+  `startDelayMinutes`, `workHours` or `workMinutes`. Durations are whole
+  units up to a week; delay may be zero, work may not. Only `investigate`
+  has an `outcome` distribution, using the names in the example.
+- Keep files and normalized declarations within 32 KiB. A town can pin
+  32 books. If the sum of targets times bound residents across enabled
+  rules exceeds 32,768, narrow the queries. The engine rejects an oversized
+  decision round rather than silently skipping the last people.
+
+| Starter | Action and target | What competes for the same work |
+| --- | --- | --- |
+| `town.triage` | `investigate` a failing PR | One claim per unresolved failure episode across all books |
+| `town.review` | `review` a green PR | One review or repair at a time on a PR |
+| `town.repair` | `repair` a finding, requested change or blocking conflict | Same PR seat; a submitted repair creates a new head |
+| `town.code` | `code` an open issue | One personal or delegated implementation per issue |
+| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
+
+These are **not** UI `extensions` or workflow `craft.recipes`. To change
+when a person offers to review, edit the playbook. To change the cost of a
+review or the team, change the scenario. To permit a new kind of mutation,
+[modify the engine](design.md#modify-the-engine) and its checks.
+
+## Reproduce the decision in Node
+
+Run the following with `node --input-type=module` on standard input from
+the built checkout or runtime root. It needs no saved file. To try a file,
+pass its parsed JSON to `definePlaybook` in place of the copied starter.
+
+```js
+import assert from "node:assert/strict";
+import RepoTown from "./public/engine/city.js";
+
+const data = {
+  ...RepoTown.emptyCity("sample/playbooks"),
+  pulls: Array.from({ length: 5 }, (_, i) => ({
+    id: `p${i}`, number: i + 1, checks: i < 2 ? "failure" : "success"
+  }))
+};
+const game = { seed: "triage", step: 1 / 72, simulation: { meetings: [] } };
+console.log("?cityTime&config=" + encodeURIComponent(JSON.stringify({ data, game })));
+
+const starter = RepoTown.playbooks.find(b => b.id === "town.triage");
+const book = RepoTown.definePlaybook({ ...starter, id: "team.triage" });
+const world = RepoTown.createWorld(data, game);
+const board = world.playbooks;
+const both = board.roster();
+const preview = board.preview(book, both);
+assert.deepEqual(preview.rules[0].counts, [2, 5]);
+assert.deepEqual(preview.choices.map(c => c.pick.target), ["p0", "p1"]);
+assert.equal(board.save(), null);
+
+board.pin(book);
+assert.equal(board.snapshot(), null);
+const grid = [{ manifest: book, priority: 12 }];
+assert.equal(board.previewAssignments("ducky", grid).pick.target, "p0");
+board.setAssignments("ducky", grid);
+world.step();
+board.setAssignments("mona", [{ manifest: book }]);
+world.step();
+assert.deepEqual(board.entries()[0].developers, [{ id: "ducky", priority: 12 }, { id: "mona" }]);
+assert.equal(board.status("ducky").doing.target, "p0");
+assert.deepEqual(board.inspect("p1").owners, ["mona"]);
+
+// One minute per step in this fixture. Keep both checks red for a week.
+for (let i = 0; i < 7 * 1440; i++) world.step();
+const resumed = RepoTown.createWorld(RepoTown.toState(world.model), game, {
+  lots: RepoTown.lotsOf(world.plan),
+  playbookState: JSON.parse(JSON.stringify(board.save()))
+});
+const claims = () => resumed.playbooks.snapshot().trace.filter(e => e.type === "claimed");
+resumed.step();
+assert.equal(claims().length, 2);
+data.pulls[0].checks = "success";
+resumed.update(data);
+data.pulls[0].checks = "failure";
+resumed.update(data);
+resumed.step();
+assert.deepEqual(claims().map(e => e.target), ["p0", "p1", "p0"]);
+resumed.playbooks.disable(book.id);
+assert.equal(resumed.playbooks.entries()[0].enabled, false);
+```
+
+`definePlaybook` returns a frozen, normalized copy. Bind by resident ID,
+not avatar. `setAssignments(id, grid)` replaces **one person's entire list**;
+`[]` clears it. In contrast, `enable(book, ["mona", { id: "ducky", priority: 12 }])`
+replaces **one book's definition and entire list of developers**.
+`pin` alone saves a disabled book without starting the board. A trace
+contains only the last 100 events; use the ledger and `stats` for long
+runs, or collect `playbook:` events as they occur.
+
+## Build the surrounding town
+
+Set `game.simulation` **before** creating the world. It is immutable.
+This example creates a deliberate shortage. Give an API PR
+`work: { domain: "api", authorId: "mona", head: "h1" }` and bind both
+residents to review. Neither can approve: Mona is the author and Ducky
+lacks the skill. A UI PR by an external author can have two reviewers.
+
+```json
+{
+  "weeklyCoins": 140, "reviewCoins": 1, "requiredReviewers": 2,
+  "meetings": [{ "start": 540, "minutes": 20 }],
+  "developers": {
+    "ducky": {
+      "skills": { "ui": 90 }, "affinity": { "ui": 3 }, "team": "app",
+      "buddies": ["mona"], "sessionLimit": 1, "proficiency": "experienced"
+    },
+    "mona": { "skills": { "ui": 75, "api": 90 }, "team": "app" }
+  },
+  "coverage": { "config": { "reach": 80, "assertion": 90 } }
+}
+```
+
+Use `people` with stable IDs and `mona` or `ducky` avatars. Start with
+`script: "idle"` to isolate the mechanism. Patrols and other supported
+scripts yield at safe stops; agents, couriers and players are not reviewers.
+The board does not spawn substitutes or teach people new skills.
+
+### Eligibility and willingness
+
+- On issues and PRs, `work.domain` is `ui` (default), `api`, `db`, `ops`,
+  `ci`, `test`, `a11y` or `release`. Omitting the whole `skills` map gives
+  stable competencies of 60-95. In an explicit map an omitted domain is
+  **ineligible**; `0` means eligible with zero competency. `affinity`
+  (-100 to 100) changes willingness, not competence.
+- `work.priority` adds 6 for `security`, 2 for `maintenance` (default) or
+  0 for `ux` on non-investigation work. Reviewers get +4 for a buddy author
+  or +2 for a teammate, never both. A nonresident third party gets no
+  automatic bonus. A different resident team requires a current briefing.
+- PR `size` in changed lines multiplies review work by 1 below 100, 2 at
+  100-499 and 4 at 500 or more. The risk penalty is
+  `riskAversion * (multiplier - 1 + conflictPenalty)` where risk aversion
+  defaults to 1 and the penalty is 2 when any conflict exists, 0 otherwise.
+  `switchCost` (default 0) penalizes taking on a delegation while occupied.
+
+```text
+score = base priority + preference + affinity + relationship + urgency
+        - risk - switching cost + 600 * coins / expected occupied minutes
+```
+
+The estimate uses mean delay, work, travel and applicable setup, validation
+and conflict costs, or the supervisor's expected interaction time. It is
+not the sampled duration or wall time. Scores below `minimumScore` (default
+0) can leave a developer idle. The engine compares ratios exactly, not the
+rounded UI. Equal scores prefer older work, then seat and rule IDs. Residents
+choose in stable ID order. An earlier ID can repeatedly win; there is no
+fairness scheduler. Inspect `status(id).todo`, `rejected` and the winning
+claim's `parts`, `alternatives` and `when` to distinguish a poor offer from
+an impossible one.
+
+### Time, attention and money
+
+- The clock starts Monday 09:00 and advances with the world, even before
+  activation. One day is 20 game seconds. The default step crosses 144
+  simulated seconds; deadlines use integer simulated seconds with fractional
+  carry. People work weekdays 09:00 inclusive to 17:00 exclusive. Meetings
+  and time off stop human progress, not CI, autonomous work, expiry or age.
+- Default weekly payroll is 200 coins. `reviewCoins`, `repairCoins` and
+  `codeCoins` default to 2, 4 and 5. A review gets `bonusCoins` (1) after
+  `bonusAfterHours` (12). Investigation and delegation have no direct pay.
+  Reserve on acceptance and pay once for valid completion. Approval and
+  requesting changes pay equally. Unused coins expire at weekly renewal;
+  holds survive. Refund cancellations to the original week if still open,
+  otherwise expire the coins.
+- One person has one foreground task. A personal coding or repair slot
+  remains occupied through its CI even when attention is free. Set
+  `sessionLimit` to 0 for no supervision, or 1-8 (default 2) for concurrent
+  agent sessions. Briefing, redirecting and verifying compete for that same
+  attention; oldest ready request first. `proficiency` (`learning`,
+  `practiced`, `experienced`) changes those durations and the chance of
+  clarification, not coding skill. Verification submits a PR, not a vote.
+- `setupMinutes` and `manualMinutes` default to 15 each for human coding,
+  repair and review. Every uninterrupted 30 minutes of cognitive work is a
+  chance to enter flow (`focusPercent` 45, adjusted for fit and difficulty;
+  0 disables entry). `flowPercent` 150 means 1.5 times normal progress.
+  Meetings and steering interrupt focus; `recoveryMinutes` defaults to 10.
+  Never speed up travel, meetings, validation, CI or autonomous work with flow.
+- Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
+  10. `buildMinutes` defaults to 4 and `flakePercent` to 25. Automatic
+  retries take time but do not refresh a prefix or reroll test coverage.
+  The simulated agent makes one cold call at build start and another at
+  completion. At 299 elapsed seconds the second is warm; at 300 it is cold.
+  Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
+  Keep these separate from human coins, factory AI Credits and adoption Value.
+
+### Communication and overlapping PRs
+
+`work.regions` names 1-8 distinct areas within a domain. Without it the
+engine samples a footprint from twelve regions. An issue can offer up to
+four equal-size `alternatives`, e.g. `regions: ["form"], alternatives:
+[["sidebar"]]`. Do not make the alternative less work.
+
+`meetings` is a sorted list of up to 12 nonoverlapping briefings per workday,
+with minute-of-day `start`, duration `minutes` and optional `teams`. The
+default is 20 minutes at 10:00; use `[]` for none. Attendees spend attention
+and exchange reports about PR footprints. Default `sharingPercent` is 80,
+`retentionHours` 48 and `briefPercent` for passing knowledge to an agent 75.
+At planning time choose a different footprint only if the available reports
+predict fewer overlaps. Stale knowledge can mislead.
+
+At merge, compare **actual** regions with other open managed work in the
+domain. For `k` shared regions and `p = conflictPercent / 100` (default
+0.30), collision probability is `1 - (1 - p)^k`. Charge at most one
+reconciliation per revision pair: 4, 8 or 16 hours with weights 50/35/15.
+It can interrupt a review or block an already approved head. This is separate
+from a feature stack's dependency order. Meetings never directly discount `p`.
+
+## Follow quality through a revision
+
+Bind both review and repair if the town should be able to respond to
+findings. Give each PR a stable `work.head` and identify its `authorId` or
+agent `sponsor`. A review or repair rule enrolls matching open heads when
+its gate holds; personal and delegated submissions are also managed. A
+supplied green run has already elapsed but can reveal a modeled finding.
+External red checks alone are not a diagnosed defect.
+
+1. **Produce.** Human quality `Q` is domain competency plus -12, 0 or +12
+   with weights 20/60/20, clamped to 0-100. Delegation starts from the
+   rounded mean of sponsor competency and engine health. External human
+   authors get a separate seeded ability. `Q` is not the floor's `health`.
+2. **Introduce.** Each new behavior (initially one per region) independently
+   faults with probability `(100 - Q) / 200`. Only then draw **one** type
+   from the domain mixture in `src/engine/playbooks/defects.json`. At Q=80,
+   four regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
+   five chances per region. A UX improvement can introduce a security defect.
+3. **Observe.** Test detection needs both behavioral reach and an effective
+   assertion. Override either percentage under `coverage[type]`. Review
+   detection and removal probabilities are the relevant competency times
+   the category factor, rounded to a whole percent. Unchanged defects retain
+   their ID, category, test tickets and each reviewer's blind spots.
+4. **Repair.** Known findings block approval. A paid fix can fail. Independently,
+   with probability `competency / 100`, it increases Q by 3/7/12 points with
+   weights 50/35/15, capped at 100. One edited behavior risks a regression
+   at the new Q. Improving Q does not erase a surviving defect.
+5. **Recheck.** A new head invalidates outstanding claims and votes and
+   reruns CI. Exclude authors, sponsors and fixers from independent review.
+   Require distinct approvals on the current head (`work.requiredReviewers`
+   overrides the town's `requiredReviewers`, default 1). Quorum does not
+   override changes requested, conflicts, checks, earlier floors or adoption.
+
+| Type | Reach | Assertion | Reviewer factor | Repair factor |
+| --- | ---: | ---: | ---: | ---: |
+| `perf` | 35% | 65% | 55% | 85% |
+| `security` | 45% | 70% | 60% | 90% |
+| `correctness` | 80% | 90% | 80% | 100% |
+| `ux` | 25% | 60% | 90% | 100% |
+| `config` | 55% | 80% | 65% | 95% |
+
+Only **observed findings** may affect a decision or appear in the PR
+inspector. Use the aggregate ledger for experiments. Never feed hidden
+quality or unobserved defects back into a developer's score.
+
+## Formalize a change
+
+Write a small transition contract before tuning probabilities. For example:
+
+| Transition | Guard | Atomic effect |
+| --- | --- | --- |
+| Create from template | Valid declaration, unused ID, room in town | Pin one inactive book; no owner, reservation or active board required |
+| Cancel shared edit | Open form | Discard only the draft; do not change rules, assignments, jobs or balances |
+| Save enabled book | Valid definition, same ID, eligible assignees, within limits | Replace this book's rules and bindings together, preserving retained personal priorities and accepted jobs |
+| Apply personal grid | Eligible resident, distinct books, valid priorities and unchanged shared rules, within limits | Replace just this person's bindings; preserve other people and accepted jobs |
+| Reject a grid | Any assignment fails validation | Leave all definitions, bindings, jobs and balances unchanged |
+| Disable | Pinned book | Stop future offers from this book; keep accepted terms and existing review requirements |
+| Claim review | Current green head, eligible independent human, open seat, enough coins | Bind person and head, reserve price |
+| Complete review | Same claim and head, still valid | Free seat, pay once, add a vote **or** request changes |
+| Replace head | Revision changes | Invalidate old claim, release unearned hold, clear votes; keep earned pay |
+| Resume | Working hours, no higher-priority attention request | Continue the same job and samples, not a new claim |
+
+For a new behavior, specify the authoritative key, observations, guards,
+exclusive resources, deadlines, cancellation and settlement. State which
+data survives a save and which is derived. Include a counterexample such as
+an old completion arriving exactly as a new head replaces it. Require
+progress only under stated assumptions: an unfunded or unstaffed seat may
+remain open indefinitely.
+
+Keep decisions pure. A world update changes the matching ID sets immediately;
+even recovery and failure between frames must be distinguishable. At a
+deadline, validate completions in owner and seat order, publish check results
+as a batch, update the calendar, then choose and reserve work once. Defer a
+newly triggered round to a later simulated instant. Never use a render tick
+or a loop that keeps firing until the town is quiet.
+
+Use a versioned random key, not a shared stream. Preference depends on seed,
+resident, seat, episode, head (except for alerts) and repository. Delay, work
+and investigation outcome also include the winning rule ID and variable
+name. Freeze those samples at acceptance. Give independent attempts separate
+keys, but keep the identity of an unchanged defect. Renaming a rule can
+therefore change sampled effort; keep IDs fixed in a pay comparison.
+
+Check these invariants after transitions, not just at the end:
+
+- At most one owner per seat, one personal coding assignment per resident,
+  bounded sessions, no second investigation of a persistent failure.
+- No stale or duplicate payment, self-approval or vote carried to another
+  head. No off-duty human progress. Verification cannot count as human review.
+- `issued = available + reserved + paid + expired`; reservations equal
+  the sum of outstanding job prices.
+- Per category for simulated outcomes:
+  `initial + regressions = removed + escaped + pending` and
+  `test + review = removed + knownPending`. External withdrawal or
+  replacement is not repair. `withdrawn` and `knownWithdrawn` are subsets,
+  not additional totals. Open-head defects equal `pending - withdrawn`.
+
+In a source checkout, use `spec/CityPlaybooks.tla` for two residents, two
+alerts, competing rules, tickets, cooldown, recovery and cancellation
+(`Ownership`, `ClaimOnce`). `spec/CityReview.tla` abstracts two humans, two
+session slots, two possible heads, two required votes and three coins
+(`Ledger`, `Policy`, `Payment`, `OffDuty`). Represent random branches as
+finite choices. Add the smallest interleaving that could break your rule,
+run TLC, then reproduce a counterexample as a seeded engine test. These
+models check bounded safety, not the JavaScript implementation, probability
+weights, all calendar behavior or eventual completion.
+
+If the contract requires a new engine primitive, use the
+[source layout](city.md#source-layout). For a new query filter, update both
+`manifest.js` and the change detection in `simulation.js`; test incremental
+membership against a rebuild. For a new action, define the allowed target,
+seat, hard guards and price before implementing phases, cancellation,
+settlement and restore. Use the same selector for preview and execution.
+Expose the reason for waiting in the inspector, not just a new animation.
+
+## Validate in layers
+
+1. **Exact laws.** Enumerate the 100 tickets of each distribution. For two
+   independent default preference offsets, `0.2^2 + 0.6^2 + 0.2^2 = 0.44`
+   ties. Otherwise equal offers give the stable first option 72%, not 50%.
+   Duplicate rules for the same work share a ticket. Separately sample many
+   seeds and report the count and tolerance. Do not use a frequency check
+   as a proof. For one defect let `t = reach * assertion`, `r` be reviewer
+   detection and `f` removal, all as fractions. With one review if needed
+   and one attempted fix, `D = t + (1 - t) * r`. Removed `D*f`, known
+   unresolved `D*(1-f)` and missed `1-D` sum to one. A miss is not an escape
+   until merge.
+2. **Deterministic replay.** Fix the engine revision, seed, IDs, data,
+   definitions, bindings, settings and ordered inputs. Compare incremental
+   queries to rebuilding, including equal-count target swaps. Compare
+   preview to actual choices at the same instant. Reload mid-walk, in a
+   meeting and during a retry; compare jobs, traces, ledgers and final
+   repository state. Repeated preview, polling and reduced motion must not
+   change tickets. Permute IDs separately to expose arbitration bias.
+3. **Paired experiments.** Change one mechanism at a time on the same seeds
+   and workload. Keep an unchanged control, try zero and high settings, and
+   add a case where the mechanism cannot help. For example, disable agent
+   briefing on fixed-scope issues: outcomes should be identical. Report
+   absolute counts, denominators, unsubmitted issues and unfinished work.
+4. **Player check.** Create a template copy and a blank design. Reopen a
+   saved town before assigning either: expect one tile per ID, one empty
+   table and no claims. Select an assignee, cancel, then reopen the tile:
+   expect **Nobody** and no activation. Round-trip a custom distribution
+   through Code and Blocks. Give two residents the same book; reject an
+   invalid grid without changing either resident. Remove one binding mid-job
+   and verify the accepted terms and the other person's priority survive.
+   Inspect both a chosen and a rejected task. Distinguish waiting for someone,
+   money, checks, knowledge, a repair or adoption.
+
+From a source checkout with Node.js 24+, Chrome or Chromium (`CHROME_PATH`
+if needed), Java 17+ and the verified CI-pinned `tla2tools.jar` at the
+absolute path `TLA_JAR`:
+
+```sh
+npm run build
+node --test test/playbooks.test.mjs test/serve.test.mjs
+node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
+node scripts/playbook-study.mjs
+(
+  set -e
+  cd spec
+  for model in CityPlaybooks CityReview; do
+    java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
+  done
+)
+```
+
+### Read a paired study
+
+`scripts/playbook-study.mjs` runs the production engine with ten fictional
+developers, 20 initial PRs (14 by agents), 24 issues, 12 scenarios and the
+same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
+These are means per run except the last column, which pools defects over
+merges. The baseline uses one coin per review before bonuses, 140 weekly
+coins, one required reviewer and a daily 09:00 meeting.
+
+| Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | 0.81 | 27.00 | 25.75 | 18.25 | 4.31 | 5.10 |
+| Five coins per review | 2.75 | 18.06 | 17.06 | 26.94 | 6.94 | 3.66 |
+| Five coins and 350 weekly | 2.75 | 29.69 | 28.19 | 15.81 | 5.31 | 3.33 |
+| Review priority 12 instead of 5 | 2.88 | 31.31 | 29.69 | 14.31 | 5.38 | 4.00 |
+| Two required reviewers | 0.88 | 30.38 | 5.94 | 38.06 | 5.63 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 25.13 | 24.75 | 19.25 | 2.63 | 1.77 |
+
+Five coins attracted earlier reviews but used 138.69 of 140 coins on
+average, versus 107.81 at baseline. Increasing only the budget reproduced
+baseline; raising both changed the result. Two reviewers produced no
+observed escapes here but left 38 PRs open. Stronger tests increased actual
+removals from 3.88 to 6.31 per run. Compare removals and pending work before
+calling a lower escape count an improvement. These are sensitivity examples,
+not a recommended policy or a forecast of developer productivity.
+
+### Why these mechanisms
+
+The design borrows [event-driven observation](https://dev.epicgames.com/documentation/unreal-engine/behavior-tree-in-unreal-engine---overview?lang=en-US)
+and separates [behavior selection](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter04_Behavior_Selection_Algorithms.pdf)
+from [utility scoring](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter09_An_Introduction_to_Utility_Theory.pdf)
+and execution. [Software engineering flow](https://doi.org/10.1145/3611643.3616263)
+and [task resumption](https://ieeexplore.ieee.org/document/5090030) motivate
+opportunities and recovery rather than a permanent speed bonus.
+[Workspace awareness](https://ieeexplore.ieee.org/document/5928359) motivates
+sharing observable work, and [supervisory fan-out](https://doi.org/10.1145/985692.985722)
+and [reorientation costs](https://scholars.duke.edu/individual/pub1108409)
+motivate finite attention. The numbers above are synthetic assumptions,
+not measurements from these sources.

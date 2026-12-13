@@ -1,0 +1,680 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import C from "../public/engine/city.js";
+import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
+import { draw, materialize, quantile, ticket } from "../src/engine/playbooks/manifest.js";
+import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
+import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
+import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
+import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
+
+const [triage, review, repair, code, delegate] = C.playbooks;
+const both = ["mona", "ducky"];
+/** @template T @param {T} rows */
+const data = rows => ({ ...C.emptyCity("sample/playbooks"), ...rows });
+const five = () => data({ pulls: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, number: i + 1, checks: i < 2 ? "failure" : "success" })) });
+const green = id => ({ id, author: "copilot", checks: "success", health: 100 });
+const coverage = (reach, assertion = 100) => Object.fromEntries(Object.keys(defects.profiles).map(k => [k, { reach, assertion }]));
+const game = (simulation = {}, seed = "playbooks") => ({ step: 1 / 72, seed, simulation: {
+  setupMinutes: 0, manualMinutes: 0, meetings: [], focusPercent: 0, flakePercent: 0, ...simulation,
+} });
+const ticks = (w, n) => { for (let i = 0; i < n; i++) w.step(); };
+const json = value => JSON.parse(JSON.stringify(value));
+const claims = b => b.snapshot().trace.filter(e => e.type === "claimed");
+const restore = (save, options) => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
+function short(book, minutes = 5) {
+  const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
+  rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
+    workMinutes: [[minutes, 50], [minutes + 1, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
+  return copy;
+}
+function conserved(board) {
+  const { payroll, ledger } = board.snapshot();
+  const { items, jobs } = board.save();
+  const { issued, reserved, available, paid, expired } = payroll;
+  assert.equal(issued, reserved + available + paid + expired);
+  assert.equal(reserved, jobs.reduce((sum, [, j]) => sum + j.pay, 0));
+  for (const [type, r] of Object.entries(ledger)) {
+    const active = items.flatMap(([, p]) => p.bugs.filter(b => b.type === type));
+    assert.equal(r.initial + r.regressions, r.removed + r.escaped + r.pending);
+    assert.equal(r.test + r.review, r.removed + r.knownPending);
+    assert.equal(r.pending - r.withdrawn, active.length);
+    assert.equal(r.knownPending - r.knownWithdrawn, active.filter(b => b.found).length);
+  }
+}
+
+test("portable contributions resolve forward references, reject invalid graphs and never run data as code", () => {
+  const copy = json(triage);
+  copy.contributes.reverse();
+  const book = C.definePlaybook(copy);
+  copy.contributes[0].rule.priority++;
+  assert.equal(book.contributes[0].rule.priority, 10);
+  assert.ok(Object.isFrozen(book.contributes[0].rule.model.preferenceOffset));
+  const invalid = (change, reason) => {
+    const book = json(triage);
+    change(book.contributes, book.contributes.at(-1).rule);
+    assert.throws(() => C.definePlaybook(book), reason);
+  };
+  invalid(([q]) => { q.query = { from: "red" }; }, /cycle/);
+  invalid(([, q]) => { q.id = "open"; }, /duplicate/);
+  invalid(([, q]) => { q.query.compute = "fetch()"; }, /compute is not supported/);
+  invalid((_, r) => { r.when.metric = "other.risk"; }, /reference/);
+  invalid((_, r) => { r.action.id = "merge"; }, /action.id/);
+  invalid((_, r) => { r.model.workHours[0][1]--; }, /total 100/);
+  invalid((_, r) => { r.model.workMinutes = [[1, 80], [2, 20]]; }, /exactly one/);
+  assert.throws(() => C.defineGame({ simulation: { meetings: [{ start: 1019, minutes: 2 }] } }), /meeting minutes/);
+  assert.throws(() => C.normalize(data({ issues: [{ id: "i", work: { regions: ["a"], alternatives: [["a", "b"]] } }] })), /same number/);
+});
+
+test("exact starter tickets: unbiased tail rejection, 44% ties and 72/28 stable order; frequencies are a separate check", () => {
+  const words = [4294967295, 4294967200, 4294967199];
+  assert.equal(ticket(100, () => words.shift() / 2 ** 32), 99);
+  assert.equal(words.length, 0);
+  const model = triage.contributes.at(-1).rule.model;
+  const enumerate = rows => Array.from({ length: 100 }, (_, i) => quantile(rows, i));
+  const prefs = enumerate(model.preferenceOffset);
+  let ties = 0, first = 0;
+  for (const x of prefs) for (const y of prefs) { ties += +(x === y); first += +(x >= y); }
+  assert.deepEqual([ties, first, 10000 - first], [4400, 7200, 2800]);
+  const hours = [...enumerate(model.startDelayHours), ...enumerate(model.workHours)];
+  assert.equal(hours.reduce((a, b) => a + b), 820);
+  let successes = 0;
+  for (let i = 0; i < 10000; i++) if (quantile(model.outcome, draw(100, i, "outcome")) === "investigated") successes++;
+  assert.ok(Math.abs(successes - 8000) < 200, `observed ${successes}/10000`);
+});
+
+test("materialized sets follow equal-count swaps, successful recovery and removal like full recomputation", () => {
+  const rows = five(), b = materialize(triage, C.normalize(rows));
+  const edits = /** @type {const} */ ([[0, "success"], [2, "failure"], [2, "success"], [2, "failure"], [2, "pending"], [4, null]]);
+  for (const [i, checks] of edits) {
+    const row = rows.pulls[i];
+    if (checks) row.checks = checks; else rows.pulls.splice(i, 1);
+    const next = C.normalize(rows);
+    b.update(row.id, next.byId.get(row.id));
+    const expected = materialize(triage, next);
+    assert.deepEqual(b.rules[0].targets, expected.rules[0].targets);
+    assert.deepEqual(b.rules[0].counts, expected.rules[0].counts);
+  }
+});
+
+test("simultaneous test findings use the same threshold snapshot in preview and play; withdrawn heads are not fixes", () => {
+  const input = data({ pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
+  const w = C.createWorld(input, game({ coverage: coverage(100) }, "ratio")), b = w.playbooks;
+  const book = json(triage);
+  book.contributes[1].query.checks = "success";
+  book.contributes.at(-1).rule = { ...review.contributes.at(-1).rule, when: { metric: "risk", abovePercent: 75 } };
+  const preview = b.preview(book, both);
+  assert.deepEqual(preview.rules[0].counts, [0, 2]);
+  b.enable(book, both);
+  w.step();
+  assert.deepEqual(b.preview(book, both).rules, preview.rules);
+  assert.ok(input.pulls.every(p => b.inspect(p.id).findings.length > 0));
+  input.pulls[0].work.head = "external";
+  input.pulls.pop();
+  w.update(input);
+  conserved(b);
+  assert.ok(Object.values(b.snapshot().ledger).some(r => r.withdrawn && !r.removed));
+});
+
+test("swapping identities exposes simultaneous ID bias without overriding personal preferences", () => {
+  for (const [first, last] of [["mona", "ducky"], ["ducky", "mona"]]) {
+    const people = [{ id: "a", avatar: first }, { id: "z", avatar: last }];
+    const issues = [{ id: "one", work: { domain: "ui" } }];
+    const w = C.createWorld(data({ people, issues }), game({ developers: { a: { affinity: { api: 10 } } } }));
+    const b = w.playbooks;
+    const choices = () => b.preview(code, ["z", "a"]).choices;
+    const [winner, other] = choices();
+    assert.equal(w.resolve(winner.pick.owner).avatar, first);
+    assert.equal(other.pick, null);
+    issues.push({ id: "two", work: { domain: "api" } });
+    w.update(data({ people, issues }));
+    assert.equal(choices()[0].pick.target, "two");
+    issues[0].work.domain = "api"; issues[1].work.domain = "ui";
+    w.update(data({ people, issues }));
+    assert.equal(choices()[0].pick.target, "one");
+  }
+});
+
+test("preview is inert, strict at 40%, and duplicate playbooks share tickets and exclusive resident claims", () => {
+  const w = C.createWorld(five(), game()), b = w.playbooks;
+  const baseline = C.createWorld(five(), game(), { playbooks: false });
+  const equal = json(triage);
+  equal.contributes.at(-1).rule.when.abovePercent = 40;
+  assert.match(b.preview(equal, both).rules[0].reason, /40% is not above 40%/);
+  const preview = b.preview(triage, both);
+  assert.deepEqual(preview.choices.map(c => c.id), ["ducky", "mona"]);
+  assert.deepEqual(preview.rules[0].counts, [2, 5]);
+  assert.deepEqual(new Set(preview.choices.map(c => c.pick.target)), new Set(["p0", "p1"]));
+  assert.equal(b.save(), null);
+  assert.deepEqual(w.snapshot(), baseline.snapshot());
+  assert.equal(w.random(), baseline.random());
+  assert.throws(() => b.enable(triage, ["bot"]), /resident/);
+  b.enable(triage, both);
+  const before = b.save();
+  assert.deepEqual(b.preview(triage, both.toReversed()), preview);
+  assert.deepEqual(b.save(), before);
+  b.enable({ ...triage, id: "team.duplicate" }, both);
+  assert.equal(b.status("ducky").todo.length, 2);
+  assert.equal(b.status("mona").todo.length, 2);
+  w.step();
+  assert.deepEqual(claims(b).map(e => [e.owner, e.target, e.score]), preview.choices.map(c => [c.id, c.pick.target, c.pick.score]));
+  assert.equal(w.npcs.length, 2);
+  const jobs = b.save().jobs;
+  b.disable("team.duplicate"); b.disable(triage.id);
+  assert.deepEqual(b.save().jobs, jobs);
+  ticks(w, 6 * 1440);
+  assert.equal(claims(b).length, 2);
+  assert.ok(b.status("ducky").last && b.status("mona").last);
+  assert.equal(w.resolve("p0").checks, "failure");
+  assert.equal(w.resolve("p0").review, "");
+});
+
+test("unassigned designs survive a save without running the board or changing a later first decision", () => {
+  const options = game(), w = C.createWorld(five(), options), b = w.playbooks;
+  const control = C.createWorld(five(), options);
+  const book = { ...triage, id: "my.triage" };
+  b.pin(book);
+  b.pin(code);
+  const preview = b.preview(book, []);
+  assert.deepEqual(preview.rules[0].counts, [2, 5]);
+  assert.deepEqual(preview.choices, []);
+  b.setAssignments("ducky", []);
+  ticks(w, 10); ticks(control, 10);
+  assert.equal(b.snapshot(), null);
+  assert.deepEqual(w.snapshot(), control.snapshot());
+  assert.equal(w.random(), control.random());
+  const save = json(saveOf(w)), copy = restore(save, options);
+  assert.deepEqual(copy.playbooks.entries(), [book, code].map(manifest => ({ manifest, developers: [], enabled: false })));
+  assert.equal(copy.playbooks.snapshot(), null);
+  const assignment = [{ manifest: book }];
+  const choice = copy.playbooks.previewAssignments("ducky", assignment);
+  assert.deepEqual(choice, copy.playbooks.preview(book, ["ducky"]).choices[0]);
+  assert.deepEqual(copy.playbooks.save(), save.playbooks);
+  copy.playbooks.setAssignments("ducky", assignment);
+  copy.step();
+  assert.equal(claims(copy.playbooks)[0].target, choice.pick.target);
+  assert.deepEqual(restore(json(saveOf(copy)), options).playbooks.entries(), copy.playbooks.entries());
+  assert.equal(copy.playbooks.entries().find(e => e.manifest.id === code.id).enabled, false);
+  assert.throws(() => copy.playbooks.pin(book), /Disable/);
+  save.playbooks.unassigned.push(book);
+  assert.throws(() => restore(save, options), /Duplicate/);
+  save.playbooks.unassigned = [{ ...book, id: "+" }];
+  assert.throws(() => restore(save, options), /identifier/);
+});
+
+test("a personal grid changes only that resident's priorities and future work, even across a reload", () => {
+  const options = game(), w = C.createWorld(five(), options), b = w.playbooks;
+  const mona = { id: "mona", priority: 15 };
+  b.enable(triage, [mona]);
+  const draft = [{ manifest: review, priority: 0 }, { manifest: triage, priority: 90 }];
+  const before = b.save(), { pick } = b.previewAssignments("ducky", draft);
+  assert.deepEqual(b.save(), before);
+  assert.equal(pick.parts.base, 90);
+  b.setAssignments("ducky", draft);
+  const entry = book => b.entries().find(e => e.manifest.id === book.id);
+  assert.deepEqual(entry(triage).developers, [{ id: "ducky", priority: 90 }, mona]);
+  assert.deepEqual(entry(review).developers, [{ id: "ducky", priority: 0 }]);
+  w.step();
+  const [claim] = claims(b);
+  assert.deepEqual([claim.owner, claim.rule, claim.target, claim.score], ["ducky", pick.rule, pick.target, pick.score]);
+  const jobs = b.save().jobs;
+  b.setAssignments("ducky", [{ manifest: triage }]);
+  assert.deepEqual(entry(triage).developers, [{ id: "ducky" }, mona]);
+  assert.deepEqual(entry(review), { manifest: review, developers: [], enabled: false });
+  b.setAssignments("ducky", []);
+  assert.deepEqual(entry(triage).developers, [mona]);
+  b.setAssignments("mona", []);
+  assert.deepEqual(b.save().jobs, jobs);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(copy, 300); ticks(w, 300);
+  assert.deepEqual(json(copy.playbooks.save()), json(b.save()));
+  b.enable(triage, both);
+  b.disable(triage.id);
+  b.setAssignments("ducky", [{ manifest: triage }]);
+  assert.deepEqual(entry(triage).developers, [{ id: "ducky" }]);
+});
+
+test("invalid or over-cap personal grids cannot partially bind residents or replace shared rules", () => {
+  const b = C.createWorld(five(), game()).playbooks;
+  b.enable(triage, both);
+  b.pin(review);
+  const before = b.save();
+  for (const edit of [b.previewAssignments, b.setAssignments]) {
+    assert.throws(() => edit("stranger", []), /resident/);
+    assert.throws(() => edit("ducky", [{ manifest: code }, { manifest: code }]), /Duplicate/);
+    assert.throws(() => edit("ducky", [{ manifest: code }, { manifest: review, priority: 101 }]), /priority/);
+    assert.throws(() => edit("ducky", [{ manifest: short(triage) }]), /shared rules/);
+    assert.throws(() => edit("ducky", Array.from({ length: 31 }, (_, i) => ({ manifest: { ...code, id: `book${i}` } }))), /32 playbooks/);
+    assert.deepEqual(b.save(), before);
+  }
+});
+
+test("playbook lots respect terrain, zoning, pins and repository lots without occupying the simulation", () => {
+  const map = { grid: ".H.\n*Xi\n...\n...", pins: { X: "future" } };
+  const w = C.createWorld(data({ issues: [{ id: "playbook:+" }] }), { ...game(), map });
+  const catalog = createPlaybookTiles(w, null, () => {});
+  const first = catalog.project(null), tables = [...catalog.tiles.values()];
+  assert.equal(first.model.byId.get("playbook:+").kind, "issue");
+  assert.equal(first.model.byId.get(catalog.tiles.get(null).id).state, "empty");
+  const lots = tables.map(e => first.plan.lots.get(e.id));
+  assert.ok(lots.every(lot => lot.bz > 1));
+  assert.deepEqual(C.lotsOf(first.plan), C.lotsOf(w.plan));
+  assert.deepEqual(C.toState(first.model), C.toState(w.model));
+  assert.deepEqual(C.layout(first.model, first.plan).lots, first.plan.lots);
+  const target = w.fileIssue({ title: "New lot" }, "You", { lot: lots[0] });
+  const next = catalog.project(first.plan);
+  assert.equal(next.plan.lots.get(target).x, lots[0].x);
+  assert.equal(next.plan.lots.get(target).z, lots[0].z);
+  const positions = [...next.plan.lots.values()].map(l => `${l.x},${l.z}`);
+  assert.equal(new Set(positions).size, positions.length);
+  assert.deepEqual(next.plan.lots.get(tables.at(-1).id), lots.at(-1));
+  assert.ok(tables.every(tile => !w.model.byId.has(tile.id) && !w.plan.lots.has(tile.id)));
+});
+
+test("red persists through unknown checks, reload and edits; only observed recovery rearms it, even within one tick", () => {
+  const options = game(), input = five();
+  const w = C.createWorld(input, options), book = short(triage);
+  book.contributes.at(-1).rule.cooldownMinutes = 0;
+  w.playbooks.enable(book, ["ducky"]);
+  w.step();
+  w.playbooks.enable(book, both);
+  ticks(w, 100);
+  const b = w.playbooks;
+  assert.equal(claims(b).length, 2);
+  assert.ok(b.inspect("p0").alert.outcome);
+  delete input.pulls[0].checks;
+  w.update(input);
+  input.pulls[0].checks = "failure";
+  w.update(input);
+  b.disable(book.id);
+  const again = restore(json(saveOf(w)), options);
+  again.playbooks.enable(book, both);
+  ticks(again, 2);
+  assert.equal(claims(again.playbooks).length, 2);
+  input.pulls[0].checks = "success"; again.update(input);
+  input.pulls[0].checks = "failure"; again.update(input);
+  input.pulls[1].checks = "success"; input.pulls[2].checks = "failure"; again.update(input);
+  again.step();
+  const next = claims(again.playbooks).slice(2);
+  assert.deepEqual(new Set(next.map(c => c.target)), new Set(["p0", "p2"]));
+  assert.ok(next.find(c => c.target === "p0").episode > claims(b).find(c => c.target === "p0").episode);
+});
+
+test("availability gates never appropriate active scripts, real repositories, replicas or bot avatars", () => {
+  const input = five();
+  Object.assign(input.people[0], { script: "reviewer" });
+  input.people.push({ id: "robot", avatar: "copilot", label: "AI" });
+  const w = C.createWorld(input, game()), b = w.playbooks;
+  assert.deepEqual(b.roster(), ["ducky", "mona"]);
+  assert.equal(b.preview(triage, ["mona"]).choices[0].reason, "Waiting for a safe stop");
+  b.enable(triage, ["mona"]); w.step();
+  assert.equal(claims(b).length, 0);
+  for (let i = 0; i < 4000 && !claims(b).length; i++) w.step();
+  assert.equal(claims(b)[0].owner, "mona");
+  input.people.shift(); w.update(input);
+  assert.equal(b.save().jobs.length, 0);
+  assert.equal(b.snapshot().trace.at(-1).type, "cancelled");
+  assert.equal(C.createWorld(input, game(), { live: true }).playbooks, null);
+  assert.equal(C.createWorld(input, game(), { replicated: true }).playbooks, null);
+});
+
+test("rate, risk, urgency, skill and relationships can change or eliminate a preferred offer", () => {
+  const rows = data({ issues: [{ id: "own" }], pulls: [
+    { ...green("friend"), work: { authorId: "mona", priority: "ux" } },
+    { ...green("team"), work: { authorId: "peer", priority: "maintenance" } },
+    { ...green("risky"), size: 600, work: { priority: "security" } },
+    { ...green("backend"), work: { domain: "api", priority: "security" } },
+    { ...green("my-agent"), work: { sponsor: "ducky" } },
+  ] });
+  const offers = (coins, minimumScore = 0) => {
+    const w = C.createWorld(rows, game({ reviewCoins: coins, developers: {
+      ducky: { team: "web", buddies: ["mona"], skills: { ui: 85 }, affinity: { ui: 1 }, minimumScore, riskAversion: 10 },
+      mona: { team: "web" }, peer: { team: "web" },
+    } }));
+    w.playbooks.enable(code, ["ducky"]); w.playbooks.enable(review, ["ducky"]);
+    return w.playbooks.status("ducky");
+  };
+  const low = offers(0), high = offers(30);
+  assert.equal(low.todo[0].target, "own");
+  assert.equal(high.todo[0].action, "review");
+  assert.equal(low.todo.find(t => t.target === "friend").parts.relationship, 4);
+  assert.equal(low.todo.find(t => t.target === "team").parts.relationship, 2);
+  for (const [target, reason] of Object.entries({ backend: /qualified/, "my-agent": /Contributor/, risky: /willingness/ }))
+    assert.match(low.rejected.find(r => r.target === target).reason, reason);
+  assert.equal(offers(0, 100).todo.length, 0);
+});
+
+test("qualified distinct humans are paid once per verdict; new heads cancel stale seats, not previously earned pay", () => {
+  const input = data({ pulls: [{ ...green("p"), work: { requiredReviewers: 2, head: "H" } }] });
+  const w = C.createWorld(input, game()), b = w.playbooks;
+  b.enable(short(review), both);
+  assert.equal(w.approve("p"), false);
+  ticks(w, 72);
+  assert.deepEqual(b.inspect("p").votes, ["ducky"]);
+  assert.equal(w.resolve("p").review, "pending");
+  assert.equal(w.merge("p"), false);
+  assert.equal(b.snapshot().payroll.reserved, 2);
+  input.pulls[0].work.head = "H2";
+  w.update(input);
+  assert.deepEqual(b.inspect("p").votes, []);
+  assert.equal(b.snapshot().payroll.paid, 2);
+  assert.equal(b.snapshot().payroll.reserved, 0);
+  ticks(w, 160);
+  assert.equal(w.resolve("p").state, "merged");
+  assert.equal(b.snapshot().payroll.paid, 6);
+  assert.equal(b.snapshot().stats.merges, 1);
+  conserved(b);
+  const shortage = C.createWorld(input, game());
+  shortage.playbooks.enable(short(review), ["ducky"]);
+  ticks(shortage, 100);
+  assert.equal(shortage.playbooks.inspect("p").reason, "Not enough qualified reviewers");
+});
+
+test("a changes request still blocks a quorate head when the floor below it merges", () => {
+  const base = { id: "base", state: "draft", feature: "stack" }, top = { ...green("top"), feature: "stack" };
+  const input = data({ features: [{ id: "stack" }], pulls: [base, top] });
+  const w = C.createWorld(input, game()), b = w.playbooks;
+  b.enable(short(review), ["mona"]);
+  ticks(w, 72);
+  assert.equal(b.inspect("top").reason, "Waiting for base");
+  w.update({ ...input, pulls: [{ ...base, state: "merged" }, { ...top, review: "changes" }] });
+  w.step();
+  assert.equal(w.resolve("top").state, "open");
+  assert.equal(w.resolve("top").review, "changes");
+  assert.match(b.inspect("top").reason, /Repair needed/);
+  assert.equal(b.snapshot().stats.reviews, 1);
+});
+
+test("weekly payroll holds survive weekends, prevent overcommit and expire rather than replenish a later period", () => {
+  const input = data({ pulls: [green("p"), green("q")] });
+  const w = C.createWorld(input, { ...game({ weeklyCoins: 2, bonusCoins: 0 }), step: 0.25 }), b = w.playbooks;
+  b.enable(short(review, 4000), both);
+  ticks(w, 10);
+  const [claim] = claims(b);
+  assert.equal(claims(b).length, 1);
+  assert.equal(b.inspect(claim.target === "p" ? "q" : "p").reason, "Not enough payroll");
+  while (b.snapshot().now < 5 * DAY) w.step();
+  const remaining = b.save().jobs[0][1].units;
+  while (b.snapshot().now <= WEEK) w.step();
+  assert.equal(b.save().jobs[0][1].units, remaining);
+  assert.equal(b.snapshot().payroll.reserved, 2);
+  input.pulls = input.pulls.filter(p => p.id !== claim.target);
+  w.update(input);
+  assert.deepEqual(b.snapshot().payroll, { period: 1, issued: 4, available: 2, reserved: 0, paid: 0, expired: 2 });
+  conserved(b);
+  assert.equal(onDuty(4 * DAY + 17 * HOUR), false);
+  assert.equal(onDuty(WEEK + 9 * HOUR), true);
+});
+
+test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
+  const work = { domain: "ui", regions: ["form"] };
+  const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });
+  const options = { seed: 2, simulation: { requiredReviewers: 2, meetings: [], flakePercent: 0 } };
+  const w = C.createWorld(input, options);
+  w.playbooks.enable(short(review), ["ducky"]);
+  w.dispatch("f", "i");
+  ticks(w, 3000);
+  const pull = w.model.entities.find(e => e.kind === "pull");
+  assert.deepEqual(pull.work, work);
+  assert.deepEqual(w.playbooks.inspect(pull.id).votes, ["ducky"]);
+  assert.equal(w.economy().value, 0);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.economy().pending, 1);
+  copy.playbooks.enable(short(review), both);
+  ticks(copy, 1800);
+  assert.equal(copy.resolve(pull.id).state, "merged");
+  assert.equal(copy.economy().value, 10);
+  assert.equal(copy.playbooks.snapshot().stats.reviews, 2);
+  conserved(copy.playbooks);
+});
+
+test("two simultaneous adoptions recheck conflicts before the second earns Value", () => {
+  const input = data({ agents: [{ id: "factory", engine: "copilot" }],
+    pulls: ["a", "b"].map(id => ({ ...green(id), work: { head: "start", regions: ["x"] } })) });
+  const options = { ...game({ conflictPercent: 100 }), seed: 18, step: 0.25 };
+  const w = C.createWorld(input, options);
+  w.playbooks.enable(short(review, 2), both);
+  const save = saveOf(w);
+  save.playbooks.work.adoptions = input.pulls.map(p => ({ target: p.id, agent: "factory", remaining: 3, adopted: true }));
+  const copy = restore(save, options);
+  ticks(copy, 14);
+  assert.equal(copy.playbooks.snapshot().stats.merges, 1);
+  assert.equal(copy.playbooks.inspect("b").conflicts, 1);
+  assert.equal(copy.economy().pending, 1);
+  assert.equal(copy.economy().value, 10);
+});
+
+test("personal CI releases attention but not the coding slot until its actual completion", () => {
+  const input = data({ issues: [{ id: "x" }, { id: "y" }] });
+  const options = game({ buildMinutes: 14 });
+  const w = C.createWorld(input, options);
+  w.playbooks.enable(short(code, 2), ["ducky"]);
+  ticks(w, 66);
+  const status = w.playbooks.status("ducky");
+  assert.ok(!status.doing && status.awaitingCI);
+  assert.match(status.reason, /Waiting for CI/);
+  assert.equal(claims(w.playbooks).length, 1);
+  const save = json(saveOf(w)), copy = restore(save, options);
+  save.playbooks.items.find(([id]) => id === status.awaitingCI)[1].ci.due = save.playbooks.now - 1;
+  assert.throws(() => restore(save, options), /Stale saved playbook item/);
+  ticks(copy, 15);
+  const trace = copy.playbooks.snapshot().trace;
+  assert.equal(claims(copy.playbooks)[1].time, trace.find(e => e.type === "checks" && e.checks === "success").time);
+});
+
+test("one personal coding identity survives exclusive attention for parallel agent sessions and off-shift CI", () => {
+  const input = data({ issues: Array.from({ length: 5 }, (_, i) => ({ id: `i${i}` })) });
+  const start = sessionLimit => {
+    const w = C.createWorld(input, game({ developers: { ducky: { sessionLimit, proficiency: "experienced" } } }));
+    w.playbooks.enable(short(code, 800), [{ id: "ducky", priority: 80 }]);
+    w.playbooks.enable(short(delegate, 500), ["ducky"]);
+    ticks(w, 20);
+    return w;
+  };
+  const none = start(0);
+  assert.equal(claims(none.playbooks).length, 1);
+  const w = start(2), b = w.playbooks;
+  assert.equal(b.status("ducky").sessions.length, 2);
+  assert.equal(b.status("ducky").doing.action, "code");
+  assert.equal(claims(b).filter(j => j.action === "code").length, 1);
+  assert.ok(b.snapshot().stats.steeringSeconds <= 10 * 60);
+  ticks(w, 600);
+  assert.equal(b.status("ducky").paused, "Off shift");
+  assert.ok(b.status("ducky").sessions.every(j => ["verify", "redirect"].includes(j.phase)));
+  const paused = b.save().jobs.find(([, j]) => j.action === "code")[1];
+  ticks(w, 500);
+  assert.deepEqual(b.save().jobs.find(([, j]) => j.action === "code")[1], paused);
+  ticks(w, 420);
+  assert.ok(w.model.entities.some(p => p.kind === "pull" && p.author === "copilot" && p.work.sponsor === "ducky"));
+  assert.equal(b.snapshot().stats.calls, 4);
+  assert.equal(b.snapshot().stats.hits, 2);
+  conserved(b);
+});
+
+test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most recent retry", () => {
+  assert.deepEqual([4, 5, 10, 11].map(buildBand), ["fast", "standard", "standard", "slow"]);
+  assert.equal(agentCost(299).warm, true);
+  assert.equal(agentCost(300).warm, false);
+  const run = (buildMinutes, flakePercent = 0) => {
+    const w = C.createWorld(data({ issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
+    w.playbooks.enable(short(delegate, 3), ["ducky"]);
+    ticks(w, 25);
+    return w.playbooks.snapshot().stats;
+  };
+  const warm = run(4), cold = run(5);
+  assert.equal(warm.hits, 1);
+  assert.equal(cold.hits, 0);
+  assert.equal(75 * warm.tokenCost + 25 * cold.tokenCost, 100 * 20100);
+  assert.equal(cold.tokenCost, 27000);
+  const retry = run(4, 80);
+  assert.ok(retry.retries > 0);
+  assert.equal(retry.calls, 2);
+  assert.equal(retry.tokenCost, cold.tokenCost);
+});
+
+test("only a communicated, unexpired report changes planning; fixed-scope work cannot benefit", () => {
+  function run(sharingPercent, alternatives, briefPercent = 100, action = code) {
+    const input = data({ pulls: [{ ...green("p"), work: { authorId: "mona", regions: ["busy"] } }],
+      issues: [{ id: "i", work: { regions: ["busy"], alternatives } }] });
+    const options = game({ meetings: [{ start: 540, minutes: 5 }], sharingPercent, briefPercent, retentionHours: 1,
+      developers: { ducky: { team: "A" }, mona: { team: "B" } } });
+    const w = C.createWorld(input, options);
+    w.playbooks.enable(short(action), ["ducky"]);
+    ticks(w, 3);
+    const copy = restore(json(saveOf(w)), options);
+    ticks(copy, 20);
+    const b = copy.playbooks;
+    const result = b.save().jobs[0]?.[1].regions ?? copy.model.entities.find(p => p.closes === "i").work.regions;
+    assert.equal(b.snapshot().stats.meetingSeconds, 600);
+    assert.equal(!!b.preview(review, ["ducky"]).choices[0].reasons.find(r => r.reason.includes("briefing")), !sharingPercent);
+    ticks(copy, 60);
+    assert.equal(b.save().reports.length, 0);
+    return result;
+  }
+  assert.deepEqual(run(100, [["clear"]]), ["clear"]);
+  assert.deepEqual(run(0, [["clear"]]), ["busy"]);
+  assert.deepEqual(run(100, []), ["busy"]);
+  assert.deepEqual(run(100, [["clear"]], 0, delegate), ["busy"]);
+  assert.deepEqual(run(100, [["clear"]], 100, delegate), ["clear"]);
+});
+
+test("interruption at a flow opportunity breaks focus; recovery and meetings spend time but advance no work", () => {
+  const start = meetings => {
+    const w = C.createWorld(data({ issues: [{ id: "i" }] }), game({ meetings, focusPercent: 100, recoveryMinutes: 10 }));
+    w.playbooks.enable(short(code, 180), ["ducky"]);
+    ticks(w, 100);
+    assert.equal(w.playbooks.status("ducky").doing.flow, true);
+    assert.ok(w.playbooks.status("ducky").doing.uninterruptedSeconds >= 30 * 60);
+    return w;
+  };
+  const uninterrupted = start([]), w = start([{ start: 640, minutes: 15 }]), b = w.playbooks;
+  const units = b.save().jobs[0][1].units;
+  ticks(w, 16);
+  assert.equal(b.status("ducky").doing.phase, "recovering");
+  assert.equal(b.snapshot().stats.flowBreaks, 1);
+  ticks(w, 9);
+  assert.equal(b.save().jobs[0][1].units, units);
+  ticks(uninterrupted, 25);
+  assert.equal(units - uninterrupted.playbooks.save().jobs[0][1].units, 25 * 60 * 150);
+});
+
+test("overlap adds one reconciliation per revision pair, not one per region or repeated poll", () => {
+  function run(conflictPercent, region) {
+    const w = C.createWorld(data({ pulls: ["a", "b"].map(id => ({ ...green(id),
+      work: { regions: id === "a" ? ["x", "y"] : region } })) }), game({ conflictPercent }, "overlap"));
+    w.playbooks.enable(short(review), both);
+    ticks(w, 90);
+    return w;
+  }
+  const overlap = run(100, ["x", "y"]);
+  assert.equal(overlap.playbooks.snapshot().stats.collisions, 1);
+  assert.equal(overlap.playbooks.snapshot().stats.merges, 1);
+  const [, job] = overlap.playbooks.save().jobs[0];
+  assert.ok(job.units > 3 * HOUR * 100);
+  assert.equal(overlap.playbooks.inspect(job.target).conflicts, 1);
+  assert.equal(run(100, ["z"]).playbooks.snapshot().stats.merges, 2);
+  assert.equal(run(0, ["x"]).playbooks.snapshot().stats.merges, 2);
+});
+
+test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
+  function run(reach, assertion) {
+    const input = data({ pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] });
+    const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
+      developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
+    const b = w.playbooks;
+    b.enable(short(review, 2), both); b.enable(short(repair, 2), ["ducky"]);
+    const before = b.save(), predicted = b.preview(short(review, 2), both);
+    assert.deepEqual(b.save(), before);
+    w.step();
+    assert.equal(predicted.choices.find(c => c.pick)?.pick.action, claims(b)[0].action);
+    assert.equal(Object.hasOwn(b.inspect("p"), "quality"), false);
+    assert.equal(Object.hasOwn(b.inspect("p"), "bugs"), false);
+    return w;
+  }
+  const full = run(100, 100), b = full.playbooks;
+  assert.ok(b.inspect("p").findings.length);
+  assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
+  const original = b.save().items[0][1];
+  ticks(full, 75);
+  const revision = b.save().items[0][1];
+  assert.notEqual(revision.head, original.head);
+  assert.ok(revision.quality > original.quality);
+  assert.deepEqual(revision.votes, []);
+  assert.deepEqual(b.inspect("p").owners, ["mona"]);
+  ticks(full, 120);
+  assert.equal(full.resolve("p").state, "merged");
+  assert.equal(b.snapshot().payroll.paid, 6);
+  assert.ok(Object.values(b.snapshot().ledger).every(r => r.escaped === 0));
+  conserved(b);
+  const none = run(0, 100), empty = run(100, 0);
+  none.playbooks.disable(repair.id); empty.playbooks.disable(repair.id);
+  ticks(none, 70); ticks(empty, 70);
+  assert.deepEqual(none.playbooks.snapshot(), empty.playbooks.snapshot());
+  const changes = none.playbooks.snapshot().trace.find(t => t.result === "Changes requested");
+  assert.equal(changes.pay, 2);
+  assert.ok(none.playbooks.inspect("p").findings.some(f => f.source === "review"));
+  conserved(none.playbooks);
+});
+
+test("category mixtures partition a single fault at every quality; detection outcomes are exhaustive", () => {
+  for (const mix of Object.values(defects.mix)) {
+    assert.deepEqual(Object.keys(mix).sort(), ["config", "correctness", "perf", "security", "ux"]);
+    for (let q = 0; q <= 100; q++) {
+      const typed = Object.values(mix).reduce((n, share) => n + (100 - q) * share, 0);
+      assert.equal((100 + q) * 100 + typed, 20000);
+    }
+  }
+  for (const { reach, assertion, notice, repair } of Object.values(defects.profiles)) for (let c = 0; c <= 100; c++) {
+    const test = reach * assertion, r = Math.round(c * notice / 100), f = Math.round(c * repair / 100);
+    const found = test * 100 + (10000 - test) * r, missed = (10000 - test) * (100 - r);
+    assert.equal(found * f + found * (100 - f) + missed * 100, 100000000);
+  }
+});
+
+test("frame size and a reload after incremental reordering do not change the decision trace", () => {
+  const run = (step, reload) => {
+    const options = { ...game({ meetings: [{ start: 615, minutes: 20 }], focusPercent: 100 }, "ticks"), step };
+    const input = data({ pulls: ["a", "b", "c", "d"].map(id => ({ id, checks: "failure" })),
+      issues: Array.from({ length: 8 }, (_, i) => ({ id: `i${i}`, work: { regions: ["shared"] } })) });
+    const w = C.createWorld(input, options);
+    for (const book of C.playbooks) w.playbooks.enable(book, both);
+    input.pulls[0].checks = "success"; w.update(input);
+    input.pulls[0].checks = "failure"; w.update(input);
+    const city = reload ? restore(json(saveOf(w)), options) : w;
+    ticks(city, 100 / step);
+    assert.deepEqual(city.errors, []);
+    conserved(city.playbooks);
+    return city.playbooks.snapshot();
+  };
+  const normal = run(1 / 60, false);
+  assert.ok(normal.stats.calls && normal.stats.reviews);
+  assert.deepEqual(run(0.25, true), normal);
+});
+
+test("current-format autosaves pin playbooks without copying personal lists, and replay mid-walk and autonomous work", async () => {
+  const options = { ...game({ meetings: [{ start: 600, minutes: 20 }], sharingPercent: 100 }, "replay"), step: 0.10234 };
+  const input = { ...five(), issues: Array.from({ length: 8 }, (_, i) => ({ id: `i${i}` })) };
+  const w = C.createWorld(input, options), b = w.playbooks;
+  const saves = [];
+  const writer = autosave(w, { put(_key, value) { saves.push(json(value)); } }, { timer: { setTimeout: () => 1, clearTimeout() {} } });
+  b.enable(short(triage), ["ducky"]); b.enable(delegate, ["mona"]); b.enable(review, both);
+  b.enable(repair, both); b.disable(repair.id);
+  ticks(w, 2); await writer.flush(); writer.stop();
+  const [save] = saves;
+  assert.equal(loadOf({ ...save, format: "repotown-city-save/1" }), null);
+  assert.equal(w.version, 0);
+  assert.ok(save.playbooks.jobs.some(([, j]) => j.phase === "traveling"));
+  assert.ok(save.playbooks.jobs.some(([, j]) => j.action === "delegate"));
+  assert.ok(!JSON.stringify(save.playbooks).includes('"todo":'));
+  const copy = restore(save, options);
+  assert.deepEqual(copy.playbooks.entries(), b.entries());
+  for (let i = 0; i < 250; i++) { w.advance(options.step * 2); copy.step().step(); }
+  assert.deepEqual(json(copy.playbooks.save()), json(b.save()));
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  conserved(b);
+  const invalid = json(save);
+  delete invalid.playbooks.trace.find(event => event.type === "enabled").developers;
+  assert.throws(() => restore(invalid, options), /Invalid saved playbook activity/);
+  save.playbooks.payroll.reserved++;
+  assert.throws(() => restore(save, options), /ledger/);
+});

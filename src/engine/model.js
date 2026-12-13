@@ -7,6 +7,7 @@ import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { KIND_FEATURE } from "./features.js";
 import { linkWork } from "./related.js";
+import { workOf } from "./playbooks/settings.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
@@ -175,7 +176,7 @@ function normalize(input) {
   list("issues").forEach((o, i) => {
     const id = idOf(o, `issues[${i}]`), where = `issue ${id}`;
     const labels = o.labels == null ? [] : Array.isArray(o.labels) ? o.labels.slice(0, 8).map((l, j) => text(l, `${where} labels[${j}]`, 40)) : fail(`${where}: labels must be an array`);
-    add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels,
+    add({ id, kind: "issue", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.issue, `${where} state`), labels, ...workOf(o.work, `${where}.work`),
       ...(o.state === "closed" && o.closeReason != null ? { closeReason: oneOf(o.closeReason, CLOSE_REASONS, `${where} closeReason`) } : {}),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
       related: o.related ?? [],
@@ -190,7 +191,7 @@ function normalize(input) {
     if (o.reviewers != null && !Array.isArray(o.reviewers)) fail(`${where} reviewers must be an array`);
     add({ id, kind: "pull", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.pull, `${where} state`), size, health: health == null ? null : Math.round(health), ...commentMemory(o, where),
       related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
-      branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255),
+      branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
       body: issueBody(o.body, `${where} body`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });

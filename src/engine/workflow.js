@@ -143,14 +143,15 @@ function toMarkdown(agent, branch = "main") {
   return lines.join("\n");
 }
 
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
+
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model) {
-  const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
   const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files"]) },
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   for (const e of model.entities) {
-    const base = pick(e, ["number", "repo", "url", "commentMemory"]);
+    const base = pick(e, ["number", "repo", "url", "commentMemory", "work"]);
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
@@ -246,6 +247,20 @@ function createRunner(host) {
     if (host.replicated && kind !== "person") return;
     owned.set(id, { kind, raw: JSON.parse(JSON.stringify(state[LISTS[kind]].find(x => x.id === id))) });
   }
+  // A resumed playbook must issue the same next PR id and cannot bypass a factory's pending adoption.
+  function saveWork() {
+    return { serial, created, pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
+  }
+  function resumeWork(saved) {
+    if (!Number.isSafeInteger(saved?.serial) || saved.serial < 0 || !Number.isInteger(saved.created) || saved.created < 0 ||
+        saved.created > MAX_CREATED || !Array.isArray(saved.pulls) || !Array.isArray(saved.adoptions) ||
+        saved.pulls.length > MAX_CREATED || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
+    serial = saved.serial;
+    created = saved.created;
+    const state = toState(host.model);
+    for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
+    economy.restoreAdoptions(saved.adoptions);
+  }
   // Adds the simulation's own buildings back into raw state from a data update that left them out.
   function carry(state) {
     if (editing || !owned.size || !isObject(state)) return state;
@@ -327,6 +342,9 @@ function createRunner(host) {
   }
   const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, emit: host.emit, random: host.actionsRandom });
 
+  function issueScope(issue) {
+    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority"]) } : {};
+  }
   function prepare(state, agent, target, guidance) {
     const a = state.agents.find(o => o.id === agent.id);
     const issue = state.issues.find(o => o.id === (target || a.for));
@@ -345,7 +363,7 @@ function createRunner(host) {
       } else if (out === "create-pull-request" && enabled("pulls") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-pr`);
         item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng),
-          ...(issue?.state === "open" ? { closes: issue.id } : {}), ...(feature ? { feature } : {}) };
+          ...(issue?.state === "open" ? { closes: issue.id, ...issueScope(issue) } : {}), ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         created++;
       } else if (out === "enqueue" && created < MAX_CREATED) {
@@ -412,10 +430,22 @@ function createRunner(host) {
   // Adoption decisions that came due: a person merged or closed a workflow's pull request, or closed its issue. An
   // adopted pull request that is not ready to merge (unapproved, checks not green, or a floor below it still open)
   // stays pending, blocking its building, until a developer approves it.
-  const waiting = p => p.adopted && p.output === "create-pull-request" && (e => e?.kind === "pull" && e.state === "open" && !e.stack?.ready)(host.model.byId.get(p.target));
+  const waiting = p => p.adopted && p.output === "create-pull-request" && (e => e?.kind === "pull" && e.state === "open" &&
+    (!e.stack?.ready || host.permits?.(e.id, "merge") === false))(host.model.byId.get(p.target));
   function adopt() {
-    const due = economy.due(p => !waiting(p)).filter(p => p.output === "create-pull-request" || p.output === "create-issue");
-    if (!due.length) return;
+    // A merge can add a conflict to the very next revision. Recheck its gate before awarding Value.
+    let merged;
+    do {
+      merged = false;
+      const due = economy.due(p => {
+        if (merged || waiting(p)) return false;
+        if (p.adopted && p.output === "create-pull-request" && host.manages?.(p.target)) merged = true;
+        return true;
+      }).filter(p => p.output === "create-pull-request" || p.output === "create-issue");
+      if (due.length) settle(due);
+    } while (merged);
+  }
+  function settle(due) {
     edit(state => {
       for (const p of due) {
         const pull = p.output === "create-pull-request" && state.pulls.find(o => o.id === p.target && o.state === "open");
@@ -604,7 +634,7 @@ function createRunner(host) {
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
   function review(id, verdict = "approved", by = "") {
     const pull = pullOf(id, "review");
-    if (pull.state !== "open" || !["approved", "changes"].includes(verdict)) return false;
+    if (pull.state !== "open" || !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
       o.review = verdict;
@@ -616,7 +646,7 @@ function createRunner(host) {
   /** A developer reworks a shoddy floor: its health becomes the better of its own and a fresh draw from producer. */
   function repair(id, producer, by = "") {
     const pull = pullOf(id, "repair");
-    if (pull.state !== "open" && pull.state !== "draft") return false;
+    if ((pull.state !== "open" && pull.state !== "draft") || host.permits?.(pull.id, "repair") === false) return false;
     const health = Math.max(pull.health ?? 0, sampleHealth(quality, producer, rng));
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
@@ -645,10 +675,18 @@ function createRunner(host) {
   /** Merges a pull request that is ready: approved, checks green and every floor below it merged. */
   function merge(id, by = "") {
     const pull = pullOf(id, "merge");
-    if (!pull.stack?.ready) return false;
+    if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
+        host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
     edit(state => { state.pulls.find(x => x.id === pull.id).state = "merged"; say(state, `${by ? `${by} ` : ""}merged ${pull.label}`); });
     host.emit("pull:merged", { id: pull.id, by });
     return true;
+  }
+  // The playbook board has validated the head and counted distinct human votes. Publish only the aggregate.
+  function publish(changes, event) {
+    edit(state => {
+      for (const pull of state.pulls) if (changes.has(pull.id)) Object.assign(pull, changes.get(pull.id));
+    });
+    if (event) host.emit(event.type, event);
   }
   /** Marks a draft ready for review: the wireframe floor gets walls and waits for approval. */
   function markReady(id, by = "") {
@@ -727,7 +765,7 @@ function createRunner(host) {
    * feature the issue is about (an "about" flow to a feature, or to one of its floors); otherwise it stands on the
    * free lot nearest the issue's plot. Returns its id, or "".
    */
-  function code(issueId, producer, by = "") {
+  function code(issueId, producer, by = "", submission = null) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
@@ -739,11 +777,12 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${issue.id}-pr`);
-      state.pulls.push({ id, title: issue.label, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
-        health: sampleHealth(quality, producer, rng), closes: issue.id, ...(feature ? { feature: feature.id } : {}) });
+      state.pulls.push({ id, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
+        ...(submission ? { state: "open", ...submission } :
+          { state: "draft", size: 20 + Math.floor(rng() * 180), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
       if (!feature) host.want?.(id, freeLot(issue.id));
-      say(state, `${by ? `${by} ` : ""}opened a draft pull request for ${issue.label}`);
+      say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
     });
     if (id) host.emit("pull:built", { id, feature: feature?.id ?? "", issue: issue.id, producer, by });
     return id;
@@ -854,7 +893,9 @@ function createRunner(host) {
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch, status, dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
+  return { tick, set, add, dispatch, status, publish, saveWork, resumeWork,
+    canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
+    dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
     setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, markReady, comment, steer, build, code, leave, summon, SHODDY };
 }
 

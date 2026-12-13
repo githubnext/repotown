@@ -112,6 +112,14 @@ window.citySim = citySim;
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
     const clover = localKey("clover"), modelsKey = localKey("models");
+    const libraryKey = localKey("playbooks");
+    const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
+      mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${libraryKey}` },
+    }).then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      return data;
+    }).catch(error => ({ manifests: [], diagnostics: [`Could not load checkout playbooks: ${error.message}`] })) : null;
     const configured = params.has("config");
     const creative = params.has("creative");
     const config = configured ? JSON.parse(params.get("config")) : {};
@@ -400,6 +408,7 @@ window.citySim = citySim;
           if (!response.ok) throw new Error(result.error);
           return result;
         }),
+        playbooks: !active && !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };
