@@ -244,6 +244,21 @@
     { "id": "settings", "point": "hud.widgets", "widget": { "type": "button", "icon": "gear", "title": "Settings", "command": "settings" }},
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
-    { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }}
+    { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
+    { "id": "minimap", "point": "hud.widgets", "widget": {
+      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap (N)"
+    }},
+    { "id": "status", "point": "minimap.layers", "layer": {
+      "name": "Status", "hint": "Every building in its state colour",
+      "query": "SELECT title, url, tone AS status FROM entities", "empty": "No buildings"
+    }},
+    { "id": "activity", "point": "minimap.layers", "layer": {
+      "name": "Activity", "hint": "Running builds, busy agents and people",
+      "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
+    }},
+    { "id": "attention", "point": "minimap.layers", "layer": {
+      "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
+      "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
+    }}
   ]
 }

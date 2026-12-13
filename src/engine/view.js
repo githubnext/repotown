@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
-import { town, repository, economy, polling, entities } from "./ui/state.js";
+import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -301,9 +301,16 @@ function view(container, input, options = {}) {
     },
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
-    zoom: f => zoom(f), changed: () => schedule(),
+    zoom: f => zoom(f), changed: refreshMinimap,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
-  if (minimap) foot.append(minimap.el);
+  function refreshMinimap() {
+    hud.update(minimapState(minimap));
+    if (minimap && toggleMap.pressed !== minimap.open) {
+      toggleMap.pressed = minimap.open;
+      hud.command("minimap.toggle", toggleMap);
+    }
+    schedule();
+  }
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
@@ -1916,7 +1923,7 @@ function view(container, input, options = {}) {
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
-    else if (e.key.toLowerCase() === "n" && minimap) { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); }
+    else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
     else handled = false;
     if (handled) { hideTooltip(); e.preventDefault(); }
@@ -1968,7 +1975,13 @@ function view(container, input, options = {}) {
   commands.set("camera.in", { run: () => zoom(1.4) });
   commands.set("camera.fit", { run: fit });
   commands.set("fullscreen", fullCommand);
-  const hud = createUI({ doc, h, stats, head, bar, foot, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const toggleMap = {
+    pressed: !!minimap?.open,
+    run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
+  };
+  if (minimap) commands.set("minimap.toggle", toggleMap);
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
@@ -2114,7 +2127,7 @@ function view(container, input, options = {}) {
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
     minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
     /** Reads or switches the minimap's data layer by id ("status", "activity", "attention" or a custom one); null with options.minimap false. */
-    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
+    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
      * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
@@ -2196,6 +2209,7 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
+    minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {
       syncPlayers();

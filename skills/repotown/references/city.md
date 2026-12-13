@@ -52,7 +52,7 @@ station clock playtest repository. For a custom scenario, encode an object like:
 ```
 
 `data` replaces the sample [repository data](#data). `extensions` adds
-[declarative HUD widgets and legend items](#ui-extensions). `game` accepts a built-in
+[declarative HUD widgets, legend items and minimap layers](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
@@ -1479,9 +1479,10 @@ On compact screens, the standalone page lets the vital signs scroll horizontally
 
 ### UI extensions
 
-Generate JSON, not a script. The [v1 JSON Schema](../../../src/engine/ui/extension.schema.json)
-and [built-in HUD](../../../src/engine/ui/hud.json) are also served beside the
-engine at `engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
+Generate JSON, not a script. For a [first extension](design.md#design-a-hud-extension),
+use the v1 JSON Schema and built-in HUD served by your game at
+`engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
+In a source checkout, the originals are under `src/engine/ui/`.
 Serve `.json` as `application/json` and allow same-origin module workers.
 Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 `?config=` scenario. For example, put this object in that array:
@@ -1519,14 +1520,17 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 ```
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
-buttons and the built-in `legend`), `alerts` (a `badge` below the vital signs),
-`legend.items` (rows in the bottom-left Legend),
-`inspector.sections` (item details), `minimap.layers`, `entity.decorations` and `panels`.
-The last three names are reserved; v1 reports unsupported targets rather than
+buttons and the built-in `legend` and `minimap` in the footer), `alerts`
+(a `badge` below the vital signs), `legend.items` (rows in the bottom-left
+Legend), `minimap.layers` (a [named query](#minimap-layers) under
+`layer` instead of `widget`), `inspector.sections` (item details),
+`entity.decorations` and `panels`. The last two names are reserved;
+v1 reports unsupported targets rather than
 silently ignoring them. Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension. Duplicates never overwrite anything.
+local to the extension except for [layer ids](#minimap-layers), which are
+also used by the viewer API. Duplicates never overwrite anything.
 
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
 a symbol, append a `legend.items` contribution to `contributes` rather than
@@ -1556,7 +1560,9 @@ reloading an extension keeps the disclosure open if the player opened it.
 
 **Bindings.** `viewer.ui.state` is a frozen snapshot of the current scalar
 facts. Use the schema's `field` enum for exact names: repository summary,
-queue counts, simulation credits and calendar, live mode and API budgets.
+queue counts, simulation credits and calendar, live mode, API budgets,
+`minimapOpen` (expanded, independent of viewer size) and `minimapLayer`
+(active layer id). A disabled map reports `false` and `null` respectively.
 Bindings follow changes automatically. `value`, `label`, `title`, `max` and
 chart samples take a literal number/string or a binding:
 
@@ -1581,6 +1587,8 @@ For example `{"type":"button","icon":"focus-center","title":"Fit","command":"cam
 calls the host without arguments. See the schema's `command` enum. Host
 availability, selection, disabled/pressed state, links and write confirmation
 remain authoritative; GitHub write button labels are not customizable.
+The one `minimap` widget is already installed. Its summary, **N** and any
+`button` with `"command": "minimap.toggle"` share the same host action.
 
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.
@@ -1631,8 +1639,9 @@ Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
 entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 widget and legend item
-nodes and 4,096 binding references. Each manifest allows 1,024 contributions,
+only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 nodes
+(widgets, legend items and up to 32 minimap layers) and 4,096 binding references.
+Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
 
@@ -1646,9 +1655,11 @@ and the low-budget warning. The toolbar includes repository switching,
 island map, rotation, zoom, fit, fullscreen, sound, Merge, Run workflow,
 the selection link, Settings, level objective, players/invite and story
 advance when available. Existing theme, campaign, compact and overview
-styles apply to the same slots. The same manifest supplies the footer legend
-and the inspector rows, notes and session action. The ticker, minimap and
-editors are outside the top HUD.
+styles apply to the same slots. The same manifest supplies the inspector
+rows, notes and session action, plus the footer Legend and Map with its Status, Activity
+and Attention layers. The trusted canvas handles projection, drawing and
+pointer navigation; repository rows stay in the viewer. The ticker
+and editors are separate.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
 and `node --test test/ui.bench.mjs` with Chrome available. The opt-in
@@ -1692,8 +1703,19 @@ SQL dialect whose rows project to `(title, url, status)` tuples. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
-A game designer adds layers with the viewer option
-`minimap: { layers: { id: layer } }` or with `viewer.minimapLayers(...)`:
+
+For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls"}}`
+to a manifest's `contributes` array. See the [playable example](design.md#design-a-hud-extension).
+Use a unique id per viewer (a lowercase letter, then lowercase letters,
+digits or dashes, 24 characters total at most). `name` and `query` are
+required; `hint` and `empty` allow 120 characters each. Manifest queries
+share the 512-character string limit. `minimap: { layer: "reviews" }` in
+`RepoTown.view` can select a startup extension's layer. Reloading keeps the
+active id if present; removing it falls back to the first remaining layer.
+
+Change extension-owned layers through their extension's `reload` or `dispose`
+handle. Hosts can still customize the defaults with
+`minimap: { layers: { id: layer } }` or `viewer.minimapLayers(...)`:
 
 ```js
 viewer.minimapLayers({

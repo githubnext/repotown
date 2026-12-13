@@ -1,8 +1,10 @@
 import schema from "./extension.schema.json" with { type: "json" };
 import { OCTICONS } from "../octicons.js";
+import { defineLayer } from "../minimap.js";
 import { dependencies } from "./bindings.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
+export const MAX_LAYERS = 32;
 const fields = new Set(schema.definitions.field.enum);
 const inspectorFields = new Set(schema.definitions.inspectorField.enum);
 export const isInspectorField = name => inspectorFields.has(name);
@@ -17,7 +19,8 @@ function error(rule, value, path) {
   if (rule.type && ![rule.type].flat().includes(type)) return `${path}: expected ${rule.type}`;
   if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
   if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
-  if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid identifier`;
+  if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
+  if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid string`;
   if (rule.items) {
     if (value.length < rule.minItems || value.length > rule.maxItems) return `${path}: expected ${rule.minItems}-${rule.maxItems} items`;
     for (const [i, item] of value.entries()) {
@@ -29,11 +32,11 @@ function error(rule, value, path) {
   for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
     if (Object.hasOwn(value, key) && required.some(k => !Object.hasOwn(value, k))) return `${path}: ${key} requires ${required}`;
   }
-  if (rule.properties) for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(rule.properties, key)) {
-      if (rule.additionalProperties === false) return `${path}: unknown property ${key}`;
-    } else {
-      const issue = error(rule.properties[key], value[key], `${path}.${key}`);
+  if (rule.properties || rule.additionalProperties) for (const key of Object.keys(value)) {
+    const property = Object.hasOwn(rule.properties ?? {}, key) ? rule.properties[key] : rule.additionalProperties;
+    if (property === false) return `${path}: unknown property ${key}`;
+    if (property) {
+      const issue = error(property, value[key], `${path}.${key}`);
       if (issue) return issue;
     }
   }
@@ -63,7 +66,8 @@ export function validate(input, picks) {
   const manifest = structuredClone(input);
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
-  const ids = new Set();
+  const ids = new Set(), layers = new Map();
+  let minimap = false;
   function node(w, inspector, nested = false) {
     nodes++;
     if (w.type === "legend") {
@@ -83,6 +87,9 @@ export function validate(input, picks) {
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
       check(w.label == null && w.title == null && w.icon == null, "Session labels belong to the host");
+    } else if (w.type === "minimap") {
+      check(!nested && !minimap, "expected one top-level minimap");
+      minimap = true;
     } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
     else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
@@ -99,11 +106,18 @@ export function validate(input, picks) {
     }
     for (const child of w.children ?? []) node(child, inspector, true);
   }
-  for (const { id, point, widget, item } of manifest.contributes) {
+  for (const { id, point, widget, item, layer } of manifest.contributes) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "minimap.layers") {
+      if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
+      catch (err) { throw new TypeError(err.message); }
+      nodes++;
+      continue;
+    }
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
     node(item ?? widget, point === "inspector.sections");
   }
-  return { manifest, nodes, subscriptions, legend };
+  return { manifest, count: nodes, subscriptions, layers, minimap, legend };
 }

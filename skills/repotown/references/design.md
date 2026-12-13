@@ -21,6 +21,64 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Design a HUD extension
+
+Start with what a player needs to do. Use `hud.widgets` for a count, trend,
+instruction or toolbar command, `alerts` for an actionable warning badge,
+and `minimap.layers` to show **where** work is. Add a layer to the existing
+Map, not a second map. None of these needs an engine edit.
+
+For example, teach players to find open issue plots. URL-encode this whole
+scenario as the value of [`?config=`](city.md#standalone-play). For an embed,
+pass just its `extensions` array in the options to `RepoTown.view` or
+`RepoTown.mount`. Keep it beside `game`, not inside it.
+
+```json
+{
+  "data": { "name": "sample/clock", "issues": [{ "id": "clock", "title": "Repair the clock" }] },
+  "extensions": [{
+    "version": 1,
+    "id": "lesson.triage",
+    "contributes": [
+      {
+        "id": "plots", "point": "minimap.layers",
+        "layer": {
+          "name": "Plots", "hint": "Open issue plots",
+          "query": "SELECT title, state AS status FROM issues WHERE state = 'open'",
+          "tones": { "open": "info" }, "empty": "No open issues"
+        }
+      },
+      {
+        "id": "guide", "point": "hud.widgets",
+        "widget": {
+          "type": "text", "visible": { "field": "minimapOpen" },
+          "value": { "when": { "field": "minimapLayer", "equals": "plots" },
+                     "then": "Open issues: {openIssues}", "else": "Select Plots on the map" }
+        }
+      }
+    ]
+  }]
+}
+```
+
+Press **N**, choose **Plots**, then click the highlighted plot. Expect
+**Open issues: 1** and the camera to centre on **Repair the clock**.
+Try an empty `issues` array too: the caption should say **No open issues**.
+Use a viewer at least 560 × 420 px with the `minimap` feature enabled.
+
+- Use [bindings and commands](city.md#ui-extensions), not JavaScript. Bind
+  counts to facts or filtered aggregates; use `pick.issues` on a counter to
+  open the issue picker, or `minimap.toggle` on a button to show or hide Map.
+- Keep layer names short. Select `status` in every branch of a
+  [layer query](city.md#minimap-layers); `id` is automatic. Use semantic
+  tones and pair colour with a clear name, hint and empty state.
+- Check the target runtime's `engine/modules/ui/extension.schema.json` and
+  `hud.json` in that directory. Older versions may list a point without
+  implementing it. In an embed, await `viewer.ui.ready`, inspect
+  `viewer.ui.diagnostics` for rejected manifests and `viewer.minimapLayers()`
+  for installed ids. [Reload the extension](city.md#ui-extensions) to try
+  edits without restarting the town.
+
 ### Level features and town hall
 
 To explain a scenario-specific symbol, add a
@@ -89,6 +147,10 @@ games, NPC behavior and simulation. Theme and rendering live in
 Edit source, not the generated `public/engine/city.js` or
 `public/engine/modules/`. Rebuild after engine changes; never commit
 the generated output.
+
+The build, `--check` and runtime packager validate each engine JSON module
+against both the server source and the browser copy in the release file list.
+Keep new HUD manifests under `src/engine/` and rebuild after editing them.
 
 - Keep zero runtime dependencies: use browser APIs and Node built-ins.
   Use native ES modules with relative `.js` imports. Keep game logic

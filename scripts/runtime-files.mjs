@@ -1,0 +1,39 @@
+import { globSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { engineFiles, engineRoot, PUBLIC_FILES } from "../src/engine-files.mjs";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const SKILL = "skills/repotown";
+const REFERENCES = `${SKILL}/references`;
+
+// The server imports the source modules; static hosts only need the public tree.
+export const RUNTIME_FILES = [
+  ...PUBLIC_FILES.map(file => `public/${file}`),
+  ...engineFiles.filter(file => file.endsWith(".json")).map(file => `src/engine/${file}`),
+  ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+    .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
+  ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
+  `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,
+  ...["aw", "dev", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
+  "package.json",
+  "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
+].sort().map(file => [file, join(ROOT, file)]);
+
+// Discover independently of the build and release filters so omissions cannot validate themselves.
+export function checkRuntimeJSON(files = RUNTIME_FILES) {
+  const packaged = new Map(files.map(([path, source]) => [path, source]));
+  const root = fileURLToPath(engineRoot);
+  for (const name of globSync("**/*.json", { cwd: root })) {
+    const file = name.replaceAll("\\", "/");
+    const source = readFileSync(join(root, file));
+    try { JSON.parse(source.toString()); }
+    catch (error) { throw new Error(`Invalid src/engine/${file}: ${error.message}`, { cause: error }); }
+    for (const path of [`src/engine/${file}`, `public/engine/modules/${file}`]) {
+      const target = packaged.get(path);
+      if (!target) throw new Error(`Runtime package is missing ${path}`);
+      if (!source.equals(readFileSync(target))) throw new Error(`Runtime package has stale ${path}; run npm run build`);
+    }
+  }
+}

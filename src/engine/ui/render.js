@@ -6,7 +6,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -35,13 +35,22 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     };
     const layout = type === "row" || type === "column";
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
+    if (type === "minimap") {
+      item = minimap.el;
+      el = h("summary", { "aria-keyshortcuts": "N" });
+      el.addEventListener("click", event => { event.preventDefault(); run(); });
+      item.prepend(el);
+    }
 
     function draw({ value, label = "", title = "", visible = true, highlight, max, series }) {
       const action = commands.get(command);
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { item?.remove(); return; }
-      if (type === "legend") {
+      if (type === "minimap") {
+        el.title = title;
+        el.textContent = label;
+      } else if (type === "legend") {
         if (!item) {
           caption = h("summary");
           item = h("details", { class: "ccity-legend" }, caption, legendItems);

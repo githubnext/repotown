@@ -15,17 +15,33 @@
           "id": { "$ref": "#/definitions/id" },
           "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "legend.items"] },
           "widget": { "$ref": "#/definitions/widget" },
-          "item": { "$ref": "#/definitions/legendItem" }
+          "item": { "$ref": "#/definitions/legendItem" },
+          "layer": { "$ref": "#/definitions/layer" }
         },
         "oneOf": [
-          { "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "item": false }, "required": ["widget"] },
-          { "properties": { "point": { "const": "legend.items" }, "widget": false }, "required": ["item"] }
+          { "required": ["widget"], "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false } },
+          { "required": ["item"], "properties": { "point": { "const": "legend.items" }, "widget": false, "layer": false } },
+          { "required": ["layer"], "properties": {
+            "point": { "const": "minimap.layers" }, "id": { "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false
+          } }
         ]
       }
     }
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "layer": {
+      "type": "object", "additionalProperties": false, "required": ["name", "query"],
+      "properties": {
+        "name": { "type": "string", "pattern": "\\S", "maxLength": 24 },
+        "hint": { "type": "string", "maxLength": 120 },
+        "empty": { "type": "string", "maxLength": 120 },
+        "query": { "type": "string", "maxLength": 512 },
+        "tones": { "type": "object", "additionalProperties": {
+          "enum": ["open", "ok", "warn", "fail", "info", "done", "agent", "run", "idle"]
+        } }
+      }
+    },
     "field": {
       "enum": [
         "hallName", "issuesEnabled", "pullsEnabled", "featuresEnabled", "runsEnabled", "agentsEnabled",
@@ -35,7 +51,7 @@
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
         "outdated", "alerts", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
-        "liveTime", "liveHint", "liveError", "warning", "rest", "restRemaining", "restLimit", "restReset",
+        "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
         "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow"
       ]
     },
@@ -56,7 +72,7 @@
     "tone": { "enum": ["open", "ok", "warn", "fail", "info", "accent", "done", "agent", "run", "idle"] },
     "command": {
       "enum": [
-        "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound",
+        "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound", "minimap.toggle",
         "github.merge", "github.run", "selection.open", "repository.switch", "islands.toggle", "settings",
         "level", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
         "pick.blocked", "pick.running", "pick.failing", "pick.deployments", "pick.releases", "pick.agents",
@@ -110,7 +126,7 @@
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "field", "section", "legend"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "legend"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -132,6 +148,7 @@
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
         { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
+        { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
