@@ -421,7 +421,9 @@ how to load it with `?config=`.
 Try two open pull requests in synthetic `data.pulls`, one with `checks` set
 to `success` and one to `failure`. Click **Passing PRs**: expect a count of
 one and only the passing PR in the list. The **Passing** layer highlights
-that PR. Choose **View list** on the map to open the same search. Clover
+that PR. Check **Apply layer to town** to gray out other lots; optionally
+set [`layer.town`](city.md#minimap-layers) to adjust tint, dimming and
+strength by status. Choose **View list** on the map to open the same search. Clover
 suggests the heading even without a counter. Change both to `failure`: expect
 zero, a noninteractive counter, an empty layer with **View list** disabled
 and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.

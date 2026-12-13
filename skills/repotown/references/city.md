@@ -2065,6 +2065,28 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
+Open **Map** with **N**, select a layer and check **Apply layer to town**
+to highlight the same results on the town's lots and buildings. Uncheck it
+or close Map to restore normal colours. Reopening Map remembers the check
+for this viewer. This visual filter leaves signs, people and selection
+available, even when no buildings match.
+
+SQL and picker layers accept an optional `town` object. For example:
+
+```json
+{
+  "name": "Reviews", "query": "SELECT state AS status FROM pulls",
+  "tones": { "draft": "info" },
+  "town": { "levels": { "draft": 0.5 }, "tint": 0.4, "dim": 0.25 }
+}
+```
+
+All values range from 0 to 1. `tint` blends the original colour toward
+the row's theme tone; `dim` darkens the grayscale background (both default
+to 0.35). `levels` maps exact status values to strengths between that
+background (0) and full tint (1). Matches default to 1, other lots to 0.
+The first matching row wins. These settings do not change the map dots.
+
 A contributed layer requires `name` and exactly one of `picker` or `query`.
 For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
 highlights the buildings in the built-in Failing builds picker. Use a built-in

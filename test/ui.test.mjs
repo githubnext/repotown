@@ -377,6 +377,10 @@ test("minimap layers accept exactly one SQL query or in-scope picker", () => {
   const view = { id: "failedRuns", point: "picker.views", view: { heading: "Failures", filter: { kind: "run", state: "failure" } } };
   const check = (...items) => validate(manifest(...items), new Set(["pick.failing"]));
   check(layer({ picker: "failing" }));
+  check(layer({ picker: "failing", town: { tint: 0, dim: 1, levels: { fail: 0.5 } } }));
+  for (const town of [false, { hue: 1 }, { tint: -1 }, { dim: 1.1 }, { levels: [] }, { levels: { fail: "high" } }]) {
+    assert.throws(() => check(layer({ picker: "failing", town })), /layer.town/);
+  }
   check(layer({ picker: "failedRuns" }), view);
   for (const source of [{}, { picker: "failedRuns" }, { picker: "" }, { picker: "pick.failing" },
     { picker: "failing", query: "SELECT state AS status FROM runs" }]) {
