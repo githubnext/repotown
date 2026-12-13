@@ -56,6 +56,7 @@ has a crafting table south of the plaza. Click the empty **+** table to
 design a new one from scratch or a template. Click a book to edit shared
 rules and assignees in the issue-style form, or a resident to assign
 playbooks and adjust personal priorities on their crafting grid.
+Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
 Append `?config=` followed by URL-encoded JSON. For example,

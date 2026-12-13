@@ -50,6 +50,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   }
   const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [];
   for (const e of model.entities) {
+    if (e.kind === "meeting") { tables.unshift(e); continue; }
     if (e.kind === "playbook") { tables.push(e); continue; }
     if (e.kind === "release") { docks.push(e); continue; }
     if (e.kind === "dependency") { boats.push(e); continue; }
@@ -169,33 +170,35 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   return withPlaybookLots({ lots, blocks, bounds, river, terrain, map, features }, tables, previous);
 }
 
-// The local designer occupies free blocks south of the plaza. Work from a copy so
+// The local designer occupies free blocks south of the plaza, sharing them with the meeting room. Work from a copy so
 // opening a checkout or importing a template cannot move a road, NPC or repository lot.
 function withPlaybookLots(plan, tiles, previous) {
   if (!tiles.length) return plan;
   const blocks = new Map(plan.blocks), lots = new Map(plan.lots), bounds = { ...plan.bounds };
-  const available = key => !plan.blocks.has(key) && !plan.terrain.has(key) && !plan.map.pinned.has(key) && !plan.map.zoned.has(key);
+  const fixed = key => plan.terrain.has(key) || plan.map.pinned.has(key) || plan.map.zoned.has(key);
+  const available = key => !fixed(key) && (!plan.blocks.has(key) || plan.blocks.get(key).kind === "playbook");
+  const free = (key, slot) => !blocks.get(key)?.slots[slot];
   function place(tile, bx, bz, slot) {
-    const key = keyOf(bx, bz);
-    if (!blocks.has(key)) blocks.set(key, { kind: "playbook", bx, bz, slots: [null, null, null, null] });
+    const key = keyOf(bx, bz), block = blocks.get(key);
+    blocks.set(key, block ? { ...block, slots: [...block.slots] } : { kind: "playbook", bx, bz, slots: [null, null, null, null] });
     blocks.get(key).slots[slot] = tile.id;
     lots.set(tile.id, lotOf(tile, bx, bz, slot));
     bounds.maxBz = Math.max(bounds.maxBz, bz);
   }
   for (const tile of tiles) {
-    const old = previous?.lots?.get(tile.id);
-    if (old?.kind === "playbook" && available(keyOf(old.bx, old.bz))) place(tile, old.bx, old.bz, old.slot);
+    const old = previous?.lots?.get(tile.id), key = old && keyOf(old.bx, old.bz);
+    if (old?.kind === tile.kind && !lots.has(tile.id) && available(key) && free(key, old.slot)) place(tile, old.bx, old.bz, old.slot);
   }
-  const pending = tiles.filter(e => !lots.has(e.id));
-  let next = 0;
-  for (let bz = 1; next < pending.length; bz++) for (const bx of [0, -1, 1]) {
-    const key = keyOf(bx, bz);
-    if (!available(key)) continue;
-    for (let slot = 0; slot < 4 && next < pending.length; slot++) {
-      if (!blocks.get(key)?.slots[slot]) place(pending[next++], bx, bz, slot);
+  // The low meeting room takes a block's front corner, where the taller tables cannot hide its attendees.
+  for (const tile of tiles.filter(e => !lots.has(e.id))) {
+    const order = tile.kind === "meeting" ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    search: for (let bz = 1; ; bz++) for (const bx of [0, -1, 1]) {
+      const key = keyOf(bx, bz);
+      if (!available(key)) continue;
+      for (const slot of order) if (free(key, slot)) { place(tile, bx, bz, slot); break search; }
     }
   }
-  return { ...plan, lots, blocks, bounds, buildBounds: plan.bounds };
+  return { ...plan, lots, blocks, bounds, buildBounds: plan.buildBounds ?? plan.bounds };
 }
 
 // Building kinds a player may raise on an empty lot.
@@ -272,6 +275,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "memory") return 0.55;
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
+  if (e.kind === "meeting") return 0.36;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
   if (e.stack) return e.stack.top;

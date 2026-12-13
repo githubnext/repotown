@@ -15,7 +15,8 @@ export function calendarDeadline(ctx) {
   for (const offset of [9 * HOUR, 17 * HOUR, ...ctx.config.meetings.map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
-  return Math.min(next, ctx.meeting?.end ?? Infinity);
+  const leave = ctx.meeting?.room?.leave;
+  return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
 }
 
 function interrupt(ctx, job, resume) {
@@ -196,7 +197,8 @@ export function transition(ctx, job, host) {
 
 export function interval(ctx, end, host) {
   let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
-  const active = [];
+  const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
+  for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
     if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
@@ -210,11 +212,17 @@ export function interval(ctx, end, host) {
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
+  // Walks to and from the meeting room take place inside the meeting, so they never delay work.
+  for (const [id, left] of Object.entries(walkers)) {
+    if (ctx.held.has(id)) host.move(id, dt, left);
+    if (left > dt) walkers[id] = left - dt;
+    else delete walkers[id];
+  }
   for (const job of active) {
     if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
     if (job.recovery) job.recovery -= dt;
     else if (job.left) {
-      if (job.phase === "traveling") host.move(job.owner, dt);
+      if (job.phase === "traveling") host.move(job.owner, dt, job.left);
       job.left -= dt;
     } else {
       job.units = Math.max(0, job.units - dt * (job.flow ? ctx.config.flowPercent : 100));

@@ -554,3 +554,34 @@ cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fr
   })()`);
   assert.deepEqual(result, { fresh: true, dormant:"playbook:my.triage", format: "repotown-city-save/2", book: "my.triage", owner: "ducky", claims: 1 });
 });
+
+cityTest("briefed residents gather in the meeting room, which shows the schedule and who is at the table", async browser => {
+  const { evaluate, navigate } = browser;
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows, game: { seed: "triage", step: 1 / 72 } }))}`);
+  await evaluate(`(async () => {
+    window.v = town.viewer;
+    await v.ui.ready;
+    window.paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    v.world.playbooks.enable(RepoTown.playbooks[0], ["ducky", "mona"]);
+    await paint();
+  })()`);
+  await clickMap(browser, "meeting:room");
+  await evaluate(`v.inspect("meeting:room")`);
+  const read = `(() => {
+    const room = v.model.byId.get("meeting:room"), dialog = v.el.querySelector("dialog[open]");
+    return { state: room.state, lots: v.world.npcs.map(n => n.lot), activity: dialog?.querySelector(".ccity-pb-activity").innerText };
+  })()`;
+  const idle = await evaluate(read);
+  assert.equal(idle.state, "idle");
+  assert.match(idle.activity, /Schedule\s+Weekdays 10:00, 20 min/);
+  assert.match(idle.activity, /Now\s+Free/);
+  const meeting = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.97 }); await paint(); return ${read}; })()`);
+  assert.equal(meeting.state, "active");
+  assert.deepEqual(meeting.lots, ["meeting:room", "meeting:room"]);
+  assert.match(meeting.activity, /Now\s+Briefing until Mon 10:20/);
+  assert.match(meeting.activity, /At the table\s+\S+, \S+/);
+  const after = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.25 }); await paint(); return ${read}; })()`);
+  assert.equal(after.state, "idle");
+  assert.ok(!after.lots.includes("meeting:room"));
+  assert.match(after.activity, /Now\s+Free/);
+});

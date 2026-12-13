@@ -6,7 +6,7 @@
 // run in Node; publicRepo() follows a public repository anonymously and read only, openSaved() and listSaved() keep
 // picked cities in IndexedDB. view() and mount() use browser APIs, and spawn() needs Web Workers.
 // Games and NPC scripts are selected by built-in id, never supplied as code.
-import { HALL, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } from "./catalog.js";
+import { HALL, MEETING_ROOM, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } from "./catalog.js";
 import { defineWorkflow, toMarkdown, toState } from "./workflow.js";
 import { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS } from "./actions.js";
 import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
@@ -55,7 +55,7 @@ const api = {
   quality: QUALITY, defineDebt,
   features: FEATURES,
   diagnostics, query, advanceTime, queries: QUERIES,
-  HALL, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
+  HALL, MEETING_ROOM, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };
 // spawn() starts this module as a named worker.
