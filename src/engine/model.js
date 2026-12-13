@@ -7,7 +7,7 @@ import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { KIND_FEATURE } from "./features.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
-import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
@@ -219,6 +219,16 @@ function normalize(input) {
     add({ id, kind: "dependency", label, state, ecosystem, upstream, upstreamOwnerId, ownerAvatar: owner ? avatarURL(owner) : "",
       version, latest, severity, url: link(o.url, `${where} url`), ...gh });
   });
+  // Code scanning alerts: hazard plots in the Issues district, read only (fixed in code by a pull request).
+  list("codeScanning").forEach((o, i) => {
+    const id = idOf(o, `codeScanning[${i}]`), where = `code scanning alert ${id}`;
+    const rule = text(o.rule, `${where} rule`, 120), tool = text(o.tool, `${where} tool`, 60) || "CodeQL";
+    const path = text(o.path, `${where} path`, 240), line = o.line == null ? 0 : Number(o.line);
+    if (!Number.isSafeInteger(line) || line < 0) fail(`${where}: line must be a positive integer`);
+    add({ id, kind: "scan", label: text(o.title, `${where} title`) || rule || id, state: oneOf(o.state ?? "open", STATES.scan, `${where} state`),
+      severity: o.severity == null ? "" : oneOf(o.severity, SCAN_SEVERITIES, `${where} severity`), tool, rule, path, line,
+      message: text(o.message, `${where} message`, 500), url: link(o.url, `${where} url`), ...github(o, where) });
+  });
   // Repo memory: one data center per branch, declared in memories[] (with its files) or implied by an agent whose
   // workflow uses repo-memory. Its id is the branch; agents lists the factories that write to it.
   const centers = new Map();
@@ -264,7 +274,7 @@ function normalize(input) {
   for (const e of entities) {
     e.url = urlOf(e, host, repo); e.ref = refOf(e, repo);
     if (!e.number) continue;
-    const key = `${(e.repo || repo).toLowerCase()}${e.kind === "issue" || e.kind === "pull" ? "#" : e.kind === "dependency" ? " alert " : " run "}${e.number}`;
+    const key = `${(e.repo || repo).toLowerCase()}${e.kind === "issue" || e.kind === "pull" ? "#" : e.kind === "dependency" ? " alert " : e.kind === "scan" ? " code-scanning " : " run "}${e.number}`;
     if (seen.has(key)) fail(`${e.kind} ${e.id} and ${seen.get(key)} are both ${e.ref}`);
     seen.set(key, `${e.kind} ${e.id}`);
   }
@@ -333,7 +343,7 @@ function withFeatures(model, features) {
 
 /** Counts for the HUD and the screen-reader summary. */
 function summarize(model) {
-  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0, people: model.people.length };
+  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, memories: 0, people: model.people.length };
   for (const e of model.entities) {
     if (e.kind === "issue") s[e.state === "open" ? "openIssues" : "closedIssues"]++;
     else if (e.kind === "pull") { if (e.state === "open") s.openPulls++; else if (e.state === "draft") s.drafts++; else if (e.state === "merged") s.merged++; if (e.stack?.blocked) s.blocked++; }
@@ -343,6 +353,7 @@ function summarize(model) {
     else if (e.kind === "run") { if (e.state === "running") s.running++; else if (e.state === "failure") s.failing++; else if (e.state === "queued") s.queued++; }
     else if (e.kind === "agent") { s.agents++; if (e.state === "running") s.activeAgents++; }
     else if (e.kind === "memory") s.memories++;
+    else if (e.kind === "scan") { s.scans++; if (e.state === "open") s.openScans++; }
     else if (e.kind === "dependency") { s.dependencies++; if (e.state === "outdated") s.outdated++; else if (e.state === "alert") s.alerts++; }
   }
   return s;

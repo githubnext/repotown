@@ -226,11 +226,11 @@
         "kind": { "$ref": "#/definitions/townKind" }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" }
       }
     },
-    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "memory", "queue"] },
+    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
       "properties": {
-        "target": { "enum": ["dependency", "deployment", "release", "pull", "issue"] },
+        "target": { "enum": ["dependency", "scan", "deployment", "release", "pull", "issue"] },
         "rows": {
           "type": "array", "minItems": 1, "maxItems": 32,
           "items": {
@@ -291,11 +291,11 @@
     "field": {
       "enum": [
         "hallName", "issuesEnabled", "pullsEnabled", "featuresEnabled", "runsEnabled", "agentsEnabled",
-        "dependenciesEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
+        "dependenciesEnabled", "codeScanningEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
         "peopleEnabled", "canEditIssues", "actionsHint", "agentHint", "canBuild", "simulatedSessions", "cloudSessions",
         "openIssues", "closedIssues", "openPulls", "drafts", "pulls", "merged", "blocked", "features",
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
-        "outdated", "alerts", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
+        "outdated", "alerts", "scans", "openScans", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
         "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
         "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow",
@@ -311,7 +311,7 @@
         "itemConflict", "itemBlockingPR", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",
-        "itemSeverity", "itemJobs", "itemOn", "itemFor", "itemFlows",
+        "itemSeverity", "itemTool", "itemRule", "itemLocation", "itemMessage", "itemJobs", "itemOn", "itemFor", "itemFlows",
         "itemPrompt", "itemNotes", "itemBody", "itemCommentMemory"
       ]
     },

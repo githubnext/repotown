@@ -9,7 +9,7 @@ import { compile, table, rows } from "./query.js";
 import { shortcuts } from "./ui/shortcuts.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
-const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
+const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
 const TABLES = ["entities", "people", ...Object.keys(KIND_TABLES)];
 const TONES = Object.keys(DARK);
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
@@ -76,7 +76,7 @@ export function createCityDatabase(host) {
       const facts = {
         blocker: e.stack?.conflict && model.byId.get(e.stack.blockingPR)?.ref,
         failing: host.failing(e), conflict: e.stack?.conflict, blocked: e.stack?.blocked,
-        alert: e.kind === "dependency" && e.state === "alert",
+        alert: e.kind === "dependency" && e.state === "alert" || e.kind === "scan" && e.state === "open",
         outdated: e.kind === "dependency" && e.state === "outdated",
         poorHealth: health != null && health < 50, lowHealth: health != null && health < 75,
       };

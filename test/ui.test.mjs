@@ -224,7 +224,9 @@ test("saved searches validate terms against the selected building kind, not curr
   for (const value of [[], [1], [["high"]], ["high", "high"], ["high", "unknown"], ""]) {
     assert.throws(() => check({ kind: "dependency", severity: value }), /filter\.severity:/);
   }
-  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency/);
+  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency or scan/);
+  check({ kind: "scan", severity: ["critical", "error"] }, { secondary: "severity" });
+  assert.throws(() => check({ kind: "scan", severity: "moderate" }), /filter\.severity:/);
   for (const checks of [[], [1], [["pending"]], ["pending", "pending"], ["running", "unknown"]]) {
     assert.throws(() => check({ kind: "pull", checks }), /filter\.checks:/);
   }

@@ -314,7 +314,7 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 41 picker views", 8]);
+  })()`), ["UI exceeds 44 picker views", 8]);
 });
 
 cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {

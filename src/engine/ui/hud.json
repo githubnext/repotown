@@ -550,6 +550,7 @@
       { "when": "failing", "tone": "fail", "reason": "Failed" },
       { "when": "blocker", "tone": "fail", "reason": "Blocked by {blocker}" },
       { "when": "conflict", "tone": "fail", "reason": "Merge conflict" },
+      { "when": "alert", "kind": "scan", "tone": "fail", "reason": "Code scanning alert" },
       { "when": "alert", "tone": "fail", "reason": "Dependency alert" },
       { "when": "poorHealth", "tone": "fail", "reason": "Health {health}/100" },
       { "when": "blocked", "kind": "pull", "tone": "warn", "reason": "Needs approval" },

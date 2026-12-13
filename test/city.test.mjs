@@ -55,7 +55,7 @@ test("normalize validates the state and keeps the town hall reserved", () => {
 
 test("summarize counts what the HUD shows", () => {
   assert.deepEqual(C.summarize(C.normalize(state())), {
-    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, releases: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, memories: 0,
+    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, releases: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, memories: 0,
   });
 });
 
@@ -363,6 +363,28 @@ test("dependencies keep their versions, ecosystem neighbours and Dependabot link
   const back = C.normalize(C.toState(m));
   assert.deepEqual(back.entities.filter(e => e.kind === "dependency").map(e => [e.id, e.state, e.version, e.latest, e.severity, e.line.next]),
     m.entities.filter(e => e.kind === "dependency").map(e => [e.id, e.state, e.version, e.latest, e.severity, e.line.next]));
+});
+
+test("code scanning alerts become hazard plots in the Issues district with code scanning links", () => {
+  const m = C.normalize({ name: "octo-org/power", issues: [{ id: "i" }], codeScanning: [
+    { id: "scan-7", number: 7, rule: "js/sql-injection", title: "SQL injection", severity: "critical", path: "src/db.js", line: 12 },
+    { id: "scan-3", number: 3, rule: "js/xss", state: "fixed" },
+  ] });
+  const scan = m.byId.get("scan-7");
+  assert.deepEqual([scan.kind, scan.state, scan.label, scan.tool, scan.severity], ["scan", "open", "SQL injection", "CodeQL", "critical"]);
+  assert.equal(m.byId.get("scan-3").label, "js/xss");
+  assert.equal(scan.url, "https://github.com/octo-org/power/security/code-scanning/7");
+  assert.equal(scan.ref, "code scanning 7");
+  assert.equal(C.resolveRef(m, "https://github.com/octo-org/power/security/code-scanning/7")?.id, "scan-7");
+  const s = C.summarize(m);
+  assert.deepEqual([s.scans, s.openScans], [2, 1]);
+  const plan = C.layout(m), lot = plan.lots.get("scan-7"), block = plan.blocks.get(`${lot.bx},${lot.bz}`);
+  assert.equal(block.kind, "issue");
+  assert.throws(() => C.normalize({ codeScanning: [{ id: "x", severity: "moderate" }] }), /code scanning alert x severity/);
+  assert.throws(() => C.normalize({ codeScanning: [{ id: "x", state: "alert" }] }), /code scanning alert x state/);
+  const back = C.normalize(C.toState(m));
+  const facts = model => model.entities.filter(e => e.kind === "scan").map(e => [e.id, e.state, e.severity, e.rule, e.path, e.line]);
+  assert.deepEqual(facts(back), facts(m));
 });
 
 test("dependency upstream repositories do not change the consuming repository's alert identity", () => {
