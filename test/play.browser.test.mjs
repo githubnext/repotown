@@ -239,6 +239,22 @@ cityTest("an embedded game can opt into repository islands unless the host disab
   })()`), [true, false, false]);
 });
 
+cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
+  await navigate("?level=poem-generator");
+  assert.equal(await evaluate(`(async () => {
+    await town.viewer.ui.ready;
+    town.viewer.world.fileIssue({ title: "Build a poem generator" }, "You");
+    town.viewer.sync();
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "/clover Open issues";
+    input.dispatchEvent(new Event("input"));
+    document.querySelector(".clover-suggestions button").click();
+    input.form.requestSubmit();
+    return town.viewer.pickingVital();
+  })()`), "issues");
+});
+
 cityTest("Clover completes just the first search word without submitting or loading a model", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const console = document.querySelector(".clover-console");
