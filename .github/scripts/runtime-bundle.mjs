@@ -16,6 +16,7 @@ export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
+  ...["clover.json", "extension.schema.json", "hud.json"].map(file => `src/engine/ui/${file}`),
   ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
     .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
   `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,

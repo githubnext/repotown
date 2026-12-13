@@ -1508,9 +1508,10 @@ On compact screens, the standalone page lets the vital signs scroll horizontally
 
 ### UI extensions
 
-Generate JSON, not a script. The [v1 JSON Schema](../../../src/engine/ui/extension.schema.json)
-and [built-in HUD](../../../src/engine/ui/hud.json) are also served beside the
-engine at `engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
+Generate JSON, not a script. The v1 JSON Schema is at
+`src/engine/ui/extension.schema.json` and the built-in HUD is at
+`src/engine/ui/hud.json`. They are served beside the engine at
+`engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
 Serve `.json` as `application/json` and allow same-origin module workers.
 Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 `?config=` scenario. For example, put this object in that array:
@@ -1558,8 +1559,8 @@ dots or hyphens. Extension ids are unique per viewer; contribution ids are
 local to the extension. Duplicates never overwrite anything.
 
 **Clover searches.** Add a contribution like the one below to the same
-`contributes` array. Pick a `target` from the
-[built-in search catalog](../../../src/engine/ui/clover.json). Each
+`contributes` array. Pick a `target` from the built-in search catalog
+(`src/engine/ui/clover.json`). Each
 contribution takes 1–32 non-blank phrases, each up to 120 characters.
 
 ```json
