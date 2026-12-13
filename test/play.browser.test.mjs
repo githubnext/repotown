@@ -67,9 +67,10 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
     document.querySelector("button.settings").click();
-    const toggles = [...document.querySelectorAll("#feature-settings [data-feature]")];
+    document.querySelector('#settings [data-tab="creative"]').click();
+    const toggles = [...document.querySelectorAll("#settings [data-feature]")];
     return {
-      visible: !document.querySelector("#feature-settings").hidden,
+      visible: toggles.every(toggle => toggle.checkVisibility()) && document.querySelector("#feature-settings").checkVisibility(),
       complete: toggles.length === Object.keys(RepoTown.features).length && toggles.length > 0,
       allOn: toggles.every(toggle => toggle.getAttribute("aria-pressed") === "true"),
     };
@@ -725,6 +726,30 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
 });
 
+cityTest("Settings tabs filter by category and search returns one list across tabs", async ({ evaluate, navigate }) => {
+  await navigate("?creative");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const d = document.querySelector("#settings"), search = d.querySelector("input[type=search]");
+    const tabs = d.querySelector("[role=tablist]");
+    const visible = () => [...d.querySelectorAll("[data-setting]")].filter(el => el.checkVisibility()).map(el => el.dataset.setting);
+    const find = value => { search.value = value; search.dispatchEvent(new Event("input")); };
+    const preferences = visible();
+    tabs.firstChild.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight", bubbles:true}));
+    const audio = [document.activeElement.dataset.tab, visible()];
+    find("  a  ");
+    const results = [tabs.checkVisibility(), visible().includes("language"), visible().includes("effects"),
+      visible().includes("townHall"), d.querySelector("#feature-settings").checkVisibility()];
+    find("MuSiC");
+    const music = [visible(), d.querySelector("#feature-settings").checkVisibility()];
+    find("not-a-setting");
+    const empty = [visible(), d.querySelector("[role=status]").innerText];
+    find("");
+    return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
+  })()`), [["language"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+    [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
+});
+
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
   await navigate("?creative");
   const state = await evaluate(`(async () => {
@@ -737,8 +762,10 @@ cityTest("Settings bind live controls and languages without losing focus or Crea
         hint:{when:{field:"soundEnabled"},then:"{musicVolume}%",else:"Muted"}}},
       {id:"es", point:"ui.locales", view:{locale:"es",messages:{"settings.title":"Ajustes"}}}
     ]});
+    d.querySelector('[data-tab="creative"]').click();
     d.querySelector('[data-feature="releases"]').click();
     d.querySelector("#town-hall").value = "city";
+    d.querySelector('[data-tab="audio"]').click();
     v.setSound(false);
     const ext = v.ui.install(manifest(1));
     const row = music.closest("label"), first = () => d.querySelector("[data-setting]").dataset.setting;

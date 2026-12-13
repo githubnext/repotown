@@ -27,8 +27,10 @@ with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
-the toolbar opens [language](contributes.md#localize-the-ux), music and sound
-controls. Language changes apply without restarting. Choose **Default** to
+the toolbar opens **Preferences** for [language](contributes.md#localize-the-ux)
+and **Audio** for music and sound. Search settings across all available tabs
+in one list. Clear the search to return to the selected tab.
+Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. In Creative, open **Settings > Creative features** to

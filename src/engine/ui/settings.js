@@ -1,4 +1,5 @@
 import { elements } from "../dom.js";
+import { OCTICONS, octiconSvg } from "../octicons.js";
 
 const storageKey = "repotown-language";
 
@@ -8,10 +9,32 @@ export function createSettings(dialog, game, apply) {
   try { preference = localStorage.getItem(storageKey) || ""; }
   catch { console.warn("Language preference unavailable in this browser."); }
 
-  const general = h("div", { class: "setting-list" });
-  const creative = h("div", { class: "setting-list" });
-  const title = h("h3", { id: "preferences-title" });
-  const heading = h("h3", { id: "features-title" });
+  const search = h("input", { type: "search" });
+  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-labelledby": "settings-title" });
+  const list = h("div", { class: "setting-list" });
+  const empty = h("p", { role: "status" });
+  const panel = h("section", { id: "settings-panel" }, list, empty);
+  let active = "general";
+  function category(id, icon) {
+    const tab = h("button", { type: "button", role: "tab", id: `settings-tab-${id}`, "data-tab": id,
+      "aria-controls": panel.id }, octiconSvg(dialog.ownerDocument, icon, "currentColor"), h("span"));
+    tab.onclick = () => { active = id; panel.scrollTop = 0; filter(); };
+    tabs.append(tab);
+    return tab;
+  }
+  const general = category("general", OCTICONS.gear);
+  const audio = category("audio", OCTICONS.unmute);
+  const creative = game && category("creative", OCTICONS.tools);
+  tabs.onkeydown = event => {
+    const buttons = [...tabs.children], i = buttons.indexOf(event.target);
+    const last = buttons.length - 1;
+    const next = { ArrowLeft: (i + last) % buttons.length, ArrowRight: (i + 1) % buttons.length,
+      Home: 0, End: last }[event.key];
+    if (next == null) return;
+    event.preventDefault();
+    buttons[next].click();
+    buttons[next].focus();
+  };
   const restart = h("p");
   const submit = h("button", { type: "submit" });
   const done = h("button");
@@ -23,9 +46,10 @@ export function createSettings(dialog, game, apply) {
     event.preventDefault();
     if (game) apply(features, hall.value);
   };
+  const actions = h("div", { id: "feature-settings" }, restart, form);
+  panel.append(actions);
   dialog.append(
-    h("section", { "aria-labelledby": title.id }, title, general),
-    h("section", { id: "feature-settings", "aria-labelledby": heading.id, hidden: !game }, heading, restart, creative, form),
+    search, tabs, panel,
     h("form", { class: "actions", method: "dialog" }, done),
   );
 
@@ -34,30 +58,54 @@ export function createSettings(dialog, game, apply) {
   const soundToggle = toggle();
   soundToggle.id = "sound-toggle";
   const rows = new Map();
-  function row(key, input, volume = false) {
+  function row(tab, key, input, volume = false) {
     const label = h("strong"), hint = h("small");
     const el = h(input.tagName === "BUTTON" ? "div" : "label",
-      { class: volume ? "setting volume" : "setting", "data-setting": key }, h("span", {}, label, hint));
+      { class: volume ? "setting volume" : "setting", "data-setting": key, "data-category": tab.dataset.tab }, h("span", {}, label, hint));
     if (volume) el.append(h("output"), h("span", { class: "blocks", "aria-hidden": "true" },
       Array.from({ length: 10 }, (_, i) => h("i", { "--level": `${40 + i * 6.5}%` }))));
     el.append(input);
-    rows.set(key, { el, input, label, hint });
+    rows.set(key, { tab, el, input, label, hint });
   }
-  row("language", language);
-  row("sound", soundToggle);
+  row(general, "language", language);
+  row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
-    row(name, h("input", { type: "range", name, min: 0, max: 100, step: 10, value: 100 }), true);
+    row(audio, name, h("input", { type: "range", name, min: 0, max: 100, step: 10, value: 100 }), true);
   }
-  row("townHall", hall);
+  if (game) row(creative, "townHall", hall);
   for (const key of Object.keys(features)) {
     const button = toggle();
     button.dataset.feature = key;
-    row(`feature.${key}`, button);
+    row(creative, `feature.${key}`, button);
     button.onclick = () => { features[key] = !features[key]; render(); };
   }
 
   let viewer;
   const defaults = new WeakMap();
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    tabs.hidden = !!query;
+    panel.setAttribute("role", query ? "region" : "tabpanel");
+    panel.setAttribute("aria-labelledby", query ? "settings-title" : `settings-tab-${active}`);
+    let matches = 0;
+    actions.hidden = true;
+    for (const tab of tabs.children) {
+      const selected = tab.dataset.tab === active;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    }
+    for (const { tab, el, label, hint } of rows.values()) {
+      el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent]
+        .some(text => text.toLowerCase().includes(query)) : tab.dataset.tab !== active;
+      if (!el.hidden) {
+        matches++;
+        if (tab === creative) actions.hidden = false;
+      }
+    }
+    list.hidden = !matches;
+    empty.hidden = !!matches;
+  }
+  search.oninput = () => { panel.scrollTop = 0; filter(); };
   function render() {
     const { sound, ui } = viewer, t = ui.message;
     const facts = {
@@ -69,12 +117,16 @@ export function createSettings(dialog, game, apply) {
     dialog.lang = viewer.el.lang;
     dialog.querySelector("h2").textContent = t("settings.title");
     dialog.querySelector(".close").setAttribute("aria-label", t("settings.close"));
-    title.textContent = t("settings.general");
+    search.placeholder = t("settings.search");
+    search.setAttribute("aria-label", search.placeholder);
+    empty.textContent = t("settings.empty");
+    general.lastChild.textContent = t("settings.general");
+    audio.lastChild.textContent = t("settings.audio");
     done.textContent = t("settings.done");
     submit.textContent = t("settings.apply");
     for (const option of hall.options) option.textContent = t(`settings.${option.value || "auto"}`);
-    const index = new Map([[general, 0], [creative, 0]]);
-    function place(parent, key, text, note, pressed = null) {
+    let index = 0;
+    function place(key, text, note, pressed = null) {
       const { el, input, label, hint } = rows.get(key);
       label.textContent = text;
       hint.textContent = note ?? "";
@@ -87,23 +139,24 @@ export function createSettings(dialog, game, apply) {
         input.setAttribute("aria-pressed", String(pressed));
         input.firstChild.textContent = t(input.disabled ? "settings.unavailable" : pressed ? "settings.on" : "settings.off");
       }
-      const i = index.get(parent);
-      if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] ?? null);
-      index.set(parent, i + 1);
+      if (list.children[index] !== el) list.insertBefore(el, list.children[index] ?? null);
+      index++;
     }
     const focused = dialog.ownerDocument.activeElement;
     soundToggle.disabled = !sound;
     for (const { control, label, hint } of ui.settings(facts)) {
       if (control === "features") {
-        heading.textContent = label;
+        if (!game) continue;
+        creative.lastChild.textContent = label;
         restart.textContent = [hint, t("settings.restart")].filter(Boolean).join(". ");
-        for (const [key, on] of Object.entries(features)) place(creative, `feature.${key}`, t(`settings.feature.${key}`), null, on);
+        for (const [key, on] of Object.entries(features)) place(`feature.${key}`, t(`settings.feature.${key}`), null, on);
       } else if (control === "townHall") {
-        place(creative, control, label, hint);
+        if (game) place(control, label, hint);
       } else {
-        place(general, control, label, hint, control === "sound" ? facts.soundEnabled : null);
+        place(control, label, hint, control === "sound" ? facts.soundEnabled : null);
       }
     }
+    filter();
     if (dialog.contains(focused) && focused !== dialog.ownerDocument.activeElement) focused.focus({ preventScroll: true });
     for (const name of ["music", "effects"]) {
       const { input, el } = rows.get(name), value = facts[`${name}Volume`];
@@ -156,7 +209,7 @@ export function createSettings(dialog, game, apply) {
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));
     viewer = town;
     town.setCommand("settings", {
-      run() { viewer = town; refresh(); dialog.showModal(); },
+      run() { viewer = town; search.value = ""; refresh(); dialog.showModal(); },
       refresh() { if (viewer === town && dialog.open) refresh(); },
     });
     refresh();
