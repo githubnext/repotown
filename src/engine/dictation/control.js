@@ -22,8 +22,9 @@ function icon(doc, shape) {
 
 export function dictation(host) {
   const doc = host.ownerDocument, win = doc.defaultView, h = elements(doc);
-  if (!win?.navigator.mediaDevices?.getUserMedia || !win.MediaRecorder || !win.OfflineAudioContext ||
-      !win.Worker || !host.showPopover || doc.featurePolicy?.allowsFeature("microphone") === false) return () => {};
+  if (!win?.Worker || !host.showPopover) return () => {};
+  const canRecord = !!(win.navigator.mediaDevices?.getUserMedia && win.MediaRecorder && win.OfflineAudioContext &&
+    doc.featurePolicy?.allowsFeature("microphone") !== false);
   const modifiers = appleKeyboard(win) ? "Control (\u2303) + Shift (\u21e7)" : "Ctrl + Shift";
   const shortcut = `${modifiers} + Space`;
   const hint = `Hold to dictate, or hold ${shortcut}. Release to insert. Esc cancels.`;
@@ -35,7 +36,7 @@ export function dictation(host) {
     "aria-label": cleanHint, "aria-keyshortcuts": "Control+Shift+." },
     icon(doc, "M1 15 10 6l2 2-9 9zM7 9l2 2M5 1v5M2.5 3.5h5M14 0v5M11.5 2.5h5M15 10v6M12 13h6"));
   const status = h("span", { role: "status" });
-  const mic = h("div", { class: "ccity-mic", popover: "manual" }, wand, button, status);
+  const mic = h("div", { class: "ccity-mic", popover: "manual" }, wand, canRecord ? button : null, status);
   const models = localModels(doc);
   let field, take, timer;
   const scope = new win.AbortController();
@@ -159,16 +160,15 @@ export function dictation(host) {
     if (!field) return;
     const rect = field.getBoundingClientRect();
     if (!rect.width || !rect.height) return unfocus();
-    wand.hidden = !field.value.trim();
-    field.classList.toggle("ccity-has-text", !wand.hidden);
-    mic.style.left = `${rect.right - (wand.hidden ? 34 : 64)}px`;
+    wand.disabled = !field.value.trim();
+    mic.style.left = `${rect.right - (canRecord ? 64 : 34)}px`;
     mic.style.top = `${rect.top + Math.min(5, (rect.height - 28) / 2)}px`;
   }
   const observer = new win.ResizeObserver(place);
   function unfocus() {
     abort();
     observer.disconnect();
-    field?.classList.remove("ccity-dictating-field", "ccity-has-text");
+    field?.classList.remove("ccity-dictating-field", "ccity-with-mic");
     field = null;
     mic.remove();
   }
@@ -176,6 +176,7 @@ export function dictation(host) {
     if (!editable(e.target)) return;
     field = e.target;
     field.classList.add("ccity-dictating-field");
+    field.classList.toggle("ccity-with-mic", canRecord);
     (field.closest("dialog,.ccity-pick") || host).append(mic);
     mic.showPopover();
     place();
@@ -224,11 +225,11 @@ export function dictation(host) {
     }
     if (take && e.key === "Escape") {
       e.preventDefault(); e.stopPropagation(); abort();
-    } else if (["Space", "Period"].includes(e.code) && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey) {
+    } else if ((e.code === "Period" || (canRecord && e.code === "Space")) && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey) {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) {
         if (e.code === "Space") start("speech", null);
-        else if (!wand.hidden && !take) wand.focus({ preventScroll: true });
+        else if (!wand.disabled && !take) wand.focus({ preventScroll: true });
       }
     }
   });
