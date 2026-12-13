@@ -51,7 +51,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 }
 ```
 
-`data` replaces the sample [repository data](#data). `game` accepts a built-in
+`data` replaces the sample [repository data](#data). `extensions` adds
+[declarative HUD widgets](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
@@ -1470,6 +1471,125 @@ When the city is 900 CSS pixels wide or less, counting chips show just their
 icons and counts. Their labels remain available on hover and to screen readers.
 On compact screens, the standalone page lets the vital signs scroll horizontally.
 
+### UI extensions
+
+Generate JSON, not a script. The [v1 JSON Schema](../../../src/engine/ui/extension.schema.json)
+and [built-in HUD](../../../src/engine/ui/hud.json) are also served beside the
+engine at `engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
+Serve `.json` as `application/json` and allow same-origin module workers.
+Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
+`?config=` scenario. For example, put this object in that array:
+
+```json
+{
+  "version": 1,
+  "id": "example.builds",
+  "contributes": [
+    {
+      "id": "failures",
+      "point": "hud.widgets",
+      "widget": {
+        "type": "counter", "label": "failed checks", "icon": "x-circle",
+        "value": { "aggregate": "count", "filter": { "kind": "run", "state": "failure" } },
+        "visible": { "field": "failing", "above": 0 },
+        "tone": "warn", "highlight": { "when": { "field": "failing", "above": 2 }, "tone": "fail" },
+        "command": "pick.failing"
+      }
+    },
+    {
+      "id": "activity",
+      "point": "hud.widgets",
+      "widget": {
+        "type": "row",
+        "children": [
+          { "type": "text", "value": { "template": "{activeAgents}/{agents} active" } },
+          { "type": "progress", "label": "Busy agents", "value": { "field": "activeAgents" }, "max": { "field": "agents" } },
+          { "type": "chart", "label": "Queued, running, failed", "series": [{ "field": "queued" }, { "field": "running" }, { "field": "failing" }] }
+        ]
+      }
+    }
+  ]
+}
+```
+
+**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, or toolbar
+for a top-level `button`), `alerts` (a `badge` below the vital signs),
+`minimap.layers`, `entity.decorations`, `inspector.sections` and `panels`.
+The last four names are reserved; v1 reports unsupported targets rather than
+silently ignoring them. Contributions append in registration and array order.
+Use lowercase ids beginning with a letter, up to 64 characters, with digits,
+dots or hyphens. Extension ids are unique per viewer; contribution ids are
+local to the extension. Duplicates never overwrite anything.
+
+**Bindings.** `viewer.ui.state` is a frozen snapshot of the current scalar
+facts. Use the schema's `field` enum for exact names: repository summary,
+queue counts, simulation credits and calendar, live mode and API budgets.
+Bindings follow changes automatically. `value`, `label`, `title`, `max` and
+chart samples take a literal number/string or a binding:
+
+- `{"field":"waiting","format":"compact"}` reads one field. Numeric formats
+  are `number`, `compact`, `floor` and `percent` (a fraction).
+- `{"template":"{merged} merged"}` substitutes field names, not expressions.
+  `{"when":{"field":"drafts"},"then":"PRs ({drafts} draft)","else":"PRs"}`
+  chooses between templates. Predicates on `when`, `visible` and `highlight.when`
+  test truthiness, strict `equals` or numeric `above`. Missing values display
+  an em dash and missing predicates are false.
+- `aggregate` is `count` (entity rows) or `sum` (waiting items in queues).
+  Optional `filter` matches `kind` and/or `state` exactly. Only anonymous
+  `{kind,state,count}` rows cross to the worker, only for aggregates.
+
+**Rendering and commands.** Use `text`, `counter`, `badge`, `icon`, `progress`,
+`chart` (up to 32 bars), `row` or `column` (up to 32 children). Give icons,
+charts and progress bars accessible labels. Choose named Octicons or the
+host's `people`, `rotate-left`, `rotate-right`, `zoom-in` and `zoom-out`
+icons, and semantic `tone` names. No raw HTML, CSS, URLs, handlers, custom
+workers or world edits. A counter can open a registered `pick.*` dialog.
+For example `{"type":"button","icon":"focus-center","title":"Fit","command":"camera.fit"}`
+calls the host without arguments. See the schema's `command` enum. Host
+availability, selection, disabled/pressed state, links and write confirmation
+remain authoritative; GitHub write button labels are not customizable.
+
+**Hot reload.** For an editor, use the trusted host API instead of the startup
+array. The host supplies parsed JSON; no code from a manifest runs:
+
+```js
+const extension = viewer.ui.install(manifest);
+await viewer.ui.ready;             // pending data bindings have rendered
+extension.reload(editedManifest); // same extension id; invalid edits keep the previous UI
+await viewer.ui.ready;
+extension.dispose();              // remove only this extension
+```
+
+Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
+entries, each with `id` and `message`). Startup skips rejected manifests and
+logs the reason. One worker serves all viewers with separate plans, one
+in-flight update per viewer, deduplicated subscriptions and changed values
+only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 widget
+nodes and 4,096 binding references. Each manifest allows 1,024 contributions,
+24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
+over 4,096 rows report a diagnostic instead of showing partial counts.
+
+**HUD inventory.** The reference manifest defines open issues, open/draft
+PRs, merged PRs, features, blocked PRs, running/failing builds, deployments,
+releases, agents, waiting work, dependencies/outdated counts, repo memory,
+Dependabot alerts and people. Pickable counts retain their filter, focus
+return and keyboard behavior. Simulations add credits, month/day and value;
+live views show polling status, REST/GraphQL remaining and reset times,
+and the low-budget warning. The toolbar includes repository switching,
+island map, rotation, zoom, fit, fullscreen, sound, Merge, Run workflow,
+the selection link, Settings, level objective, players/invite and story
+advance when available. Existing theme, campaign, compact and overview
+styles apply to the same slots. Town Hall stars and CI, the legend, ticker,
+minimap and dialogs are outside the top HUD.
+
+After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
+and `node --test test/ui.bench.mjs` with Chrome available. The opt-in
+benchmark mounts 10, 100 and 1,000 additional counters, each with a unique
+template and one shared aggregate. It alternates zero and one issue, checks
+the rendered output, and reports install time and median worker, DOM patch
+and forced layout times separately. These exclude GPU paint; compare runs
+on the same machine and browser.
+
 ### Minimap
 
 The minimap starts collapsed when entering a world. Click **Map** or press
@@ -2463,7 +2583,8 @@ icons stand out in both light and dark themes.
 
 ## Source layout
 
-Edit the native ES modules under `src/engine/`, using relative `.js` imports.
+Edit the native ES modules under `src/engine/`, using relative `.js` imports
+and JSON import attributes for the UI schema and manifests.
 Run `node scripts/build.mjs` from the repository root to copy them into
 `public/engine/modules/` and generate `public/engine/city.js` with build
 metadata. Neither output is tracked. `node scripts/build.mjs --check`
@@ -2483,6 +2604,7 @@ fails when a required output is missing or stale.
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
+| `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |
 | `net/rpc.js` | gRPC-style unary and server-streaming calls over a port, status codes and credits |
 | `net/store.js` | Row keys, ops and merge patch shared by server and client |
 | `net/server.js`, `net/client.js`, `net/worker.js` | Authoritative server, predicting client replica and Web Worker bootstrap |

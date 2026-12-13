@@ -1,0 +1,119 @@
+// All elements, attributes, SVG geometry and event handlers belong to the host.
+const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
+const paths = { "rotate-left": rotate, "rotate-right": rotate, "zoom-out": "M3 12h18", "zoom-in": "M3 12h18M12 3v18" };
+const classes = {
+  fullscreen: "ccity-full", "github.merge": "ccity-act", "github.run": "ccity-act",
+  "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level",
+};
+
+export function renderer({ doc, h, face, octicon, color, commands }) {
+  function icon(name, tone) {
+    if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
+    if (!Object.hasOwn(paths, name)) return octicon(name, tone);
+    const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = doc.createElementNS(svg.namespaceURI, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", paths[name]);
+    if (name === "rotate-right") path.setAttribute("transform", "translate(24 0) scale(-1 1)");
+    svg.append(path);
+    return svg;
+  }
+
+  return function mount(parent, widget, alert, nested, before) {
+    const { type, command } = widget;
+    const anchor = doc.createComment(type);
+    parent.insertBefore(anchor, before);
+    let item, el, count, caption, mark, previousInk;
+    const role = nested ? {} : { role: "listitem" };
+    const run = () => {
+      const action = commands.get(command);
+      if (action && !action.disabled) {
+        if (type === "counter") action.run(el);
+        else action.run();
+      }
+    };
+    const layout = type === "row" || type === "column";
+    if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
+
+    function draw({ value, label = "", title = "", visible = true, highlight, max, series }) {
+      const action = commands.get(command);
+      const tone = highlight ? widget.highlight.tone : widget.tone;
+      const ink = tone ? color(tone) : "currentColor";
+      if (!visible || type === "button" && !action) { item?.remove(); return; }
+      if (type === "button") {
+        const link = command === "selection.open";
+        if (!el) {
+          item = el = link ? h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer" }) :
+            h("button", { type: "button", class: classes[command] ?? "" });
+          if (!link) el.addEventListener("click", run);
+          if (command === "settings" || command === "level") el.setAttribute("aria-haspopup", "dialog");
+          if (command === "level") el.setAttribute("aria-live", "polite");
+          if (command === "islands.toggle") el.setAttribute("aria-keyshortcuts", "G");
+        }
+        if (link) {
+          el.hidden = !action.href;
+          if (action.href) el.href = action.href; else el.removeAttribute("href");
+        } else el.disabled = !!action.disabled;
+        if (action.pressed != null) el.setAttribute("aria-pressed", String(action.pressed));
+        const name = action.icon ?? widget.icon;
+        const text = action.label ?? label;
+        el.classList.toggle("ccity-bar-icon", !!name && !text && command !== "settings");
+        el.replaceChildren(...(name ? [icon(name, ink)] : []), String(text));
+        el.title = action.title || title || text || (link ? "" : command);
+        el.setAttribute("aria-label", el.title);
+      } else if (type === "counter") {
+        // Keep a button between pointerdown and pointerup, even across economy ticks.
+        const pick = action?.enabled ? command.slice(5) : null;
+        if (!el || !!pick !== (el.tagName === "BUTTON")) {
+          item?.remove();
+          el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
+            h("span", { class: "ccity-chip", ...role });
+          if (pick) el.addEventListener("click", run);
+          item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
+          count = h("b");
+          caption = h("span", { class: "ccity-chip-label" });
+          el.append(count, caption);
+          mark = null;
+        }
+        if (pick) el.setAttribute("aria-expanded", String(action.expanded()));
+        el.title = [label, title, pick && "Choose one to centre the view on it"].filter(Boolean).join(". ");
+        if (widget.icon && (!mark || previousInk !== ink || widget.icon === "people")) {
+          mark?.remove();
+          mark = icon(widget.icon, ink);
+          el.prepend(mark);
+          previousInk = ink;
+        }
+        if (count.textContent !== String(value)) count.textContent = value;
+        if (caption.textContent !== String(label)) caption.textContent = label;
+        if (!widget.icon) el.style.borderColor = tone ? ink : "";
+      } else if (type === "badge") {
+        item ??= h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
+        item.title = title;
+        item.style.color = ink;
+        item.classList.toggle("ccity-live-error", !alert && tone === "fail");
+        if (item.textContent !== String(value)) item.textContent = value;
+      } else {
+        item ??= h("span", { class: "ccity-chip", ...role });
+        item.title = title;
+        item.style.borderColor = tone ? ink : "";
+        if (type === "text") item.textContent = value;
+        if (type === "icon") item.replaceChildren(icon(widget.icon, ink), h("span", { class: "ccity-sr" }, String(label)));
+        if (type === "progress") {
+          const bar = h("progress", { "aria-label": label });
+          if (Number(max) > 0 && Number.isFinite(Number(value))) { bar.max = Number(max); bar.value = Number(value); }
+          bar.style.accentColor = ink;
+          item.replaceChildren(bar);
+        }
+        if (type === "chart") {
+          const peak = Math.max(1, ...series.map(n => Number(n) || 0));
+          const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${series.join(", ")}` });
+          for (const n of series) chart.append(h("i", { style: { background: ink, height: `${Math.max(0, Number(n) || 0) / peak * 100}%` } }));
+          item.replaceChildren(chart);
+        }
+      }
+      if (!item.parentNode) anchor.before(item);
+    }
+    return { draw, container: el, remove() { item?.remove(); anchor.remove(); } };
+  };
+}

@@ -37,7 +37,7 @@ export function cityTest(name, run, previewOptions = null) {
     // Use the manual clock for a deterministic sample town without the repository islands overlay.
     await navigate("?demo&cityTime");
     await evaluate(`window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      Promise.all([...town.viewer.el.querySelectorAll("img.ccity-face")].map(i => i.decode().catch(() => {}))).then(frames2)`);
+      town.viewer.ui.ready.then(() => Promise.all([...town.viewer.el.querySelectorAll("img.ccity-face")].map(i => i.decode().catch(() => {})))).then(frames2)`);
     if (preview?.cloverUrl) assert.ok(await evaluate(`(async () => {
       for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
       return !location.hash && !!document.querySelector(".clover-toggle");

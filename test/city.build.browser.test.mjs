@@ -642,6 +642,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     s.el.querySelector(".ccity-switch").click();
     s.el.querySelector('[data-repo="octo/pub"]').click();
     await until(() => s.viewer);
+    await s.viewer.ui.ready;
     out.public = { name: s.viewer.model.name, issues: s.viewer.model.entities.filter(e => e.kind === "issue").map(e => e.label), mode: s.live.mode,
       chip: s.viewer.el.querySelector(".ccity-live").textContent.replace(/ \u00B7 [^\u00B7]*$/, ""), anonymous: requests.every(r => r.credentials === "omit" && !r.token) };
     out.noBuild = !s.viewer.buildMenu();
