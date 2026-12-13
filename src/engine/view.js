@@ -291,6 +291,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -2194,7 +2195,7 @@ function view(container, input, options = {}) {
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
-     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
+     * then lists every layer as { id, name, hint, query, ghql } or { id, name, hint, picker }; [] with options.minimap false.
      */
     minimapLayers: defs => minimap?.layers(defs) ?? [],
     /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */

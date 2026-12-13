@@ -130,8 +130,13 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
+  function replaceDraft(value) {
+    input.value = value;
+    // Notify the field controls without restarting the current Tab completion cycle.
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
   function choose({ word, value }, cycling = false) {
-    input.value = `${value} `;
+    replaceDraft(`${value} `);
     updateSend();
     input.focus();
     if (word === GUIDE && (!cycling || matches.length === 1)) suggest();
@@ -218,7 +223,7 @@ export async function cloverConsole(viewer, key, footer) {
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       if (cursor === history.length) draft = input.value;
       cursor = Math.max(0, Math.min(history.length, cursor + (event.key === "ArrowUp" ? -1 : 1)));
-      input.value = history[cursor] ?? draft;
+      replaceDraft(history[cursor] ?? draft);
       suggest();
     } else if (event.key === "PageUp" || event.key === "PageDown") {
       log.scrollTop += (event.key === "PageUp" ? -1 : 1) * log.clientHeight;

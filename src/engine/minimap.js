@@ -1,7 +1,6 @@
 // The HUD minimap: a flat, north-up plan of the whole city that draws one data layer over the street grid and the
-// river, outlines what the main view shows and recentres the camera on a click or drag. A layer is declarative: a
-// query in RepoTown's SQL dialect (query.js) over the city's database, whose rows project to (title, url, status)
-// tuples. The minimap matches each row to a building or a person by id or url and draws it in its status's colour.
+// river, outlines what the main view shows and recentres the camera on a click or drag. Layers use picker results
+// or SQL queries (query.js). Each row matches a building or person by id or url and supplies its status colour.
 import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex, DARK } from "./render/style.js";
@@ -29,20 +28,25 @@ const toneOf = (status, tones) => {
 };
 const REFRESH = 300;
 
-/** Validates and compiles a layer definition { name, hint, query, tones, empty }; where names it in errors. */
-function defineLayer(def, where) {
+/** Only manifests supply a picker validator; host-defined layers remain SQL-only. */
+function defineLayer(def, where, checkPicker = null) {
   if (!isObject(def)) fail(`${where} must be { name, query } or false`);
-  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k)) fail(`${where}: unknown field ${k}`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && k === "picker")) fail(`${where}: unknown field ${k}`);
   if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
   for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
   if (def.tones != null) {
     if (!isObject(def.tones)) fail(`${where}.tones must map statuses to tones`);
     for (const [k, v] of Object.entries(def.tones)) if (!TONES.includes(v)) fail(`${where}.tones.${k} must be one of ${TONES.join(", ")}`);
   }
+  const layer = { name: def.name.trim(), hint: def.hint ?? "", tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show" };
+  if (checkPicker && def.picker) {
+    checkPicker(def.picker);
+    return { ...layer, picker: def.picker };
+  }
   let compiled;
   try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
   for (const s of compiled.selects) if (!s.columns.includes("status")) fail(`${where}.query: select a status column from ${s.table} (for example tone AS status)`);
-  return { name: def.name.trim(), hint: def.hint ?? "", query: def.query, tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show", compiled };
+  return { ...layer, query: def.query, compiled };
 }
 
 const HIT = 7;
@@ -64,7 +68,7 @@ function bright(c) {
 
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
- * theme(), plan(), model(), viewport() (the four ground corners the main view shows), at(e) (a building's
+ * theme(), plan(), model(), picker(key), viewport() (the four ground corners the main view shows), at(e) (a building's
  * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
  * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id), hover(id, point), zoom(factor)
  * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
@@ -126,7 +130,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       let db;
       for (const [id, def] of next) {
         if (layers.has(id) && !previous?.has(id)) throw new TypeError(`duplicate minimap layer ${id}`);
-        if (previous?.get(id) === def) continue;
+        if (def.picker || previous?.get(id) === def) continue;
         try { rows(def.compiled, db ??= database()); }
         catch (error) { throw new TypeError(`minimap.layers.${id}.query: ${error.message}`); }
       }
@@ -137,7 +141,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (!layers.has(layer)) layer = layers.keys().next().value;
     const focused = group.querySelector(":focus")?.dataset.layer;
     group.replaceChildren(...Array.from(layers, ([key, l]) =>
-      h("button", { type: "button", "data-layer": key, title: l.hint || l.query, "aria-pressed": String(key === layer) }, l.name)));
+      h("button", { type: "button", "data-layer": key, title: l.hint || l.query || l.name, "aria-pressed": String(key === layer) }, l.name)));
     if (focused) group.querySelector(`[data-layer="${layers.has(focused) ? focused : layer}"]`)?.focus({ preventScroll: true });
     result = null;
     if (!initial) host.changed();
@@ -158,7 +162,10 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const now = Date.now(), model = host.model();
     if (result && result.layer === layer && result.model === model && now - result.at < REFRESH) return result;
     const l = layers.get(layer);
-    try { result = { layer, model, at: now, rows: query(l.compiled), error: null }; }
+    try {
+      const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled);
+      result = { layer, model, at: now, rows: found, error: null };
+    }
     catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
     return result;
   }
@@ -327,13 +334,14 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     setLayer,
     get open() { return el.open; },
     set open(value) { el.open = !!value; host.changed(); },
-    /** Adds, replaces or (with false) removes layers by id, then lists them all: [{ id, name, hint, query, ghql }]. */
+    /** Adds, replaces or (with false) removes SQL layers by id, then lists all layers. */
     layers(defs) {
       if (defs !== undefined) {
         const [owner, base] = groups.entries().next().value;
         contribute(owner, define(base, defs, "minimapLayers"));
       }
-      return Array.from(layers, ([id, l]) => ({ id, name: l.name, hint: l.hint, query: l.query, ghql: l.compiled.ghql }));
+      return Array.from(layers, ([id, l]) => ({ id, name: l.name, hint: l.hint,
+        ...(l.picker ? { picker: l.picker } : { query: l.query, ghql: l.compiled.ghql }) }));
     },
     /** Runs a query on the city's database and returns its rows. */
     query: sql => { try { return query(compile(sql, { tables: TABLES })); } catch (error) { return fail(`minimapQuery: ${error.message}`); } },

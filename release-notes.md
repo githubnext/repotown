@@ -13,6 +13,11 @@ for extensions. If your town exceeds that limit, reuse built-in picker ids
 for equivalent searches or remove unused views. Existing `pick.*` commands
 and `viewer.pickVital()` keys are unchanged.
 
+`minimap.layers` contributions can now use `picker` instead of `query` to
+highlight a built-in or same-manifest search. For these layers,
+`viewer.minimapLayers()` returns `picker` instead of `query` and `ghql`.
+Existing SQL layers need no changes.
+
 `viewer.ui.points` now lists supported contribution points only. Use
 `points.includes("picker.views")` to detect saved searches. Reserved names
 `entity.decorations` and `panels` are no longer listed; neither accepted
