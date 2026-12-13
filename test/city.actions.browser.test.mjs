@@ -646,15 +646,19 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     const dependencyStart = starts[0];
     const dependencyCourier = v.world.npcs.some(n => n.carrying?.output === "session");
     chat.close();
-    const open = id => {
+    const open = (id, selector = ".ccity-session") => {
       box.querySelector('.ccity-sr [data-id="' + id + '"]').click();
-      box.querySelector("dialog[open] .ccity-session").click();
+      box.querySelector("dialog[open] " + selector).click();
       return prompt.value;
     };
     const prompts = v.ui.install({ version: 1, id: "prompts", contributes: [
-      { id: "issue", point: "session.prompts", view: { kind: "issue", template: "Plan {label} in {repo} #{number} ({state})" } }
+      { id: "issue", point: "session.prompts", view: { kind: "issue", template: "Plan {label} in {repo} #{number} ({state})" } },
+      { id: "scope", point: "session.prompts", view: { kind: "issue", forAction: "review", template: "Review {label}" } },
+      { id: "review", point: "actions", action: { title: "Review", command: "session.create", placements: ["inspector"] } }
     ] });
     const custom = open("i");
+    chat.close();
+    const scoped = open("i", '[data-action="prompts:review"]');
     const customBefore = starts.length;
     prompt.value += " Player edit.";
     prompts.dispose();
@@ -683,7 +687,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { proposed, dependency, dependencyStart, dependencyCourier, custom, customBefore, customEdited, issue, pull, pullRows, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, custom, scoped, customBefore, customEdited, issue, pull, pullRows, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0, hidden: true });
@@ -702,7 +706,8 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.equal(session.dependencyCourier, false, "dependency tasks do not try to deliver a session courier from a dependency");
   assert.equal(session.custom, "Plan Fix it in octo/live #7 (open)");
   assert.equal(session.customBefore, 1);
-  assert.equal(session.customEdited, `${session.custom} Player edit.`);
+  assert.equal(session.scoped, "Review Fix it");
+  assert.equal(session.customEdited, `${session.scoped} Player edit.`);
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
   assert.deepEqual(session.pullRows, ["Checks: failure", "Review: pending", "Display only: Review it"]);

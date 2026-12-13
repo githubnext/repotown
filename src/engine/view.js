@@ -396,7 +396,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null;
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -1238,7 +1238,8 @@ function view(container, input, options = {}) {
   function refreshHud() {
     refreshStars();
     if (details.open) refreshDetails?.();
-    if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
+    if (tooltipTarget && tooltipWidgets.length) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    else if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
@@ -1481,10 +1482,17 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
+  const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
+  function promptSelection() {
+    const item = model.byId.get(selected);
+    const facts = item && itemFacts(item);
+    const actions = facts && (chat || simChat) ? definitions.filter(action =>
+      action.command === "session.create" && matches(action.when, facts) && matches(action.enablement, facts)) : [];
+    return { item, actions };
+  }
   function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
-    const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
     return definitions.flatMap(action => {
       if (!action.placements.includes(place) || !matches(action.when, facts)) return [];
       const session = action.command === "session.create";
@@ -1622,7 +1630,8 @@ function view(container, input, options = {}) {
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = tooltipFields(itemFacts(e));
+    tooltipItem = id;
+    const fields = tooltipFields(itemFacts(e), tooltipWidgets);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -2420,6 +2429,10 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
+    tooltipsChanged(widgets) {
+      tooltipWidgets = widgets;
+      if (tooltipTarget) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    },
     database, barsChanged: schedule,
     lotActionsChanged(actions) {
       lotActions = actions;
@@ -2705,7 +2718,7 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
-    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud);
+    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {

@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "tooltip.fields"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -125,6 +125,9 @@
             "type": "object", "additionalProperties": false, "required": ["subtitle"],
             "properties": { "subtitle": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "$ref": "#/definitions/binding" }] } }
           }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "tooltip.fields" }, "widget": {
+            "additionalProperties": false, "properties": { "type": { "const": "field" }, "target": {}, "label": {}, "value": {}, "visible": {} }
+          }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
           { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review", "queue.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
           }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
@@ -242,6 +245,7 @@
       "type": "object", "additionalProperties": false, "required": ["kind", "template"],
       "properties": {
         "kind": { "$ref": "#/definitions/townKind" }, "state": { "type": "string" },
+        "forAction": { "$ref": "#/definitions/id" },
         "template": { "type": "string", "pattern": "\\S", "maxLength": 512 }
       }
     },
@@ -441,6 +445,7 @@
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
         "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker", "goal"] },
+        "target": { "$ref": "#/definitions/townKind" },
         "avatar": { "enum": ["mona", "ducky"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },

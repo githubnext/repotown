@@ -1670,6 +1670,7 @@ buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alert
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
+[`tooltip.fields`](contributes.md#add-a-tooltip-field) (hover and keyboard facts),
 [`ui.locales`](contributes.md#localize-the-ux) (viewer language packs),
 [`settings.controls`](contributes.md#customize-settings) (bound Settings rows),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
@@ -1903,6 +1904,12 @@ bundled definition controls the default Advisor. The viewer still selects
 the latest event after an update and rotates every six seconds while active.
 Reduced motion keeps the current event instead of rotating.
 
+**Tooltips.** `tooltip.fields` adds up to three compact, read-only `field`
+widgets across installed extensions without replacing host facts. Bindings use
+only local facts for the hovered or keyboard-focused item, not the selection
+or inspector. Set `widget.target` to limit a row to one town kind. Installing,
+reloading or removing rows updates the open tooltip in that viewer.
+
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.
 The bundled `repotown.source` extension contributes a `sourceBrowser`
@@ -1971,6 +1978,12 @@ with the suggested goal and its extension ID. It cannot specify a prompt,
 destination, code, credentials or submission. The host rechecks the item and
 action on invocation. These are not model tools or slash commands.
 See the [human-directed example](contributes.md#design-a-human-directed-agent-handoff).
+
+**Session prompts.** A separate [`session.prompts`](contributes.md#suggest-an-initial-session-message)
+entry can suggest an editable initial message. Set `view.forAction` to a
+`session.create` contribution ID in the same manifest, in either order.
+Matching prompts for that extension and action precede unscoped matches.
+Changes affect future drafts only; the player decides what to send.
 
 **Session context.** Add a `field` or `section` above the editable prompt
 when a player starts a simulated or cloud session from a town item. For
