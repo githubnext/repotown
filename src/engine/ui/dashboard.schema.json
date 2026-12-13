@@ -15,6 +15,11 @@
       "type": "object", "additionalProperties": false, "required": ["display", "panels", "layouts"],
       "properties": {
         "display": { "$ref": "#/definitions/display" },
+        "duration": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+        "variables": {
+          "type": "array", "minItems": 0, "maxItems": 16,
+          "items": { "$ref": "#/definitions/variable" }
+        },
         "panels": {
           "type": "object", "minProperties": 1, "maxProperties": 32,
           "additionalProperties": { "$ref": "#/definitions/panel" }
@@ -28,6 +33,20 @@
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "variable": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
+      "properties": {
+        "kind": { "const": "TextVariable" },
+        "spec": {
+          "type": "object", "additionalProperties": false, "required": ["name", "value"],
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "value": { "type": "string", "maxLength": 512 },
+            "constant": { "type": "boolean" }
+          }
+        }
+      }
+    },
     "display": {
       "type": "object", "additionalProperties": false, "required": ["name"],
       "properties": {

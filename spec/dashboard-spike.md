@@ -14,15 +14,55 @@ RepoTown adds `apiVersion`, `TableQuery` and `RepoTownSQLQuery` with an SQL
 string and a query id. It restricts plugin configuration to `unit` and
 `decimals` and recognizes `Stat`, `TimeSeriesChart` and `Table` names; this
 does not imply that any visualization has been implemented. Dashboard project,
-datasources, links, variables, duration, refresh interval, timezone and other
-Perses plugins are not supported by this schema. The schema version is
-independent of Perses. YAML and arbitrary plugin execution are not supported.
+datasources, links, list variables, refresh interval, timezone and other
+Perses plugins are not supported by this schema. `TextVariable` declarations
+bind named SQL parameters; `range_start` and `range_end` are reserved numeric
+parameters in simulation seconds. `spec.duration` accepts integer seconds,
+minutes, hours or days (such as `5m`), interpreted against simulation time
+rather than wall time. The schema version is independent of Perses. YAML and
+arbitrary plugin execution are not supported.
 
 The schema and the worker's `validateDashboard` operation are experimental:
 they are not yet a `contributes` point or a public authoring interface.
 The validator additionally requires unique query ids within each panel, valid
 and unique panel references, one layout item per panel, non-overlapping items
 and a 12-column grid.
+
+For example, the worker can validate this definition:
+
+```json
+{
+  "apiVersion": "repotown.dev/v1alpha1",
+  "kind": "Dashboard",
+  "metadata": { "name": "community" },
+  "spec": {
+    "display": { "name": "Community" },
+    "panels": {
+      "open-pulls": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "Open pull requests" },
+          "plugin": { "kind": "Stat", "spec": { "unit": "pulls", "decimals": 0 } },
+          "queries": [{
+            "kind": "TableQuery",
+            "spec": { "plugin": {
+              "kind": "RepoTownSQLQuery",
+              "spec": { "id": "count", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }
+            } }
+          }]
+        }
+      }
+    },
+    "layouts": [{
+      "kind": "Grid",
+      "spec": { "items": [{
+        "x": 0, "y": 0, "width": 4, "height": 2,
+        "content": { "$ref": "#/spec/panels/open-pulls" }
+      }] }
+    }]
+  }
+}
+```
 
 ## Worker and query experiment
 
@@ -37,7 +77,18 @@ tables. Worker teardown removes the viewer's runtime. Experimental dashboard
 installation compiles every query before replacing an existing definition;
 failed reloads retain the prior one. Dashboard snapshots and ordinary
 subscriptions share that same query cache. Definition revisions are monotonic
-within a worker runtime, including after removal and reinstallation.
+within a worker runtime, including after removal and reinstallation. The
+worker can also validate and replace an extension's entire dashboard set
+atomically, but extension installation does not yet invoke that operation.
+Discovery and panel inspection return the stored definition, original SQL,
+compiled GHQL and table dependencies. Snapshots identify the simulation,
+generation, state revision and simulation time; results include worker-derived
+column types, units, missing/empty indicators, errors and evaluation freshness.
+Variable and time-range changes have a separate context revision and preserve
+compatible values across definition reloads. A worker-side `observations` SQL
+table exposes retained metric samples for time-window and `TIME_BUCKET`
+queries; metric collectors cannot query observation history.
+These operations are not yet reachable from the existing diagnostic endpoints.
 
 An explicitly registered scalar aggregate metric samples on supplied
 simulation-state updates, including when there are no query subscribers.
@@ -52,7 +103,9 @@ them. This is not yet attached to the world's clock or reset lifecycle.
 The prototype bounds each viewer to 16 dashboards with at most 32 dashboard
 queries in total, 32 other subscriptions, 16 metrics, 1,024
 samples per metric, 256 samples per history request, 10,000 rows per table and
-result, and one selected aggregate per historical metric. SQL itself bounds
+result, and one selected aggregate per historical metric. A state patch is
+limited to 500,000 JSON nodes, depth 12, 16,777,216 UTF-16 code units of text,
+and 65,536 code units per string. SQL itself bounds
 aggregate input at 10,000 matching rows. These bounds do not yet constitute a
 complete CPU budget or cancellation mechanism: a running synchronous query
 cannot be interrupted.
@@ -77,6 +130,28 @@ cannot be interrupted.
   Benchmark real simulation throughput, state transfer, rendering, reloads and
   concurrent diagnostics before choosing a separate worker or incremental
   evaluation. The present dependency-aware cache is only a starting point.
+
+## Synthetic worker microbenchmark
+
+One exploratory run on headless Chromium 159, Linux, reporting two logical
+CPUs, used 100, 1,000 and 5,000 synthetic `people` rows. The opt-in
+`node --test test/analytics.bench.mjs` measures the same worker protocol.
+These are **not simulated NPC populations** and do not measure town
+throughput, UI responsiveness, rendering, worker memory, CPU utilization or
+concurrent diagnostics. The table shows medians of 12 measured samples after
+three warm-ups; all values are milliseconds and include worker messaging.
+The active and shared columns each include a state patch and a snapshot.
+
+| Rows | State only | Registered, closed | Active snapshot | Four shared subscribers | Definition reload |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.2 | 0.1 | 0.4 | 0.2 | 0.2 |
+| 1,000 | 1.0 | 1.1 | 1.8 | 1.7 | 0.2 |
+| 5,000 | 5.4 | 7.5 | 7.0 | 8.9 | 0.2 |
+
+This short run is noisy and does not establish a performance threshold or justify an
+architecture decision. During each four-subscriber snapshot, the first query
+evaluation is shared by the remaining three. More representative benchmarks
+must exercise the actual simulation and all requested conditions.
 
 Further work must implement the contribution and approval lifecycle, worker
 state transport with backpressure, variable/time-range semantics, consistent

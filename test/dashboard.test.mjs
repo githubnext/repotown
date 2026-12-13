@@ -64,12 +64,22 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   const definition = dashboard(), sql = definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query;
   const first = runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   assert.ok("definitionRevision" in first);
+  const listing = runtime.dispatch({ op: "listDashboards" });
+  assert.ok("dashboards" in listing && Array.isArray(listing.dashboards));
+  assert.equal(listing.dashboards[0].name, "Community");
+  const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
+  assert.ok("panel" in panel && "queries" in panel);
+  assert.equal(panel.queries[0].sql, sql);
+  assert.throws(() => runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "other" }), /unknown panel/);
   runtime.dispatch({ op: "subscribe", subscription: "other", sql });
-  runtime.dispatch({ op: "state", revision: 1, time: 7, tables: { pulls: [{ id: "p", state: "open" }] } });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 7, tables: { pulls: [{ id: "p", state: "open" }] } });
   const initial = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
   assert.ok("results" in initial && "definitionRevision" in initial);
   assert.equal(initial.definitionRevision, first.definitionRevision);
+  assert.equal(initial.simulation, "town");
   assert.deepEqual(initial.results[0].rows, [{ value: 1 }]);
+  assert.deepEqual(initial.results[0].columns, [{ name: "value", type: "number", missing: false }]);
+  assert.equal(initial.results[0].unit, "pulls");
   const other = runtime.dispatch({ op: "snapshot", subscriptions: ["other"] });
   assert.ok("results" in other);
   assert.deepEqual(other.results[0].rows, initial.results[0].rows);
@@ -88,4 +98,73 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   const reinstalled = runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   assert.ok("definitionRevision" in reinstalled);
   assert.ok(reinstalled.definitionRevision > second.definitionRevision);
+});
+
+test("dashboard text variables bind SQL safely and survive compatible reloads", () => {
+  const runtime = createAnalytics(), definition = dashboard();
+  definition.spec["variables"] = [
+    { kind: "TextVariable", spec: { name: "state", value: "open" } },
+    { kind: "TextVariable", spec: { name: "fixed", value: "yes", constant: true } },
+  ];
+  definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "SELECT COUNT(*) AS value FROM pulls WHERE state = :state";
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: {
+    pulls: [{ id: "p", state: "open" }, { id: "q", state: "closed" }, { id: "r", state: "closed" }],
+  } });
+  runtime.dispatch({ op: "updateVariables", dashboard: "sample:community", variables: { state: "closed" } });
+  const snapshot = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("results" in snapshot && "variables" in snapshot);
+  assert.equal(snapshot.variables.state, "closed");
+  assert.deepEqual(snapshot.results[0].rows, [{ value: 2 }]);
+  assert.throws(() => runtime.dispatch({ op: "updateVariables", dashboard: "sample:community", variables: { missing: "x" } }), /unknown variable/);
+  assert.throws(() => runtime.dispatch({ op: "updateVariables", dashboard: "sample:community", variables: { fixed: "no" } }), /constant/);
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
+  const reloaded = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("variables" in reloaded);
+  assert.equal(reloaded.variables.state, "closed");
+});
+
+test("dashboard time ranges bind simulation-time windows and expire old observations", () => {
+  const runtime = createAnalytics(), definition = dashboard();
+  definition.spec["duration"] = "5s";
+  definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query =
+    "SELECT time, value FROM observations WHERE metric = 'pulls' AND time >= :range_start AND time <= :range_end ORDER BY time";
+  runtime.dispatch({ op: "registerMetric", metric: "pulls", sql: "SELECT COUNT(*) AS n FROM pulls", interval: 5, capacity: 10 });
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
+  for (const [revision, time] of [[1, 0], [2, 5], [3, 10], [4, 12]]) {
+    runtime.dispatch({ op: "state", simulation: "town", revision, time, tables: revision === 1 ? { pulls: [{ id: "p" }] } : {} });
+  }
+  const recent = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("timeRange" in recent);
+  assert.deepEqual(recent.timeRange, { duration: 5, start: 7, end: 12 });
+  assert.deepEqual(recent.results[0].rows.map(row => row.time), [10]);
+  runtime.dispatch({ op: "setTimeRange", dashboard: "sample:community", duration: 20 });
+  const wider = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("timeRange" in wider);
+  assert.deepEqual(wider.results[0].rows.map(row => row.time), [0, 5, 10]);
+  assert.ok(wider.contextRevision > recent.contextRevision);
+  assert.equal(wider.definitionRevision, recent.definitionRevision);
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
+  const reloaded = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("timeRange" in reloaded);
+  assert.equal(reloaded.timeRange.duration, 20);
+});
+
+test("extension-wide dashboard replacement is atomic and unloads only its own contributions", () => {
+  const runtime = createAnalytics();
+  const entries = [{ id: "first", definition: dashboard() }, { id: "second", definition: dashboard() }];
+  runtime.dispatch({ op: "replaceExtension", extension: "sample", dashboards: entries });
+  runtime.dispatch({ op: "replaceExtension", extension: "other", dashboards: [{ id: "first", definition: dashboard() }] });
+  const invalid = dashboard();
+  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  assert.throws(() => runtime.dispatch({ op: "replaceExtension", extension: "sample", dashboards: [
+    { id: "first", definition: dashboard() }, { id: "second", definition: invalid },
+  ] }), /query syntax error/);
+  const before = runtime.dispatch({ op: "listDashboards" });
+  assert.ok("dashboards" in before && Array.isArray(before.dashboards));
+  assert.deepEqual(before.dashboards.map(item => item.id), ["sample:first", "sample:second", "other:first"]);
+  runtime.dispatch({ op: "replaceExtension", extension: "sample", dashboards: [] });
+  const after = runtime.dispatch({ op: "listDashboards" });
+  assert.ok("dashboards" in after && Array.isArray(after.dashboards));
+  assert.deepEqual(after.dashboards.map(item => item.id), ["other:first"]);
 });

@@ -20,7 +20,7 @@ cityTest("UI worker evaluates analytics requests off the main thread", async ({ 
     });
     try {
       await send({ op: "subscribe", subscription: "panel", sql: "SELECT COUNT(*) AS n FROM pulls" });
-      await send({ op: "state", revision: 1, time: 12, tables: { pulls: [{ id: "p" }] } });
+      await send({ op: "state", simulation: "town", revision: 1, time: 12, tables: { pulls: [{ id: "p" }] } });
       return await send({ op: "snapshot", subscriptions: ["panel"] });
     } finally { worker.terminate(); }
   })()`);

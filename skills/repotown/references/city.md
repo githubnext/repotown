@@ -2407,6 +2407,21 @@ not a truncated result. Aggregates cannot identify individual map items and
 therefore are not supported by minimap layers or city bars. The caller runs the
 query; this API does not itself move work to a worker.
 
+Code using `query.compile` can bind `:name` placeholders in `WHERE` values or
+`TIME_BUCKET` widths with its `parameters` option, for example
+`compile("SELECT id FROM pulls WHERE number >= :min", { parameters: { min: 5 } })`.
+Values must be strings (at most 512 characters), finite numbers, booleans or
+null. Missing or invalid parameters fail compilation. Values are serialized
+as data, never interpolated into SQL. Extension minimap layers and city bars
+do not currently supply parameters.
+
+Aggregate queries can bucket numeric simulation-time fields, for example
+`SELECT TIME_BUCKET(60, time) AS minute, COUNT(*) AS total FROM observations GROUP BY minute`.
+The positive bucket width is in the field's units; buckets are aligned to zero
+and null timestamps stay null. Bucket expressions require an alias and must
+be grouped by that alias. `observations` is available only in the experimental
+analytics worker, not in minimap or city-bar queries.
+
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |

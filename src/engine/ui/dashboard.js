@@ -31,9 +31,19 @@ function check(rule, value, path) {
 }
 
 /** Validate a JSON dashboard and compile all SQL before returning a candidate. */
-export function compileDashboard(input) {
+export function compileDashboard(input, overrides = {}, range = { start: 0, end: 0 }) {
   check(schema, input, "dashboard");
-  const definition = structuredClone(input), queries = [];
+  const definition = structuredClone(input), queries = [], variables = Object.create(null);
+  const durationText = definition.spec.duration ?? "1h";
+  const duration = Number(durationText.slice(0, -1)) * { s: 1, m: 60, h: 3600, d: 86400 }[durationText.at(-1)];
+  if (duration > 1e9) throw new RangeError("dashboard.spec.duration: exceeds 1e9 simulation seconds");
+  for (const [index, variable] of (definition.spec.variables ?? []).entries()) {
+    const { name, value, constant = false } = variable.spec;
+    if (Object.hasOwn(variables, name)) throw new TypeError(`dashboard.spec.variables[${index}].spec.name: duplicate variable ${name}`);
+    if (name === "range_start" || name === "range_end") throw new TypeError(`dashboard.spec.variables[${index}].spec.name: ${name} is reserved for the time range`);
+    const override = overrides[name];
+    variables[name] = !constant && typeof override === "string" && override.length <= 512 ? override : value;
+  }
   for (const [id, panel] of Object.entries(definition.spec.panels)) {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new TypeError(`dashboard.spec.panels.${id}: invalid panel id`);
     const ids = new Set();
@@ -43,10 +53,14 @@ export function compileDashboard(input) {
       if (ids.has(spec.id)) throw new TypeError(`${path}.id: duplicate query ${spec.id}`);
       ids.add(spec.id);
       let compiled;
-      try { compiled = compile(spec.query, { tables: TABLES }); }
+      try { compiled = compile(spec.query, { tables: [...TABLES, "observations"], parameters: {
+        ...variables, range_start: range.start, range_end: range.end,
+      } }); }
       catch (error) { throw new TypeError(`${path}.query: ${error.message}`); }
       queries.push({ panel: id, id: spec.id, sql: spec.query, ghql: compiled.ghql,
-        dependencies: [...new Set(compiled.selects.map(select => select.table))] });
+        dependencies: [...new Set(compiled.selects.map(select => select.table))],
+        parameters: compiled.parameters ?? [],
+        columns: [...new Set(compiled.selects.flatMap(select => select.columns))] });
     }
   }
   const laidOut = new Set();
@@ -65,5 +79,5 @@ export function compileDashboard(input) {
     }
   }
   for (const id of Object.keys(definition.spec.panels)) if (!laidOut.has(id)) throw new TypeError(`dashboard.spec.panels.${id}: panel has no layout item`);
-  return { definition, queries };
+  return { definition, variables, duration, queries };
 }

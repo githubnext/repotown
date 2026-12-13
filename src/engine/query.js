@@ -25,6 +25,9 @@ function tokenize(source) {
     let m;
     if (/^\s/.test(rest)) { i++; continue; }
     if (rest.startsWith("--")) { while (i < source.length && source[i] !== "\n") i++; continue; }
+    if ((m = /^:([A-Za-z_][A-Za-z0-9_]*)/.exec(rest))) {
+      tokens.push({ t: "parameter", v: m[1], at: i }); i += m[0].length; continue;
+    }
     if ((m = /^(<=|>=|<>|!=|[=<>(),.*])/.exec(rest))) { tokens.push({ t: m[1], at: i }); i += m[1].length; continue; }
     if (source[i] === "'") {
       let j = i + 1, v = "";
@@ -57,13 +60,15 @@ function literal(v) {
 }
 
 /**
- * Compiles a query. options.tables, when given, lists the tables it may read. Returns { ghql (the ghql document),
+ * Compiles a query. options.tables, when given, lists the tables it may read. Named parameters are scalar values.
+ * Returns { ghql (the ghql document),
  * selects: [{ alias (its root field), table, columns }] }; throws a syntax error naming the offending position.
  * @param {string} source
- * @param {{ tables?: string[] }} [options]
+ * @param {{ tables?: string[], parameters?: Record<string, string | number | boolean | null> }} [options]
  */
-function compile(source, { tables } = {}) {
+function compile(source, { tables, parameters = {} } = {}) {
   const tokens = tokenize(source);
+  const usedParameters = new Set();
   let p = 0;
   const peek = (...ts) => ts.includes(tokens[p].t);
   const take = (t, what = t) => {
@@ -80,6 +85,15 @@ function compile(source, { tables } = {}) {
     if (skip("TRUE")) return true;
     if (skip("FALSE")) return false;
     if (skip("NULL")) return null;
+    if (peek("parameter")) {
+      const tok = take("parameter"), name = String(tok.v);
+      if (!Object.hasOwn(parameters, name)) throw syntax(`missing parameter :${name}`, tok.at);
+      const result = parameters[name];
+      if (!(result === null || typeof result === "boolean" || typeof result === "number" && Number.isFinite(result) ||
+        typeof result === "string" && result.length <= 512)) throw syntax(`parameter :${name} must be a scalar value`, tok.at);
+      usedParameters.add(name);
+      return result;
+    }
     return take("value", "a value").v;
   };
   const nest = (path, test) => path.reduceRight((inner, k) => ({ [k]: inner }), test);
@@ -102,7 +116,7 @@ function compile(source, { tables } = {}) {
   function and() { const list = [not()]; while (skip("AND")) list.push(not()); return list.length > 1 ? { _and: list } : list[0]; }
   function or() { const list = [and()]; while (skip("OR")) list.push(and()); return list.length > 1 ? { _or: list } : list[0]; }
 
-  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string, aggregate?: string }[], groups?: string[] }[]} */
+  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string, aggregate?: string, bucket?: number }[], groups?: string[] }[]} */
   const selects = [];
   do {
     take("SELECT");
@@ -110,6 +124,19 @@ function compile(source, { tables } = {}) {
     do {
       const tok = tokens[p], name = ident("a column");
       let aggregate;
+      if (peek("(") && name.toUpperCase() === "TIME_BUCKET") {
+        take("(");
+        const width = value();
+        if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || width > 1e9) throw syntax("TIME_BUCKET width must be in (0, 1e9]", tok.at);
+        take(",");
+        const source = ident("a time field");
+        take(")");
+        if (!skip("AS")) throw syntax("TIME_BUCKET requires AS and a column name", tokens[p].at);
+        const as = ident("a column name");
+        if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
+        columns.push({ name: source, as, bucket: width });
+        continue;
+      }
       if (peek("(") && ["COUNT", "SUM", "AVG", "MIN", "MAX"].includes(name.toUpperCase())) {
         aggregate = name.toUpperCase();
         take("(");
@@ -147,13 +174,19 @@ function compile(source, { tables } = {}) {
       args.limit = n;
     }
     const aggregated = columns.some(c => c.aggregate);
+    if (!aggregated && columns.some(c => c.bucket !== undefined)) throw syntax("TIME_BUCKET requires an aggregate query", tableTok.at);
     if (groups.length && !aggregated) throw syntax("GROUP BY requires an aggregate", tableTok.at);
     if (aggregated) {
       if (new Set(groups).size !== groups.length) throw syntax("duplicate GROUP BY field", tableTok.at);
       for (const column of columns) {
-        if (!column.aggregate && !groups.includes(column.name)) throw syntax(`${column.name} must appear in GROUP BY`, tableTok.at);
+        const group = column.bucket === undefined ? column.name : column.as;
+        if (!column.aggregate && !groups.includes(group)) throw syntax(`${group} must appear in GROUP BY`, tableTok.at);
       }
-      for (const group of groups) if (!columns.some(c => !c.aggregate && c.name === group)) throw syntax(`GROUP BY field ${group} must be selected`, tableTok.at);
+      for (const group of groups) {
+        const columnsForGroup = columns.filter(c => !c.aggregate && (c.bucket === undefined ? c.name : c.as) === group);
+        if (!columnsForGroup.length) throw syntax(`GROUP BY field ${group} must be selected`, tableTok.at);
+        if (columnsForGroup.some(c => c.bucket !== columnsForGroup[0].bucket || c.name !== columnsForGroup[0].name)) throw syntax(`GROUP BY field ${group} is ambiguous`, tableTok.at);
+      }
       for (const order of args.order_by ?? []) {
         const key = Object.keys(order)[0];
         if (typeof order[key] !== "string" || !columns.some(c => c.as === key)) throw syntax(`ORDER BY ${key} must name a selected column`, tableTok.at);
@@ -172,7 +205,7 @@ function compile(source, { tables } = {}) {
       : s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
     return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
   });
-  return { ghql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns, groups, args }) => ({
+  return { ghql: `{\n${lines.join("\n")}\n}`, ...(usedParameters.size && { parameters: [...usedParameters] }), selects: selects.map(({ alias, table, columns, groups, args }) => ({
     alias, table, columns: columns.map(c => c.as), ...(groups && { aggregate: { columns, groups, order: args.order_by, limit: args.limit } }),
   })) };
 }
@@ -218,7 +251,7 @@ function table(rows, { where, order_by: order, limit } = {}) {
         if (y === null) return -1;
         const left = String(x), right = String(y);
         const comparison = ordered(x, y) ? (x < y ? -1 : 1)
-          : left !== right ? (left < right ? -1 : 1) : typeof x < typeof y ? -1 : 1;
+          : left !== right ? (left < right ? -1 : 1) : typeof x === typeof y ? 0 : typeof x < typeof y ? -1 : 1;
         return comparison * dir;
       }
       return 0;
@@ -237,14 +270,22 @@ function aggregateRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`aggregate input exceeds ${MAX_LIMIT} rows`);
   const groups = new Map();
   for (const row of input) {
-    const values = plan.groups.map(name => row[name] ?? null);
+    const values = plan.groups.map(name => {
+      const column = plan.columns.find(c => !c.aggregate && (c.bucket === undefined ? c.name : c.as) === name);
+      const value = row[column.name] ?? null;
+      if (column.bucket === undefined || value === null) return value;
+      if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError(`TIME_BUCKET(${column.name}) requires a finite number`);
+      const bucket = Math.floor(value / column.bucket) * column.bucket;
+      if (!Number.isFinite(bucket)) throw new RangeError(`TIME_BUCKET(${column.name}) produced a non-finite result`);
+      return bucket;
+    });
     const key = JSON.stringify(values);
     if (!groups.has(key)) groups.set(key, { values, rows: [] });
     groups.get(key).rows.push(row);
   }
   if (!plan.groups.length && !groups.size) groups.set("[]", { values: [], rows: [] });
   const result = [...groups.values()].map(group => Object.fromEntries(plan.columns.map(column => {
-    if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.name)]];
+    if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.bucket === undefined ? column.name : column.as)]];
     const values = column.name === "*" ? group.rows : group.rows.map(row => row[column.name]).filter(value => value != null);
     if (column.aggregate === "COUNT") return [column.as, values.length];
     if (!values.length) return [column.as, null];
@@ -255,7 +296,7 @@ function aggregateRows(input, plan) {
     if (!Number.isFinite(value)) throw new RangeError(`${column.aggregate}(${column.name}) produced a non-finite result`);
     return [column.as, value];
   })));
-  const groupOrder = plan.groups.map(name => ({ [plan.columns.find(column => !column.aggregate && column.name === name).as]: "asc" }));
+  const groupOrder = plan.groups.map(name => ({ [plan.columns.find(column => !column.aggregate && (column.bucket === undefined ? column.name : column.as) === name).as]: "asc" }));
   return table(result, { order_by: [...(plan.order ?? []), ...groupOrder], limit: plan.limit });
 }
 

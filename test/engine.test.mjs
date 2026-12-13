@@ -1660,3 +1660,30 @@ test("SQL aggregates reject ambiguous queries, nonnumeric metrics and oversized 
   assert.throws(() => Q.rows(Q.compile("SELECT SUM(state) AS n FROM pulls"), { pulls: () => [{ state: "open" }] }), /requires finite numbers/);
   assert.throws(() => Q.rows(Q.compile("SELECT COUNT(*) AS n FROM pulls"), { pulls: () => Array.from({ length: 10001 }, (_, id) => ({ id })) }), /exceeds 10000 rows/);
 });
+
+test("SQL named parameters bind scalar values without interpolating query text", () => {
+  const source = "SELECT id FROM pulls WHERE state = :state AND number >= :from ORDER BY number";
+  const root = { pulls: args => Q.table([
+    { id: "p", state: "open", number: 2 },
+    { id: "q", state: "open' OR state = 'closed", number: 3 },
+    { id: "r", state: "closed", number: 4 },
+  ], args) };
+  const options = { parameters: { state: "open' OR state = 'closed", from: 1 } };
+  assert.deepEqual(Q.rows(Q.compile(source, options), root).map(row => row.id), ["q"]);
+  assert.throws(() => Q.compile(source, { parameters: { state: "open" } }), /missing parameter :from/);
+  assert.throws(() => Q.compile(source, { parameters: { state: "open", from: Infinity } }), /parameter :from must be a scalar/);
+});
+
+test("SQL time buckets group numeric simulation-time observations", () => {
+  const source = "SELECT TIME_BUCKET(:width, time) AS bucket, COUNT(*) AS n, SUM(value) AS total FROM observations WHERE time >= :start GROUP BY bucket ORDER BY bucket";
+  const query = Q.compile(source, { parameters: { width: 10, start: 0 } });
+  const root = { observations: args => Q.table([
+    { id: "1", time: 1, value: 2 }, { id: "2", time: 9, value: 3 },
+    { id: "3", time: 10, value: 4 }, { id: "4", time: 20, value: null },
+  ], args) };
+  assert.deepEqual(Q.rows(query, root), [{ bucket: 0, n: 2, total: 5 }, { bucket: 10, n: 1, total: 4 }, { bucket: 20, n: 1, total: null }]);
+  assert.throws(() => Q.compile(source, { parameters: { width: 0, start: 0 } }), /TIME_BUCKET width/);
+  assert.throws(() => Q.compile("SELECT TIME_BUCKET(10, time) AS bucket FROM observations"), /requires an aggregate query/);
+  assert.throws(() => Q.rows(Q.compile("SELECT TIME_BUCKET(10, time) AS bucket, COUNT(*) AS n FROM observations GROUP BY bucket"),
+    { observations: () => [{ time: "bad" }] }), /requires a finite number/);
+});

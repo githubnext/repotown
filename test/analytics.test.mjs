@@ -22,17 +22,17 @@ test("analytics shares queries and invalidates only changed dependencies", () =>
   assert.ok("dependencies" in registered);
   assert.deepEqual(registered.dependencies, ["pulls"]);
   send({ op: "subscribe", subscription: "second", sql });
-  send({ op: "state", revision: 1, time: 10, tables: {
+  send({ op: "state", simulation: "town", revision: 1, time: 10, tables: {
     pulls: [{ id: "p", state: "open" }, { id: "q", state: "closed" }], people: [],
   } });
   const first = snapshot(runtime, ["first", "second"]);
   assert.equal(first.revision, 1);
   assert.deepEqual(first.results.map(result => result.rows), [[{ count: 1 }], [{ count: 1 }]]);
-  assert.deepEqual(send({ op: "diagnostics" }), { generation: 0, revision: 1, time: 10, subscriptions: 2, queries: 1, metrics: 0, dashboards: 0, hits: 1, misses: 1, invalidations: 0 });
+  assert.deepEqual(send({ op: "diagnostics" }), { simulation: "town", generation: 0, revision: 1, time: 10, subscriptions: 2, queries: 1, metrics: 0, dashboards: 0, hits: 1, misses: 1, invalidations: 0 });
   first.results[0].rows[0].count = 99;
-  send({ op: "state", revision: 2, time: 11, tables: { people: [{ id: "person" }] } });
+  send({ op: "state", simulation: "town", revision: 2, time: 11, tables: { people: [{ id: "person" }] } });
   assert.deepEqual(snapshot(runtime, ["first"]).results[0].rows, [{ count: 1 }]);
-  send({ op: "state", revision: 3, time: 12, tables: { pulls: [{ id: "q", state: "closed" }] } });
+  send({ op: "state", simulation: "town", revision: 3, time: 12, tables: { pulls: [{ id: "q", state: "closed" }] } });
   assert.deepEqual(snapshot(runtime, ["second"]).results[0].rows, [{ count: 0 }]);
   assert.equal(diagnostics(runtime).invalidations, 1);
   send({ op: "unsubscribe", subscription: "first" });
@@ -46,11 +46,12 @@ test("analytics rejects invalid updates atomically and preserves subscriptions o
   const send = message => runtime.dispatch(message);
   send({ op: "subscribe", subscription: "panel", sql: "SELECT COUNT(*) AS n FROM pulls" });
   const pulls = [{ id: "one" }];
-  send({ op: "state", revision: 1, time: 1, tables: { pulls } });
+  send({ op: "state", simulation: "town", revision: 1, time: 1, tables: { pulls } });
   pulls.push({ id: "two" });
   assert.throws(() => send({ op: "subscribe", subscription: "panel", sql: "DELETE FROM pulls" }), /syntax/);
-  assert.throws(() => send({ op: "state", revision: 2, time: 2, tables: { pulls: [], unknown: [] } }), /unknown table/);
-  assert.throws(() => send({ op: "state", revision: 1, time: 2, tables: {} }), /revision must increase/);
+  assert.throws(() => send({ op: "state", simulation: "town", revision: 2, time: 2, tables: { pulls: [], unknown: [] } }), /unknown table/);
+  assert.throws(() => send({ op: "state", simulation: "town", revision: 1, time: 2, tables: {} }), /revision must increase/);
+  assert.throws(() => send({ op: "state", simulation: "other", revision: 2, time: 2, tables: {} }), /cannot change without reset/);
   assert.deepEqual(snapshot(runtime, ["panel"]).results[0].rows, [{ n: 1 }]);
   assert.equal(diagnostics(runtime).revision, 1);
   assert.throws(() => send({ op: "snapshot", subscriptions: ["missing"] }), /unknown subscription/);
@@ -62,14 +63,18 @@ test("analytics bounds subscriptions and input tables", () => {
   const runtime = createAnalytics();
   for (let i = 0; i < 32; i++) runtime.dispatch({ op: "subscribe", subscription: `panel${i}`, sql: "SELECT id FROM pulls" });
   assert.throws(() => runtime.dispatch({ op: "subscribe", subscription: "extra", sql: "SELECT id FROM pulls" }), /at most 32/);
-  assert.throws(() => runtime.dispatch({ op: "state", revision: 1, time: 1, tables: { pulls: Array(10001).fill({ id: "x" }) } }), /at most 10000/);
+  assert.throws(() => runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 1, tables: { pulls: Array(10001).fill({ id: "x" }) } }), /at most 10000/);
+  assert.throws(() => runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 1, tables: { pulls: [{ id: "x", title: "x".repeat(65537) }] } }), /text limit/);
+  const cycle = { id: "x" };
+  cycle["self"] = cycle;
+  assert.throws(() => runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 1, tables: { pulls: [cycle] } }), /must not contain cycles/);
   assert.throws(() => runtime.dispatch({ op: "snapshot", subscriptions: [] }), /no simulation state/);
 });
 
 test("declared metrics collect bounded simulation-time samples while unsubscribed", () => {
   const runtime = createAnalytics();
   runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 5, capacity: 2 });
-  const state = (revision, time, pulls) => runtime.dispatch({ op: "state", revision, time, tables: { pulls } });
+  const state = (revision, time, pulls) => runtime.dispatch({ op: "state", simulation: "town", revision, time, tables: { pulls } });
   state(1, 0, [{ id: "p", state: "open" }]);
   state(2, 0, []);
   state(3, 5, []);
@@ -80,6 +85,9 @@ test("declared metrics collect bounded simulation-time samples while unsubscribe
     { time: 5, revision: 3, value: 0, error: null },
     { time: 10, revision: 4, value: 1, error: null },
   ]);
+  const metrics = runtime.dispatch({ op: "listMetrics" });
+  assert.ok("metrics" in metrics && Array.isArray(metrics.metrics));
+  assert.equal(metrics.metrics[0].retained, 2);
   const same = runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 5, capacity: 2 });
   assert.ok("retained" in same);
   assert.equal(same.retained, true);
@@ -99,11 +107,48 @@ test("metric sampling exposes missing tables and rejects non-scalar definitions"
   assert.throws(() => runtime.dispatch({ op: "registerMetric", metric: "invalid", sql: "SELECT id FROM pulls", interval: 1, capacity: 2 }), /one aggregate column/);
   assert.equal(diagnostics(runtime).queries, 0);
   runtime.dispatch({ op: "registerMetric", metric: "health", sql: "SELECT AVG(health) AS value FROM pulls", interval: 1, capacity: 2 });
-  const update = runtime.dispatch({ op: "state", revision: 1, time: 0, tables: {} });
+  const update = runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: {} });
   assert.ok("errors" in update);
   assert.match(update.errors[0].error, /table pulls is unavailable/);
   const history = runtime.dispatch({ op: "history", metric: "health", limit: 2 });
   assert.ok("samples" in history);
   assert.equal(history.samples[0].value, null);
   assert.match(history.samples[0].error, /unavailable/);
+});
+
+test("historical observations use SQL and invalidate on sampling or removal", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 5, capacity: 2 });
+  runtime.dispatch({ op: "subscribe", subscription: "series", sql: "SELECT time, value FROM observations WHERE metric = 'open' AND time >= 5 ORDER BY time" });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [{ id: "p", state: "open" }] } });
+  assert.deepEqual(snapshot(runtime, ["series"]).results[0].rows, []);
+  runtime.dispatch({ op: "state", simulation: "town", revision: 2, time: 5, tables: {} });
+  assert.deepEqual(snapshot(runtime, ["series"]).results[0].rows, [{ time: 5, value: 1, id: "open:2" }]);
+  runtime.dispatch({ op: "state", simulation: "town", revision: 3, time: 10, tables: { pulls: [] } });
+  assert.deepEqual(snapshot(runtime, ["series"]).results[0].rows.map(row => row.value), [1, 0]);
+  assert.throws(() => runtime.dispatch({ op: "registerMetric", metric: "recursive", sql: "SELECT COUNT(*) AS n FROM observations", interval: 1, capacity: 2 }), /cannot read observations/);
+  runtime.dispatch({ op: "removeMetric", metric: "open" });
+  assert.deepEqual(snapshot(runtime, ["series"]).results[0].rows, []);
+});
+
+test("parameterized subscribers share only identical compiled queries", () => {
+  const runtime = createAnalytics(), sql = "SELECT COUNT(*) AS n FROM pulls WHERE state = :state";
+  runtime.dispatch({ op: "subscribe", subscription: "one", sql, parameters: { state: "open" } });
+  runtime.dispatch({ op: "subscribe", subscription: "two", sql, parameters: { state: "open" } });
+  runtime.dispatch({ op: "subscribe", subscription: "three", sql, parameters: { state: "closed" } });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [
+    { id: "a", state: "open" }, { id: "b", state: "closed" }, { id: "c", state: "closed" },
+  ] } });
+  assert.deepEqual(snapshot(runtime, ["one", "two", "three"]).results.map(result => result.rows), [[{ n: 1 }], [{ n: 1 }], [{ n: 2 }]]);
+  assert.equal(diagnostics(runtime).queries, 2);
+  assert.equal(diagnostics(runtime).hits, 1);
+});
+
+test("computed projection parameters are part of the shared-query cache key", () => {
+  const runtime = createAnalytics(), sql = "SELECT TIME_BUCKET(:width, number) AS bucket, COUNT(*) AS n FROM pulls GROUP BY bucket";
+  runtime.dispatch({ op: "subscribe", subscription: "ten", sql, parameters: { width: 10 } });
+  runtime.dispatch({ op: "subscribe", subscription: "five", sql, parameters: { width: 5 } });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [{ id: "p", number: 7 }] } });
+  assert.deepEqual(snapshot(runtime, ["ten", "five"]).results.map(result => result.rows), [[{ bucket: 0, n: 1 }], [{ bucket: 5, n: 1 }]]);
+  assert.equal(diagnostics(runtime).queries, 2);
 });
