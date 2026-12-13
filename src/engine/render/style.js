@@ -11,6 +11,13 @@ const CSS = `
 .ccity-hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.ccity-hud>*{pointer-events:auto}
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}
+.ccity-goal{width:min(320px,100%);border:1px solid var(--_cc-line);border-radius:14px;background:var(--_cc-bg);padding:10px;font:14px/1.45 var(--sans,system-ui,sans-serif);font-variant-ligatures:none;overflow-wrap:anywhere}
+.ccity-goal header{display:flex;align-items:center;gap:10px}.ccity-goal .ccity-face{width:36px;height:36px}
+.ccity-goal small{font:12px var(--mono,monospace);color:var(--_cc-muted)}.ccity-goal h2{margin:2px 0 0;font:700 16px/1.2 var(--display,system-ui,sans-serif)}
+.ccity-goal p{margin:8px 0 0}.ccity-goal.complete{border-color:var(--_cc-accent)}
+.ccity .ccity-goal button,.ccity-goal a{pointer-events:auto;margin-top:8px;color:inherit;font:inherit;font-weight:600}
+.ccity .ccity-goal button{width:100%;border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 12%,var(--_cc-bg))}
+.ccity-goal button:hover{text-decoration:underline}.ccity-goal a{display:inline-block;text-underline-offset:3px}
 .ccity-ui-column{flex-direction:column}.ccity-ui-chart{display:flex;align-items:end;gap:1px;height:16px}.ccity-ui-chart i{width:3px}
 .ccity-trend{position:relative;display:inline-flex}.ccity-trend-tip{display:none;position:absolute;z-index:8;top:calc(100% + 6px);left:0;width:min(220px,70vw);padding:8px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 8px 28px #0005;font:12px/1.45 var(--sans,system-ui,sans-serif);white-space:normal;text-transform:none;letter-spacing:normal}
 .ccity-trend:is(:hover,:focus-within)>.ccity-trend-tip{display:block}.ccity-trend-tip strong{display:block;font-size:13px}.ccity-trend-note{display:block;margin-top:3px;color:var(--_cc-muted);font-size:11px}

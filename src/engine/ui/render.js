@@ -37,7 +37,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     const { type, command } = widget;
     const anchor = doc.createComment(type);
     parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
-    let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip;
+    let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip, status;
     const trendSamples = [];
     const trendId = widget.trend ? `repotown-trend-${++nextTrendId}` : null;
     const role = nested ? {} : { role: "listitem" };
@@ -83,6 +83,37 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = h("details", { class: "ccity-legend" }, caption, legendItems);
         }
         if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "goal") {
+        if (!item) {
+          count = h("small");
+          caption = h("h2");
+          status = h("p");
+          const header = h("header", {}, h("div", {}, count, caption));
+          if (widget.avatar) header.prepend(face(widget.avatar));
+          item = h("aside", { class: "ccity-goal", role: "status", "aria-atomic": "true" }, header, status);
+        }
+        const complete = !!action?.complete;
+        item.classList.toggle("complete", complete);
+        item.style.borderColor = tone ? ink : "";
+        count.textContent = action?.progress ?? value ?? "";
+        count.hidden = !count.textContent;
+        caption.textContent = action?.heading ?? label;
+        status.textContent = action?.status ?? title;
+        status.hidden = !status.textContent;
+        const link = !!action?.href;
+        if (!action || action.disabled) {
+          el?.remove();
+          el = null;
+        } else {
+          if (!el || link !== (el.tagName === "A")) {
+            el?.remove();
+            el = link ? h("a") : h("button", { type: "button" });
+            if (!link) el.addEventListener("click", run);
+            item.append(el);
+          }
+          if (link) el.href = action.href;
+          el.textContent = action.label;
+        }
       } else if (type === "ticker") {
         if (!item) {
           caption = h("b");

@@ -10,6 +10,17 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("goal cards only accept host actions at the top level of the HUD", () => {
+  const goal = { type: "goal", label: "Review the queue", avatar: "ducky", command: "goal" };
+  const check = spec => validate(manifest(widget(spec)), new Set());
+  check(goal);
+  assert.throws(() => validate(manifest({ ...widget(goal), point: "inspector.sections" }), new Set()), TypeError);
+  for (const spec of [
+    { ...goal, href: "https://example.org" }, { ...goal, avatar: "../other" }, { ...goal, command: "github.merge" },
+    { type: "row", children: [goal] }, { type: "button", command: "goal" }, { type: "goal" },
+  ]) assert.throws(() => check(spec), TypeError);
+});
+
 test("ticker widgets require a top-level HUD contribution with a label and value", () => {
   const ticker = { type: "ticker", label: "Advisor", value: { field: "eventText" }, visible: { field: "eventText" } };
   const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }), new Set());

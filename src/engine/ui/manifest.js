@@ -235,7 +235,8 @@ export function validate(input, picks) {
       legend = true;
     }
     const layout = w.type === "row" || w.type === "column";
-    if (w.type === "ticker") check(point === "hud.widgets" && !nested, `${path}.type: ticker requires a top-level HUD widget`);
+    if (w.type === "ticker" || w.type === "goal") check(point === "hud.widgets" && !nested, `${path}.type: ${w.type} requires a top-level HUD widget`);
+    if (w.avatar || w.command === "goal") check(w.type === "goal", `${path}: goal commands and avatars require a goal widget`);
     if (w.picker) {
       check(point === "alerts" || point === "legend.items" || point === "hud.widgets" && w.type === "counter",
         `${path}.picker: picker requires a HUD counter, alert badge or legend item`);
@@ -269,7 +270,7 @@ export function validate(input, picks) {
       check(!nested && !minimap, `${path}.type: expected one top-level minimap`);
       minimap = true;
     } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `${path}.command: invalid toolbar command ${w.command}`);
-    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `${path}.command: unknown counter command ${w.command}`);
+    else if (w.command && w.type !== "goal") check(w.type === "counter" && pickerCommands.has(w.command), `${path}.command: unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, `${path}: GitHub write labels belong to the host`);
     function binding(b, at) {
       if (typeof b !== "object") return;
