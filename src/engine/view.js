@@ -1638,7 +1638,8 @@ function view(container, input, options = {}) {
     details.close();
     closePick(false);
     editor?.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
+    const item = { ...e, repo: e.repo || live?.repo || model.name };
+    (chat || simChat).open(lot, null, { item, facts: itemFacts(item) });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -2052,7 +2053,7 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -2186,7 +2187,7 @@ function view(container, input, options = {}) {
     createSession: simChat || chat ? prompt => {
       const lot = nearestLot();
       if (!lot) fail("No empty lot available.");
-      if (chat) chat.open(lot, null, null, prompt);
+      if (chat) chat.open(lot, null, { draft: prompt });
       else sessionStarted(world.startSession(prompt, lot));
     } : null,
     /**

@@ -79,7 +79,7 @@ const CSS = `
 .ccity-chat [role=status]{font-weight:500}.ccity-chat [role=status]:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor}
 .ccity-chat-log{flex:1;min-height:88px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;border-top:1px solid var(--_cc-line);padding:20px 4px 0;margin-bottom:16px}
 .ccity-task-context{margin:0 0 14px;padding:10px 12px;border:1px solid var(--_cc-line);border-radius:8px;background:color-mix(in srgb,var(--_cc-accent) 8%,var(--_cc-bg));white-space:pre-wrap}
-.ccity-task-context[hidden]{display:none}.ccity-task-context p{margin:0 0 6px}.ccity-task-context a{font-weight:600;color:var(--_cc-accent)}
+.ccity-task-context[hidden]{display:none}.ccity-task-context a{display:inline-block;margin-top:6px;font-weight:600;color:var(--_cc-accent)}
 .ccity-chat-log>div{margin-bottom:20px}.ccity-chat-log strong{display:flex;align-items:center;font-size:13px;margin-bottom:4px}
 .ccity-chat-you{width:fit-content;max-width:85%;margin-left:auto;padding:10px 16px;border-radius:16px;background:color-mix(in srgb,var(--_cc-fg) 7%,var(--_cc-bg))}
 .ccity-chat-copilot .ccity-oct{margin-right:7px}

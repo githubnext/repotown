@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"] },
           "view": { "$ref": "#/definitions/pickerView" },
           "widget": { "$ref": "#/definitions/widget" },
           "item": { "$ref": "#/definitions/legendItem" },
@@ -22,6 +22,9 @@
         },
         "oneOf": [
           { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.context" }, "widget": {
+            "properties": { "type": { "enum": ["field", "section"] }, "command": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
+          }, "layer": false, "item": false, "view": false, "brand": false } },
           { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false } },
           { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false } },
           { "required": ["layer"], "properties": {

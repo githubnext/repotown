@@ -24,6 +24,19 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("session context only permits display rows bound to the source item", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set());
+  const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
+  check(field);
+  check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });
+  for (const spec of [
+    { type: "button", command: "session.create" }, { ...field, command: "selection.open" },
+    { ...field, prompt: "Override" }, { ...field, href: "https://example.org" },
+    { ...field, label: { template: "{openPulls}" } }, { ...field, value: { aggregate: "count" } },
+    { type: "row", children: [field] },
+  ]) assert.throws(() => check(spec), TypeError);
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };

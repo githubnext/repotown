@@ -68,7 +68,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
   });
@@ -107,6 +107,40 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
   })()`);
   assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
     updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
+});
+
+cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const context = chat.querySelector(".ccity-task-context");
+    const manifest = template => ({ version: 1, id: "hint", contributes: [
+      { id: "hint", point: "session.context", widget: { type: "section", value: { template }, visible: { field: "itemKind", equals: "pull" } } }
+    ] });
+    v.update({ name: "octo/test", pulls: [{ id: "p", number: 9, title: "<a>source</a>", checks: "failure", review: "pending" }] });
+    const ext = v.ui.install(manifest("Display only: {itemLabel}"));
+    const open = id => {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      v.el.querySelector("dialog[open] .ccity-session").click();
+    };
+    open("branch");
+    const hidden = context.hidden;
+    chat.close(); open("p");
+    v.select("branch"); await frames2();
+    const rows = () => Array.from(context.children, row => row.textContent);
+    const out = { hidden, rows: rows(), plain: !context.querySelector("a"), draft: prompt.value };
+    prompt.value += " Investigate.";
+    ext.reload(manifest("Only in UI: {itemId}"));
+    out.reloaded = rows().at(-1);
+    ext.dispose();
+    out.remaining = rows();
+    chat.querySelector("form").requestSubmit();
+    out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
+    return out;
+  })()`);
+  const statuses = ["Checks: failure", "Review: pending"];
+  assert.deepEqual(result, { hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
+    draft: "Work on pull request octo/test#9.", reloaded: "Only in UI: p", remaining: statuses,
+    sent: "Work on pull request octo/test#9. Investigate." });
 });
 
 cityTest("every item inspector can draft a session without submitting or confusing the current selection", async ({ evaluate }) => {
