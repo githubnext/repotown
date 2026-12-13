@@ -185,6 +185,7 @@ export function createUI(host) {
   function rebuild(lotsChanged, previous, next) {
     const context = [], review = [], crates = [];
     const tabs = new Map();
+    const healthBars = new Map();
     let attention;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
@@ -196,6 +197,7 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
+      for (const [kind, bands] of ext.healthBars) healthBars.set(kind, bands);
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
@@ -208,6 +210,7 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (previous?.healthBars.size || next?.healthBars.size) host.healthBarsChanged(healthBars);
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
     if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));

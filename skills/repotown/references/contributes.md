@@ -30,6 +30,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
 | Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
+| Style or hide building health bars | `health.bars` | `view` with a `kind` and ordered `bands` |
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
@@ -98,6 +99,31 @@ Selecting a card previews its source, permissions and proposed workflow.
 **Apply recipe** replaces every station except agent credit budgets. The
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
+
+## Customize health bars
+
+Use `health.bars` to change the bar above standalone PRs (`pull`) or
+feature towers (`feature`). For example, highlight PRs below 60:
+
+```json
+{
+  "version": 1, "id": "quality",
+  "contributes": [
+    { "id": "rating", "point": "health.bars", "view": {
+      "kind": "pull", "bands": [
+        { "min": 0, "tone": "warn" }, { "min": 60, "tone": "ok" }
+      ]
+    } }
+  ]
+}
+```
+
+The highest `min` at or below the score selects the theme tone. Use up to
+10 strictly increasing integer minimums starting at 0 and ending at or below
+100, or `[]` to hide the bar. Each extension can supply one view per kind.
+The last installed view for that kind wins until removed. The host still
+computes health and fill length; unrated buildings and individual feature
+floors never get bars. Wall damage and minimap attention are unchanged.
 
 ## Prioritize Attention
 

@@ -693,7 +693,9 @@ or closed), and its health is the mean health of its merged floors.
 lit windows; below 75 the walls tint toward the failure colour and below 50
 they crack. Each building that reports a health, a feature (its mean) or a
 standalone pull request (its own), also carries a HUD progress bar above its
-sign that fills with its health: green from 75, orange from 50 and red below.
+sign that fills with its health: by default green from 75, orange from 50
+and red below. Customize or hide it with
+[`health.bars`](contributes.md#customize-health-bars).
 Every floor producer, each agent engine and each avatar, draws
 the health of the floors it builds from its own seeded normal distribution
 (`RepoTown.quality`, `{ mean, spread }` per producer; Mona is the most
@@ -1623,7 +1625,8 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), `session.context` (new session details),
 `session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
-[`minimap.attention`](contributes.md#prioritize-attention), [`interactions`](contributes.md#item-clicks) (item clicks),
+[`minimap.attention`](contributes.md#prioritize-attention), [`health.bars`](contributes.md#customize-health-bars),
+[`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
 (`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`

@@ -153,6 +153,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
+  const healthBars = new Map();
   let attention;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -322,6 +323,17 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "health.bars") {
+      const { kind, bands } = view;
+      check(!healthBars.has(kind), `${path}.view: duplicate health bar for ${kind}`);
+      bands.forEach(({ min }, i) => {
+        check(Number.isInteger(min) && min <= 100 && (i ? min > bands[i - 1].min : min === 0),
+          `${path}.view.bands[${i}].min: expected increasing integers from 0 to 100 starting at 0`);
+      });
+      healthBars.set(kind, bands);
+      nodes += 1 + bands.length;
+      continue;
+    }
     if (point === "minimap.attention") {
       check(!attention, `${path}: duplicate attention rules`);
       attention = view.rules;
@@ -366,5 +378,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, healthBars };
 }

@@ -283,6 +283,18 @@ test("context actions accept only explicit placements and host commands, never t
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
 });
 
+test("health bars require distinct kinds and ordered, bounded theme bands", () => {
+  const bar = { id: "rating", point: "health.bars", view: { kind: "pull", bands: [] } };
+  assert.throws(() => validate(manifest(bar, { ...bar, id: "other" }), new Set()), /duplicate health bar/);
+  for (const mins of [[1], [0, 50, 50], [0, 75, 25], [0, 100.5], [0, 101]]) {
+    const bands = mins.map(min => ({ min, tone: "ok" }));
+    assert.throws(() => validate(manifest({ ...bar, view: { kind: "pull", bands } }), new Set()), /bands/);
+  }
+  for (const view of [{ kind: "issue", bands: [] }, { kind: "pull", bands: [{ min: 0, tone: "#fff" }] }]) {
+    assert.throws(() => validate(manifest({ ...bar, view }), new Set()), TypeError);
+  }
+});
+
 test("crate, crafting and attention contributions cannot change host mechanics", () => {
   const check = entry => validate(manifest({ id: "custom", ...entry }), new Set());
   const tab = { target: "run", station: "jobs", title: "Tasks" };

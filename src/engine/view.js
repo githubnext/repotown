@@ -181,7 +181,7 @@ function view(container, input, options = {}) {
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
-  let issueTemplates, navigationGroups, lotActions;
+  let issueTemplates, navigationGroups, lotActions, healthBands;
   const permit = filing ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
@@ -982,12 +982,12 @@ function view(container, input, options = {}) {
         ctx.lineWidth = 2; ctx.strokeStyle = bg; ctx.stroke();
         ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = "#ffffff"; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
-      const health = healthOf(e), t0 = still ? -1000 : (born.get(e.id) ?? -1000);
+      const health = barHealth(e), t0 = still ? -1000 : (born.get(e.id) ?? -1000);
       const alpha = growthAlpha(t0);
       if (health != null && alpha > 0) {
-        // Building health as a HUD progress bar above its sign, coloured like the walls: sound, worn, then shoddy.
         const top = project(b, lot.x + signShift(e), signHeight(e), lot.z), w = clamp(camera.k * 0.8, 22, 40), hh = 5;
-        const x = top.x - w / 2, y = top.y - signSize - 4 - hh, fill = health >= 75 ? T.ok : health >= 50 ? T.warn : T.fail;
+        const x = top.x - w / 2, y = top.y - signSize - 4 - hh;
+        const fill = T[healthBands.get(e.kind).findLast(band => health >= band.min).tone];
         ctx.save(); ctx.globalAlpha = alpha * 0.88; ctx.fillStyle = bg; roundRect(ctx, x - 1.5, y - 1.5, w + 3, hh + 3, 3.5); ctx.fill();
         ctx.globalAlpha = alpha; ctx.strokeStyle = hex(T.muted); ctx.lineWidth = 1; ctx.stroke();
         if (health > 0) { ctx.fillStyle = hex(fill); roundRect(ctx, x, y, Math.max(hh, w * health / 100), hh, hh / 2); ctx.fill(); }
@@ -1040,12 +1040,13 @@ function view(container, input, options = {}) {
       if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - 10, hex(T.accent)); } continue; }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
-      tag(short(e.label, 34), top.x, top.y - radius - 14 - (healthOf(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      tag(short(e.label, 34), top.x, top.y - radius - 14 - (barHealth(e) != null ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
   // show theirs through their walls.
   const healthOf = e => e.kind === "feature" ? e.stack?.health ?? null : e.kind === "pull" && !e.stack?.feature ? e.health ?? null : null;
+  const barHealth = e => healthBands.get(e.kind)?.length ? healthOf(e) : null;
   const roundRect = (ctx, x, y, w, hh, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
   const short = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 
@@ -2299,6 +2300,7 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
+    healthBarsChanged(bands) { healthBands = bands; schedule(); },
     lotActionsChanged(actions) {
       lotActions = actions;
       if (!buildMenu.hidden) {

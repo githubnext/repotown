@@ -233,22 +233,38 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.doesNotMatch(flows.legend, /Packets/);
 
   // Buildings that report a health carry a HUD progress bar coloured by it; floors of a feature do not.
-  const bars = await evaluate(`(async () => {
+  const { bars, custom, hidden, restored } = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/health", features: [{ id: "f", title: "Feature" }], pulls: [
       { id: "a", title: "Sound", state: "merged", feature: "f", health: 90 }, { id: "b", title: "Worn", state: "merged", feature: "f", health: 70 },
       { id: "t", title: "Shoddy tower", state: "open", health: 30 }, { id: "u", title: "Unrated tower", state: "open" }] }, { motion: false, links: false });
     v.fit(); await frames2(); v.snapshot();
     const labels = v.el.querySelector("canvas.ccity-labels"), ratio = labels.width / labels.clientWidth, ctx = labels.getContext("2d");
-    const out = v.healthBars().map(b => {
+    const read = () => v.healthBars().map(b => {
       const d = ctx.getImageData(Math.round((b.x - b.width / 2 + 2) * ratio), Math.round(b.y * ratio), 1, 1).data;
       return { id: b.id, health: b.health, pixel: [d[0], d[1], d[2]] };
     });
-    v.destroy(); box.remove(); return out;
+    const bars = read();
+    const manifest = bands => ({ version: 1, id: "quality", contributes: [
+      { id: "rating", point: "health.bars", view: { kind: "pull", bands } }
+    ] });
+    const extension = v.ui.install(manifest([{ min: 0, tone: "fail" }, { min: 30, tone: "ok" }]));
+    await frames2();
+    const custom = read();
+    extension.reload(manifest([]));
+    await frames2();
+    const hidden = read();
+    extension.dispose();
+    await frames2();
+    const restored = read();
+    v.destroy(); box.remove(); return { bars, custom, hidden, restored };
   })()`);
   assert.deepEqual(bars.map(b => [b.id, b.health]).sort(), [["f", 80], ["t", 30]], "the feature and the rated tower show their health; floors and unrated towers do not");
   const tone = { f: [63, 185, 80], t: [248, 81, 73] };
   for (const b of bars) assert.ok(b.pixel.every((v, i) => Math.abs(v - tone[b.id][i]) < 40), `${b.id} bar is filled with its health colour (${b.pixel})`);
+  assert.deepEqual(custom.find(b => b.id === "t").pixel, bars.find(b => b.id === "f").pixel, "the custom minimum is inclusive");
+  assert.deepEqual(hidden, bars.filter(b => b.id === "f"), "hiding PR bars leaves feature health intact");
+  assert.deepEqual(restored, bars);
 
   // Real pointer input selects the building under the cursor (the first one not covered by a HUD panel); locate() is in
   // unscaled canvas pixels.
