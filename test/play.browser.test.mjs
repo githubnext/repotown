@@ -621,11 +621,13 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     await frames2();
     const stats = main.querySelector(".ccity-stats");
     const chip = stats.querySelector('[data-pick="issues"]');
+    chip.focus();
+    const tooltip = document.getElementById(chip.getAttribute("aria-describedby"));
     const labels = [...stats.querySelectorAll(".ccity-chip-label")];
     return { cityWidth: town.viewer.el.clientWidth, chipWidth: chip.getBoundingClientRect().width,
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
-      hint: chip.title };
+      hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
   })()`);
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
@@ -811,7 +813,7 @@ cityTest("missing levels offer accessible themed recovery and capture startup tr
       links: theme === "night" ? ["", "?creative="] : ["?theme=daylight", "?creative=&theme=daylight"],
       overflow: false,
       trace: {
-        state: null, events: { total: 0, items: [] },
+        state: null, navigation: null, events: { total: 0, items: [] },
         errors: { total: 1, items: [{ phase: "startup", message: `Unknown level: ${missing}` }] },
         entities: { total: 0, items: [] },
       },
