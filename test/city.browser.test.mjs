@@ -16,6 +16,22 @@ cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
   assert.equal(labels.includes("Shipyard"), false);
 });
 
+cityTest("dependency title text and its linked reference share a baseline", async ({ evaluate }) => {
+  const offset = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.el.querySelector('.ccity-sr [data-id="dep-vite"]').click();
+    await document.fonts.ready;
+    const heading = v.el.querySelector(".ccity-details[open] h2");
+    const top = node => {
+      const range = document.createRange();
+      range.selectNode(node);
+      return range.getBoundingClientRect().top;
+    };
+    return top(heading.querySelector("a").firstChild) - top(heading.firstChild);
+  })()`);
+  assert.equal(offset, 0, "title and reference text should sit at the same height");
+});
+
 cityTest("the Star button confirms GitHub writes and follows the signed-in account", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const box = document.createElement("div"); document.body.append(box);

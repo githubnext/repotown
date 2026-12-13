@@ -815,8 +815,8 @@ GitHub, or to the repository when nothing is selected, and `O` opens the
 selection in a new tab. **Ctrl-click** an item on Windows or Linux
 (**⌘-click** on macOS) to open its link in a new tab without changing the
 selection or camera. **Alt-click** to read its details directly, even when the
-item has an editor. The ID in the dialog title opens GitHub
-and the copy icon copies the link. Without a link, it copies the ID instead.
+item has an editor. The ID shares the dialog title's baseline and opens
+GitHub; the adjacent copy icon copies the link, or the ID when there is no link.
 Issue and pull request details show the state and description above the
 other fields. Pull requests show branches as `base ← head` when available.
 The description supports bullet lists and inline code. Live descriptions
