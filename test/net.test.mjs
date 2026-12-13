@@ -106,6 +106,37 @@ test("queue rows and server dispatches reach replicas", async () => {
   } finally { close(); }
 });
 
+test("production travels on Watch independently of row revisions, without client simulation", async () => {
+  const data = { people: [{ id: "m", avatar: "mona", script: "developer" }], deployments: [{ id: "site", status: "success" }] };
+  const game = { seed: 3, production: { weather: "clear" } };
+  const { server, clients: [a, b], sync, close } = await setup({ data, game });
+  try {
+    const sent = [];
+    server.watch({ clientId: "observer" }, d => sent.push(d));
+    assert.equal(a.production.weather, "clear");
+    assert.deepEqual(a.production, server.world.production);
+    assert.ok(!("productionTruth" in a) && !("setWeather" in a));
+    const revision = a.revision;
+    server.world.setWeather("storm");
+    server.advance(0.25);
+    assert.equal(server.world.production.weather, "storm");
+    assert.equal(a.production.weather, "clear", "a replica waits for the server's next sample");
+    server.flush();
+    await until(() => a.production.weather === "storm" && b.production.weather === "storm", "same-revision production updates");
+    assert.equal(a.revision, revision);
+    assert.deepEqual(a.production, server.world.production);
+    assert.deepEqual(b.production, a.production);
+    assert.ok(!("faults" in a.production));
+    await a.transact([{ op: "merge", key: "repo", value: { stars: 1 } }]);
+    await sync();
+    assert.deepEqual(sent[1].production, a.production);
+    assert.ok(!("production" in sent[2]), "unrelated edits do not resend an unchanged sample");
+    await a.transact([{ op: "delete", key: "deployments/site" }]);
+    await sync();
+    assert.equal(b.production, null, "deleting the airport clears the replica");
+  } finally { close(); }
+});
+
 test("clients mirror the server's AI Credits economy", async () => {
   const data = state({ agents: [{ id: "a1", engine: "copilot", workflow: { on: "workflow_dispatch", outputs: ["create-issue"] } }] });
   const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });
@@ -181,7 +212,7 @@ test("release rows sync with derived Shipyard docks on the riverbank", async () 
   } finally { close(); }
 });
 
-test("deployment rows sync stadium lots and updated site links", async () => {
+test("deployment rows sync airport lots and updated site links", async () => {
   const { server, clients: [a, b], sync, close } = await setup({ data: state({ deployments: [{ id: "site", environment: "github-pages", status: "running" }] }) });
   try {
     const lot = server.world.plan.lots.get("site");

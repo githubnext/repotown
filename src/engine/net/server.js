@@ -129,9 +129,9 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), changes: new Map(), movements: new Map() };
+    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, production, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval });
@@ -149,6 +149,8 @@ function createServer(data, gameInput, options = {}) {
     }
     // The AI Credits economy is small and changes with runs and days: resend it whole when it differs.
     if (full || economyKey !== w.economy) { out.economy = economy; w.economy = economyKey; changed = true; }
+    // The host replaces the frozen public observation independently of repository edits.
+    if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
     // Watchers caught up on the same flush share their previous NPC sample, even when nobody moved.
     if (!movements.has(w.npcs)) {
       const moved = [], gone = [];
@@ -287,7 +289,7 @@ function createServer(data, gameInput, options = {}) {
       servers.add(rpc);
       return { close(quiet) { servers.delete(rpc); rpc.close(quiet); } };
     },
-    close() { server.stop(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
+    close() { server.stop(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
   };
   return server;
 }

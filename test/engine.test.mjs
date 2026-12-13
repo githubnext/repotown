@@ -8,6 +8,8 @@ import * as I from "../src/engine/issues.js";
 import * as L from "../src/engine/layout.js";
 import * as P from "../src/engine/picker.js";
 import * as Q from "../src/engine/query.js";
+import { execute } from "../src/engine/ghql.js";
+import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
 import { buildLayer, drawSignals } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
@@ -468,7 +470,7 @@ test("Actions runs dispatch through workflow_dispatch, run their jobs in needs o
   assert.throws(() => world.setActions("r1", { jobs: [{ id: "build", needs: ["build"] }] }), /build/);
 });
 
-test("a simulated deploy-pages job updates one stadium, but a skipped job does not deploy", () => {
+test("a simulated deploy-pages job updates one airport, but a skipped job does not deploy", () => {
   const data = { name: "octo/city", runs: [{ id: "docs", status: "success", workflow: {
     on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
   } }] };
@@ -1598,6 +1600,35 @@ test("debug queries read a tracked world's game state as plain data and never ch
     D.untrack(id);
   }
   assert.throws(() => D.query(null, "state"), /no city is live/);
+});
+
+test("production telemetry and on-call work are queryable by lot without exposing the fault journal", () => {
+  const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 3, production: {
+    order: ["m", "d"], baseline: 1, betaStress: 6, weather: "storm", delay: 0 } });
+  const db = createCityDatabase({ model: () => world.model, people: () => world.npcs, health: () => null,
+    failing: () => false, tone: () => "idle", production: () => world.production });
+  const rows = sql => Q.rows(Q.compile(sql, { tables: TABLES }), db());
+  assert.deepEqual(rows("SELECT activity FROM engineers WHERE onCall").map(r => r.id), ["m"]);
+  assert.deepEqual(rows("SELECT incident FROM incidents"), []);
+  world.advance(0.25);
+  assert.ok(world.productionTruth().fault);
+  assert.deepEqual(rows("SELECT version, weather, cause FROM production WHERE frozen"),
+    [{ id: "airport", version: "initial", weather: "storm", cause: null }]);
+  assert.deepEqual(rows("SELECT failed FROM telemetry"), [{ id: "airport", failed: world.production.telemetry.failed }]);
+  assert.deepEqual(execute("{ production { owner telemetry { failed } } }", db()),
+    { production: [{ owner: "m", telemetry: { failed: world.production.telemetry.failed } }] });
+  assert.deepEqual(rows("SELECT incident, stage FROM incidents WHERE resolved IS NULL"), [{ id: "airport", incident: 1, stage: "detected" }]);
+  assert.ok(rows("SELECT name FROM alerts WHERE page").length > 0);
+  const id = D.track({ world });
+  try {
+    assert.partialDeepStrictEqual(D.query(id, "state"), { production: { weather: "storm", owner: "m" } });
+    const result = D.query(id, "production");
+    assert.partialDeepStrictEqual(result, { production: { incident: { stage: "detected" } } });
+    assert.doesNotMatch(JSON.stringify(result), /"faults?"|"cause"/);
+    run(world, 60);
+    assert.ok(world.production.alerts.length > 50);
+    assert.deepEqual(D.query(id, "production"), { city: id, production: world.production }, "do not truncate the bounded public journal");
+  } finally { D.untrack(id); }
 });
 
 test("the minimap's SQL dialect compiles to ghql and filters, sorts and limits rows", () => {

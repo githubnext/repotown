@@ -11,6 +11,7 @@ import { defineFeatures } from "../features.js";
 import { layout } from "../layout.js";
 import { defineMap } from "../map.js";
 import { resolveRef } from "../refs.js";
+import { freeze } from "../playbooks/manifest.js";
 import { Code, CityError, portEndpoint, channel } from "./rpc.js";
 import { SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
@@ -33,7 +34,7 @@ function connect(endpoint, options = {}) {
   const ch = channel(endpoint), rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
-  let features = defineFeatures();
+  let features = defineFeatures(), production = null;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -103,6 +104,7 @@ function connect(endpoint, options = {}) {
     }
     for (const key of d.removed || []) if (rows.delete(key)) dirty = true;
     if (Object.hasOwn(d, "economy")) economy = isObject(d.economy) ? Object.freeze(d.economy) : null;
+    if (d.full || Object.hasOwn(d, "production")) production = isObject(d.production) ? freeze(d.production) : null;
     revision = d.revision;
     if (d.ack > ack) {
       ack = d.ack;
@@ -192,6 +194,7 @@ function connect(endpoint, options = {}) {
     npc: npcId => npcs.get(String(npcId)) || null,
     /** The server's AI Credits economy (world.economy()), or null when the game turns it off. */
     economy: () => economy,
+    get production() { return production; },
     resolve: ref => (ref == null || !model ? null : resolveRef(model, ref)),
     /** The visible repository state (confirmed plus predicted) as plain data. */
     data: () => clone(dataOf(visible)),

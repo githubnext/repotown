@@ -371,6 +371,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
   const cityData = {
+    production: () => world.production,
     model: () => model, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
@@ -711,16 +712,17 @@ function view(container, input, options = {}) {
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   const hallName = () => plan.lots.get(HALL).hall.name;
+  const airportId = () => world.model.entities.find(e => e.kind === "deployment")?.id;
   let actionLots = [];
   function rebuildDistricts() {
     if (lotAction) actionLots = [...vacantLots()];
     const groups = {};
-    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
+    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind) && (b.kind !== "deployment" || b.airport)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
       // Label the district at its block nearest the zone's diagonal, on the road in front of it.
       const d = plan.map.zones[kind]; let best = bs[0];
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
-      return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
+      return { kind, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
     });
     const table = [...plan.blocks.values()].find(b => b.kind === "playbook");
     if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
@@ -773,6 +775,7 @@ function view(container, input, options = {}) {
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
       const style = lotStyles.get(block?.kind ?? "open");
       for (let slot = 0; slot < 4; slot++) {
+        if (plan.lots.get(block?.slots[slot])?.airport) continue;
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
@@ -799,7 +802,8 @@ function view(container, input, options = {}) {
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
       const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
-      const rx = lot.hall ? lot.hall.width * 0.41 : 0.4, rz = lot.hall ? lot.hall.depth * 0.41 : 0.4;
+      const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : 0.4;
+      const rz = lot.airport ? lot.airport.depth / 2 : lot.hall ? lot.hall.depth * 0.41 : 0.4;
       const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
@@ -811,7 +815,9 @@ function view(container, input, options = {}) {
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+    const production = world.production;
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(),
+      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
@@ -819,6 +825,10 @@ function view(container, input, options = {}) {
     for (const e of model.entities) {
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
+      if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
+        const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
+        if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
+      }
       if (!islands?.overview && sign && e.kind !== "agent") {
         const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
@@ -855,9 +865,10 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
-      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = 0.025;
+      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
       const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
-      const rx = (lot.hall ? lot.hall.width / 2 : r) + offset, rz = (lot.hall ? lot.hall.depth / 2 : r) + offset;
+      const footprint = lot.hall ?? lot.airport;
+      const rx = (footprint ? footprint.width / 2 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x + rx, lot.z - rz + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - rx, lot.z + rz - w, lot.x + rx, lot.z + rz, y, col, ALWAYS);
@@ -1194,12 +1205,29 @@ function view(container, input, options = {}) {
       const e = entityOf(boat.id), top = project(b, boat.x, RELEASE_BOAT_HEIGHT, boat.z);
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
-    const tagged = chat ? new Set([...live.tasks.map(t => t.id), hovered, selected]) : [hovered, selected];
+    const production = world.production, airport = production && airportId();
+    const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
+    if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
       const e = id && model.byId.get(id);
       if (!e || e.kind === "hall" || e.kind === "release") continue;
-      if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent)); } continue; }
+      if (e.kind === "person") {
+        const at = npcAt.get(e.id);
+        if (at) {
+          const p = project(b, at.x, 0.5, at.z);
+          const name = production?.owner === id ? `${e.label} · ${message("airport.owner")}` : e.label;
+          tag(name, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent));
+        }
+        continue;
+      }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      if (id === airport) {
+        const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
+        const label = `${short(e.label, 18)} · ${production.health} · ${state}`;
+        const tone = production.health === "unavailable" ? T.fail : production.health === "degraded" || production.freeze ? T.warn : T.info;
+        tag(label, top.x, top.y - Math.max(9, camera.k * 0.2) - 16 - (values.has(id) ? 10 : 0), hex(tone), true);
+        continue;
+      }
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       const label = e.queuePosition ? `#${e.queuePosition} in queue: ${e.label}` : e.label;
       tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
@@ -1262,6 +1290,13 @@ function view(container, input, options = {}) {
       const lot = lotOf(e.id);
       if (e.kind === "hall" || e.kind === "playbook") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
+      if (lot.airport) {
+        const { width, depth, towerX, towerZ, height } = lot.airport;
+        considerMarker(lot, signHeight(e, lot));
+        consider(lot, [[0, 0.43]], width / 2, depth / 2);
+        consider({ ...lot, x: lot.x + towerX, z: lot.z + towerZ }, [[0, height]], 0.32, 0.32);
+        continue;
+      }
       if (e.kind === "hall") {
         const { width, depth, eaves, height, tower } = lot.hall;
         consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
@@ -1309,7 +1344,7 @@ function view(container, input, options = {}) {
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
-    if (e.kind === "deployment") s += ", stadium";
+    if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
@@ -1684,6 +1719,36 @@ function view(container, input, options = {}) {
     const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
     if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
+  function productionDetails(item) {
+    const p = world.production;
+    if (!p || item.kind !== "person" && item.id !== airportId()) return [];
+    const airport = item.kind === "deployment", engineer = p.engineers.find(row => row.id === (airport ? p.owner : item.id));
+    if (!airport && !engineer) return [];
+    const rows = [], add = (key, value) => rows.push([message(`airport.${key}`), value]);
+    const percent = n => `${numbers.format(Math.round(n * 100))}%`;
+    const hours = n => `${numbers.format(n)} h`;
+    if (airport) {
+      add("health", `${p.health} · ${p.version.id}`);
+      add("weather", p.weather);
+      add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
+      add("backlog", numbers.format(p.telemetry.backlog));
+      add("budget", p.budget == null ? "—" : percent(p.budget));
+      add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
+      add("freeze", p.freeze ? p.freeze.reasons.join(", ") : "—");
+      add("pending", `${p.pending.ordinary} · ${p.pending.emergency} ${message("airport.emergency")}`);
+    }
+    const owner = world.model.byId.get(p.owner)?.label;
+    add("owner", `${owner && owner !== p.owner ? `${owner} (${p.owner})` : p.owner} · ${hours(p.remainingHours)}`);
+    if (engineer) {
+      add("activity", engineer.activity);
+      if (engineer.interrupted) add("interrupted", engineer.interrupted);
+      add("fatigue", percent(engineer.fatigue));
+      add("rest", hours(engineer.restHours));
+      add("pages", numbers.format(engineer.nightPages));
+      add("efficiency", percent(engineer.efficiency));
+    }
+    return rows;
+  }
   function showDetails(e, origin = null) {
     hideTooltip();
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
@@ -1741,10 +1806,12 @@ function view(container, input, options = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
-    const activity = board && ["person", "issue", "pull", "meeting"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
+    const hasPlaybook = board && ["person", "issue", "pull", "meeting"].includes(e.kind);
+    const activity = (hasPlaybook || e.kind === "deployment" || e.kind === "person") && h("dl", { class: "ccity-pb-activity" });
     refreshWork = !activity ? null : () => {
       const item = e.kind === "meeting" ? e : world.model.byId.get(e.id);
-      const rows = item ? playbookDetails(world, item) : [];
+      const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
+      if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
     };
@@ -2894,7 +2961,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? 0.3 : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },
@@ -2918,6 +2985,7 @@ function view(container, input, options = {}) {
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
+      if (!options.world) world.disposeProduction?.();
       notifications?.destroy();
       planetariums.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();

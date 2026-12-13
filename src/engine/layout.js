@@ -10,6 +10,9 @@ import { FEATURES, KIND_FEATURE } from "./features.js";
 
 const PITCH = 3;
 const BERTH = 1.7;
+const AIRPORT = Object.freeze({ width: 6, depth: 2, towerX: -2.5, towerZ: -0.5, height: 1.18 });
+// The middle block, both cross streets and the inner column of each neighbour.
+const AIRPORT_BLOCKS = [{ dx: 0, slots: [0, 1, 2, 3] }, { dx: -1, slots: [1, 3] }, { dx: 1, slots: [0, 2] }];
 const roadAt = k => PITCH * k - 1.5;
 const keyOf = (bx, bz) => `${bx},${bz}`;
 // A pull request that names a feature is a floor of that feature's building, not a building of its own.
@@ -36,24 +39,30 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   // Zoned map cells are empty blocks from the start, so their district fills them before it sprawls.
   for (const [key, kind] of zoned) { const [bx, bz] = key.split(",").map(Number); blocks.set(key, { kind, bx, bz, slots: [null, null, null, null] }); }
   // Pinned blocks hold exactly the items their map cell names; the first resolved item sets the block's district.
-  const pinnedIds = new Set();
+  const pinnedIds = new Set(), airportPins = new Map();
   for (const [key, refs] of map.pinned) {
     const [bx, bz] = key.split(",").map(Number);
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
       if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (e.kind === "deployment") {
+        if (airportPins.has(e.id)) continue;
+        airportPins.set(e.id, { bx, bz });
+        break;
+      }
       if (!block) { block = { kind: zoneOf(e.kind), bx, bz, slots: [null, null, null, null], pinned: true }; blocks.set(key, block); }
       const slot = block.slots.indexOf(null);
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
     }
   }
-  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [];
+  const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [], airports = [];
   for (const e of model.entities) {
     if (e.kind === "meeting") { tables.unshift(e); continue; }
     if (e.kind === "playbook") { tables.push(e); continue; }
     if (e.kind === "release") { docks.push(e); continue; }
     if (e.kind === "dependency") { boats.push(e); continue; }
+    if (e.kind === "deployment") { airports.push(e); continue; }
     if (e.kind === "hall" || pinnedIds.has(e.id) || floorOf(e)) continue;
     const old = previous?.lots?.get(e.id), zone = zoneOf(e.kind), hint = !old && wanted?.get(e.id);
     if (hint && Number.isInteger(hint.bx) && Number.isInteger(hint.bz) && [0, 1, 2, 3].includes(hint.slot)) { hinted.push([e, hint]); continue; }
@@ -103,10 +112,49 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     pending.agent = ordered.concat([...remaining.values()]);
   }
   const cost = (bx, bz, kind) => Math.hypot(bx, bz) - 0.5 * (bx * zones[kind][0] + bz * zones[kind][1]) / Math.hypot(zones[kind][0], zones[kind][1]);
-  const total = Object.values(pending).reduce((n, list) => n + Math.ceil(list.length / 4), 0) + blocks.size + terrain.size;
+  const total = Object.values(pending).reduce((n, list) => n + Math.ceil(list.length / 4), 0) + blocks.size + terrain.size + 3 * airports.length;
   const e0 = map.extent;
   const radius = Math.max(Math.ceil(Math.sqrt(total)) + 3, e0 ? Math.max(-e0.minBx, e0.maxBx, -e0.minBz, e0.maxBz) + 2 : 0);
   const better = (a, b) => a.c < b.c - 1e-9 || (Math.abs(a.c - b.c) <= 1e-9 && (a.bz < b.bz || (a.bz === b.bz && a.bx < b.bx)));
+  function placeAirport(e, bx, bz, pinned = false) {
+    for (const { dx, slots } of AIRPORT_BLOCKS) {
+      const key = keyOf(bx + dx, bz), b = blocks.get(key);
+      if (terrain.has(key) || (map.pinned.has(key) && !(pinned && dx === 0))) return false;
+      if (b && (dx === 0 || zoned.has(key)) && b.kind !== "deployment") return false;
+      if (b && slots.some(i => b.slots[i] != null)) return false;
+    }
+    for (const { dx, slots } of AIRPORT_BLOCKS) {
+      const key = keyOf(bx + dx, bz);
+      const b = blocks.get(key) ?? { kind: "deployment", bx: bx + dx, bz, slots: [null, null, null, null] };
+      for (const i of slots) b.slots[i] = e.id;
+      if (!dx) { b.airport = true; b.pinned = pinned; }
+      blocks.set(key, b);
+    }
+    lots.set(e.id, { id: e.id, kind: e.kind, bx, bz, slot: 0, x: PITCH * bx, z: PITCH * bz, airport: AIRPORT });
+    return true;
+  }
+  const unplaced = [];
+  for (const e of airports) {
+    const pin = airportPins.get(e.id), old = previous?.lots?.get(e.id);
+    const a = pin ?? (old?.kind === "deployment" ? old : wanted?.get(e.id));
+    if (a && Number.isInteger(a.bx) && Number.isInteger(a.bz) && placeAirport(e, a.bx, a.bz, !!pin)) continue;
+    unplaced.push(e);
+  }
+  if (unplaced.length) {
+    const sites = [];
+    for (let bz = -radius; bz <= radius; bz++) for (let bx = -radius; bx <= radius; bx++) {
+      sites.push({ bx, bz, zoned: zoned.get(keyOf(bx, bz)) === "deployment", c: cost(bx, bz, "deployment") });
+    }
+    sites.sort((a, b) => Number(b.zoned) - Number(a.zoned) || a.c - b.c);
+    let next = 0;
+    for (const e of unplaced) {
+      while (next < sites.length) {
+        const { bx, bz } = sites[next++];
+        if (placeAirport(e, bx, bz)) break;
+      }
+      if (!lots.has(e.id)) fail("No space for deployment airport");
+    }
+  }
   const placeOne = (kind, e) => {
     let best = null;
     const near = [...(neighbours.get(e.id) || [])].map(id => lots.get(id)).filter(Boolean);
@@ -225,7 +273,7 @@ function lotAt(plan, x, z) {
 const waterfront = lot => lot.kind === "release" || lot.kind === "dependency";
 const doorOf = (lot, toward) => lot.kind === "hall"
   ? { x: toward.x >= 0 ? 1.5 : -1.5, z: 0 }
-  : waterfront(lot) ? { x: lot.x, z: roadAt(lot.bz) }
+  : waterfront(lot) || lot.airport ? { x: lot.x, z: roadAt(lot.bz) }
   : { x: roadAt(lot.bx + (lot.slot % 2)), z: lot.z };
 const rowNear = (z, target) => {
   const r0 = roadAt(Math.floor((z + 1.5) / PITCH)), r1 = r0 + PITCH;
@@ -235,11 +283,32 @@ const rowNear = (z, target) => {
 function route(plan, from, to) {
   const a = plan.lots.get(String(from)), b = plan.lots.get(String(to));
   if (!a || !b) fail(`route: unknown lot ${a ? to : from}`);
-  return routeBetween(a, b);
+  return routeBetween(plan, a, b);
 }
-function routeBetween(a, b) {
-  const da = doorOf(a, b), db = doorOf(b, a), row = waterfront(b) ? db.z : rowNear(da.z, db.z);
-  const points = [{ x: a.x, z: a.z }, da, { x: da.x, z: row }, { x: db.x, z: row }, db, { x: b.x, z: b.z }];
+function routeBetween(plan, a, b) {
+  const da = doorOf(a, b), db = doorOf(b, a), row = waterfront(b) || b.airport ? db.z : rowNear(da.z, db.z);
+  const points = [{ x: a.x, z: a.z }, da];
+  function alongStreet(x, from, to) {
+    const dir = Math.sign(to - from), column = Math.round((x + 1.5) / PITCH);
+    // Check complete blocks in travel order; the airport covers both inner streets.
+    for (let bz = Math.ceil((dir * from + 1) / PITCH); bz * PITCH + 1 <= dir * to; bz++) {
+      const rowIndex = dir * bz;
+      const blocked = k => plan.blocks.get(keyOf(k, rowIndex))?.airport || plan.blocks.get(keyOf(k - 1, rowIndex))?.airport;
+      if (!blocked(column)) continue;
+      let k = column;
+      const side = plan.blocks.get(keyOf(column, rowIndex))?.airport ? -1 : 1;
+      while (blocked(k)) k += side;
+      const near = PITCH * rowIndex - dir * 1.5, far = PITCH * rowIndex + dir * 1.5;
+      points.push({ x, z: near }, { x: roadAt(k), z: near }, { x: roadAt(k), z: far }, { x, z: far });
+    }
+    points.push({ x, z: to });
+  }
+  const column = a.airport || (waterfront(a) && b.airport) ? roadAt(a.bx) : da.x;
+  points.push({ x: column, z: da.z });
+  alongStreet(column, da.z, row);
+  points.push({ x: db.x, z: row });
+  alongStreet(db.x, row, db.z);
+  points.push({ x: b.x, z: b.z });
   const out = [];
   for (const p of points) {
     const last = out[out.length - 1];
@@ -268,7 +337,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "issue") return 0.2;
   if (e.kind === "scan") return 0.45;
   if (e.kind === "run") return 1.1;
-  if (e.kind === "deployment") return 0.55;
+  if (e.kind === "deployment") return AIRPORT.height;
   if (e.kind === "release") return 1.05;
   if (e.kind === "agent") return 1.15;
   if (e.kind === "dependency") return 0.8;
@@ -290,4 +359,4 @@ function spansOf(e) {
 }
 const baseOf = e => (e.kind === "pull" && e.stack?.feature && e.stack.floor >= 0 ? e.stack.base : 0);
 
-export { PITCH, BERTH, roadAt, keyOf, layout, withPlaybookLots, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pathAt, heightOf, baseOf, spansOf };
+export { PITCH, BERTH, AIRPORT, roadAt, keyOf, layout, withPlaybookLots, lotAt, BUILDABLE, route, routeBetween, doorOf, lengthOf, pathAt, heightOf, baseOf, spansOf };

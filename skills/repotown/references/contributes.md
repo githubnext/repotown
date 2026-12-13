@@ -10,6 +10,40 @@ in `extensions` or `viewer.ui.install`. The empty **+** table offers a
 blank design and five templates. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
 
+### On-call coverage
+
+For a synthetic deployment town, put one `simulation.onCall` contribution
+in **`game.production`**, not a portable tile, UI extension or GitHub
+workflow. Opt in with `true` for defaults or a policy when the town has a
+deployment and eligible developers. Try `/?demo&production`. This
+experimental responsibility overrides personal work while responding.
+
+```js
+const production = {
+  version: 1,
+  contributes: [{
+    point: "simulation.onCall",
+    policy: {
+      order: ["mona", "ducky"], weather: "storm", delay: 2,
+      criticalFreeze: true, budgetFreeze: false, stableSteps: 4
+    }
+  }]
+};
+const world = RepoTown.createWorld({
+  ...RepoTown.emptyCity("sample/airport"),
+  deployments: [{ id: "airport", environment: "github-pages", status: "success" }]
+}, { seed: 3, production });
+```
+
+`RepoTown.defineProduction(production)` validates without starting work.
+The returned policy can also be passed directly. `order` is both an
+eligibility list and a weekly cycle; omit it for sorted resident IDs.
+See the [model and parameter bounds](https://github.com/githubnext/repotown/blob/main/spec/production-model.md),
+[executable checks](https://github.com/githubnext/repotown/blob/main/spec/Production.md) and
+[experiment scenarios](https://github.com/githubnext/repotown/blob/main/scripts/production-study.mjs) in the source repository.
+
+### UI extension authoring
+
 In a source checkout, start the [Clover console](city.md#clover-console)
 and try `/extension Show a clickable count of open issues labelled Inbox`.
 Check **Review JSON** for a saved search and a counter using its ID.

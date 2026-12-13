@@ -255,7 +255,8 @@ function createActions(host) {
     const plan = schedule(run.workflow), failed = rng() < FAIL ? plan[Math.floor(rng() * plan.length)].id : null, skip = skipped(plan, failed);
     const last = Math.max(...plan.filter(j => !skip.has(j.id)).map(j => j.end));
     const pages = plan.find(j => j.pages && !skip.has(j.id));
-    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, pageState: "queued", phase: "queued", done: false };
+    const artifact = pages && host.capture?.();
+    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, artifact, pageState: "queued", phase: "queued", done: false };
     runs.set(run.id, r);
     host.edit(state => {
       const o = state.runs.find(x => x.id === run.id);
@@ -281,7 +282,7 @@ function createActions(host) {
       host.edit(state => {
         const o = state.runs.find(x => x.id === id);
         if (o) o.status = next;
-        if (pageState !== r.pageState) { host.deployPages(state, pageState); r.pageState = pageState; }
+        if (pageState !== r.pageState) { host.deployPages(state, pageState, r.artifact); r.pageState = pageState; }
         if (finished) state.events.push({ time: "", text: `${e.label}: ${next === "success" ? "passed" : `failed in ${r.failed}`}`.slice(0, 140) });
       });
       if (phaseChanged) host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });

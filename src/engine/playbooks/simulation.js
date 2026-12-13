@@ -54,7 +54,7 @@ function fresh(host, step) {
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
-    roster: host.roster, canSubmit: host.canSubmit, canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
+    roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
@@ -281,7 +281,7 @@ export function createPlaybooks(host, saved) {
     for (const book of unassigned.values()) view.books.set(book.id, compile(host.model, book, [], false));
     return view;
   }
-  const ready = id => ctx?.held.has(id) || host.ready(id);
+  const ready = id => host.capacity(id) > 0 && (ctx?.held.has(id) || host.ready(id));
   function record(type, detail) {
     const event = { time: ctx.now, ...detail };
     ctx.trace.push({ type, ...event });
@@ -513,9 +513,13 @@ export function createPlaybooks(host, saved) {
     }
   }
 
+  let blocked = new Set();
   function tick() {
     if (!ctx) return;
     const ids = new Set([...activeIds(ctx), ...[...ctx.jobs.values()].map(job => job.owner)]);
+    const unavailableNow = new Set([...ids].filter(id => !host.capacity(id)));
+    if ([...blocked].some(id => !unavailableNow.has(id))) ctx.dirty = true;
+    blocked = unavailableNow;
     for (const id of ctx.held) if (!ids.has(id)) ctx.held.delete(id);
     for (const id of ids) if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
@@ -643,13 +647,14 @@ export function createPlaybooks(host, saved) {
   function status(id) {
     if (!ctx || !host.roster().includes(id) || !ctx.last.has(id) && !ctx.held.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
-    const doing = attention(ctx, id), personal = assigned(ctx, id);
+    const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
     const activity = job => ({ rule: job.rule, action: job.action, target: job.target, phase: job.recovery ? "recovering" : job.phase,
       score: job.score, flow: job.flow, uninterruptedSeconds: job.streak, pay: job.pay });
     return structuredClone({
-      doing: doing && activity(doing), interrupted: personal && personal !== doing ? activity(personal) : null,
+      doing: !preempted && doing ? activity(doing) : null,
+      interrupted: preempted && doing ? activity(doing) : personal && personal !== doing ? activity(personal) : null,
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(activity),
-      paused: !onDuty(ctx.now) ? "Off shift" : meeting(ctx, id) ? "In a meeting" : null,
+      paused: !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" : null,
       reason: result.reason, todo: result.todo.map(describe), rejected: result.reasons, last: ctx.last.get(id),
     });
   }

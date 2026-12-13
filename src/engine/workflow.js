@@ -340,16 +340,17 @@ function createRunner(host) {
     file.content = `${lines.join("\n")}\n`;
   }
   const say = (state, text) => state.events.push({ time: "", text: text.slice(0, 140) });
-  function deployPages(state, status) {
+  function deployPages(state, status, artifact) {
     if (!enabled("deployments")) return;
+    if (status === "success" || status === "failure") host.deploy?.(status === "success", artifact);
     const site = state.deployments.find(d => isPages(d.environment));
     if (site) { site.status = status; return; }
-    if (buildingCount(state) >= MAX_ENTITIES) { say(state, "No room for the GitHub Pages stadium"); return; }
+    if (buildingCount(state) >= MAX_ENTITIES) { say(state, "No room for the GitHub Pages airport"); return; }
     const id = uid(state, "deployment-github-pages");
     state.deployments.push({ id, environment: "github-pages", status });
     own(id, "deployment", state);
   }
-  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, emit: host.emit, random: host.actionsRandom });
+  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
 
   function issueScope(issue) {
     return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy"]) } : {};

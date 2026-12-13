@@ -4,10 +4,10 @@ import { hash } from "../util.js";
 import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } from "../catalog.js";
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
-import { architecture, PREFABS, dome, sphere } from "./architecture.js";
+import { architecture, dome, sphere } from "./architecture.js";
 import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
 import { mix } from "./style.js";
-import { BERTH, heightOf } from "../layout.js";
+import { AIRPORT, BERTH } from "../layout.js";
 import { HALLS } from "../map.js";
 import { ATLAS_SLOTS, signOf } from "./atlas.js";
 
@@ -262,17 +262,40 @@ const STRUCTURES = {
     floor(ctx, e, lot, t0);
   },
   deployment({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
-    const h = heightOf(e), lights = c(stateColor(e), 1, e.state === "success" ? 0.85 : 0.3);
-    const build = (x0, y0, z0, x1, y1, z1, col) => box(g, x + x0, y0 * h, z + z0, x + x1, y1 * h, z + z1, col, t0);
-    PREFABS.stadium(build, null, null, c(mix(T.building, T.fg, 0.3)), c(T.roof), lights, { turf: c(T.ok) });
-    // A marked pitch inside the stepped stands, with gates on both long sides.
-    const chalk = c(mix(T.ok, [1, 1, 1], 0.85)), y = 0.08 * h + 0.003;
-    flat(g, x - 0.008, z - 0.19, x + 0.008, z + 0.19, y, chalk, t0);
-    ring(g, x, z, 0.055, 0.07, y, y + 0.002, chalk, t0);
-    for (const side of [-1, 1]) {
-      const gate = z + side * 0.33;
-      box(g, x - 0.08, 0, gate - 0.015, x + 0.08, 0.12, gate + 0.015, c(T.road), t0);
-      box(g, x - 0.11, 0.12, gate - 0.025, x + 0.11, 0.15, gate + 0.025, lights, t0);
+    const wall = c(mix(T.building, T.fg, 0.3)), roof = c(T.roof), glass = c(T.info), lights = c(stateColor(e), 1, 0.7);
+    const left = x - AIRPORT.width / 2, right = x + AIRPORT.width / 2, ink = c(T.fg);
+    const tx = x + AIRPORT.towerX, tz = z + AIRPORT.towerZ;
+    box(g, left, 0, z - 1, right, 0.025, z + 1, c(mix(T.road, T.fg, 0.17)), t0);
+    // Back row: control tower, two double-width gates and a parking apron.
+    flat(g, left + 0.06, z - 0.94, left + 0.94, z - 0.06, 0.03, c(T.park), t0);
+    for (const [r, y, top, color] of [[0.24, 0.03, 0.14, roof], [0.14, 0.14, 0.78, wall],
+      [0.32, 0.78, 0.84, roof], [0.27, 0.84, 1, lights], [0.3, 1, 1.06, roof], [0.035, 1.06, AIRPORT.height, lights]]) {
+      box(g, tx - r, y, tz - r, tx + r, top, tz + r, color, t0);
+    }
+    for (const gx of [x - 1, x + 1]) {
+      box(g, gx - 0.84, 0.025, z - 0.86, gx + 0.84, 0.37, z - 0.36, wall, t0);
+      box(g, gx - 0.85, 0.17, z - 0.87, gx + 0.85, 0.34, z - 0.35, glass, t0);
+      box(g, gx - 0.91, 0.37, z - 0.92, gx + 0.91, 0.43, z - 0.3, roof, t0);
+      for (const dx of [-0.55, 0, 0.55]) box(g, gx + dx - 0.025, 0.03, z - 0.36, gx + dx + 0.025, 0.37, z - 0.32, wall, t0);
+      box(g, gx - 0.11, 0.12, z - 0.32, gx + 0.11, 0.27, z - 0.06, wall, t0, roof);
+    }
+    flat(g, right - 0.95, z - 0.95, right - 0.05, z - 0.05, 0.03, c(T.road), t0);
+    for (const dx of [2.1, 2.9]) flat(g, x + dx - 0.015, z - 0.88, x + dx + 0.015, z - 0.12, 0.035, c(T.warn), t0);
+    flat(g, left, z, right, z + 1, 0.03, c(T.road), t0);
+    for (const dz of [0.1, 0.9]) {
+      flat(g, left + 0.12, z + dz - 0.012, right - 0.12, z + dz + 0.012, 0.035, ink, t0);
+      for (let i = -7; i <= 7; i++) {
+        const dx = x + i * 0.4;
+        flat(g, dx - 0.045, z + dz - 0.03, dx + 0.045, z + dz + 0.03, 0.04, lights, t0);
+      }
+    }
+    for (let i = -5; i <= 5; i++) {
+      const dx = x + i * 0.44;
+      flat(g, dx - 0.12, z + 0.48, dx + 0.12, z + 0.52, 0.035, ink, t0);
+    }
+    for (const dx of [left + 0.32, right - 0.32]) for (let i = -2; i <= 2; i++) {
+      const dz = z + 0.5 + i * 0.125;
+      flat(g, dx - 0.16, dz - 0.035, dx + 0.16, dz + 0.035, 0.035, ink, t0);
     }
   },
   release({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
@@ -570,6 +593,46 @@ function drawDependency(ctx, e, { x, z, berthZ = z, angle = -Math.PI / 2, wake =
 
 // (ctx, entity, lot, bornAt), every frame: ctx adds { alpha, sprite(cell, x, y, z, size, bornAt), basis, time, still, pulse }.
 const EFFECTS = {
+  deployment({ T, solid: g, c, production, airport, still }, e, lot, t0) {
+    const p = e.id === airport ? production : null;
+    const { x, z } = lot, runway = z + 0.5;
+    const closed = p?.health === "unavailable";
+    const signal = c(closed ? T.fail : p?.health === "degraded" ? T.warn : T.info, 1, 0.6);
+    // Arrival, taxi and takeoff share the world's traffic clock. No independent flight timer.
+    const phase = p && !still && !closed && p.telemetry.throughput ? p.flight % 1 : 0.5;
+    const px = x + (phase - 0.5) * (AIRPORT.width - 0.9), y = 0.065 + 2 * Math.max(0, Math.abs(phase - 0.5) - 0.22);
+    const paint = c(T.fg);
+    box(g, px - 0.39, y, runway - 0.065, px + 0.32, y + 0.13, runway + 0.065, paint, t0);
+    box(g, px + 0.28, y + 0.02, runway - 0.06, px + 0.39, y + 0.1, runway + 0.06, signal, t0);
+    box(g, px - 0.38, y + 0.13, runway - 0.025, px - 0.27, y + 0.28, runway + 0.025, signal, t0);
+    for (const side of [-1, 1]) {
+      const wing = runway + side * 0.41;
+      quad(g, [px + 0.15, y + 0.07, runway], [px - 0.06, y + 0.07, runway],
+        [px - 0.22, y + 0.07, wing], [px - 0.13, y + 0.07, wing], paint, t0);
+      bar(g, px - 0.3, runway, px - 0.39, runway + side * 0.16, 0.07, y + 0.09, y + 0.11, paint, t0);
+      if (closed) bar(g, x + 1.2, runway + side * 0.25, x + 1.7, runway - side * 0.25, 0.09, 0.04, 0.055, signal, t0);
+    }
+    if (p?.freeze) for (const dx of [0.8, 1.06]) {
+      box(g, x + dx, 0.43, z - 0.81, x + dx + 0.14, 0.46, z - 0.41, c(T.warn), t0);
+    }
+    // One parked aircraft, plus the visible part of the retry queue.
+    const waiting = Math.min(3, Math.ceil((p?.telemetry.backlog ?? 0) / 200));
+    for (let i = 0; i <= waiting; i++) {
+      const dx = x + (i ? 1.5 - i : 2.5), dz = z - (i ? 0.16 : 0.5), r = i ? 0.13 : 0.32;
+      box(g, dx - r * 0.16, 0.045, dz - r, dx + r * 0.16, 0.045 + r * 0.32, dz + r, paint, t0);
+      box(g, dx - r * 0.06, 0.045 + r * 0.32, dz - r, dx + r * 0.06, 0.045 + r * 0.75, dz - r * 0.7, c(T.run), t0);
+      for (const side of [-1, 1]) {
+        bar(g, dx, dz + r * 0.15, dx + side * r, dz - r * 0.35, r * 0.31, 0.05, 0.05 + r * 0.2, paint, t0);
+      }
+    }
+    if (!p || p.weather === "clear") return;
+    const storm = p.weather === "storm";
+    for (let i = 0; i < (storm ? 56 : 24); i++) {
+      const dx = x + (i * 2.317 % 5.8) - 2.9, dz = z + (i * 0.53 % 1.8) - 0.9;
+      const h = 0.12 + 0.95 * (1 - ((still ? 0 : p.at) + i * 0.37) % 1);
+      beam(g, [dx, h, dz], [dx + (storm ? 0.09 : 0.02), h + 0.15, dz], 0.019, c(T.info), t0);
+    }
+  },
   dependency(ctx, e, lot) {
     if (e.state === "alert" || lot.angle != null) drawDependency(ctx, e, lot);
   },

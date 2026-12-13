@@ -443,7 +443,7 @@ const repo = "https://github.com/octo/demo";
 function cloverReply(answer) {
   return async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { answer }; }, async close() {} }) });
 }
-const issueTitle = "Show deployment status on the stadium and open details on click";
+const issueTitle = "Show deployment status on the airport and open details on click";
 const citations = `[A game to play GitHub](${repo}) ([PR #41](${repo}/pull/41), [#36](${repo}/pull/36)).\n` +
   `[${issueTitle}](${repo}/issues/112#issuecomment-1) and [<b>play</b>](https://octo.github.io/demo/). ` +
   `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`;
@@ -667,8 +667,8 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
-        v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
-    })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
+        v.world.model.entities.map(e => e.kind), v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
+    })()`), ["light", n === 2 ? 12 : 9, ["hall"], false, null, false, false]);
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, card = v.el.querySelector(".ccity-goal");
       const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
