@@ -85,7 +85,6 @@ function summary(entry) {
     frame: world.frame,
     version: world.version ?? world.revision ?? null,
     active: !!entry.active?.(),
-    paused: !!entry.paused?.(),
     selected: entry.selected?.() ?? null,
     editing: entry.editing?.() ?? null,
     entities: model?.entities.length ?? 0,
@@ -134,7 +133,7 @@ function advanceTime(id, delta) {
   if (keys.length !== 1 || !["wall", "game"].includes(unit)) bad("pass exactly one of { wall: seconds } or { game: seconds }");
   const seconds = delta[unit];
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > 3600) bad("seconds must be finite and between 0 and 3600");
-  entry.advanceTime(unit, seconds);
+  entry.advanceTime(seconds);
   return summary(entry);
 }
 

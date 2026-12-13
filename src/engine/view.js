@@ -3,7 +3,8 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { summarize } from "./model.js";
+import { createUI } from "./ui/registry.js";
+import { repository, economy, polling, entities } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -50,6 +51,7 @@ function view(container, input, options = {}) {
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
   const inspecting = e => e.ctrlKey || (MOD === "\u2318" && e.metaKey);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
+  if (options.extensions !== undefined && (!Array.isArray(options.extensions) || options.extensions.length > 63)) fail("extensions must be an array of up to 63 UI manifests");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
   if (options.world != null && (input != null || options.game != null || options.map != null)) fail("pass either options.world or the data and game, not both");
   // options.live: a for-real client (see real.js) whose repository state the city follows; writes go to GitHub.
@@ -79,8 +81,7 @@ function view(container, input, options = {}) {
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar", "aria-label": "City camera" });
-  // Links back to GitHub: the selected building's issue, pull request or run, else the repository.
-  const ghLink = h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer", hidden: true });
+  const head = h("div", { class: "ccity-head" }, stats);
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
   const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
@@ -91,7 +92,6 @@ function view(container, input, options = {}) {
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
-  const SVG = "http://www.w3.org/2000/svg";
   // Inline Octicons and engine marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
     const mark = icons[name];
@@ -175,7 +175,7 @@ function view(container, input, options = {}) {
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
-  let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null;
+  let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   const permit = filing ? createIssueForm({
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
@@ -200,8 +200,6 @@ function view(container, input, options = {}) {
     onClose: () => schedule(),
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
-  const liveChip = live ? h("span", { class: "ccity-pill ccity-live", role: "listitem" }) : null;
-  const budgetAlert = live ? h("span", { class: "ccity-pill ccity-budget", role: "alert" }) : null;
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
   const realYes = h("button", { type: "button", class: "ccity-real-yes" }, "Do it for real");
@@ -271,10 +269,10 @@ function view(container, input, options = {}) {
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const foot = h("div", { class: "ccity-foot" }, legend, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
-    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
+    h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
-    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
+    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
@@ -313,7 +311,7 @@ function view(container, input, options = {}) {
     && !live && !options.world && options.playlist == null && !options.picker;
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
-  let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
+  let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let tooltipPreview = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
@@ -759,34 +757,30 @@ function view(container, input, options = {}) {
     if (destroyed) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
-      const p = clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
+      const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
-    if (!manual && !paused && active && !still) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
+    if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion) sync();
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (!manual && !destroyed && (motion || growing || (active && !paused && !still) || flash.size || (beacon && !still))) schedule();
+    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(unit, seconds) {
+  function advanceTime(seconds) {
     if (!active) fail("time travel requires an active city");
-    const end = wall + seconds;
-    if (unit === "game" || (!paused && !reducedMotion())) {
-      // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
-      const step = world.game.step, from = wall, fraction = world.alpha;
-      let elapsed = 0;
-      for (let i = 1; elapsed < seconds; i++) {
-        const next = Math.min(seconds, (i - fraction) * step);
-        wall = from + next;
-        world.advance(next - elapsed);
-        elapsed = next;
-      }
-      simTime += seconds;
+    // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
+    const step = world.game.step, from = wall, fraction = world.alpha;
+    let elapsed = 0;
+    for (let i = 1; elapsed < seconds; i++) {
+      const next = Math.min(seconds, (i - fraction) * step);
+      wall = from + next;
+      world.advance(next - elapsed);
+      elapsed = next;
     }
-    wall = end;
+    simTime += seconds;
     win.cancelAnimationFrame(frame);
     render();
   }
@@ -1108,70 +1102,6 @@ function view(container, input, options = {}) {
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
-  // Chips are keyed and only redrawn when their content changes: economy ticks refresh the stats often, and replacing a
-  // vital sign's button between press and release would swallow the click.
-  const chips = new Map();
-  const chip = (icon, color, value, text, title, pick, key = pick || icon) => {
-    const pickable = !!pick && VITALS[pick].items().length > 0;
-    let c = chips.get(key);
-    if (!c || c.pickable !== pickable) {
-      const el = pickable ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) : h("span", { class: "ccity-chip", role: "listitem" });
-      if (pickable) el.addEventListener("click", () => { if (pickKey === pick) closePick(); else openPick(pick); });
-      c = { pickable, el, item: pickable ? h("span", { class: "ccity-chip-item", role: "listitem" }, el) : el, sig: null };
-      chips.set(key, c);
-    }
-    const sig = `${typeof icon === "string" ? icon : key}|${color}|${value}|${text}|${theme?.info}|${theme?.ok}`;
-    if (c.sig !== sig) {
-      c.sig = sig;
-      c.el.replaceChildren(typeof icon === "string" ? octicon(icon, color) : icon, h("b", {}, String(value)), h("span", { class: "ccity-chip-label" }, text));
-    }
-    c.el.title = [text, title, pickable && "Choose one to centre the view on it"].filter(Boolean).join(". ");
-    if (pickable) c.el.setAttribute("aria-expanded", String(pickKey === pick));
-    return c.item;
-  };
-  // The AI Credits economy: this month's budget left, the game calendar and the Value adopted outputs earned.
-  // In a live city GitHub API budgets replace simulated credits.
-  function economyChips(T) {
-    if (live) return Object.entries(world.rateLimits ?? {}).map(([key, b]) => {
-      const name = key === "rest" ? "REST" : "GraphQL";
-      return chip("zap", hex(b.low ? T.fail : T.accent), `${b.remaining}/${b.limit}`, name,
-        `GitHub ${name} ${key === "rest" ? "requests" : "points"} left; resets at ${new Date(b.reset * 1000).toLocaleTimeString()}`, null, key);
-    });
-    const e = world.economy?.();
-    if (!e) return [];
-    const low = e.broken || e.wallet < e.budget * 0.1, stalled = Object.values(e.factories).filter(f => f.stalled).length;
-    return [
-      chip("credit-card", hex(low ? T.fail : T.accent), `${e.broken ? "! " : ""}${Math.floor(e.wallet)}/${e.budget}`, e.broken ? "AIC: broken" : `AIC${stalled ? ` (${stalled} stalled)` : ""}`,
-        `AI Credits left this month (1 AIC = $0.01)${e.broken ? ": the budget ran out, every agent factory is broken until next month" : ""}`),
-      chip("calendar", hex(T.idle), `${e.day}/${e.days}`, `month ${e.month}`, `Game day ${e.day} of ${e.days} (a day is ${e.dayLength} s); the budget refills each month`),
-      chip("trophy", hex(T.done), e.value, "value", "Value: coins earned by adopted agent outputs"),
-    ];
-  }
-  function refreshStats(T = theme || readTheme(), s = summarize(model)) {
-    const focused = stats.contains(doc.activeElement) ? doc.activeElement.dataset.pick : null;
-    const pools = VITALS.queues.items();
-    const items = [
-      ...(liveChip ? [liveChip] : []),
-      chip("issue-opened", hex(T.open), s.openIssues, "open issues", "", "issues"),
-      chip("git-pull-request", hex(T.open), s.openPulls + s.drafts, `PRs${s.drafts ? ` (${s.drafts} draft)` : ""}`, "", "pulls"),
-      chip("git-merge", hex(T.done), s.merged, "merged", "", "merged"),
-      ...(s.features ? [chip("stack", hex(T.info), s.features, "features", "", "features")] : []),
-      ...(s.blocked ? [chip("circle-slash", hex(T.warn), s.blocked, "blocked PRs", "Open pull requests awaiting approval or earlier constructions to merge", "blocked")] : []),
-      chip("sync", hex(T.run), s.running, "builds running", "", "running"),
-      chip("x-circle", hex(T.fail), s.failing, `${s.failing ? "! " : ""}failing`, "", "failing"),
-      ...(s.deployments ? [chip("rocket", hex(T.info), s.deployments, "deployments", "Stadiums: deployment environments", "deployments")] : []),
-      ...(s.releases ? [chip("tag", hex(T.ok), s.releases, "releases", "Shipyard: GitHub releases", "releases")] : []),
-      chip("agent", hex(T.agent), `${s.activeAgents}/${s.agents}`, "agents active", "", "agents"),
-      ...(pools.length ? [chip("stack", hex(T.warn), pools.reduce((n, q) => n + q.count, 0), "waiting", "Work queues", "queues")] : []),
-      ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Docked boats: the repository's dependencies", "dependencies")] : []),
-      ...(s.memories ? [chip("database", hex(T.info), s.memories, "repo memory", "Data centers: the branches agentic workflows keep repo memory on", "memories")] : []),
-      ...(s.alerts ? [chip("zap", hex(T.fail), s.alerts, "! Dependabot alerts", "Sinking boats: dependencies with a Dependabot alert", "alerts")] : []),
-      chip(h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "", s.people, "people", "", "people"),
-      ...economyChips(T)];
-    if (items.length === stats.children.length && items.every((el, i) => el === stats.children[i])) return;
-    stats.replaceChildren(...items);
-    if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
-  }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshHallDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1208,11 +1138,17 @@ function view(container, input, options = {}) {
     } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
-    const T = theme || readTheme(), s = summarize(model);
+    const T = theme || readTheme();
     refreshStars();
     if (details.open) refreshHallDetails?.();
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
-    refreshStats(T, s);
+    hud.update(repository(model));
+    hud.rows();
+    refreshEconomy();
+    for (const [key, vital] of Object.entries(VITALS)) {
+      const name = `pick.${key}`, action = commands.get(name), enabled = vital.items().length > 0;
+      if (action.enabled !== enabled) hud.command(name, { ...action, enabled });
+    }
     if (pickKey && !renderPick()) closePick(false);
     const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
     legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
@@ -1253,7 +1189,7 @@ function view(container, input, options = {}) {
     const events = model.events;
     ticker.hidden = !events.length;
     if (!events.length) return;
-    if (!still && active && !paused && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
+    if (!still && active && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
     else if (tickerAt && now - tickerAt <= 6 && ticker.dataset.index === String(tickerIndex)) return;
     if (!tickerAt) tickerAt = now;
     const e = events[tickerIndex];
@@ -1485,20 +1421,17 @@ function view(container, input, options = {}) {
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
-    const e = selected && model.byId.get(selected);
-    if (mergeButton) { mergeButton.hidden = e?.kind !== "pull" || e.state !== "open"; if (!mergeButton.hidden) mergeButton.textContent = `Merge ${e.ref}`; }
-    if (runButton) {
-      runButton.hidden = e?.kind !== "agent" && e?.kind !== "run";
-      // An Actions run dispatches only when its real workflow has the workflow_dispatch trigger.
-      const why = e?.kind === "run" ? RUN_BLOCKED[world.runStatus?.(e.id)?.reason] : "";
-      runButton.disabled = !!why;
-      const hint = why || "Run the selected workflow on GitHub";
-      runButton.title = hint; runButton.setAttribute("aria-label", hint);
-    }
     const t = linkTarget();
-    ghLink.hidden = !t;
-    if (!t) { ghLink.removeAttribute("href"); return; }
-    ghLink.href = t.url; ghLink.textContent = `${t.text} \u2197`; ghLink.title = t.hint; ghLink.setAttribute("aria-label", t.hint);
+    hud.command("selection.open", { href: t?.url, label: t ? `${t.text} \u2197` : "", title: t?.hint });
+    if (!writing) return;
+    const e = selected && model.byId.get(selected);
+    const why = e?.kind === "run" ? RUN_BLOCKED[world.runStatus?.(e.id)?.reason] : "";
+    hud.command("github.merge", e?.kind === "pull" && e.state === "open" && !inRoom() ? {
+      label: `Merge ${e.ref}`, title: "Merge the selected pull request on GitHub", disabled: pendingWrite, run: () => liveAction(e, mergeLive),
+    } : null);
+    hud.command("github.run", (e?.kind === "agent" || e?.kind === "run") && !inRoom() ? {
+      label: "Run workflow", title: why || "Run the selected workflow on GitHub", disabled: !!why || pendingWrite, run: () => liveAction(e, dispatchLive),
+    } : null);
   }
   function coverOn(id) {
     const e = id && model.byId.get(id), t = e && itemLink(e);
@@ -1541,8 +1474,6 @@ function view(container, input, options = {}) {
     Object.assign(camera, saved);
     moveTo(target);
     beacon = { id: e.id, at: clock() };
-    // Reduced motion draws no frames on its own, so repaint once the steady ring is due to go.
-    if (reducedMotion()) win.setTimeout(schedule, BEACON * 1000 + 50);
     schedule();
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
@@ -1662,23 +1593,6 @@ function view(container, input, options = {}) {
   });
   on(canvas, "dblclick", e => { const p = position(e); zoom(1.6, p.x, p.y); });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
-  const button = (content, hint, action) => { const b = h("button", { type: "button", title: hint, "aria-label": hint }, content); on(b, "click", action); bar.appendChild(b); return b; };
-  const iconButton = (d, hint, action, mirror = false) => {
-    const svg = doc.createElementNS(SVG, "svg"), path = doc.createElementNS(SVG, "path");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    path.setAttribute("d", d);
-    if (mirror) path.setAttribute("transform", "translate(24 0) scale(-1 1)");
-    svg.appendChild(path);
-    button(svg, hint, action).classList.add("ccity-camera-icon");
-  };
-  const arrow = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
-  iconButton(arrow, "Rotate left (Shift+R)", () => rotate(-1));
-  iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
-  iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
-  iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
-  button("Fit", "Fit the city (0)", () => fit());
-  const pauseButton = button("Pause", "Pause the simulation (P)", () => pause(!paused));
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
@@ -1769,7 +1683,7 @@ function view(container, input, options = {}) {
   }
   on(doc, "pointerdown", e => { if (!buildMenu.hidden && !buildMenu.contains(e.target)) closeBuild(false); }, true);
   // ----- vital sign pickers -----
-  const pickChip = () => pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
+  const pickChip = () => pickAnchor?.isConnected ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
   const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref && e.ref !== e.label ? `${e.ref} ` : ""}${e.label}`;
   function pickIcon(e) {
     const T = theme || readTheme();
@@ -1792,12 +1706,12 @@ function view(container, input, options = {}) {
     return items.length;
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
-  function openPick(key) {
+  function openPick(key, source = null) {
     if (!VITALS[key]) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!VITALS[key].items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
     if (pickKey !== key) pickFilter.value = "";
-    pickKey = key;
+    pickKey = key; pickAnchor = source;
     pickHead.textContent = VITALS[key].heading;
     renderPick();
     pickMenu.hidden = false;
@@ -1815,7 +1729,7 @@ function view(container, input, options = {}) {
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
-    pickMenu.hidden = true; pickKey = null;
+    pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
@@ -1892,45 +1806,35 @@ function view(container, input, options = {}) {
     editor?.close();
     return permit.open(target);
   }
+  const native = options.nativeFullscreen && doc.fullscreenEnabled;
+  const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
+  if (native) on(doc, "fullscreenchange", updateFullscreen);
+  function soundCommand() {
+    hud.command("sound", { icon: sound.muted ? "mute" : "unmute", pressed: !sound.muted, run: () => toggleSound() });
+  }
   function toggleSound(value = sound?.muted) {
     if (!sound) return false;
     if (!!value === sound.muted) sound.mute(!value);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+    soundCommand();
     return !sound.muted;
   }
-  const soundButton = sound && button("\u266A", "Sound (M)", () => toggleSound());
-  if (sound) {
-    sound.attach(world).hold(paused).active(active);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+  let pendingWrite = false;
+  async function liveAction(e, run) {
+    if (pendingWrite || !writing || inRoom() || e !== model.byId.get(selected)) return;
+    pendingWrite = true; refreshLink();
+    try { const r = await run(e); if (r) announceText(r); }
+    catch (err) { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); }
+    finally { pendingWrite = false; if (!destroyed) refreshLink(); }
   }
-  const native = options.nativeFullscreen && doc.fullscreenEnabled;
-  const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
-  const fullButton = button("\u26F6", "Full screen (F)", () => fullscreen(!isFullscreen()));
-  fullButton.classList.add("ccity-full"); fullButton.setAttribute("aria-pressed", "false");
-  if (native) on(doc, "fullscreenchange", updateFullscreen);
-  // Write mode: merge the selected open pull request, or run the selected agent factory's or Actions run's workflow.
-  const liveButton = (text, hint, run) => {
-    const b = button(text, hint, async () => {
-      const e = selected && model.byId.get(selected);
-      if (!e || b.disabled) return;
-      b.disabled = true;
-      try { const r = await run(e); if (r) announceText(r); }
-      catch (err) { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); }
-      finally { b.disabled = false; refreshLink(); }
-    });
-    b.hidden = true; b.classList.add("ccity-act");
-    return b;
-  };
-  const mergeButton = writing ? liveButton("Merge", "Merge the selected pull request on GitHub", async e => {
+  async function mergeLive(e) {
     const r = await writeLive(`merge pull request ${e.ref} (${short(e.label, 60)})`, { type: "pull.merge", id: e.id });
     return r && `Merged ${e.ref} on GitHub.`;
-  }) : null;
+  }
   async function dispatchLive(e) {
     const r = await writeLive(`run the ${short(e.label, 60)} workflow`, { type: "workflow.dispatch", id: e.id });
     if (r) sound?.ui("dispatch", { ok: true });
     return r && `Started ${e.label} on GitHub; its run shows up within a poll or two.`;
   }
-  const runButton = writing ? liveButton("Run workflow", "Run the selected workflow on GitHub", dispatchLive) : null;
   // The crafting table's result slot runs the workflow on GitHub, as the default branch has it.
   function runLive(e) {
     dispatchLive(e).then(r => { if (r) announceText(r); }, err => { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); });
@@ -1945,18 +1849,6 @@ function view(container, input, options = {}) {
     const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} with your changes to ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
     announceText(line);
     return line;
-  }
-  bar.appendChild(ghLink);
-  function pause(value = true) {
-    const changed = paused !== !!value;
-    paused = !!value;
-    pauseButton.textContent = paused ? "Play" : "Pause";
-    pauseButton.setAttribute("aria-pressed", String(paused));
-    const hint = paused ? "Resume the simulation (P)" : "Pause the simulation (P)";
-    pauseButton.title = hint; pauseButton.setAttribute("aria-label", hint);
-    sound?.hold(paused); sound?.ui("pause", { paused });
-    if (changed) options.onPause?.(paused);
-    lastTick = 0; schedule(); return paused;
   }
   function fullscreen(value) {
     if (destroyed || !!value === isFullscreen()) return isFullscreen();
@@ -1983,9 +1875,8 @@ function view(container, input, options = {}) {
     return !!overlay;
   }
   function updateFullscreen() {
-    const hint = isFullscreen() ? "Exit full screen (F or Escape)" : "Full screen (F)";
-    fullButton.title = hint; fullButton.setAttribute("aria-label", hint);
-    fullButton.setAttribute("aria-pressed", String(isFullscreen())); sound?.ui("fullscreen", { on: isFullscreen() }); resize();
+    hud.command("fullscreen", { ...fullCommand, pressed: isFullscreen(), title: isFullscreen() ? "Exit full screen (F or Escape)" : "" });
+    sound?.ui("fullscreen", { on: isFullscreen() }); resize();
   }
   on(realYes, "click", () => answerReal(true));
   on(realNo, "click", () => answerReal(false));
@@ -2066,7 +1957,6 @@ function view(container, input, options = {}) {
     else if (e.key === "0") fit();
     else if (e.key === "r") rotate(1);
     else if (e.key === "R") rotate(-1);
-    else if (e.key.toLowerCase() === "p") pause(!paused);
     else if (e.key.toLowerCase() === "f") fullscreen(!isFullscreen());
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
     else if (e.key === "]") step(1);
@@ -2106,13 +1996,30 @@ function view(container, input, options = {}) {
     if (!records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) return;
     const next = readTheme();
     if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); refreshHud(); schedule();
+    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); schedule();
   });
   for (let ancestor = container; ancestor; ancestor = ancestor.parentElement) themeObserver.observe(ancestor, { attributes: true, attributeOldValue: true, attributeFilter: ["style", "class", "data-skin", "data-scheme"] });
 
   // ----- start -----
   theme = readTheme();
   host.classList.toggle("ccity-light", theme.light);
+  const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
+  const commands = new Map();
+  for (const key of Object.keys(VITALS)) {
+    commands.set(`pick.${key}`, {
+      expanded: () => pickKey === key,
+      run: source => pickKey === key ? closePick() : openPick(key, source),
+    });
+  }
+  commands.set("camera.left", { run: () => rotate(-1) });
+  commands.set("camera.right", { run: () => rotate(1) });
+  commands.set("camera.out", { run: () => zoom(1 / 1.4) });
+  commands.set("camera.in", { run: () => zoom(1.4) });
+  commands.set("camera.fit", { run: fit });
+  commands.set("fullscreen", fullCommand);
+  const hud = createUI({ doc, h, stats, head, bar, face, octicon, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  if (sound) { sound.attach(world).active(active); soundCommand(); }
+  function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
   if (!hasGL) {
     host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
@@ -2126,7 +2033,7 @@ function view(container, input, options = {}) {
     }
   }
   seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
-  resize(); Object.assign(camera, fitCamera()); pause(paused);
+  resize(); Object.assign(camera, fitCamera());
 
   function update(state) {
     world.update(state, live?.lots);
@@ -2172,32 +2079,22 @@ function view(container, input, options = {}) {
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive() {
-    if (!liveChip) return;
-    const at = live.updated ? new Date(live.updated) : null;
-    const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString() : "";
-    const canWrite = live.mode === "write" && !inRoom();
-    liveChip.textContent = `${live.error ? "! " : "\u25CF "}Live \u00B7 ${chat ? "R&D (presenter)" : canWrite ? "read & write" : live.room ? "read only (room)" : live.anonymous ? "public \u00B7 read only" : "read only"}${time ? ` \u00B7 ${time}` : ""}`;
-    liveChip.title = live.error ? `GitHub: ${live.error}` : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${chat ? "; click an empty lot to start a cloud task" : canWrite ? "; Star, Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`;
-    const low = Object.entries(world.rateLimits ?? {}).filter(([, b]) => b.low);
-    const names = low.map(([key]) => key === "rest" ? "REST" : "GraphQL").join(" & ");
-    const warning = low.length ? `! ${names} low: polling ${low.some(([, b]) => !b.remaining) ? "paused" : "slowed"}` : "";
-    if (budgetAlert.textContent !== warning) budgetAlert.textContent = warning;
-    liveChip.classList.toggle("ccity-live-error", !!live.error);
+    hud.update(polling(live, live && world.rateLimits, !!chat, inRoom()));
   }
   let liveVersion = live?.version;
   const unlive = live?.on(() => {
     if (destroyed) return;
     try { if (live.data && live.version !== liveVersion) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
     refreshLive();
-    refreshStats();
+    refreshLink();
   });
   refreshLive();
   if (active) live?.start();
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
   const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken"]
-    .map(type => world.on(type, () => { if (!destroyed) refreshStats(); }));
+    .map(type => world.on(type, () => { if (!destroyed) refreshEconomy(); }));
   const api = {
-    el: host,
+    el: host, ui: hud.ui, setCommand: hud.command,
     get debugId() { return debugId; },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
@@ -2219,8 +2116,8 @@ function view(container, input, options = {}) {
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, pause, fullscreen, pick: (x, y) => pick(x, y),
-    isFullscreen, isPaused: () => paused,
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fullscreen, pick: (x, y) => pick(x, y),
+    isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     /** The sound player (see sound.js), or null with options.sound false. */
     get sound() { return sound; },
@@ -2322,7 +2219,7 @@ function view(container, input, options = {}) {
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
-      pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -2332,7 +2229,7 @@ function view(container, input, options = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    active: () => active, paused: () => paused, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
   let players = null;
   function syncPlayers() {
@@ -2345,9 +2242,17 @@ function view(container, input, options = {}) {
     }
   }
   try {
+    for (const extension of options.extensions ?? []) {
+      try { hud.ui.install(extension); }
+      catch (err) {
+        if (!(err instanceof TypeError || err instanceof RangeError)) throw err;
+        console.warn("RepoTown UI:", err.message);
+      }
+    }
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {
       syncPlayers();
+      if (live) { refreshLive(); refreshLink(); }
       if (!manual || !inRoom()) return;
       manual = false;
       start = win.performance.now() - wall * 1000;

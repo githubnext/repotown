@@ -11,6 +11,7 @@ const CSS = `
 .ccity-hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.ccity-hud>*{pointer-events:auto}
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}
+.ccity-ui-column{flex-direction:column}.ccity-ui-chart{display:flex;align-items:end;gap:1px;height:16px}.ccity-ui-chart i{width:3px}
 .ccity .ccity-chip,.ccity-pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .ccity-pill{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
 .ccity button.ccity-stars[aria-disabled=true]{cursor:default;box-shadow:none;background:var(--_cc-panel)}.ccity button.ccity-stars[aria-pressed=true]{border-color:var(--city-attention,var(--city-run,#d29922))}
@@ -45,7 +46,8 @@ const CSS = `
 .ccity .ccity-island-form button[type=submit]{border-color:var(--_cc-accent)}
 .ccity-island-form .ccity-details-bar{justify-content:space-between;color:var(--_cc-fg)}
 .ccity .ccity-island-form h2{letter-spacing:normal;font-weight:700}
-.ccity-bar .ccity-camera-icon{padding:5px}.ccity-camera-icon svg{display:block;margin:auto;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.ccity-bar .ccity-bar-icon{padding:5px}.ccity-bar-icon svg{display:block;margin:auto;width:20px;height:20px}
+.ccity-bar-icon svg:not(.ccity-oct){fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ccity-foot{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none}.ccity-foot>*{pointer-events:auto}
 .ccity-legend{max-width:min(380px,60%);padding:6px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);font-size:12px}
 .ccity-legend summary{cursor:pointer;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}

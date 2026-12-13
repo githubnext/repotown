@@ -86,9 +86,8 @@
   main .ccity-bar .level { background:var(--_cc-bg) }
   main .ccity-bar .settings { padding:5px }
   main .ccity-bar .settings svg { display:block; margin:auto; width:20px; height:20px }
-  #menu a, #menu button, #menu select, #mission button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
+  #menu a, #menu button, #mission button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
   #menu a:hover, #menu button:hover, #mission button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
-  #menu select { margin-left:8px; background:var(--ui-bg,#0d1117) }
   main[inert] { opacity:.55 }
   main[inert] :is(.ccity-hud,.ccity-foot,.ccity-info,.ccity-labels) { display:none }
   #menu.admission { position:fixed; inset:0; margin:auto; width:min(416px,calc(100vw - 72px)); max-height:calc(100dvh - 80px); overflow:auto; font-family:var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
@@ -103,7 +102,18 @@
   #menu.admission #levels strong { grid-column:2 / -1; font-size:16px }
   #menu.admission #levels [aria-disabled] small { grid-column:2 / -1 }
   #menu .menu-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
-  #menu .menu-foot a { border:0; padding:8px 4px; text-decoration:underline; text-underline-offset:3px }
+  #menu .menu-foot svg { margin:0 }
+  #theme { display:flex; align-items:center; gap:4px }
+  #theme-title { margin-right:4px }
+  #theme label { position:relative; display:grid; cursor:pointer }
+  #theme input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+  #theme svg { box-sizing:border-box; width:36px; height:36px; padding:7px; border:1px solid var(--ui-line); border-radius:8px }
+  #theme input:hover + svg { border-color:var(--ui-accent) }
+  #theme input:checked + svg { border:2px solid var(--ui-accent); padding:6px; background:color-mix(in srgb,var(--ui-accent) 15%,var(--ui-bg)) }
+  #theme input:focus-visible + svg { outline:2px solid currentColor; outline-offset:1px }
+  #menu #source { display:flex; align-items:center; gap:6px; padding:8px; border:0 }
+  #source svg { width:20px; height:20px }
+  #source span { text-decoration:underline; text-underline-offset:3px }
   #menu #creative { display:grid; gap:4px; margin-top:6px; padding:12px 14px }
   #creative small { font-weight:400; font-size:14px }
   #mission { font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
@@ -153,8 +163,8 @@
   @media(max-width:600px) {
     main[inert] .ccity-gl { transform:scale(2) }
   }
-  @media(max-width:440px) {
-    #menu .menu-foot label { flex-basis:100%; display:flex; align-items:center; justify-content:space-between }
+  @media(max-width:410px) {
+    #source span { display:none }
   }
   @media(max-height:360px) {
     #menu.admission { padding:12px; max-height:calc(100dvh - 40px) }
@@ -186,17 +196,16 @@
   <details><summary>Technical details</summary><pre></pre></details>
 </section>
 <dialog id="menu" aria-labelledby="game-title">
-  <header><h1 id="game-title">RepoTown</h1><form method="dialog"><button>Resume</button></form></header>
-  <p>Drag to pan, scroll to zoom. Select buildings to inspect them, or choose an empty lot to build. Press B to build, I to file an issue, P to pause, M for sound and F for full screen.</p>
+  <header><h1 id="game-title">RepoTown</h1><form method="dialog"><button>Close</button></form></header>
+  <p>Drag to pan, scroll to zoom. Select buildings to inspect them, or choose an empty lot to build. Press B to build, I to file an issue, M for sound and F for full screen.</p>
   <nav aria-label="Start a new game">
     <h2>Levels</h2>
     <div id="levels"></div>
     <a id="creative" href="?creative">Creative<small>All features enabled. Customize them in Settings.</small></a>
   </nav>
   <div class="menu-foot">
-    <label>Theme <select id="theme"></select></label>
-    <a id="source">Source</a>
-    <button type="button" id="open-settings" aria-haspopup="dialog">Settings</button>
+    <div id="theme" role="radiogroup" aria-labelledby="theme-title"><span id="theme-title">Theme</span></div>
+    <a id="source" aria-label="Source" title="Open RepoTown on GitHub"><span>Source</span></a>
   </div>
 </dialog>
 <dialog id="mission" aria-labelledby="mission-title">
