@@ -4,7 +4,9 @@ import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
 import { STRUCTURES, EFFECTS, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
-import { LOT_SCENES, lotSceneOf, drawFreeLot } from "../src/engine/render/lots.js";
+import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
+import { KINDS } from "../src/engine/catalog.js";
+import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition } from "../src/engine/islands.js";
@@ -439,6 +441,28 @@ test("free lots vary between a lawn, trees, a meadow, a garden and a parking lot
     meshes.add(solid.count);
   }
   assert.equal(meshes.size, LOT_SCENES.length, "each scene draws something different");
+});
+
+test("district paving stays distinct without colour and persists under buildings", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const paving = new Set();
+  for (const kind of KINDS) {
+    const style = hud.contributes.find(c => c.lot?.district === kind).lot;
+    const draw = occupied => {
+      const solid = buffer();
+      drawDistrictLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, style, 3, -2, 0.1, occupied);
+      return solid.view();
+    };
+    const built = draw(true), vacant = draw(false);
+    assert.deepEqual(vacant.slice(0, built.length), built, kind);
+    assert.ok(vacant.every(Number.isFinite), kind);
+    for (let j = 0; j < built.length; j += STRIDE) {
+      assert.ok(Math.abs(built[j] - 3) <= 0.5 && Math.abs(built[j + 2] + 2) <= 0.5, kind);
+      assert.ok(built[j + 1] < 0.005, `${kind} paving stays below lot decorations`);
+    }
+    paving.add(built.join(","));
+  }
+  assert.equal(paving.size, KINDS.length);
 });
 
 test("empty-lot decorations keep a hint of colour without competing with status signs", () => {

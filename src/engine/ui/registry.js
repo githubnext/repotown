@@ -170,11 +170,13 @@ export function createUI(host) {
     }
     update({ entities });
   }
-  function rebuild() {
+  function rebuild(lotsChanged) {
     const context = [], review = [];
     const controls = new Map();
+    const lots = new Map();
     interactions = {};
-    for (const { manifest, dialogs, interactions: overrides } of extensions.values()) {
+    for (const { manifest, dialogs, interactions: overrides, lots: styles } of extensions.values()) {
+      if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
       for (const { point, widget } of manifest.contributes) {
@@ -183,6 +185,7 @@ export function createUI(host) {
         }
       }
     }
+    if (lotsChanged) host.lotsChanged(lots);
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
@@ -301,6 +304,7 @@ export function createUI(host) {
       host.replaceViews(current?.views, checked.views);
       const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       const brandsChanged = current?.brands.size || checked.brands.size;
+      const lotsChanged = current?.lots.size || checked.lots.size;
       for (const key of current?.brands.keys() ?? []) brands.delete(key);
       for (const [key, brand] of checked.brands) brands.set(key, brand);
       current?.nodes.forEach(n => n.remove());
@@ -324,7 +328,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -345,7 +349,7 @@ export function createUI(host) {
         const alert = point === "alerts";
         attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
-      rebuild();
+      rebuild(lotsChanged);
       if (brandsChanged && !builtin) host.brandsChanged();
     }
     load(input);
@@ -359,7 +363,7 @@ export function createUI(host) {
         for (const key of current.brands.keys()) brands.delete(key);
         current.nodes.forEach(n => n.remove());
         current.ends.forEach(end => end.remove());
-        rebuild();
+        rebuild(current.lots.size);
         if (current.brands.size) host.brandsChanged();
       },
     });

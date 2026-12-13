@@ -14,6 +14,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
+| Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
@@ -23,6 +24,36 @@ payload. Combine entries only when the player needs both behaviors.
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Theme lots
+
+Give the Issues district a blue grid and fill its vacant lots with trees:
+
+```json
+{
+  "version": 1, "id": "team.terrain",
+  "contributes": [
+    { "id": "orchard", "point": "lots",
+      "lot": { "district": "issue", "tone": "info", "pattern": "grid", "scenes": ["trees"] } }
+  ]
+}
+```
+
+Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
+`deployment`, `dependency` or `open` (unzoned land). Set at least one field:
+
+- `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
+  `run` or `idle`. The city and minimap use muted versions of the theme color.
+- `pattern`: `plain`, `corners`, `grid`, `stripes`, `circuit`, `rails`,
+  `checkerboard` or `boardwalk`. Paving remains under buildings.
+- `scenes`: one to five distinct choices from `lawn`, `trees`, `meadow`,
+  `garden` and `parking`. With multiple choices the first gets about 65% of
+  vacant lots; the rest share the remainder. Placement is deterministic.
+
+Each extension can target a district once. Later extensions override only
+the fields they set. Reloading or disposing restores any fields no longer
+overridden. Styling follows the block, not its occupants, and never changes
+building rules, Town Hall, parks, plazas or water.
 
 ## Assemble a details dialog
 

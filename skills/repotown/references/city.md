@@ -1205,7 +1205,12 @@ Players build the way a city builder places a zone:
 
 1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
    lots show a lawn, trees, a wildflower meadow, a garden or a small parking lot, picked
-   per lot so the open city does not repeat; park terrain is always wooded. Any
+   per lot so the open city does not repeat; park terrain is always wooded.
+   Each district has a ground tint shared with the minimap and a paving pattern
+   that stays when you build. Look for garden corners in Issues, blueprint grids
+   in Pull requests, factory stripes in Actions, circuit traces in Agents,
+   loading rails in Work queues, checkerboards in Deployments and boardwalks
+   on land zoned for Dependencies. Any
    free lot takes an issue, agent factory or simulated agent session, whatever its district: issues,
    pull requests, Actions, agents or open ground. The build menu names the
    lot's district, which keeps its name. Streets, the town hall, terrain and
@@ -1611,7 +1616,8 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
-Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
+Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
+`minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), `session.context` (new session details),
 `session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks),

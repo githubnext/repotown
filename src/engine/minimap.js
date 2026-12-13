@@ -4,6 +4,7 @@
 import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex, DARK } from "./render/style.js";
+import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 
@@ -249,6 +250,10 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       const key = keyOf(bx, bz), terrain = plan.terrain.get(key), block = plan.blocks.get(key);
       let tint = terrain ? tints[terrain] : null;
       if (block?.kind === "hall") tint = tints.plaza;
+      else if (!terrain) {
+        const tone = host.lotStyle(block?.kind ?? "open")?.tone;
+        if (tone) tint = districtColor(T, tone, INK);
+      }
       if (!tint) continue;
       ctx.fillStyle = hex(tint); quad(PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1); ctx.fill();
     }

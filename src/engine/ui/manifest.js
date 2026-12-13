@@ -145,12 +145,17 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  const dialogs = new Map();
+  const dialogs = new Map(), lots = new Map();
   const interactions = {};
-  for (const [index, { id, point, brand, view, action, interaction }] of manifest.contributes.entries()) {
+  for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (lot) {
+      check(!lots.has(lot.district), `${path}: duplicate lot district ${lot.district}`);
+      lots.set(lot.district, lot);
+      nodes++;
+    }
     if (interaction) {
       for (const [key, value] of Object.entries(interaction)) {
         check(!Object.hasOwn(interactions, key), `${path}: duplicate interaction ${key}`);
@@ -259,7 +264,7 @@ export function validate(input, picks) {
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
   for (const [index, { id, point, widget, item, layer, action, dialog, view }] of manifest.contributes.entries()) {
-    if (point === "brands" || point === "picker.views" || point === "interactions") continue;
+    if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots") continue;
     const path = `extension.contributes[${index}]`;
     if (point === "dialog.views") {
       view.rows.forEach((row, i) => {
@@ -295,5 +300,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots };
 }

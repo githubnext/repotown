@@ -1,6 +1,35 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.minimap(true);
+    await frames2();
+    const map = v.el.querySelector(".ccity-minimap-view");
+    const capture = () => [v.snapshot(), map.toDataURL()];
+    const style = (id, patch) => ({ version: 1, id, contributes: [
+      { id: "plots", point: "lots", lot: { district: "issue", ...patch } }
+    ] });
+    const [city, mini] = capture();
+    const color = v.ui.install(style("color", { tone: "agent" }));
+    const [purple, tinted] = capture();
+    const paving = v.ui.install(style("paving", { pattern: "plain", scenes: ["lawn"] }));
+    const [plain, sameTint] = capture();
+    paving.reload(style("paving", { pattern: "grid", scenes: ["trees"] }));
+    const [grid] = capture();
+    let rejected = false;
+    try { paving.reload(style("paving", { pattern: "invalid" })); } catch { rejected = true; }
+    const retained = capture()[0] === grid;
+    paving.dispose();
+    const restored = capture()[0] === purple;
+    color.dispose();
+    const [original, originalMap] = capture();
+    return [city !== purple, mini !== tinted, plain !== purple, sameTint === tinted,
+      grid !== plain, rejected, retained, restored, city === original, mini === originalMap];
+  })()`), Array(10).fill(true));
+});
+
 cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contributions without opening a picker", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer;
@@ -588,7 +617,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

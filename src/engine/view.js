@@ -17,7 +17,7 @@ import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
 import { STRIDE, buffer, tri, box, flat, ring, dot } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
-import { drawFreeLot, drawRiver } from "./render/lots.js";
+import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -293,7 +293,9 @@ function view(container, input, options = {}) {
   const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
+  let lotStyles = new Map();
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
+    lotStyle: district => lotStyles.get(district),
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
     picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
@@ -674,12 +676,14 @@ function view(container, input, options = {}) {
         continue;
       }
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
+      const style = lotStyles.get(block?.kind ?? "open");
       for (let slot = 0; slot < 4; slot++) {
-        if (block?.slots[slot]) continue;
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
-        if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
-        else drawFreeLot(lotCtx, x, z, hash(`${slot}:${bx},${bz}`));
+        const r = hash(`${slot}:${bx},${bz}`);
+        if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
+        else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
+        else drawFreeLot(lotCtx, x, z, r);
       }
     }
     const still = !local || reducedMotion();
@@ -2283,6 +2287,7 @@ function view(container, input, options = {}) {
         enabled: buttons.length ? buttons.some(b => !b.disabled) : null };
     },
     replaceActions, inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
+    lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
