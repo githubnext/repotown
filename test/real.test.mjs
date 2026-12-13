@@ -523,6 +523,10 @@ test("handle needs the token, same-origin JSON writes and serves state", async (
     assert.equal((await file.json()).path, ".github/workflows/triage.md");
     assert.equal((await fetch(`${base}workflow?id=issue-1`, { headers: auth })).status, 404);
     assert.equal((await fetch(`${base}workflow?id=agent-11`)).status, 401);
+    assert.equal((await fetch(`${base}contents`)).status, 401);
+    const preview = await fetch(`${base}contents?path=.github%2Fworkflows%2Ftriage.md`, { headers: auth });
+    assert.deepEqual(await preview.json(), { content: fixture().files[".github/workflows/triage.md"] });
+    assert.equal((await fetch(`${base}contents?path=..%2Fother`, { headers: auth })).status, 400);
   } finally {
     await close();
   }

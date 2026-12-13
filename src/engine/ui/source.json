@@ -1,0 +1,15 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.source",
+  "contributes": [
+    {
+      "id": "branch.files",
+      "point": "inspector.sections",
+      "widget": {
+        "type": "sourceBrowser",
+        "visible": { "field": "itemKind", "equals": "hall" }
+      }
+    }
+  ]
+}

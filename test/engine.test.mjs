@@ -1308,6 +1308,23 @@ test("publicRepo keeps Enterprise REST requests, links and cached snapshots on t
   store.close();
 });
 
+test("public source browsing stays on the default branch and previews only small text files", async () => {
+  const base = "https://api.github.com/repos/octo/pub";
+  const replies = new Map([
+    [base, { ...restRepo, default_branch: "release/next" }],
+    [`${base}/contents?ref=release%2Fnext`, [{ name: "a #.js", type: "file", url: "https://other.example" }]],
+    [`${base}/contents/a%20%23.js?ref=release%2Fnext`, { type: "file", content: Buffer.from("café").toString("base64") }],
+    [`${base}/contents/image?ref=release%2Fnext`, { type: "file", content: "AA==" }],
+    [`${base}/contents/large?ref=release%2Fnext`, { type: "file", size: 65537 }],
+  ]);
+  const client = C.publicRepo("octo/pub", { fetch: async url => Response.json(replies.get(url) ?? []) });
+  await client.refresh();
+  assert.deepEqual((await client.browse("")).entries, [{ name: "a #.js", type: "file" }]);
+  assert.equal((await client.browse("a #.js")).content, "café");
+  assert.match((await client.browse("image")).message, /UTF-8/);
+  assert.match((await client.browse("large")).message, /64 KB/);
+});
+
 test("public deployments use the latest environment status, prioritize Pages and never follow API-provided URLs", async () => {
   const paths = [];
   const fetch = async url => {

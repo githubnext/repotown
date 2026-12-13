@@ -81,6 +81,27 @@ cityTest("Town Hall opens from the fallback list and follows stars and default-b
     ["2 Stars", "Default branchReleaseCIfailing"], ["3 Stars", "Default branchReleaseCIpassing"]]);
 });
 
+cityTest("Town Hall browses nested source as text and keeps the file open across CI updates", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div"); document.body.append(box);
+    const branch = { name: "dev", files: [{ path: "src/app.js", content: "<b>text</b>" }] };
+    const v = RepoTown.view(box, { branch }, { renderer: "none", sound: false });
+    box.querySelector('[data-id="branch"]').click();
+    const pane = box.querySelector(".ccity-source");
+    const entry = () => pane.querySelector("[aria-live] button");
+    entry().click(); entry().click();
+    v.update({ branch: { ...branch, status: "running" } });
+    const out = [pane.querySelector("pre").textContent, !!pane.querySelector("b")];
+    pane.querySelector("button").click();
+    out.push(document.activeElement === entry(), entry().textContent);
+    v.update({ branch: { name: "other" } });
+    out.push(box.querySelector(".ccity-source").textContent);
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  assert.deepEqual(result, ["<b>text</b>", false, true, "app.js", "SourceNo source files available."]);
+});
+
 cityTest("Town Hall floats a CI icon and reveals repository details only on interaction", async ({ send, evaluate }) => {
   const hall = { kind: "hall" };
   const at = await evaluate(`(async () => {
