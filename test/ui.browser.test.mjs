@@ -722,7 +722,7 @@ cityTest("inspector Closes follows model IDs and restores focus without changing
     const field = { type: "field", label: "Issue", value: { field: "itemCloses" } };
     v.ui.install({ version: 1, id: "sample", contributes: [
       { id: "plain", point: "inspector.sections", widget: field },
-      { id: "link", point: "inspector.sections", widget: { ...field, relation: "closes" } }
+      { id: "link", point: "dialog.views", view: { target: "pull", rows: [{ ...field, relation: "closes" }] } }
     ] });
     v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
     const links = () => [...dialog.querySelectorAll("dd button")];

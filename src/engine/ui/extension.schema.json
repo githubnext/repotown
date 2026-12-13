@@ -109,6 +109,7 @@
             "type": "object", "additionalProperties": false, "required": ["type", "value"],
             "properties": {
               "type": { "enum": ["field", "section"] },
+              "relation": { "enum": ["closes", "feature", "blockingPR"] },
               "label": { "$ref": "#/definitions/value" },
               "title": { "$ref": "#/definitions/value" },
               "value": { "$ref": "#/definitions/value" },
@@ -180,7 +181,7 @@
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",
         "itemSeverity", "itemJobs", "itemOn", "itemFor", "itemFlows",
-        "itemPrompt", "itemNotes", "itemCommentMemory"
+        "itemPrompt", "itemNotes", "itemBody", "itemCommentMemory"
       ]
     },
     "source": { "anyOf": [{ "$ref": "#/definitions/field" }, { "$ref": "#/definitions/inspectorField" }] },

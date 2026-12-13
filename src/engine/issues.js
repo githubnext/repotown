@@ -92,7 +92,8 @@ function suggestIssue(e) {
 function newIssueUrl(model, issue) {
   if (!model.url) return "";
   const about = issue.about && model.byId.get(issue.about);
-  const body = about ? (about.ref ? `Related to ${about.ref}` : about.url ? `Related to ${about.url}` : "") : "";
+  const related = about && (about.ref || about.url);
+  const body = [issue.body, related && `Related to ${related}`].filter(Boolean).join("\n\n");
   const q = [["title", issue.title || ""], ...(issue.labels?.length ? [["labels", issue.labels.join(",")]] : []), ...(body ? [["body", body]] : [])];
   return `${model.url}/issues/new?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }

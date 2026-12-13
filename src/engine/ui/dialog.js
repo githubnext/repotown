@@ -3,7 +3,7 @@ import { textBox } from "../dictation/control.js";
 export function dialogFields(h, n, maxTitle, maxBody) {
   const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(maxTitle), required: "", autocomplete: "off", placeholder: "What needs doing?" });
   const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(maxBody), placeholder: "Add a description (Markdown supported)" });
-  const bodyField = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: body.id }, "Description"), textBox(body));
+  const bodyField = h("div", { class: "ccity-is-fields" }, h("label", { for: body.id }, "Description"), textBox(body));
   const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(maxBody), placeholder: "Write a comment (Markdown supported)" });
   const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
   const feedback = h("span", { role: "status" });
@@ -13,7 +13,7 @@ export function dialogFields(h, n, maxTitle, maxBody) {
     title: [h("label", { for: title.id }, "Title"), textBox(title)],
     description: [bodyField], comment: [composer],
   };
-  return { fields, title, body, bodyField, comment, post, feedback, composer };
+  return { fields, title, body, comment, post, feedback, composer };
 }
 
 export function dialogChip(h, text, pressed, color, onClick) {

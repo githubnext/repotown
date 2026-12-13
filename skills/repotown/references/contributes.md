@@ -25,7 +25,7 @@ payload. Combine entries only when the player needs both behaviors.
 
 ## Assemble a details dialog
 
-The dependency, deployment and release dialogs use `dialog.views`. Each
+The issue, pull request, dependency, deployment and release inspectors use `dialog.views`. Each
 contribution groups rows for a single `target`. For example, add a reminder
 only when inspecting a prerelease:
 
@@ -49,7 +49,9 @@ Choose `dependency`, `deployment`, `release`, `issue` or `pull`. Each view
 adds 1–32 read-only rows to the inspector, not the edit form. `field` rows
 require a label and appear in the facts list; `section` rows follow it.
 Both take `value` and optional `title` and `visible` bindings. Missing values
-hide their rows. Use `actions` for commands. Only built-in fields appear
+hide their rows. Pull request fields can use `relation` with a matching
+direct binding: `closes` with `itemCloses`, `feature` with `itemFeature`, or
+`blockingPR` with `itemBlockingPR`. Use `actions` for commands. Only built-in fields appear
 in hover tooltips; extensions don't change what clicking a building opens.
 
 ## Arrange the issue dialog
@@ -78,8 +80,8 @@ controls. RepoTown keeps the controls, shortcuts, validation and permissions.
 Body and footer sort separately, lowest first, with ties in built-in order.
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
-`issue` targets the permit and editor. `pull` is reserved for a pull request
-dialog; those contributions stay unmounted until a host provides one.
+`issue` targets the permit and editor. `pull` controls are reserved for a
+future editor; use `dialog.views` for the existing pull request inspector.
 
 ## Design a human-directed agent handoff
 

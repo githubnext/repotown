@@ -5,17 +5,15 @@ import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
-const detailTargets = new Set(), tooltipRows = [];
+const tooltipRows = [];
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
 for (const { point, widget, view } of hud.contributes) {
   if (point === "dialog.views") {
-    detailTargets.add(view.target);
     tooltipRows.push(...scopedRows(view).filter(row => row.type === "field"));
   } else if (point === "inspector.sections" && widget.type === "field") tooltipRows.push(widget);
 }
-export const hasDetailView = kind => detailTargets.has(kind);
 function itemRows(widgets, facts) {
   const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
   const rows = [];

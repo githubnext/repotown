@@ -250,7 +250,11 @@ export function validate(input, picks) {
     if (point === "brands" || point === "picker.views") continue;
     const path = `extension.contributes[${index}]`;
     if (point === "dialog.views") {
-      view.rows.forEach((row, i) => node(row, point, `${path}.view.rows[${i}]`));
+      view.rows.forEach((row, i) => {
+        const at = `${path}.view.rows[${i}]`;
+        check(!row.relation || view.target === "pull", `${at}.relation: requires a pull request view`);
+        node(row, point, at);
+      });
       subscriptions += view.rows.length;
       continue;
     }

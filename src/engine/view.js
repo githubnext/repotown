@@ -3,7 +3,7 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI, hasDetailView, tooltipFields } from "./ui/registry.js";
+import { createUI, tooltipFields } from "./ui/registry.js";
 import { evaluate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { extensionPreview } from "./ui/preview.js";
@@ -246,11 +246,10 @@ function view(container, input, options = {}) {
   }
   function submitLive(kind, id, issue) {
     const before = id && model.byId.get(id);
-    const { about, ...fields } = issue;
-    const target = about && model.byId.get(about);
+    const { about: _about, ...fields } = issue;
     if (kind === "edit" && !Object.keys(fields).length) return Promise.resolve({ id, changed: [] });
     const action = kind === "file"
-      ? { type: "issue.create", title: issue.title, labels: issue.labels, assignee: issue.assignee || "", body: target ? `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}` : "" }
+      ? { type: "issue.create", ...fields }
       : { type: "issue.edit", id, ...fields };
     const what = kind === "file" ? `open a new issue, "${short(issue.title.trim(), 60)}",`
       : issue.state === "closed" ? `close ${before?.ref || id} as ${issue.closeReason}` : `edit ${before?.ref || id}`;
@@ -1260,6 +1259,7 @@ function view(container, input, options = {}) {
       if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
+      if (e.body) facts.itemBody = e.body;
       if (!closingPRs) {
         closingPRs = new Map();
         for (const pull of model.entities) if (pull.kind === "pull" && pull.closes) {
@@ -1954,7 +1954,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || (hasDetailView(e?.kind) && !(e.kind === "dependency" && chat));
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {

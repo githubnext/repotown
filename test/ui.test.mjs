@@ -102,6 +102,10 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
 
 test("inspector relations require the corresponding direct host field", () => {
   const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const view = (target, row) => validate(manifest({ id: "links", point: "dialog.views", view: { target, rows: [row] } }), new Set());
+  view("pull", field);
+  assert.throws(() => view("issue", field), /requires a pull request view/);
+  assert.throws(() => view("pull", { ...field, relation: "feature" }), /requires a direct itemFeature field/);
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
   check(field);
   check({ ...field, relation: "feature", value: { field: "itemFeature" } });

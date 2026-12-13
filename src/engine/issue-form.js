@@ -36,7 +36,7 @@ function createIssueForm(env) {
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
   const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
-  const { fields, title, body, bodyField, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
+  const { fields, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
@@ -142,14 +142,16 @@ function createIssueForm(env) {
     submit.disabled = busy || loading || posting;
     renderComment();
     body.readOnly = loading || !!loadError;
-    const url = env.links === false || issue ? "" : newIssueUrl(model, { ...draft, title: title.value.trim() });
+    const url = env.links === false || issue ? "" : newIssueUrl(model, {
+      ...draft, title: title.value.trim(), body: body.value, about: env.submit ? "" : draft.about,
+    });
     github.hidden = !url;
     if (url) github.href = url;
     else github.removeAttribute("href");
   }
 
   title.addEventListener("input", () => { error = ""; render(); });
-  body.addEventListener("input", () => { if (error) { error = ""; render(); } });
+  body.addEventListener("input", () => { if (!editing || error) { error = ""; render(); } });
   close.addEventListener("click", () => api.close());
   cancel.addEventListener("click", () => api.close());
   const reason = err => {
@@ -175,7 +177,8 @@ function createIssueForm(env) {
     const issue = { title: title.value, labels: draft.labels, assignee: draft.assignee, about: draft.about };
     const changes = Object.fromEntries(Object.entries(issue)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
-    if (editing && !body.readOnly && body.value !== originalBody) changes.body = body.value;
+    if (!editing) issue.body = body.value;
+    else if (!body.readOnly && body.value !== originalBody) changes.body = body.value;
     if (transition) {
       changes.state = toggle.hidden ? "open" : "closed";
       if (changes.state === "closed") changes.closeReason = closeReason;
@@ -246,10 +249,12 @@ function createIssueForm(env) {
     busy = false; loading = !!(id && env.loadIssue); error = ""; loadError = "";
     title.value = draft.title;
     body.value = id && !loading ? target.body : "";
+    // In live mode the reference is part of the submitted body and counts toward its limit.
+    if (!id && env.submit && draft.about) body.value = `About ${target.ref || target.label}${target.url ? `: ${target.url}` : ""}`;
     originalBody = body.value;
     closeReason = CLOSE_REASONS[0]; hideReasons();
     posting = false; comment.value = ""; feedback.textContent = "";
-    composer.hidden = timeline.el.hidden = bodyField.hidden = !id;
+    composer.hidden = timeline.el.hidden = !id;
     if (id) timeline.render(loading ? [] : target.timeline, { loading });
     el.hidden = false;
     el.scrollTop = 0;

@@ -1205,7 +1205,8 @@ Players build the way a city builder places a zone:
 3. For an issue, fill in the permit, which shares the crafting table's
    GitHub-style controls. It is prefilled from the selection: for
    example, a failing run suggests `Fix failing run: <name>` with the `bug`
-   label, and a feature suggests `<name>: next step` with `enhancement`. Pick
+   label, and a feature suggests `<name>: next step` with `enhancement`. Add
+   an optional Markdown description (up to 4,000 characters). Pick
    label stickers (the GitHub default labels) and an assignee (Nobody, Mona,
    Ducky, Copilot, or the agent factory's engine), then press **File issue**
    or `Enter`. `I` opens the permit about the selection directly, placed in
@@ -1214,8 +1215,10 @@ Players build the way a city builder places a zone:
 A zoned plot is staked out on the chosen lot, selected, with an `about` flow to its
 building, and every agent factory `on: issues` fires. When the repository has
 a host and `links` is not `false`, the permit also offers **Open on GitHub**,
-GitHub's new issue page prefilled with the same title, labels and a
+GitHub's new issue page prefilled with the same title, description, labels and a
 `Related to` line, so the player can file the issue for real.
+In live write mode the `About` reference is part of the editable description.
+The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
@@ -1600,7 +1603,7 @@ Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order except dialog controls,
-which use numeric order within the body or footer. Description, timeline, comment and state
+which use numeric order within the body or footer. Timeline, comment and state
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
@@ -1801,7 +1804,8 @@ order, before the actions. For example, add this manifest to `extensions`:
 ```
 
 Use the schema's `inspectorField` names, such as `itemKind`, `itemLabel`,
-`itemRef`, `itemState`, `itemVersion` and `itemSeverity`. These bindings
+`itemRef`, `itemState`, `itemBody` (issue description when present in the snapshot),
+`itemVersion` and `itemSeverity`. These bindings
 follow the **inspected** item, not the selection. They're evaluated locally,
 never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
 bound directly to an absent item fact is omitted; zero is displayed.
