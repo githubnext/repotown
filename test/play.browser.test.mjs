@@ -367,12 +367,12 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
     };
   }`);
   assert.match(await command("help   "), /<Clover> .*octo\/demo.*\n.*Tab.*Enter/);
-  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/research \/review \/plan\nAdditional local skills: \/triage/);
+  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
   assert.deepEqual(await evaluate("window.cloverRequests"), []);
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
   assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/research", "/review", "/plan", "/clover", "/triage"]);
+    ["/help", "/controls", "/skills", "/review", "/plan", "/clover", "/research", "/triage"]);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
@@ -422,6 +422,9 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   const skill = join(cwd, ".repotown", "skills", "triage");
   await mkdir(skill, { recursive: true });
   await writeFile(join(skill, "SKILL.md"), "---\nname: triage\ndescription: Find bugs\n---\nFind open bugs.");
+  const research = join(cwd, ".repotown", "skills", "research");
+  await mkdir(research);
+  await writeFile(join(research, "SKILL.md"), "---\nname: research\ndescription: Trace a change\n---\nTrace the requested change.");
   return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
     async send(prompt, town) { return { answer: `Reply: <b>${prompt}</b> ${town.items.find(e => e.kind === "deployment").kind} https://github.com/octo/demo/issues/1` }; },
     async close() {},

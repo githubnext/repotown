@@ -196,20 +196,23 @@ thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover
 through Fusion instead.
 
-Only three [Copilot SDK commands](copilot-sdk-commands.md) are enabled.
+`/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
+enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
+to enable the SDK's built-in `/research` command.
 Clover handles them with her existing read-only tools, without web browsing,
 subagents or file writes. Other SDK commands and aliases are unavailable.
 
-- `/research Which changes shipped in the latest release?` traces GitHub
-  records, cites sources and flags uncertainty.
 - `/review PR #42` looks for regressions and missing tests in a PR or commit.
 - `/plan Fix the empty config crash` proposes a plan for your approval.
 
-The bundled research skill guides `/research`. Two other local skills
-offer specialized modes. Type a command alone for a starting question or
-add a topic. The mode carries over to follow-ups until you ask to leave
-or switch modes or tasks.
+The bundled local `/research` skill still works without the research flag
+and guides the SDK command when it is enabled. Local skills offer
+specialized modes. Type a skill alone for a starting question or add a
+topic. The mode carries over to follow-ups until you ask to leave or switch
+modes or tasks.
 
+- `/research Which changes shipped in the latest release?` traces GitHub
+  records, cites sources and flags uncertainty.
 - `/dev How should we fix the empty config crash?` investigates code and
   suggests a focused change and tests.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot

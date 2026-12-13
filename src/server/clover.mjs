@@ -18,6 +18,7 @@ const sdkCommands = new Map([
   ["review", "Review the requested pull request or commit yourself using GitHub reads. Report concrete regressions and missing tests with links. Ask for a target if unclear."],
   ["plan", "Create a focused implementation plan with verification steps. Present it with repotown-create_agent_session for player approval. Do not start work."],
 ]);
+const enabledSdkCommand = (name, research) => name === "research" && !research ? undefined : sdkCommands.get(name);
 const chatCommands = new Set(["help", "controls", "skills"]);
 const slashCommand = /^\/(\S+)\s*(.*)$/s;
 const searches = ["search_issues", "search_pull_requests", "search_code", "search_commits"];
@@ -329,17 +330,18 @@ Return only a plain text summary, without links or markup. ${audience} ${detail}
  * @param {import("@github/copilot-sdk").CopilotSession} session
  * @returns {Promise<{answer?: string, plan?: string, contributes?: object[], summary?: string}>}
  */
-export async function askClover(session, skills, prompt, turn) {
+export async function askClover(session, skills, prompt, turn, research = false) {
   turn.plan = undefined;
   turn.contributes = undefined;
   const [, name, input] = slashCommand.exec(prompt) ?? [];
-  if (sdkCommands.has(name)) {
+  const instruction = enabledSdkCommand(name, research);
+  if (instruction) {
     if (!input) return { answer: `What would you like me to ${name}?` };
     const result = await session.rpc.commands.invoke({ name, input });
     if (result.kind !== "agent-prompt") return { answer: `Could not start /${name}.` };
     // Research's display prompt can include a warning about the SDK's disabled default GitHub server.
     const request = name === "research" ? input : result.displayPrompt;
-    prompt = `${sdkCommands.get(name)}\n${request}`;
+    prompt = `${instruction}\n${request}`;
   }
   if (skills.has(name)) {
     const { commands } = await session.rpc.commands.list();
@@ -355,7 +357,7 @@ export async function askClover(session, skills, prompt, turn) {
       const result = await session.rpc.tools.execute({ name: "skill", arguments: { skill: name } });
       const skill = (await session.rpc.skills.getInvoked()).skills.findLast(s => s.name === name);
       if (typeof result === "string" || result.resultType !== "success" || !skill) return { answer: `Could not load the /${name} skill.` };
-      prompt = `The player invoked the /${name} skill. Follow these instructions:\n${skill.content}\nPlayer input: ${sdkCommands.has(name) ? prompt : input}`;
+      prompt = `The player invoked the /${name} skill. Follow these instructions:\n${skill.content}\nPlayer input: ${instruction ? prompt : input}`;
     }
   }
   const reply = await session.sendAndWait({ prompt }, 90000);
@@ -385,7 +387,7 @@ async function githubToken(env) {
   throw new CloverSetupError("GitHub sign-in required. Run gh auth login --hostname github.com in another terminal on this machine, then press T, Up and Enter to retry.");
 }
 
-async function openClover({ env, repo, skills, sources }) {
+async function openClover({ env, repo, skills, sources, research }) {
   const token = await githubToken(env);
   const { CopilotClient } = await import("@github/copilot-sdk").catch(error => {
     if (error.code === "ERR_MODULE_NOT_FOUND") throw new CloverSetupError("Copilot SDK not found. Install @github/copilot-sdk in the preview project.");
@@ -410,7 +412,7 @@ async function openClover({ env, repo, skills, sources }) {
       async send(prompt, snapshot, queryUi) {
         turn.town = snapshot;
         turn.queryUi = queryUi;
-        try { return await askClover(session, skills, prompt, turn); }
+        try { return await askClover(session, skills, prompt, turn, research); }
         finally { turn.queryUi = undefined; }
       },
       close,
@@ -421,8 +423,9 @@ async function openClover({ env, repo, skills, sources }) {
   }
 }
 
-export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, open = openClover }) {
+export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, research = false, open = openClover }) {
   const token = randomUUID();
+  const commands = [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
   const skills = await cloverSkills(cwd);
   const sources = multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
   const chats = new Map();
@@ -444,7 +447,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       const denied = localAccessError(req, token);
       if (denied) return reply(denied.status, { error: denied.error });
-      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands: [...sdkCommands.keys()] });
+      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands });
       if (req.method !== "POST") return reply(405, { error: "GET or POST required" });
       const body = await readBody(req, 2 * 1024 * 1024);
       if (body?.extensions != null) {
@@ -478,7 +481,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
       let prompt;
       try { prompt = defineSessionPrompt(body?.prompt); } catch (error) { return reply(400, { error: error.message }); }
       const name = slashCommand.exec(prompt)?.[1];
-      if (name && !sdkCommands.has(name) && !skills.has(name) && !chatCommands.has(name))
+      if (name && !commands.includes(name) && !skills.has(name) && !chatCommands.has(name))
         return reply(400, { error: "Unknown command. Type /help for available commands." });
       const town = body.town ?? { items: [] };
       if (!Array.isArray(town.items) || town.items.some(item => typeof item?.kind !== "string" || typeof item.label !== "string"))
@@ -492,7 +495,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
           if (!idle) return reply(429, { error: "Too many active Clover chats. Try again later." });
           void drop(idle[0]);
         }
-        chat = { session: open({ env, repo, skills, sources }) };
+        chat = { session: open({ env, repo, skills, sources, research }) };
         chats.set(id, chat);
       }
       if (chat.busy) return reply(409, { error: "Wait for Clover to finish." });
