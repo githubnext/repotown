@@ -117,13 +117,19 @@ you type another command. Typing `/clover` alone prepares the model.
 
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
-Type the beginning of a heading to narrow the suggestions, or cycle with
+Type a heading prefix, or two or more characters at the start of a word or
+alias, to narrow the suggestions. Cycle with
 **Tab** and **Shift+Tab**. Duplicate headings show their picker ids.
 Submit a selected search unchanged to open that exact list without loading
 the model. If the search was replaced, removed or emptied, Clover tells you
 instead. Editing the completion or typing a heading yourself uses normal routing.
 Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
+
+Choose **Browse** (Alt+K in chat) to filter saved searches, including
+disabled zero-match rows, and actions on the selected town item. Use arrows
+to move, Enter on a button to choose and Escape to return to your draft.
+Browsing is local and never asks a model to pick or execute an action.
 
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
 same storage check and **Download** dialog as
@@ -1587,7 +1593,8 @@ buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
-`session.context` (new session details), `brands`
+`actions` (contextual choices), `session.context` (new session details),
+`session.review` (completed work), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order.
@@ -1676,7 +1683,10 @@ Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
 even without a counter. Escape returns focus to Clover or, if unavailable,
 the town canvas. `viewer.ui.searchHeadings` lists the current unique
-headings; `viewer.ui.searches` lists each nonempty `{ id, heading }`. Open a search by id with
+headings; `viewer.ui.searches` lists nonempty searches (`id`, `heading` and
+optional `aliases`). Set `view.aliases` to 1–8 distinct nonblank strings of
+up to 64 characters. `viewer.ui.savedSearches` includes empty searches as
+`{ search, count }` entries. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
@@ -1801,11 +1811,29 @@ field without changing selection. Missing links are omitted. Without `relation`,
 the field remains plain text. Relations require the matching direct field,
 not a template, command or URL.
 
-The dialog also accepts the regular world bindings. Its only command is the
+The dialog also accepts the regular world bindings. Its only widget command is the
 built-in `session.create` button. The host supplies its label, icon,
 availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
+
+#### Contextual actions
+
+Define one `actions` contribution with an `action` object. The extension ID
+and contribution ID identify it. Give it a nonblank `title` (up to 64
+characters), a `command` and one or more distinct `placements`: `clover`
+(the selected item in **Browse** or `viewer.browseActions()`), `picker`
+(each result) and `inspector` (the inspected item). Optional `when` controls
+visibility; `enablement` can disable a visible action. Each tests one
+`inspectorField` with `field` and optionally `equals` or `above`. Missing
+facts fail the test. Conditions never override host availability.
+
+`inspect.blockingPR`, `inspect.closes` and `inspect.feature` follow a real
+PR relation with **Back to PR**. `session.create` opens a host draft titled
+with the suggested goal and its extension ID. It cannot specify a prompt,
+destination, code, credentials or submission. The host rechecks the item and
+action on invocation. These are not model tools or slash commands.
+See the [human-directed example](contributes.md#design-a-human-directed-agent-handoff).
 
 **Session context.** Add a `field` or `section` above the editable prompt
 when a player starts a simulated or cloud session from a town item. For
@@ -1833,6 +1861,15 @@ actions or prompt instructions. The host controls the Dependabot link,
 the initial draft and submission. Only the editable message is sent to
 Copilot; changing or removing a row never changes the message.
 
+**Session review.** `session.review` uses the same read-only rows when a
+simulated session succeeds or a cloud task is ready. Both points accept
+`widget.forAction` to restrict a row to one `session.create` action in that
+manifest. Omit it for all item-based sessions. Review uses the latest facts
+for the original item, falling back to the captured facts if it disappears.
+An issue's `itemRelatedPRs` lists the PRs that close it. The association
+lasts only for this viewer and task; it is not sent to GitHub or restored
+after a page reload. Review text never enters follow-up messages.
+
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:
 
@@ -1852,7 +1889,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 39 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 16 actions, 39 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates

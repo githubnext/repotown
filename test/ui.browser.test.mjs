@@ -247,6 +247,84 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
   assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
 });
 
+cityTest("Clover finds words and aliases, and Browse keeps empty searches visible across updates", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
+    const update = checks => v.update({ name: "octo/test", pulls: [{ id: "p", checks }] });
+    update("success");
+    const ext = v.ui.install({ version: 1, id: "team", contributes: [
+      { point: "picker.views", id: "waiting", view: { heading: "Changes awaiting approval", aliases: ["sign off"], filter: { kind: "pull", checks: "failure" } } }
+    ] });
+    el.querySelector(".clover-toggle").click();
+    const suggest = text => {
+      input.value = text;
+      input.dispatchEvent(new Event("input"));
+      return [...el.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
+    };
+    const out = [suggest("sign")];
+    el.querySelector('.clover-line [aria-keyshortcuts="Alt+K"]').click();
+    const filter = el.querySelector(".ccity-catalog input");
+    filter.value = "SIGN"; filter.dispatchEvent(new Event("input"));
+    const row = () => el.querySelector(".ccity-catalog [data-search=waiting]");
+    out.push(row().disabled, row().querySelector("small").textContent);
+    update("failure");
+    out.push(row().disabled, row().querySelector("small").textContent);
+    row().click();
+    out.push(v.pickingVital());
+    v.closeVital();
+    el.querySelector(".clover-toggle").click();
+    out.push(suggest("approv"), suggest("/clover sign off"));
+    ext.dispose();
+    return out;
+  })()`);
+  assert.deepEqual(result, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
+});
+
+cityTest("one contextual action follows the picker row, inspector and Clover selection, with keyboard return", async ({ evaluate, send }) => {
+  await evaluate(`
+    const v = town.viewer, el = v.el, dialog = el.querySelector(".ccity-details");
+    const update = state => v.update({ name: "sample/test", features: [{ id: "stack" }], pulls: [
+      { id: "base", feature: "stack", title: "Base", state },
+      { id: "top", feature: "stack", title: "Top" }
+    ] });
+    update("open");
+    const manifest = { version: 1, id: "team", contributes: [
+      { id: "blocker", point: "actions", action: { title: "Show blocking PR", command: "inspect.blockingPR",
+        placements: ["picker", "inspector", "clover"], when: { field: "itemKind", equals: "pull" },
+        enablement: { field: "itemBlockingPR" } } }
+    ] };
+    const ext = v.ui.install(manifest);
+    const button = root => root.querySelector('[data-action="team:blocker"][data-id=top]');
+    v.select("branch"); v.pickVital("pulls");
+    button(el.querySelector(".ccity-pick")).focus();
+  `);
+  const enter = async () => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  };
+  await enter();
+  assert.deepEqual(await evaluate(`[dialog.open, dialog.querySelector("h2").textContent, RepoTown.query("town","state").selected]`), [true, "Base base", "branch"]);
+  await evaluate(`dialog.querySelector(".ccity-details-bar .ccity-relation").focus()`);
+  await enter();
+  assert.ok(await evaluate(`document.activeElement === button(dialog)`));
+  await enter();
+  assert.ok(await evaluate(`dialog.querySelector("h2").textContent.startsWith("Base")`));
+  assert.deepEqual(await evaluate(`(async () => {
+    dialog.close(); await frames2(); v.closeVital(); v.browseActions();
+    const catalog = el.querySelector(".ccity-catalog");
+    const out = [!!catalog.querySelector("[data-action]")];
+    v.select("top");
+    const stale = button(catalog);
+    out.push(stale.disabled, RepoTown.query("town",{what:"ui",match:"team"}).contributions.items[0].enabled);
+    update("merged");
+    out.push(button(catalog).disabled);
+    update("open");
+    ext.dispose();
+    stale.click();
+    out.push(!!button(catalog), dialog.open);
+    return out;
+  })()`), [false, false, true, true, false, false]);
+});
+
 cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, input = v.el.querySelector(".clover-line input");
@@ -446,7 +524,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

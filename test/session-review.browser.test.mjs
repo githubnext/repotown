@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { cityTest } from "./city-browser.mjs";
+
+cityTest("completed labs review their source, not the selection, without changing prompts", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const click = (id, ctrlKey = false) => v.el.querySelector('.ccity-sr [data-id="' + id + '"]')
+      .dispatchEvent(new MouseEvent("click", { ctrlKey }));
+    const review = () => chat.querySelector(".ccity-task-review:not([hidden])")?.textContent || "";
+    const submit = () => chat.querySelector("form").requestSubmit();
+    const finish = async () => { for (let i = 0; i < 150; i++) v.world.step(); await frames2(); };
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Repair <b>clock</b>" }],
+      pulls: [{ id: "p", number: 9, title: "Fix hands", closes: "i", checks: "failure" }] });
+    const manifest = label => ({ version: 1, id: "coach", contributes: [
+      { id: "goal", point: "actions", action: { title: "Check timing", command: "session.create", placements: ["inspector"] } },
+      { id: "verify", point: "session.review", widget: { type: "section", forAction: "goal", label, value: { field: "itemLabel" } } },
+      { id: "related", point: "session.review", widget: { type: "field", forAction: "goal", label: "Related", value: { field: "itemRelatedPRs" } } }
+    ] });
+    const ext = v.ui.install(manifest("Verify"));
+    await v.ui.ready;
+    click("i", true);
+    v.el.querySelector('dialog[open] [data-action="coach:goal"]').click();
+    const out = { draft: prompt.value, goal: chat.querySelector(".ccity-task-goal")?.textContent, before: review() };
+    prompt.value = "Fix the clock";
+    v.select("p");
+    submit();
+    const lab = v.model.entities.find(e => e.sessionPrompt);
+    out.sent = lab.sessionPrompt;
+    click(lab.id);
+    out.running = review();
+    v.select("branch");
+    await finish();
+    out.complete = review();
+    out.plain = !chat.querySelector(".ccity-task-review b, .ccity-task-review button, .ccity-task-review input");
+    prompt.value = "Check again";
+    ext.reload(manifest("Double check"));
+    out.reloaded = review();
+    submit();
+    out.reply = [v.model.byId.get(lab.id).sessionPrompt, review()];
+    chat.close();
+    await finish();
+    click(lab.id);
+    out.reopened = review();
+    ext.dispose();
+    out.removed = review();
+    chat.close();
+    v.createSession("Blank");
+    await finish();
+    click(v.model.entities.find(e => e.sessionPrompt === "Blank").id);
+    out.blank = review();
+    return out;
+  })()`);
+  assert.equal(result.draft, "Work on issue octo/test#4.");
+  assert.match(result.goal, /Check timing.*coach/);
+  assert.deepEqual([result.before, result.running, result.blank], ["", "", ""]);
+  assert.equal(result.sent, "Fix the clock");
+  assert.match(result.complete, /Check timing.*coach/);
+  assert.match(result.complete, /Verify\nRepair <b>clock<\/b>/);
+  assert.match(result.complete, /Related: #9/);
+  assert.equal(result.plain, true);
+  assert.match(result.reloaded, /Double check\nRepair <b>clock<\/b>/);
+  assert.deepEqual(result.reply, ["Check again", ""]);
+  assert.equal(result.reopened, result.reloaded);
+  assert.doesNotMatch(result.removed, /Double check/);
+});
+
+cityTest("cloud review appears only on the ready source task and stays out of follow-ups", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.body.appendChild(document.createElement("div")), sent = [];
+    const data = { name: "octo/live", pulls: [{ id: "p", number: 9, title: "Fix hands", checks: "failure" }] };
+    let refresh;
+    const live = { mode: "read", repo: data.name, data, version: 1, tasks: [], act() {}, start() {}, stop() {},
+      on(fn) { refresh = fn; return () => {}; },
+      async task(action) {
+        if (action.type === "conversation") return { messages: [] };
+        sent.push(action.prompt);
+        live.tasks = [{ id: "lab", label: "Running", ready: false }];
+        live.data = { ...data, agents: [{ id: "lab", name: "R&D", engine: "copilot", lab: true }] };
+        live.version++; refresh();
+        return { id: "lab" };
+      } };
+    const v = RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    try {
+      const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+      const review = () => chat.querySelector(".ccity-task-review:not([hidden])")?.textContent || "";
+      v.ui.install({ version: 1, id: "coach", contributes: [
+        { id: "checks", point: "session.review", widget: { type: "field", label: "Verify", value: { field: "itemChecks" } } }
+      ] });
+      box.querySelector(".ccity-sr [data-id=p]").click();
+      box.querySelector("dialog[open] .ccity-session").click();
+      chat.querySelector("form").requestSubmit();
+      await frames2();
+      box.querySelector(".ccity-sr [data-id=lab]").click();
+      v.select("branch");
+      await frames2();
+      const running = review();
+      live.tasks[0].ready = true;
+      live.data.pulls[0].checks = "success";
+      live.version++; refresh();
+      await frames2();
+      const ready = review();
+      prompt.value = "Follow up";
+      chat.querySelector("form").requestSubmit();
+      await frames2();
+      return { running, ready, sent, after: review() };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.equal(result.running, "");
+  assert.match(result.ready, /Verify: success/);
+  assert.deepEqual(result.sent, ["Work on pull request octo/live#9.", "Follow up"]);
+  assert.equal(result.after, "");
+});
