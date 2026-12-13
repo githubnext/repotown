@@ -1630,6 +1630,11 @@ requests with failing checks. The counter and picker use the same matches.
 
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
 any supplied `state`, `checks` and `review` exactly, on buildings only.
+Use a state valid for that kind (`hall` uses the default branch status).
+Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
+and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
+check or review, or omit the field to match any value. Invalid filters reject
+installation or reload; a valid filter can match no buildings.
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches appear in Clover even without a counter. Open one with
 `viewer.pickVital("failed-prs")`. A HUD counter may reference any built-in

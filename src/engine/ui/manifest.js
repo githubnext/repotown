@@ -1,4 +1,5 @@
 import schema from "./extension.schema.json" with { type: "json" };
+import { BRANCH_STATES, CHECKS, REVIEWS, STATES } from "../catalog.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
 import { dependencies } from "./bindings.js";
@@ -49,6 +50,17 @@ function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
+function checkPickerFilter({ kind, state, review, checks }, path) {
+  const states = kind === "hall" ? BRANCH_STATES : STATES[kind];
+  if (state !== undefined) check(states.includes(state), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+  for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
+    if (value === undefined) continue;
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
+    // Pulls without a review or checks use the empty string in the model.
+    check(value === "" || allowed.includes(value), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+  }
+}
+
 export function validate(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
   function bound(value, depth, svgPath = false) {
@@ -73,11 +85,12 @@ export function validate(input, picks) {
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
   let minimap = false;
-  for (const { id, point, brand, view } of manifest.contributes) {
+  for (const [index, { id, point, brand, view }] of manifest.contributes.entries()) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
+      checkPickerFilter(view.filter, `extension.contributes[${index}].view.filter`);
       views.set(id, view);
       nodes++;
       continue;

@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+`picker.views` now rejects impossible filters instead of silently matching
+nothing. Use a `state` valid for the selected `kind` and specify `review`
+and `checks` only for `pull`. See `viewer.ui.diagnostics` for the offending
+field and allowed values.
+
 `viewer.ui.points` now lists supported contribution points only. Use
 `points.includes("picker.views")` to detect saved searches. Reserved names
 `entity.decorations` and `panels` are no longer listed; neither accepted
