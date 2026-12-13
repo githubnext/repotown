@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -105,6 +105,14 @@
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "notifications.filters" }, "view": { "$ref": "#/definitions/notificationFilter" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "minimap.attention" }, "view": { "$ref": "#/definitions/attention" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.bars" }, "view": { "$ref": "#/definitions/cityBar" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "clover.projections" }, "view": {
+            "type": "object", "additionalProperties": false, "required": ["target"],
+            "properties": {
+              "target": { "const": "contributes" },
+              "audience": { "enum": ["player", "developer"] },
+              "detail": { "enum": ["brief", "detailed"] }
+            }
+          }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "settings.controls" }, "view": {
             "type": "object", "additionalProperties": false, "required": ["control"],
             "anyOf": [{ "required": ["label"] }, { "required": ["hint"] }, { "required": ["order"] }],
@@ -277,7 +285,7 @@
         "row": { "$ref": "#/definitions/caption" }
       }
     },
-    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue"] },
+    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue", "planetarium"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
       "properties": {

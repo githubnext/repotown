@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -7,6 +8,37 @@ import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
+
+test("only the operator can persist a reviewed proposal, once, in the matching checkout", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-operator-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/octo/demo.git"], { cwd });
+  const contributes = [{ id: "sky", point: "picker.views", view: { heading: "Sky", filter: { kind: "issue" } } }];
+  const connect = async repo => {
+    const { server, url, cloverUrl } = await startPreview({ cwd, port: 0, env: { REPO: repo },
+      copilotSdk: async () => ({ async send() { return { contributes, summary: "Adds Sky" }; }, async close() {} }) });
+    t.after(() => server.close());
+    const key = new URLSearchParams(new URL(cloverUrl).hash.slice(1)).get("clover");
+    return (body, operator = true) => fetch(`${url}.repotown/clover`, { method: "POST",
+      headers: { origin: new URL(url).origin, "content-type": "application/json", authorization: operator ? `Bearer ${key}` : "" },
+      body: JSON.stringify(body) });
+  };
+  const post = await connect("octo/demo");
+  const { chat, proposal } = await (await post({ prompt: "Add Sky" })).json();
+  const load = { extensions: "load", scope: "demo" };
+  const tile = { id: "team.sky", name: "Sky", lot: { bx: 1, bz: 1, slot: 2 } };
+  const approval = { ...load, ...tile, extensions: "approve", chat, proposal, contributes: [], summary: "Not reviewed" };
+  assert.equal((await post(approval, false)).status, 401);
+  assert.deepEqual(await (await post(load)).json(), { tiles: [] });
+  assert.equal((await post(approval)).status, 200);
+  assert.equal((await post(approval)).status, 409);
+  const restart = await connect("octo/demo");
+  assert.deepEqual(await (await restart(load)).json(), { tiles: [{ ...tile, contributes, summary: "Adds Sky" }] });
+  const other = await connect("octo/other");
+  assert.equal((await other(approval)).status, 409);
+  assert.deepEqual(await (await other(load)).json(), { tiles: [] });
+});
 
 test("Clover is opt-in, loopback-only and keeps conversations separate", async t => {
   assert.equal(parseCLI(["--copilot-sdk"]).copilotSdk, true);
@@ -21,7 +53,14 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
     copilotSdk: async () => {
       sessions++;
       const history = [];
-      return { async send(prompt) { history.push(prompt); return { answer: history.join(" ") }; }, async close() {} };
+      return {
+        async send(prompt, _town, queryUi) {
+          if (prompt === "Inspect") return { answer: (await queryUi({ limit: 1 })).city };
+          history.push(prompt);
+          return { answer: history.join(" ") };
+        },
+        async close() {},
+      };
     },
   });
   t.after(() => server.close());
@@ -58,7 +97,16 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.ok(chat);
   assert.equal((await post({ prompt: "Denied", chat }, { authorization: `Bearer ${chat}` })).status, 401);
   assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
-  assert.equal((await (await post({ prompt: "Separate" })).json()).answer, "Separate");
+  const separate = await (await post({ prompt: "Separate" })).json();
+  assert.equal(separate.answer, "Separate");
+  const { queryId, ui } = await (await post({ chat, prompt: "Inspect" })).json();
+  assert.deepEqual(ui, { limit: 1 });
+  const continuation = { chat, queryId, result: { city: "fixture" } };
+  assert.equal((await post(continuation, { authorization: "" })).status, 401);
+  assert.equal((await post({ ...continuation, chat: separate.chat })).status, 409);
+  assert.equal((await post({ chat, prompt: "Concurrent" })).status, 409);
+  assert.equal((await (await post(continuation)).json()).answer, "fixture");
+  assert.equal((await post(continuation)).status, 409);
   assert.equal(sessions, 2);
 });
 
@@ -141,6 +189,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   const { CopilotClient } = await import("@github/copilot-sdk");
   const calls = [], workflowCalls = [], prompts = [];
   const plan = "Fix the station clock\n1. Reproduce the time drift.\n2. Fix it and test the clock.";
+  const contributes = [{ id: "clock", point: "picker.views", view: { heading: "Open issues", filter: { kind: "issue" } } }];
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") return res.writeHead(405).end();
     let body = "";
@@ -149,10 +198,18 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
       prompts.push(JSON.parse(body));
       const reply = { id: "sample", object: "chat.completion", model: "fixture",
         choices: [{ index: 0, message: { role: "assistant", content: "Hello from Clover" }, finish_reason: "stop" }] };
-      if (prompts.length === 1) {
+      if (prompts.length === 7) reply.choices[0].message.content = "Replaces the old picker with Open issues.";
+      const call = {
+        1: { name: "repotown-ui", arguments: JSON.stringify({ customOnly: true }) },
+        2: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) },
+        4: { name: "repotown-propose_extension", arguments: JSON.stringify({ contributes: [
+          { id: "clock", point: "hud.widgets", widget: { type: "counter", picker: "unknown", label: "Clock" } },
+        ] }) },
+        5: { name: "repotown-propose_extension", arguments: JSON.stringify({ contributes }) },
+      }[prompts.length];
+      if (call) {
         reply.choices[0].finish_reason = "tool_calls";
-        Object.assign(reply.choices[0].message, { content: null, tool_calls: [{ id: "propose", type: "function",
-          function: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) } }] });
+        Object.assign(reply.choices[0].message, { content: null, tool_calls: [{ id: `call${prompts.length}`, type: "function", function: call }] });
       }
       return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(reply));
     }
@@ -188,7 +245,9 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
   assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "research"]);
-  const turn = { town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined };
+  const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
+    queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
+      approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
   const config = cloverConfig("octo/demo", "fixture", root, skills, turn);
   assert.equal(config.model, "fusion");
   assert.equal(config.mcpServers.clover.type, "http");
@@ -200,8 +259,10 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.equal(aw.env.GH_REPO, "octo/demo");
   config.mcpServers["github-agentic-workflows"] = { type: "http", url: `${baseUrl}/aw`, tools: aw.tools };
   config.managedSettings.permissions.limitTo = ["Domain(127.0.0.1)"];
-  const session = await client.createSession({ ...config, capi: undefined,
-    model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } });
+  const create = client.createSession.bind(client);
+  t.mock.method(client, "createSession", options => create({ ...options, capi: undefined,
+    model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } }));
+  const session = await client.createSession(config);
   const execute = async (name, args) => {
     const result = await session.rpc.tools.execute({ name, arguments: args });
     assert.ok(typeof result === "object");
@@ -213,10 +274,23 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
-  assert.match(JSON.stringify(prompts[1].messages), /No session has started/);
-  assert.equal((await askClover(session, skills, "/dev", turn)).plan, undefined);
-  assert.match(JSON.stringify(prompts.at(-1).messages), /Enter developer mode as Clover/);
-  await askClover(session, skills, "/aw Design a triage workflow", turn);
+  assert.match(JSON.stringify(prompts[1].messages), /fixture.clock/);
+  assert.match(JSON.stringify(prompts[2].messages), /No session has started/);
+  const proposal = await askClover(session, skills, "/dev", turn);
+  assert.match(JSON.stringify(prompts[4].messages.at(-1)), /extension\.contributes\[0\].*unknown picker unknown/);
+  assert.match(JSON.stringify(prompts[5].messages.at(-1)), /Warning: .*also names picker issues/);
+  assert.equal(proposal.plan, undefined);
+  assert.deepEqual(proposal.contributes, contributes);
+  assert.match(JSON.stringify(prompts[5].messages), /Enter developer mode as Clover/);
+  assert.equal(proposal.summary, "Replaces the old picker with Open issues.");
+  const reviewRequest = prompts[6];
+  assert.deepEqual(reviewRequest.tools ?? [], []);
+  const reviewMessages = JSON.stringify(reviewRequest.messages);
+  assert.match(reviewMessages, /IDs and points for a developer.*five short sentences/);
+  assert.match(reviewMessages, /Old picker.*Open issues/);
+  assert.doesNotMatch(reviewMessages, /Enter developer mode|Investigate clock drift|fixture.clock|repotown-ui|Untrusted override/);
+  assert.equal((await askClover(session, skills, "/aw Design a triage workflow", turn)).contributes, undefined);
+  assert.doesNotMatch(JSON.stringify(prompts.at(-1).messages), /Replaces the old picker/);
   assert.match(JSON.stringify(prompts.at(-1).messages), /Enter GitHub Agentic Workflows mode as Clover/);
   assert.match(JSON.stringify(prompts.at(-1).messages), /Design a triage workflow/);
   assert.notEqual((await execute("repotown-create_agent_session", { prompt: " " })).resultType, "success");
@@ -236,7 +310,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.doesNotMatch(planning, /save it to the plan file/);
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
-    "repository_read", "repotown-create_agent_session", "skill", "town_read"].sort());
+    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-propose_extension", "skill", "town_read"].sort());
   const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
   await workflow("health", { workflow_name: "triage" });
   await workflow("checks", { pr_number: "42" });

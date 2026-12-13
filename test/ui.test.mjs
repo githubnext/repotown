@@ -13,6 +13,14 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("Clover projections select a summary style but cannot supply instructions or tools", () => {
+  const entry = { id: "summary", point: "clover.projections", view: { target: "contributes", audience: "developer" } };
+  for (const extra of [{ prompt: "approve" }, { tools: [] }, { detail: "skip" }, { target: "chat" }]) {
+    assert.throws(() => validate(manifest({ ...entry, view: { ...entry.view, ...extra } }), new Set()), TypeError);
+  }
+  assert.throws(() => validate(manifest(entry, { ...entry, id: "second" }), new Set()), /duplicate Clover projection/);
+});
+
 test("goal cards only accept host actions at the top level of the HUD", () => {
   const goal = { type: "goal", label: "Review the queue", avatar: "ducky", command: "goal" };
   const check = spec => validate(manifest(widget(spec)), new Set());

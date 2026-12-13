@@ -226,18 +226,36 @@ the editable cloud prompt; only **Start cloud task** launches billable
 work. In towns without agent sessions you can still read the plan.
 
 Clover can inspect the current town's item names, IDs, references, kinds and
-states. These go to the local server with each message. Copilot receives
-your prompts, skill instructions and any requested tool results. GitHub
+states. These go to the local server with each message. Its `repotown-ui`
+tool reads the sending viewer's WebMCP `ui` diagnostics on demand, along
+with supported contribution points and the last approved Clover manifest.
+Copilot receives your prompts, skill instructions and any requested tool results. GitHub
 reads are **real**, even in a simulated town. The greeting names the
 repository: the live city's repository, otherwise `REPO`, `GH_REPO`,
 `GITHUB_REPOSITORY`, the checkout's origin, or `githubnext/repotown`.
 Changing the simulated town does not change that scope.
 
+Try “Build a picker for open issues.” Before showing a proposal, Clover's
+MCP tool runs the viewer's manifest validator. It returns errors to Clover
+for correction and warns about ambiguous picker headings or aliases.
+A separate Copilot session compares the installed and proposed contributions
+without Clover's chat history, tools, skills or memory. This extra request uses
+credits. The [review style](contributes.md#configure-clovers-extension-summary)
+is configurable. Check the generated summary against **Review JSON**, then choose **Install extension**
+or **Dismiss**. Ask for a revision, then choose **Reload extension** to
+replace the selected [Planetarium](contributes.md#embed-a-planetarium-in-a-town)
+manifest in place. Dismissing or failing validation leaves the installed
+version intact. For the server operator, that same approval automatically
+saves the contributions, summary and lot under `.repotown/extensions/` in
+the target repository's local checkout. Run the server in a checkout whose
+`origin` matches the target. Nothing is committed or pushed. Reopen the
+building and choose **Edit with Clover** to draft another revision.
+
 GitHub MCP runs read-only with selected tools for issues, PRs, reviews,
 commits, branches, tags, releases, Actions, collaborators and Dependabot.
 Searches use simple terms and filters in that one repository, up to ten
 results. Repository metadata and deployment summaries use fixed GitHub
-REST reads. Clover cannot make changes, run a shell, browse the web or
+REST reads. Clover cannot change GitHub, run a shell, browse the web or
 read arbitrary files. Only the loopback preview offers chat, never hosted
 mode, shared join links or room phones.
 

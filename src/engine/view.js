@@ -4,6 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
+import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
@@ -1610,11 +1611,16 @@ function view(container, input, options = {}) {
         } else if (origin.button.isConnected) origin.button.focus();
       });
     }
+    const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
       title.render(item, item.kind === "hall" ? model.name : item.label);
+      if (extension) {
+        extension.summary.textContent = item.summary;
+        extension.json.textContent = JSON.stringify(tileManifest(item), null, 2);
+      }
       if (summary) summary.render(item, model.branch.label);
       else {
         icon?.remove();
@@ -1638,6 +1644,12 @@ function view(container, input, options = {}) {
       detailFields, ...(work ? [related] : []), sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (e.kind === "hall") details.append(starButton);
+    if (extension) {
+      const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
+        onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
+      details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
+        h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
+    }
     if (islands) details.append(...islands.links(e, () => details.close()));
     details.append(inspectorActions, actions);
     refreshDetails();
@@ -2163,7 +2175,7 @@ function view(container, input, options = {}) {
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
-    if (e?.kind === "memory" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -2513,12 +2525,14 @@ function view(container, input, options = {}) {
     world.update(state, live?.lots);
     return sync();
   }
+  const planetariums = createPlanetariums(world, hud.ui, sync, options.savedPlanetariums, options.extensionFiles);
   // Redraws after the world's model changed: on update(), or when a client replica merges server state.
   function sync() {
     if (destroyed || (world.model === model && seenVersion === world.version)) return api;
     seenVersion = world.version;
     const before = model.byId;
     model = world.model; plan = world.plan;
+    planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
     if (addedDock >= 0) { firstDock = addedDock; launchAt = simTime; }
@@ -2571,6 +2585,7 @@ function view(container, input, options = {}) {
     .map(type => world.on(type, () => { if (!destroyed) refreshEconomy(); }));
   const api = {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
+    planetariums,
     get debugId() { return debugId; },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
@@ -2705,7 +2720,7 @@ function view(container, input, options = {}) {
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       notifications?.destroy();
-      hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      planetariums.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -2759,6 +2774,7 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
+    planetariums.sync();
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();

@@ -22,6 +22,26 @@ const state = (extra = {}) => ({
 });
 const run = (world, seconds) => { for (let i = 0; i < Math.round(seconds * 30); i++) world.step(); return world; };
 
+test("Planetariums round-trip as town data and local edits survive repository polls", () => {
+  const tile = { id: "sky", name: "Night sky", summary: "Review issues", contributes: [
+    { id: "review", point: "picker.views", view: { heading: "Review", filter: { kind: "issue" } } },
+  ] };
+  const world = C.createWorld(state({ planetariums: [tile] }));
+  const lot = world.plan.lots.get(tile.id);
+  assert.ok(lot);
+  const saved = C.toState(world.model);
+  assert.deepEqual(saved.planetariums, [tile]);
+  saved.planetariums[0].contributes[0].view.heading = "Triage";
+  assert.equal(world.model.byId.get(tile.id).contributes[0].view.heading, "Review");
+  world.setPlanetarium(saved.planetariums[0]);
+  world.update(state());
+  assert.deepEqual(C.toState(world.model).planetariums, saved.planetariums);
+  assert.deepEqual(world.plan.lots.get(tile.id), lot);
+  assert.throws(() => world.setPlanetarium({ ...tile, id: "i1" }), /occupied/);
+  world.update(state({ name: "other/repo" }));
+  assert.equal(world.model.byId.has(tile.id), false);
+});
+
 // Mirror the diagnostic page's import map for one isolated world, never the production module graph.
 async function loadFixture() {
   const url = new URL("../src/engine/world.js?fixture", import.meta.url).href;

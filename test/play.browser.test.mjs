@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
@@ -482,6 +483,105 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
   });
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
+
+let extensionRoot;
+cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate, navigate }) => {
+  const propose = text => evaluate(`(async () => {
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = ${JSON.stringify(text)};
+    chat.querySelector("form").requestSubmit();
+    for (let i=0; i<60 && card.hidden; i++) await frames2();
+    card.querySelector("summary")?.click();
+    return [card.querySelector("button")?.textContent, card.querySelector("details[open] code")?.textContent,
+      card.querySelector(".clover-summary")?.textContent, !!card.querySelector(".clover-summary b")];
+  })()`);
+  const installed = () => evaluate(`town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading)`);
+  const decide = accept => evaluate(`(async () => {
+    const button = document.querySelector(".clover-actions button:${accept ? "first" : "last"}-child");
+    button.click();
+    for (let i=0; i<60 && button.disabled; i++) await frames2();
+    await frames2();
+  })()`);
+  let visit = 0;
+  const reopen = async () => {
+    await navigate(`?demo&cityTime&visit=${++visit}`);
+    await evaluate(`window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      (async () => {
+        await town.viewer.planetariums.ready;
+        for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+      })()`);
+  };
+  const tiles = () => evaluate(`RepoTown.query("town", { what: "entities", kind: "planetarium" }).items`);
+  const [action, json, summary, markup] = await propose("Triage");
+  assert.equal(action, "Install extension");
+  assert.equal(summary, "Adds a <b>picker</b>.");
+  assert.equal(markup, false);
+  assert.equal(JSON.parse(json).contributes[0].view.heading, "Triage");
+  assert.deepEqual(await installed(), []);
+  await decide(false);
+  assert.deepEqual(await installed(), []);
+  assert.deepEqual(await tiles(), []);
+  assert.equal(existsSync(extensionRoot), false);
+  await propose("Triage");
+  await decide(true);
+  assert.deepEqual(await installed(), ["Triage"]);
+  const [folder] = await readdir(extensionRoot);
+  const file = join(extensionRoot, folder, "clover.planetarium.json");
+  const saved = async () => JSON.parse(await readFile(file, "utf8"));
+  assert.equal((await saved()).contributes[0].view.heading, "Triage");
+  const first = await tiles();
+  assert.equal(first.length, 1);
+  assert.ok(first[0].lot);
+  await reopen();
+  assert.deepEqual(await tiles(), first);
+  assert.deepEqual(await installed(), ["Triage"]);
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, id = "clover.planetarium";
+    v.inspect(id);
+    const dialog = document.querySelector(".ccity-details[open]");
+    const heading = JSON.parse(dialog.querySelector("pre").textContent).contributes[0].view.heading;
+    const edit = dialog.querySelector(".ccity-memory-files button");
+    const icon = edit.querySelector('svg[aria-hidden="true"] path').getAttribute("d");
+    edit.click();
+    return [heading, icon, document.activeElement.value];
+  })()`), ["Triage", OCTICONS.clover[0], "Update the Planetarium extension clover.planetarium: "]);
+  assert.equal((await propose("Issues to fix"))[0], "Reload extension");
+  assert.deepEqual(await installed(), ["Triage"]);
+  await decide(true);
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  assert.equal((await saved()).contributes[0].view.heading, "Issues to fix");
+  await propose("Invalid");
+  await decide(true);
+  assert.ok(await evaluate(`document.querySelector(".clover-plan [role=alert]").textContent`));
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  await reopen();
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  assert.deepEqual(await tiles(), first);
+  await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "other/town" } }))}`);
+  await evaluate("town.viewer.planetariums.ready");
+  assert.deepEqual(await tiles(), []);
+  assert.deepEqual(await installed(), []);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-extensions-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/octo/demo.git"], { cwd });
+  extensionRoot = join(cwd, ".repotown", "extensions");
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send(prompt, _town, queryUi) {
+    const ui = await queryUi({ customOnly: true, match: "clover.planetarium" });
+    const expected = prompt === "Triage" ? undefined : prompt === "Invalid" ? "Issues to fix" : "Triage";
+    if (ui.city !== "town" || ui.approved?.contributes[0].view.heading !== expected ||
+      ui.projection.detail !== (expected === "Triage" ? "detailed" : "brief") ||
+      ui.contributions.total !== (ui.approved?.contributes.length ?? 0)) throw new Error("Unexpected UI snapshot");
+    const picker = { id: "cloverIssues", point: "picker.views",
+      view: { heading: prompt, filter: { kind: prompt === "Invalid" ? "unknown" : "issue" } } };
+    const projection = { id: "review", point: "clover.projections", view: { target: "contributes", detail: "detailed" } };
+    return { summary: "Adds a <b>picker</b>.", contributes: prompt === "Triage" ? [picker, projection] : [picker] };
+  }, async close() {},
+  }) };
+});
 
 const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
 cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
@@ -1010,6 +1110,9 @@ test("two browsers play one shared city without a room", {
   // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
   assert.ok(await b(`!sessionStorage.getItem("repotown-clover")`));
   await a(`(() => {
+    town.viewer.world.setPlanetarium({ id: "local.sky", contributes: [
+      { id: "sky", point: "picker.views", view: { heading: "Local issues", filter: { kind: "issue" } } }
+    ] });
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });
   })()`);
@@ -1022,4 +1125,6 @@ test("two browsers play one shared city without a room", {
       setTimeout(poll, 50);
     })();
   })`), "Filed in browser A");
+  assert.equal(await a(`town.viewer.model.byId.has("local.sky")`), true);
+  assert.equal(await b(`town.viewer.model.byId.has("local.sky")`), false);
 });

@@ -131,7 +131,7 @@ GitHub API without credentials, never the presenter's `gh` account.
 
 | Endpoint | Required launch fragment | Scope |
 | --- | --- | --- |
-| `/.repotown/clover` | `clover` | Catalog and chat, only with `--copilot-sdk` |
+| `/.repotown/clover` | `clover` | Catalog, chat and Planetarium files, only with `--copilot-sdk` |
 | `/.repotown/models` | `models` | Local `gh aw` inventory, not in room or multiplayer mode |
 | `/.repotown/city/api/` | `city` | Live state, issue and workflow reads; actions only in write mode |
 | `/.repotown/city/api/` with `--city-tasks` | `room` | Presenter reads and confirmed cloud tasks, not ordinary writes |
@@ -169,7 +169,24 @@ chat returns 409. Up to four chats are retained; a new chat may evict the
 least recently used idle chat, or fails with 429 if all are busy. Idle
 chats expire after 15 minutes.
 
-An answer or plan MUST NOT mutate the City document or launch an agent
+A turn can return `{chat, queryId, ui}` to request the current viewer's
+read-only WebMCP `ui` query. The client fixes the viewer and query kind,
+and posts `{chat, queryId, result}` with the same local authorization to
+continue the turn. Query IDs are single-use, scoped to that chat and expire
+after ten seconds. A final `contributes` array is a proposal only. Its
+`summary` comes from a fresh, tool-free SDK session comparing the approved
+and proposed arrays. Only the currently installed `clover.projections`
+style can select the reviewer's fixed instructions. The summary is plain
+text for the player, never input to the authoring session.
+
+The operator's client posts `{extensions:"load", scope}` on town load.
+**Install extension** or **Reload extension** posts `{extensions:"approve",
+scope, chat, proposal, id, name, lot}`. This consumes a single-use proposal
+from the chat. Only the server's reviewed contributions and summary are
+written, under `.repotown/extensions/<town-key>/<id>.json` in a matching
+checkout. Neither the model nor shared players can trigger the write.
+
+An answer, extension or plan MUST NOT mutate the City document or launch an agent
 session. Only a separate player action can accept a proposal. Cloud work
 still requires the presenter's explicit confirmation. Clover credentials,
 chat IDs and transcripts MUST NOT be sent over `Watch` or room pipes.

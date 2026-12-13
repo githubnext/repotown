@@ -13,6 +13,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Translate built-in UI text | `ui.locales` | [Language pack](#localize-the-ux) with `view.locale` and `view.messages` |
 | Arrange Settings and explain live values | `settings.controls` | [Control](#customize-settings) with `view.control`, label, hint or order |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
+| Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
@@ -41,6 +42,60 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Embed a Planetarium in a town
+
+Put a `planetariums` array in town data. Each building's ID is also its
+extension ID and must be unique in both the town and the UI registry.
+
+```json
+{
+  "name": "octo/demo",
+  "planetariums": [{
+    "id": "team.triage",
+    "name": "Triage Planetarium",
+    "summary": "Adds a picker for open issues.",
+    "contributes": [{
+      "id": "triage", "point": "picker.views",
+      "view": { "heading": "Triage", "filter": { "kind": "issue", "state": "open" } }
+    }]
+  }]
+}
+```
+
+The viewer validates and installs these version 1 manifests on town load,
+even with Clover disabled. Updating town data reloads changed manifests and
+removes contributions for deleted buildings. `RepoTown.toState` includes the
+tiles. In the local SDK preview, **Edit with Clover** targets that building;
+new chats default to `clover.planetarium`. Only approval saves a local
+revision, which takes precedence over the same ID on repository refresh.
+The operator's approval writes `.repotown/extensions/<town-key>/<id>.json`
+automatically. The town key separates simulations, levels and live towns.
+The server restores these files when the operator reopens the town, even
+in a new browser. Standalone viewers without a server can use browser storage.
+
+## Configure Clover's extension summary
+
+With the Copilot SDK enabled, Clover uses a fresh, tool-free session to
+explain what a proposed extension would add, change or remove. To request
+more detail about the affected contribution points, install:
+
+```json
+{
+  "version": 1, "id": "team.review",
+  "contributes": [{
+    "id": "summary", "point": "clover.projections",
+    "view": { "target": "contributes", "audience": "developer", "detail": "detailed" }
+  }]
+}
+```
+
+`target` must be `contributes`. `audience` is `player` (default) or
+`developer`; `detail` is `brief` (default) or `detailed`. Use at most one
+projection per extension. The last installed projection wins. A proposal
+cannot configure its own review: changes take effect only after approval,
+for subsequent proposals. Extensions cannot provide reviewer prompts,
+tools or an approval decision.
 
 ## Localize the UX
 
