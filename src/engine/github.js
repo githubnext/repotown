@@ -86,6 +86,16 @@ const mascot = (login, association = "") => {
   if (BOT.test(l)) return "";
   return MAINTAINER.has(String(association).toUpperCase()) ? "mona" : "ducky";
 };
+
+// Keep descriptions local to the inspector, outside saved and shared town snapshots.
+export function workDescription(item, author = mascot(item.user?.login, item.author_association)) {
+  const body = String(item.body ?? "").replace(/\r\n?/g, "\n");
+  return {
+    body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}\u2026` : body,
+    author, base: clip(item.base?.ref, 255),
+    created: Number.isFinite(Date.parse(item.created_at)) ? item.created_at : "",
+  };
+}
 const runState = r => {
   const status = String(r?.status || "").toLowerCase(), conclusion = String(r?.conclusion || "").toLowerCase();
   if (status === "in_progress") return "running";
@@ -204,6 +214,7 @@ function publicRepo(name, options = {}) {
   const timer = options.timer ?? root, now = options.now ?? Date.now, store = options.store ?? null;
   const interval = Math.max(60000, Number(options.interval) || 720000);
   const listeners = new Set();
+  const descriptions = new Map();
   let state = { version: -1, updated: "", fetched: 0, error: "", data: null }, attempted = 0, handle = 0, running = false, pending = null, cached = null;
 
   const emit = () => { for (const fn of [...listeners]) { try { fn(client); } catch (e) { root.console?.error?.(e); } } };
@@ -243,7 +254,11 @@ function publicRepo(name, options = {}) {
       readDeployments(path => call(path, true), !!meta.has_pages),
       call(RELEASES_PATH, true),
     ]);
-    return fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [], ...sites, releases }, { host });
+    const data = fromRest({ repo: meta, issues, pulls, workflows: workflows?.workflows || [], runs: runs?.workflow_runs || [], ...sites, releases }, { host });
+    descriptions.clear();
+    for (const item of issues) if (!item.pull_request) descriptions.set(`issue-${item.number}`, workDescription(item));
+    for (const item of pulls) descriptions.set(`pull-${item.number}`, workDescription(item));
+    return data;
   }
   function refresh(force = true) {
     return (pending ||= (async () => {
@@ -293,6 +308,14 @@ function publicRepo(name, options = {}) {
     stop() { running = false; timer.clearTimeout(handle); handle = 0; return client; },
     refresh: () => refresh(true),
     browse: path => browseContents(call, state.data.branch.name, path),
+    async description(id) {
+      if (descriptions.has(id)) return descriptions.get(id);
+      const match = /^(issue|pull)-([1-9]\d*)$/.exec(id);
+      if (!match || !state.data?.[`${match[1]}s`].some(item => item.id === id)) throw new Error("Item not in this town");
+      const result = workDescription(await call(`/${match[1]}s/${match[2]}`));
+      descriptions.set(id, result);
+      return result;
+    },
     confirmed: false,
     confirm() { return client; },
     async act() { throw new Error(`${repo} is read only: the city opened it anonymously.`); },

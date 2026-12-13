@@ -6,6 +6,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
 import { evaluate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { workDetails } from "./ui/dialog.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
@@ -1448,7 +1449,12 @@ function view(container, input, options = {}) {
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
-    const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const work = e.kind === "pull" || e.kind === "issue";
+    details.classList.toggle("ccity-work", work);
+    const summary = work && workDetails(h, octicon, author => [
+      AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
+    ], live?.description && e.number ? () => live.description(e.id) : null);
+    const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
     const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
@@ -1471,9 +1477,12 @@ function view(container, input, options = {}) {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
       title.render(item, item.kind === "hall" ? model.name : item.label);
-      icon?.remove();
-      icon = pickIcon(item);
-      bar.prepend(icon);
+      if (summary) summary.render(item, model.branch.label);
+      else {
+        icon?.remove();
+        icon = pickIcon(item);
+        bar.prepend(icon);
+      }
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       hud.inspect(itemFacts(item));
@@ -1485,7 +1494,8 @@ function view(container, input, options = {}) {
       if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
-      bar, title.heading, detailFields, sections,
+      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, summary.card] : [bar, title.heading]),
+      detailFields, sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (e.kind === "hall") details.append(starButton);
     if (islands) details.append(...islands.links(e, () => details.close()));

@@ -304,7 +304,7 @@ cityTest("new issue descriptions reach GitHub links, the saved plot and the insp
     form.querySelector(".ccity-is-file").click();
     const issue = v.model.entities.find(e => e.kind === "issue" && e.id !== "i");
     v.el.querySelector('.ccity-sr [data-id="' + issue.id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
-    const section = v.el.querySelector(".ccity-details[open] section");
+    const section = v.el.querySelector(".ccity-details[open] article");
     return { link, saved: issue.body, description: section.querySelector("p").textContent, safe: !section.querySelector("b") };
   })()`);
   const body = "**Steps**\n<b>Check & repair</b>";
@@ -570,7 +570,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), scale = r.width / canvas.clientWidth;
     for (const e of town.viewer.model.entities.filter(e => e.kind === "issue" && e.state === "open")) {
       const p = town.viewer.locate(e.id), at = { x: r.x + p.x * scale, y: r.y + p.y * scale };
-      if (town.viewer.pick(p.x, p.y) === e.id && document.elementFromPoint(at.x, at.y) === canvas) return { at, id: e.id, ref: e.ref || e.id };
+      if (town.viewer.pick(p.x, p.y) === e.id && document.elementFromPoint(at.x, at.y) === canvas) return { at, id: e.id, label: e.label, ref: e.ref || e.id };
     }
     return null;
   })()`);
@@ -607,7 +607,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     out.notRun = town.viewer.editIssue(town.viewer.model.entities.find(e => e.kind === "run").id);
     return out;
   })()`);
-  assert.deepEqual(edited, { editing: true, heading: `Edit issue ${plot.ref}`, prefilled: true, open: "Close issue", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
+  assert.deepEqual(edited, { editing: true, heading: `${plot.label} ${plot.ref}`, prefilled: true, open: "Close issue", save: "Save issue", closed: true, label: "Renamed plot", state: "closed", api: true, notRun: false });
   // A host that touches body classes on every focus change, even for absent classes, must not
   // retrigger the theme refresh, which re-renders the open picker and refocuses it: that loop froze the page.
   const churn = await evaluate(`new Promise(done => {

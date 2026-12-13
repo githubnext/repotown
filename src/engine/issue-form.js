@@ -4,7 +4,7 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { dialogFields, dialogLayout } from "./ui/dialog.js";
+import { dialogFields, dialogLayout, workState } from "./ui/dialog.js";
 import { createLabels } from "./ui/labels.js";
 import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
@@ -129,10 +129,11 @@ function createIssueForm(env) {
     const model = world.model, target = draft.about ? model.byId.get(draft.about) : null, issue = editing && model.byId.get(editing);
     const where = lot ? "on the lot you picked" : "in the issues district";
     const named = e => `${e.label}${e.ref ? ` (${e.ref})` : ""}`;
-    header.render(issue, issue ? "Edit issue" : "File an issue");
+    header.render(issue, issue ? issue.label : "File an issue");
+    el.classList.toggle("ccity-work", !!issue);
     close.setAttribute("aria-label", issue ? "Cancel the edit (Escape)" : "Cancel the issue (Escape)");
-    about.textContent = issue ? (target ? `About: ${named(target)}` : "Zoned plot")
-      : target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
+    if (issue) about.replaceChildren(workState(h, octicon, issue), target ? `About: ${named(target)}` : "");
+    else about.textContent = target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     renderState(issue);
     labels.render(offered(), draft.labels);

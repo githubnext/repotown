@@ -303,8 +303,7 @@
     { "id": "issue", "point": "dialog.views", "view": { "target": "issue", "rows": [
       { "type": "field", "label": "Labels", "value": { "field": "itemLabels" } },
       { "type": "field", "label": "Assignee", "value": { "field": "itemAssignee" } },
-      { "type": "field", "label": "Agent", "value": { "field": "itemAgent" } },
-      { "type": "section", "label": "Description", "value": { "field": "itemBody" } }
+      { "type": "field", "label": "Agent", "value": { "field": "itemAgent" } }
     ] }},
     { "id": "pull", "point": "dialog.views", "view": { "target": "pull", "rows": [
       { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } },

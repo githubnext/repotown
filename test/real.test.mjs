@@ -396,6 +396,24 @@ async function serve(city) {
   return { base, close: () => new Promise(r => server.close(r)) };
 }
 
+test("read-only inspectors fetch descriptions just for the requested town item", async t => {
+  const gh = fakeGh(fixture()), token = "s".repeat(32);
+  const city = createRealCity({ mode: "read", repo: REPO, token, run: args => {
+    if (args[0] === "api" && args[1] === `repos/${REPO}/pulls/4`) {
+      return Promise.resolve(JSON.stringify({ base: { ref: "release" }, body: "Fixes #1", user: { login: "someone" } }));
+    }
+    return gh.run(args);
+  } });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const client = live({ token, base: new URL(base).origin });
+  await client.refresh();
+  assert.equal((await fetch(`${base}description?id=pull-4`)).status, 401);
+  assert.deepEqual(await client.description("pull-4"), { base: "release", body: "Fixes #1", author: "ducky", created: "" });
+  await assert.rejects(client.description("issue-4"), /not in the city/);
+  assert.equal(client.data.pulls[0].body, undefined);
+});
+
 test("the live issue editor reads details on demand, comments and edits the description separately", async t => {
   const raw = fixture(), gh = fakeGh(raw), token = "s".repeat(32);
   const original = "## Steps\n\n    check the gears\n";
