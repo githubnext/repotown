@@ -1201,7 +1201,12 @@ Players build the way a city builder places a zone:
 
 1. Hover an empty lot: it lights up and the cursor becomes a pointer. Empty
    lots show a lawn, trees, a wildflower meadow, a garden or a small parking lot, picked
-   per lot so the open city does not repeat; park terrain is always wooded. Any
+   per lot so the open city does not repeat; park terrain is always wooded.
+   Each district has a ground tint shared with the minimap and a paving pattern
+   that stays when you build. Look for garden corners in Issues, blueprint grids
+   in Pull requests, factory stripes in Actions, circuit traces in Agents,
+   loading rails in Work queues, checkerboards in Deployments and boardwalks
+   on land zoned for Dependencies. Any
    free lot takes an issue, agent factory or simulated agent session, whatever its district: issues,
    pull requests, Actions, agents or open ground. The build menu names the
    lot's district, which keeps its name. Streets, the town hall, terrain and
