@@ -155,6 +155,8 @@ the generated output.
 The build, `--check` and runtime packager validate each engine JSON module
 against both the server source and the browser copy in the release file list.
 Keep new HUD manifests under `src/engine/` and rebuild after editing them.
+When changing the public `contributes` contract, update the
+[authoring guide](contributes.md) and verify its examples against the same revision.
 
 - Keep zero runtime dependencies: use browser APIs and Node built-ins.
   Use native ES modules with relative `.js` imports. Keep game logic
