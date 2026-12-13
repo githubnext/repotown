@@ -190,9 +190,11 @@ control. For example, move Music to the top and explain why it is silent:
 }
 ```
 
-Preferences contains `language`, `sound`, `music` and `effects`. Creative
-contains `townHall` and `features` (the whole switch list). Within each
-section, lower `order` comes first; defaults start at 10 in steps of 10.
+Preferences contains `language`. Audio contains `sound`, `music` and
+`effects`. In Creative, `townHall` appears in Town and `features` controls
+the shared label, hint and order of the switches across Town, Work, Delivery
+and Agents. Search matches tab names, labels and hints
+across categories. Lower `order` comes first within tabs and in search results.
 Use each control once per manifest. Later manifests override only supplied
 fields. Removing a contribution restores the previous presentation, not
 the player's previous values.
