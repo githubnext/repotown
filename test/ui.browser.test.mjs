@@ -173,6 +173,45 @@ cityTest("picker bindings follow count and membership changes independently", as
   ]);
 });
 
+cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
+  const enter = async () => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  };
+  await evaluate(`
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    const update = closes => v.update({ name: "sample/test", issues: [
+      { id: "first", title: "Same title", number: 7 }, { id: "second", title: "Same title", number: 9 }
+    ], pulls: [{ id: "patch", title: "Fix", number: 8, closes }] });
+    update("first");
+    v.select("branch");
+    const field = { type: "field", label: "Issue", value: { field: "itemCloses" } };
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "plain", point: "inspector.sections", widget: field },
+      { id: "link", point: "inspector.sections", widget: { ...field, relation: "closes" } }
+    ] });
+    v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const links = () => [...dialog.querySelectorAll("dd button")];
+    const builtIn = links()[0];
+    builtIn.focus();
+    update("second");
+  `);
+  assert.deepEqual(await evaluate(`[links().length, document.activeElement === builtIn,
+    [...dialog.querySelectorAll("dd")].filter(d => d.textContent === "Same title" && !d.children.length).length]`), [2, true, 1]);
+  await enter();
+  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement.textContent,
+    v.el.querySelector(".ccity-sr [aria-pressed=true]").dataset.id]`),
+    ["Same title #9", "Back to PR", "branch"]);
+  await enter();
+  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement === builtIn]`), ["Fix #8", true]);
+  assert.deepEqual(await evaluate(`links()[1].click(); update(null);
+    [dialog.open, !!dialog.querySelector(".ccity-details-bar .ccity-relation:not([hidden])"), document.activeElement.title]`),
+    [true, false, "Close"]);
+  assert.deepEqual(await evaluate(`dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    [links().length, dialog.innerText.includes("Closes")]`), [0, false]);
+  assert.equal(await evaluate(`update("first"); links()[0].click();
+    v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); dialog.open`), false);
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
