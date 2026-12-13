@@ -2,6 +2,48 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("GitHub notifications quietly seed, alert on new revisions and clear only locally", async ({ evaluate }) => {
+  assert.equal(await evaluate(`!!document.querySelector(".ccity-bell")`), false);
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const issue = { id: "issue-1", number: 1, title: "Fix the parser" };
+    const item = { id: "7", target: issue.id, title: "<img> Parser", updated: "2026-01-01T00:00:00Z", reason: "mention" };
+    const feed = { items: [item], unavailable: false }, requests = [];
+    const client = RepoTown.live({ token: "t".repeat(32), fetch: async (url, init) => {
+      requests.push(init.method || "GET");
+      return Response.json({ mode: "read", repo: "octo/repo", version: 1, notifications: feed,
+        data: { name: "octo/repo", issues: [issue] } });
+    } });
+    await client.refresh();
+    const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    await v.ui.ready;
+    const find = s => box.querySelector(s), bell = find(".ccity-bell"), panel = find(".ccity-notifications");
+    const out = [bell.textContent, panel.hidden];
+    bell.click();
+    out.push(find(".ccity-notice strong").textContent, !panel.querySelector("img"));
+    find(".ccity-notice > button:last-child").click();
+    await client.refresh();
+    out.push(panel.innerText.includes("No new notifications"), bell.textContent);
+    panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    out.push(panel.hidden, document.activeElement === bell);
+    item.updated = "2026-01-02T00:00:00Z";
+    await client.refresh();
+    out.push(!panel.hidden, !panel.querySelector("header"), bell.textContent);
+    find(".ccity-notice-open").click();
+    out.push(find(".ccity-details").open, panel.hidden);
+    find(".ccity-details").close();
+    feed.items.push({ ...item, id: "8", target: null });
+    await client.refresh();
+    bell.click();
+    out.push(panel.querySelectorAll("article").length);
+    panel.querySelector("header button").click();
+    out.push(bell.textContent, requests.every(method => method === "GET"));
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  assert.deepEqual(result, ["1", true, "<img> Parser", true, true, "", true, true, true, true, "1", true, true, 2, "", true]);
+});
+
 cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;

@@ -6,6 +6,7 @@ import { shortcutHint, shortcuts } from "./shortcuts.js";
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
 const paths = { "rotate-left": rotate, "rotate-right": rotate, "zoom-out": "M3 12h18", "zoom-in": "M3 12h18M12 3v18" };
 const classes = {
+  "github.notifications": "ccity-bell",
   fullscreen: "ccity-full", "github.merge": "ccity-act", "github.run": "ccity-act",
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
@@ -134,6 +135,10 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         const text = action.label ?? label;
         el.classList.toggle("ccity-bar-icon", !!name && !text && command !== "settings");
         el.replaceChildren(...(name ? [icon(name, ink)] : []), String(text));
+        if (command === "github.notifications") {
+          el.setAttribute("aria-expanded", String(action.expanded));
+          if (action.count) el.append(h("span", { "aria-hidden": "true" }, action.count));
+        }
         el.title = action.title || title || (shortcuts[command] ? shortcutHint(command) : text || (link ? "" : command));
         el.setAttribute("aria-label", el.title);
       } else if (type === "counter") {

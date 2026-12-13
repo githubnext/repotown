@@ -2679,6 +2679,15 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   `https://git.example.org` in Actions), for both `gh` and the City
   picker. Restart the server to change hosts. History's `--host URL` overrides
   links only.
+- **GitHub notifications**: the HUD bell shows up to 50 unread threads for
+  this repository from the signed-in account. The server checks on repository
+  polls at most once a minute. The initial inbox is quiet; new activity shows
+  a six-second banner. Open the bell for the full list, or press Escape to
+  close it. Choose a card to inspect its issue or pull request in town;
+  other cards link to GitHub when links are enabled. Dismiss and **Clear all**
+  hide the current updates only in this viewer, not on GitHub. New activity
+  brings a dismissed thread back. The inbox is not part of town data and is
+  unavailable in anonymous, simulated and room games.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
   polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's

@@ -519,6 +519,7 @@
     { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center" }},
     { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶" }},
     { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound" }},
+    { "id": "notifications", "point": "hud.widgets", "widget": { "type": "button", "command": "github.notifications" }},
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},

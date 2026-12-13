@@ -306,7 +306,7 @@
     "command": {
       "enum": [
         "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound", "minimap.toggle",
-        "github.merge", "github.run", "selection.open", "repository.switch", "islands.toggle", "settings",
+        "github.merge", "github.run", "github.notifications", "selection.open", "repository.switch", "islands.toggle", "settings",
         "level", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
         "pick.blocked", "pick.running", "pick.failing", "pick.deployments", "pick.releases", "pick.agents",
         "pick.queues", "pick.dependencies", "pick.memories", "pick.alerts", "pick.people"

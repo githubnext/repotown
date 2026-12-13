@@ -104,11 +104,12 @@ function live(options = {}) {
     if (!next || typeof next !== "object") return;
     if (next.tasks && next.version < state.version) return;
     const changed = next.version !== state.version || next.error !== state.error || next.updated !== state.updated ||
-      JSON.stringify(next.rateLimits) !== JSON.stringify(state.rateLimits);
+      JSON.stringify(next.rateLimits) !== JSON.stringify(state.rateLimits) ||
+      JSON.stringify(next.notifications) !== JSON.stringify(state.notifications);
     if (next.mode !== state.mode) log("server mode %s for %s", next.mode, next.repo);
     if (next.version !== state.version) log("version %d -> %d (updated %s)", state.version, next.version, next.updated);
     if (next.error && next.error !== state.error) log("GitHub error: %s", next.error);
-    state = { ...state, ...next, data: next.data ?? state.data };
+    state = { ...state, ...next, notifications: next.notifications, data: next.data ?? state.data };
     if (changed) emit();
   };
   function refresh() {
@@ -128,6 +129,7 @@ function live(options = {}) {
     get repo() { return state.repo; },
     get url() { return state.url; },
     get data() { return state.data; },
+    get notifications() { return inRoom() ? undefined : state.notifications; },
     get starred() { return state.starred; },
     get rateLimits() { return state.rateLimits ?? null; },
     get tasks() { return state.tasks; },
