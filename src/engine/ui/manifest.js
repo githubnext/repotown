@@ -7,6 +7,7 @@ import { compile } from "../query.js";
 import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
+import { canonicalLocale, messages } from "./locales.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -29,6 +30,7 @@ function error(rule, value, path) {
   if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
   if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
+  if (rule.minProperties && Object.keys(value).length < rule.minProperties) return `${path}: expected at least ${rule.minProperties} properties`;
   if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid string`;
   if (rule.items) {
     if (rule.uniqueItems && new Set(value).size !== value.length) return `${path}: duplicate items`;
@@ -169,7 +171,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
-  const bars = [];
+  const bars = [], locales = new Map();
   let attention, queueCards;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -340,6 +342,21 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "ui.locales") {
+      let tag;
+      try { tag = canonicalLocale(view.locale); }
+      catch { throw new TypeError(`${path}.view.locale: invalid locale`); }
+      check(!locales.has(tag), `${path}.view.locale: duplicate locale ${tag}`);
+      const tokens = text => (text.match(/\{[a-zA-Z]+\}/g) ?? []).sort().join("");
+      for (const [key, text] of Object.entries(view.messages)) {
+        const at = `${path}.view.messages.${key}`;
+        check(Object.hasOwn(messages, key), `${at}: unknown message`);
+        check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")) && tokens(text) === tokens(messages[key]), `${at}: preserve message placeholders`);
+        nodes++;
+      }
+      locales.set(tag, view.messages);
+      continue;
+    }
     if (point === "notifications.filters") {
       nodes++;
       continue;
@@ -419,5 +436,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards, locales };
 }

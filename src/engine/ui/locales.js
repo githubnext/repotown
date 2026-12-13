@@ -1,0 +1,76 @@
+import hud from "./hud.json" with { type: "json" };
+import { shortcuts } from "./shortcuts.js";
+
+const controls = {
+  "picker.filter": "Filter",
+  "picker.filterLabel": "Filter the list",
+  "picker.empty": "No matches",
+  "picker.hint": "Choose one to centre the view on it",
+  "picker.view": "View",
+  "picker.viewLabel": "View {value}",
+  "map.list": "View list",
+  "map.listLabel": "View list: {heading}",
+  "map.emptyIds": "No matching IDs",
+  "map.shown": "Minimap shown.",
+  "map.hidden": "Minimap hidden.",
+  "navigation.buildings": "Buildings",
+  "navigation.details": "Alt+Enter for details",
+  "navigation.camera": "City camera",
+  "navigation.stats": "Repository vital signs",
+};
+for (const [command, { description }] of Object.entries(shortcuts)) {
+  if (command.startsWith("camera.") || command === "fullscreen") {
+    controls[command] = description[0].toUpperCase() + description.slice(1);
+  }
+}
+
+// Only enumerate presentation strings, never commands, prompts, predicates or data fields.
+const fields = new Map([
+  ["hud.widgets", ["label", "title", "value"]],
+  ["legend.items", ["value"]],
+  ["inspector.sections", ["label"]],
+  ["picker.views", ["heading", "headingWithLab"]],
+  ["navigation.groups", ["heading"]],
+  ["crafting.tabs", ["title", "tab", "hint", "empty"]],
+]);
+
+function visit(manifest, apply) {
+  for (const { id, point, widget, item, view } of manifest.contributes) {
+    const target = widget ?? item ?? view;
+    for (const field of fields.get(point) ?? []) {
+      const value = target[field];
+      if (typeof value === "string") apply(`${id}.${field}`, target, field);
+      else for (const part of ["template", "then", "else"]) {
+        if (value?.[part]) apply(`${id}.${field}.${part}`, value, part);
+      }
+    }
+  }
+}
+
+visit(hud, (key, target, field) => { controls[key] = target[field]; });
+export const messages = Object.freeze(controls);
+
+export function canonicalLocale(tag) {
+  if (typeof tag !== "string" || tag.length > 64) throw new TypeError("Expected a locale tag of at most 64 characters");
+  return new Intl.Locale(tag).baseName;
+}
+
+export function translate(manifest, extensions, locale) {
+  const translated = new Map();
+  let language = "en";
+  const parts = locale.split("-");
+  for (let i = 1; i <= parts.length; i++) {
+    const tag = parts.slice(0, i).join("-");
+    for (const ext of extensions) {
+      const pack = ext.locales.get(tag);
+      if (!pack) continue;
+      language = tag;
+      for (const [key, value] of Object.entries(pack)) translated.set(key, value);
+    }
+  }
+  const message = key => translated.get(key) ?? messages[key];
+  // Validation cloned the built-in manifest for this viewer. Keep its mounted controls
+  // and binding references intact when switching languages or removing a pack.
+  visit(manifest, (key, target, field) => { target[field] = message(key); });
+  return { message, language };
+}

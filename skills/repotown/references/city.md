@@ -54,7 +54,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 }
 ```
 
-`data` replaces the sample [repository data](#data). `extensions` adds
+`data` replaces the sample [repository data](#data). `locale` selects a
+[language pack](contributes.md#localize-the-ux) instead of using the browser language. `extensions` adds
 [declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
@@ -1657,6 +1658,7 @@ buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alert
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
+[`ui.locales`](contributes.md#localize-the-ux) (viewer language packs),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
@@ -2011,7 +2013,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 44 picker views, 32 minimap layers
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates

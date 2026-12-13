@@ -10,6 +10,7 @@ payload. Combine entries only when the player needs both behaviors.
 
 | Player goal | `point` | Payload |
 | --- | --- | --- |
+| Translate built-in UI text | `ui.locales` | [Language pack](#localize-the-ux) with `view.locale` and `view.messages` |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
@@ -36,6 +37,51 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Localize the UX
+
+Read `viewer.ui.messages` for the frozen English catalog of supported keys
+and their default strings. Translate only the keys you need. For example:
+
+```json
+{
+  "version": 1, "id": "team.french",
+  "contributes": [{
+    "id": "french", "point": "ui.locales",
+    "view": {
+      "locale": "fr",
+      "messages": {
+        "counter.issues.label": "tickets ouverts",
+        "counter.pulls.label.then": "PR (dont {drafts} en brouillon)",
+        "issues.heading": "Tickets ouverts",
+        "picker.filter": "Filtrer",
+        "picker.filterLabel": "Filtrer la liste",
+        "picker.empty": "Aucun résultat",
+        "map.listLabel": "Voir la liste : {heading}",
+        "legend.label": "Légende",
+        "minimap.label": "Carte",
+        "camera.fit": "Cadrer la ville"
+      }
+    }
+  }]
+}
+```
+
+Set `"locale": "fr-CA"` beside `extensions` in a scenario or embed, or
+call `viewer.ui.setLocale("fr-CA")` and await `viewer.ui.ready`. Open the
+issues counter to see **Tickets ouverts**. `viewer.ui.locale` reports the
+requested language, which defaults to the browser language. More specific
+packs override general ones per key (`fr-CA` before `fr`, then English).
+For the same locale, the last installed pack wins per key. Reloading or
+removing a pack updates that viewer without restarting the town.
+
+Use one contribution per language tag per manifest. Values are nonblank
+plain text up to 512 characters. Keep every `{placeholder}` exactly as
+often as in the original, in any order. Unknown keys or changed placeholders
+reject the manifest. The catalog covers HUD and legend text, search and
+Buildings headings, navigation controls, inspector labels and crafting tabs.
+It does not translate repository data, agent prompts, write confirmations,
+other extensions or every string in the app.
 
 ## Show a goal card
 

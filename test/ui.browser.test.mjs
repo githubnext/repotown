@@ -888,6 +888,75 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
   assert.equal(result.open, true);
 });
 
+cityTest("startup locale packs are viewer-local and preserve camera shortcuts", async ({ evaluate, navigate }) => {
+  const config = { locale: "fr-CA", extensions: [{ version: 1, id: "french", contributes: [
+    { id: "fr", point: "ui.locales", view: { locale: "fr", messages: { "legend.label": "Légende" } } },
+  ] }] };
+  await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const v = RepoTown.view(box, {}, { locale: "es-MX", extensions: [{version: 1, id: "spanish", contributes: [
+      { id: "es", point: "ui.locales", view: {locale: "es", messages: {
+        "legend.label": "Leyenda", "camera.fit": "Ajustar", "minimap.label": "Mapa"
+      }} }
+    ]}] });
+    try {
+      await v.ui.ready;
+      const legend = viewer => viewer.el.querySelector(".ccity-legend summary").textContent;
+      const fit = v.el.querySelector('[aria-keyshortcuts="0"]');
+      return [v.ui.locale, v.el.lang, legend(v), legend(town.viewer), fit.title, fit.getAttribute("aria-label"),
+        v.el.querySelector('[data-control="minimap.toggle"]').textContent, v.ui.messages["legend.label"]];
+    } finally { v.destroy(); box.remove(); }
+  })()`), ["es-MX", "es", "Leyenda", "Légende", "Ajustar (0)", "Ajustar (0)", "Mapa", "Legend"]);
+});
+
+cityTest("locale packs layer by language and region without losing the active search or changing repository text", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    v.update({ name: "sample/test", issues: Array.from({length: 10}, (_, i) => ({id: "i"+i, title: "Filter " + i})),
+      pulls: [{ id: "p", state: "draft", title: "Patch" }] });
+    const pack = (locale, messages) => ({version: 1, id: locale.toLowerCase(), contributes: [
+      {id: "pack", point: "ui.locales", view: {locale, messages}}
+    ]});
+    ui.setLocale("fr-ca");
+    const region = ui.install(pack("fr-CA", {"issues.heading": "Billets"}));
+    const base = ui.install(pack("fr", {
+      "issues.heading": "Tickets", "picker.filter": "Filtrer", "picker.empty": "Aucun résultat",
+      "counter.issues.label": "<b>tickets</b>", "counter.pulls.label.then": "{drafts} brouillon",
+      "navigation.buildings": "Bâtiments", "legend.label": "Légende"
+    }));
+    await ui.ready;
+    v.pickVital("issues");
+    const get = s => v.el.querySelector(s);
+    const filter = get(".ccity-pick-filter");
+    const read = () => [v.el.lang, get(".ccity-pick .ccity-build-head").textContent, filter.placeholder,
+      get(".ccity-legend summary").textContent, get(".ccity-sr[role=group]").getAttribute("aria-label")];
+    const initial = [ui.locale, ...read(), get('[data-pick="issues"] .ccity-chip-label').textContent,
+      get('[data-pick="pulls"] .ccity-chip-label').textContent, get(".ccity-pick-label").textContent.includes("Filter")];
+    filter.focus(); filter.value = "absent"; filter.dispatchEvent(new Event("input"));
+    region.reload(pack("fr-CA", {"issues.heading": "Demandes"}));
+    try { region.reload(pack("fr-CA", {"issues.heading": "{itemLabel}"})); }
+    catch (err) { if (!(err instanceof TypeError)) throw err; }
+    const changed = [get(".ccity-pick .ccity-build-head").textContent, filter.value, document.activeElement === filter,
+      get(".ccity-pick-empty").textContent, ui.diagnostics.at(-1).id];
+    region.dispose();
+    const fallback = read();
+    ui.setLocale("de");
+    await ui.ready;
+    const english = read();
+    ui.setLocale("fr");
+    base.dispose();
+    await ui.ready;
+    return { initial, changed, fallback, english, restored: read() };
+  })()`);
+  const english = ["en", "Open issues", "Filter", "Legend", "Buildings"];
+  assert.deepEqual(result, {
+    initial: ["fr-CA", "fr-CA", "Billets", "Filtrer", "Légende", "Bâtiments", "<b>tickets</b>", "1 brouillon", true],
+    changed: ["Demandes", "absent", true, "Aucun résultat", "fr-ca"],
+    fallback: ["fr", "Tickets", "Filtrer", "Légende", "Bâtiments"], english, restored: english,
+  });
+});
+
 cityTest("Buildings row templates preserve item identity and keyboard focus", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
@@ -986,7 +1055,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

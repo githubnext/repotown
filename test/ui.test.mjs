@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
+import { messages } from "../src/engine/ui/locales.js";
 import { economy, entities, eventState, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
@@ -350,6 +351,19 @@ test("city bars require read-only queries, positive scales and ordered theme ban
   for (const view of [{ query: "DELETE FROM pulls" }, { query: "SELECT id FROM issues UNION SELECT size FROM pulls" },
     { query: "SELECT id FROM unknown" }, { max: 0 }, { bands: [{ min: 0, tone: "#fff" }] }]) {
     assert.throws(() => check(view), TypeError);
+  }
+});
+
+test("locale packs allow catalog text and preserve each binding's placeholders", () => {
+  const pack = (locale, messages, id = "language") => ({ id, point: "ui.locales", view: { locale, messages } });
+  const check = (...packs) => validate(manifest(...packs), new Set());
+  check(pack("en", messages));
+  const french = pack("fr-ca", { "counter.pulls.label.then": "Dont {drafts} brouillons" });
+  assert.throws(() => check(french, { ...french, id: "other", view: { ...french.view, locale: "fr-CA" } }), /duplicate locale/);
+  assert.throws(() => check(pack("invalid-tag-0", messages)), /invalid locale/);
+  for (const invalid of [{}, { "legend.label": " " }, { "issues.filter": "people" }, { "picker.filter": "{itemPrompt}" },
+    { "picker.viewLabel": "Voir" }, { "picker.viewLabel": "{value} {value}" }, { "map.listLabel": "{heading} {" }]) {
+    assert.throws(() => check(pack("fr", invalid)), TypeError);
   }
 });
 

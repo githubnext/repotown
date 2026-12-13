@@ -165,7 +165,7 @@ window.citySim = citySim;
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
-      if (key !== "data" && key !== "game" && key !== "extensions") throw new Error(`Unknown option: ${key}`);
+      if (key !== "data" && key !== "game" && key !== "extensions" && key !== "locale") throw new Error(`Unknown option: ${key}`);
     }
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
@@ -184,7 +184,7 @@ window.citySim = citySim;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands, extensions: config.extensions };
+        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale };
       }
       if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };

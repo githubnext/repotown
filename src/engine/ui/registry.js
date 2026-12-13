@@ -1,6 +1,7 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
@@ -69,7 +70,10 @@ export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
-  const mount = renderer({ ...host, legendItems });
+  let locale = host.locale;
+  let message = key => messages[key];
+  host.localeChanged(message, "en");
+  const mount = renderer({ ...host, legendItems, message: key => message(key) });
   const extensions = new Map(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
@@ -212,7 +216,12 @@ export function createUI(host) {
     barCache = { model, at: now, items };
     return items;
   }
-  function rebuild(lotsChanged, previous, next) {
+  function rebuild(lotsChanged, previous, next, changeLocale = previous?.locales.size || next?.locales.size) {
+    if (changeLocale) {
+      const localized = translate(extensions.get(hud.id).manifest, [...extensions.values()], locale);
+      message = localized.message;
+      host.localeChanged(message, localized.language);
+    }
     const context = [], review = [], crates = [], filters = [];
     const tabs = new Map();
     barViews = [];
@@ -249,7 +258,7 @@ export function createUI(host) {
       host.barsChanged();
     }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
-    if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
+    if (changeLocale || previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
     if (attention) minimap?.setAttention(attention);
@@ -296,6 +305,8 @@ export function createUI(host) {
     schedule();
   }
   function attach(ext, id, w, parent, alert = false, nested = false) {
+    const source = w;
+    if (parent === legendItems) w = { type: "legend-item", ...w };
     if (w.command === "session.create") w = { ...sessionButton, ...w };
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
@@ -308,10 +319,11 @@ export function createUI(host) {
     };
     const numeric = spec => read(spec?.format ? { ...spec, format: undefined } : spec);
     const optional = w.type === "field" || w.type === "section" || w.type === "sourceBrowser";
+    const caption = (key, missing = "\u2014") => typeof source[key] === "string" ? () => source[key] : read(w[key], missing);
     const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
       w.picker && w.type === "counter" ? () => commands.get(w.command).count :
-      w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
-    const title = read(w.title), label = read(w.label), max = numeric(w.max);
+      w.type === "progress" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
+    const title = caption("title"), label = caption("label"), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     // The work header supplies these built-in rows, but tooltips still need them.
     const inHeader = ext.manifest.id === hud.id && ["itemCondition", "itemAuthor"].includes(w.value?.field);
@@ -415,7 +427,7 @@ export function createUI(host) {
         }
         if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
-          attach(current, id, { type: "legend-item", ...item }, legendItems);
+          attach(current, id, item, legendItems);
           continue;
         }
         if (widget.type === "minimap") {
@@ -455,6 +467,15 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    messages,
+    get locale() { return locale; },
+    setLocale(tag) {
+      if (closed) throw new Error("UI is closed");
+      const next = canonicalLocale(tag);
+      if (next === locale) return;
+      locale = next;
+      rebuild(false, null, null, true);
+    },
     get savedSearches() {
       return [...extensions.values()].flatMap(ext => ext.searches.map(search => ({
         search, count: commands.get(`pick.${search.id}`).count,
