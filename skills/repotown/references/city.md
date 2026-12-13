@@ -114,10 +114,11 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
-After `/clover ` or at the start of a follow-up, click a suggested first
-word such as `find`, `list` or `failing`, or cycle with **Tab** and
-**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
-request is free text. Without the Copilot SDK, choosing a starter in a
+After `/clover ` or at the start of a follow-up, click a starter such as
+`find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
+Type the beginning of a heading to narrow the suggestions, or cycle with
+**Tab** and **Shift+Tab**. You can still edit the request before sending.
+Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
@@ -1575,7 +1576,8 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
-`layer` instead of `widget`), `inspector.sections` (item details), `brands`
+`layer` instead of `widget`), `inspector.sections` (item details),
+`session.context` (new session details), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order.
@@ -1642,7 +1644,9 @@ and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
 check or review, or omit the field to match any value. Invalid filters reject
 installation or reload; a valid filter can match no buildings.
 Picker ids also allow uppercase letters after the first character.
-Nonempty searches appear in Clover even without a counter. Open one with
+Nonempty searches automatically appear in Clover's suggestions by heading
+even without a counter. `viewer.ui.searchHeadings` lists the current unique
+headings. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
@@ -1739,6 +1743,31 @@ built-in `session.create` button. The host supplies its label, icon,
 availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
+
+**Session context.** Add a `field` or `section` above the editable prompt
+when a player starts a simulated or cloud session from a town item. For
+example, add this entry to `contributes`:
+
+```json
+{
+  "id": "pull.author",
+  "point": "session.context",
+  "widget": {
+    "type": "field", "label": "Author",
+    "visible": { "field": "itemKind", "equals": "pull" },
+    "value": { "field": "itemAuthor" }
+  }
+}
+```
+
+Bindings use only the source item's `inspectorField` facts captured at
+open, not world fields, aggregates or the current selection. Missing or
+empty values are omitted. The built-in rows show dependency details or
+pull request checks and review status when available. Blank sessions and
+follow-ups have no context. Rows render as plain text, never as links,
+actions or prompt instructions. The host controls the Dependabot link,
+the initial draft and submission. Only the editable message is sent to
+Copilot; changing or removing a row never changes the message.
 
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:

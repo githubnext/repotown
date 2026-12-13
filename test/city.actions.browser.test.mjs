@@ -444,7 +444,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   const session = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
     const data = { name: "octo/live", agents: ${JSON.stringify(workflows)}, issues: [{ id: "i", number: 7, title: "Fix it" }],
-      pulls: [{ id: "p", number: 9, title: "Review it" }],
+      pulls: [{ id: "p", number: 9, title: "Review it", checks: "failure", review: "pending" }],
       dependencies: [{ id: "lodash", name: "lodash", number: 12, ecosystem: "npm", version: "4.17.20", latest: "4.17.21", severity: "high" }] };
     let refresh;
     const starts = [];
@@ -462,8 +462,11 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       } };
     const v = RepoTown.view(box, null, { live, sound: false });
     const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "hint", point: "session.context", widget: { type: "section", value: { template: "Display only: {itemLabel}" } } }
+    ] });
     v.createSession("Investigate the failing checks");
-    const proposed = { open: chat.open, draft: prompt.value, started: starts.length };
+    const proposed = { open: chat.open, draft: prompt.value, started: starts.length, hidden: chat.querySelector(".ccity-task-context").hidden };
     chat.close();
     box.querySelector('.ccity-sr [data-id="lodash"]').click();
     const dependency = { open: chat.open, prompt: prompt.value, context: chat.querySelector(".ccity-task-context").textContent,
@@ -481,6 +484,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     const issue = open("i");
     chat.close();
     const pull = open("p"), before = starts.length;
+    const pullRows = Array.from(chat.querySelector(".ccity-task-context").children, row => row.textContent);
     prompt.value += " Check CI.";
     chat.querySelector("button[type=submit]").click();
     await frames2();
@@ -500,16 +504,18 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, pullRows, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0 });
+  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0, hidden: true });
   assert.equal(session.dependency.open, true);
   assert.match(session.dependency.prompt, /Fix the Dependabot security alert for lodash in octo\/live\./);
   assert.match(session.dependency.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
   assert.match(session.dependency.prompt, /Package ecosystem: npm\nCurrent version: 4\.17\.20\nLatest reported version: 4\.17\.21\nSeverity: high/);
   assert.match(session.dependency.context, /Dependabot alert: lodash/);
   assert.match(session.dependency.context, /Current version: 4\.17\.20/);
+  assert.match(session.dependency.context, /Alert #12.*Ecosystem: npm.*Latest reported version: 4\.17\.21.*Severity: high.*Display only: lodash/);
+  assert.doesNotMatch(session.dependencyStart.prompt, /Display only/);
   assert.equal(session.dependency.alertLink, "https://github.com/octo/live/security/dependabot/12");
   assert.equal(session.dependencyStart.type, "start");
   assert.match(session.dependencyStart.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
@@ -517,6 +523,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.equal(session.dependencyCourier, false, "dependency tasks do not try to deliver a session courier from a dependency");
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
+  assert.deepEqual(session.pullRows, ["Checks: failure", "Review: pending", "Display only: Review it"]);
   assert.equal(session.before, 1);
   assert.equal(session.starts.length, 3);
   assert.equal(session.starts[1].type, "start");
