@@ -1,6 +1,7 @@
 import { compare, draw, expected, minutes, quantile } from "./manifest.js";
 import { HOUR, STEERING, URGENCY, competency, developer, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
+import { quoteDebt } from "../debt.js";
 
 export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -77,8 +78,12 @@ function price(ctx, d, binding, rule, p) {
   const delay = expected(minutes(model, "startDelay")), work = expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
   const overhead = triage ? 0 : config.setupMinutes + config.manualMinutes;
+  const e = ctx.model.byId.get(p.id);
+  const strategy = (agent || action === "code") && ctx.model.debt ?
+    rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
+  const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), strategy, competency(d, p.domain));
   const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + steering.redirect * steering.clarify :
-    100 * (60 + overhead + (review || action === "repair" ? 432 * p.conflicts : 0)) + work * size);
+    100 * (60 + overhead + (estimate?.extra ?? 0) + (review || action === "repair" ? 432 * p.conflicts : 0)) + work * size);
   const author = review && p.author ? developer(config, p.author) : null;
   const parts = {
     base: binding.priority ?? rule.priority,
@@ -88,9 +93,10 @@ function price(ctx, d, binding, rule, p) {
     urgency: triage ? 0 : URGENCY[p.priority],
     risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: agent && assigned(ctx, d.id) ? -d.switchCost : 0,
+    ...(strategy === "refactor" && { maintenance: Math.max(-5, Math.min(10, Math.round(e.debtMetrics.benefit / 10))) }),
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
-  return { owner: d.id, action, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
+  return { owner: d.id, action, strategy, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     when: rule.when && { ...rule.when, counts: rule.counts.map(set => set.size) },
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
 }

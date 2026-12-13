@@ -13,8 +13,8 @@ const defaults = new Map(STARTERS.map(firstRule).map(rule => [rule.action.id, JS
 function failingRatio(rows, metric) {
   if (!metric) return false;
   const [n, d] = metric.ratioOfCounts.map(id => rows.find(row => row.id === id));
-  return n.query.from === d.id && n.query.checks === "failure" && !n.query.domain &&
-    d.query.kind === "pull" && d.query.state === "open" && !d.query.domain && !d.query.checks;
+  return n.query.from === d.id && n.query.checks === "failure" && Object.keys(n.query).length === 2 &&
+    d.query.kind === "pull" && d.query.state === "open" && Object.keys(d.query).length === 2;
 }
 function clock(now) {
   const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(now / DAY) % 7];
@@ -176,6 +176,7 @@ export function createPlaybookTable(env) {
             (!target.checks || action === "investigate" && target.checks === "failure")) {
           when.append(choice("Action", Object.entries(ACTIONS), action, next => {
             rule.action.id = next;
+            if (ACTION_TARGETS[next] !== "issue") delete rule.action.strategy;
             delete rule.model;
             target.kind = ACTION_TARGETS[next];
             if (next === "investigate") target.checks = "failure"; else delete target.checks;
@@ -183,6 +184,12 @@ export function createPlaybookTable(env) {
         }
         when.append(choice("Domain", [["", "Any domain"], ...DOMAINS.map(d => [d, d])], target.domain ?? "", value => {
           if (value) target.domain = value; else delete target.domain;
+        }));
+      }
+      if (world.model.debt && ACTION_TARGETS[action] === "issue") {
+        when.append(choice("Implementation", [["", "Issue or town default"], ["standard", "Standard"],
+          ["rapid", "Rapid delivery — borrow"], ["refactor", "Refactor — repay"]], rule.action.strategy ?? "", value => {
+          if (value) rule.action.strategy = value; else delete rule.action.strategy;
         }));
       }
       if (metric) when.append(h("label", { class: "ccity-is-fields" }, "When",

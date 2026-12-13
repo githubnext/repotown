@@ -362,6 +362,7 @@
       "properties": {
         "name": { "type": "string", "pattern": "\\S", "maxLength": 24 },
         "hint": { "type": "string", "maxLength": 120 },
+        "legend": { "type": "string", "maxLength": 120 },
         "empty": { "type": "string", "maxLength": 120 },
         "query": { "type": "string", "maxLength": 512 },
         "list": { "type": "boolean" },
@@ -391,6 +392,7 @@
         "dependenciesEnabled", "codeScanningEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
         "peopleEnabled", "canEditIssues", "actionsHint", "agentHint", "canBuild", "simulatedSessions", "cloudSessions",
         "openIssues", "closedIssues", "openPulls", "drafts", "pulls", "merged", "blocked", "features",
+        "debt", "debtInterest", "debtBorrowed", "debtRepaid",
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
         "outdated", "alerts", "scans", "openScans", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
@@ -405,6 +407,7 @@
         "itemMascot", "itemCoder", "itemVisits", "itemBranch", "itemCI", "itemStatus", "itemCondition",
         "itemEnvironment", "itemSite", "itemPublished", "itemAssets", "itemScript", "itemSeat", "itemError",
         "itemLabels", "itemAssignee", "itemAgent", "itemRelatedPRs", "itemChecks", "itemReview", "itemHealth", "itemFeature",
+        "itemDebtDelta", "itemDebt", "itemInterest",
         "itemConflict", "itemBlockingPR", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",

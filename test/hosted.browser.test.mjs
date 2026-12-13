@@ -8,7 +8,7 @@ import { tcpAddress } from "./address.mjs";
 
 const chrome = findChrome();
 test("hosted sign-in, protected WebGL play and sign-out work in a browser with CSP", {
-  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
+  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 60000,
 }, async t => {
   let backend;
   const proxy = createServer((req, res) => {

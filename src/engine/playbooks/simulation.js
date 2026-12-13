@@ -1,5 +1,6 @@
 import { fail } from "../util.js";
 import { defineQuality } from "../quality.js";
+import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
 import { AVATARS, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, draw, fields, materialize, MAX_BOOKS, sample, whole } from "./manifest.js";
@@ -221,6 +222,7 @@ function restore(host, step, input) {
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
   let held = 0;
   for (const [key, job] of ctx.jobs) {
+    if (job.debtPlan) readQuote(job.debtPlan);
     const p = ctx.items.get(job.target);
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !phases.includes(job.phase) ||
@@ -314,7 +316,8 @@ export function createPlaybooks(host, saved) {
       if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
           old.checks === e.checks && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
           old.closes === e.closes && old.size === e.size && old.repo === e.repo && old.branch === e.branch &&
-          JSON.stringify(old.work) === JSON.stringify(e.work)) continue;
+          JSON.stringify(old.work) === JSON.stringify(e.work) &&
+          JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics)) continue;
       ctx.dirty = true;
       for (const book of ctx.books.values()) book.update(id, e);
       let p = ctx.items.get(id);
@@ -381,7 +384,8 @@ export function createPlaybooks(host, saved) {
       const agent = action === "delegate", e = ctx.model.byId.get(target);
       const work = { domain: p.domain, priority: p.priority, regions: job.regions, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };
       job.submitting = true;
-      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent);
+      if (job.strategy) work.strategy = job.strategy;
+      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent, job.debtPlan);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);

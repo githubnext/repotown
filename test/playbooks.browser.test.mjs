@@ -278,6 +278,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const saved = bookNav().selected;
     v.editPlaybooks(saved);
     input(field("Action"), "delegate");
+    input(field("Implementation"), "refactor");
     act("save");
     const edited = board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
     v.editPlaybooks(empty); choose("blank"); v.closeEditor();
@@ -289,7 +290,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const after = person.querySelector("[data-preview]").innerText;
     const end = v.layout.lots.get(empty);
     return { created, strict, unique, duplicate, saved, targets, during, after, query:q.query, settings:[r.rule.priority, r.rule.cooldownMinutes],
-      changed:[edited[0].query, edited[1].rule.action.id, !!edited[1].rule.model.workMinutes],
+      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, !!edited[1].rule.model.workMinutes],
       active:board.snapshot(), pins:board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
       count:tables().length, same:start.x === end.x && start.z === end.z && v.model.byId.get(empty).state === "empty" };
   })()`);
@@ -303,7 +304,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.match(result.after, /Off shift/);
   assert.deepEqual(result.query, { kind: "pull", state: "open", checks: "failure", domain: "ui" });
   assert.deepEqual(result.settings, [19, 60]);
-  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", true]);
+  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
   assert.equal(result.count, 8);

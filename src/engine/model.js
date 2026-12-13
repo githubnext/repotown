@@ -9,6 +9,7 @@ import { constructionHeight } from "./architecture.js";
 import { KIND_FEATURE } from "./features.js";
 import { linkWork } from "./related.js";
 import { workOf } from "./playbooks/settings.js";
+import { readDebt, readQuote } from "./debt.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
@@ -191,6 +192,7 @@ function normalize(input) {
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);
     if (o.reviewers != null && !Array.isArray(o.reviewers)) fail(`${where} reviewers must be an array`);
     add({ id, kind: "pull", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.pull, `${where} state`), size, health: health == null ? null : Math.round(health), ...commentMemory(o, where),
+      ...(o.debtPlan != null && { debtPlan: structuredClone(readQuote(o.debtPlan)) }),
       related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
       body: issueBody(o.body, `${where} body`),
@@ -353,7 +355,8 @@ function normalize(input) {
     const value = text(o.text, `events[${i}] text`, 140);
     if (value) events.push({ time: text(o.time, `events[${i}] time`, 40), text: value });
   });
-  return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId };
+  return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId,
+    ...(input.debt != null && { savedDebt: readDebt(input.debt) }) };
 }
 
 /** Project a validated model without disabled kinds or dangling relationships. */
@@ -397,7 +400,8 @@ function summarize(model) {
     else if (e.kind === "scan") { s.scans++; if (e.state === "open") s.openScans++; }
     else if (e.kind === "dependency") { s.dependencies++; if (e.state === "outdated") s.outdated++; else if (e.state === "alert") s.alerts++; }
   }
-  return s;
+  return model.debt ? { ...s, debt: model.debt.principal, debtBorrowed: model.debt.borrowed,
+    debtRepaid: model.debt.repaid, debtInterest: model.debt.interest } : s;
 }
 
 
