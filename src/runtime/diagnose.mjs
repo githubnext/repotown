@@ -39,7 +39,7 @@ const CITY_KEYS = ["kind", "state", "script", "type", "match", "city", "ref"];
 export function cityQuery(args, limit) {
   const [target = null, what, ...rest] = args;
   if (what == null) return { target, query: null };
-  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, ui, actions, navigation, screenshot) before ${what}.`);
+  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, actions, navigation, screenshot) before ${what}.`);
   const query = { what, limit };
   for (const arg of rest) {
     const eq = arg.indexOf("=");

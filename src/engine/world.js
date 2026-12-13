@@ -15,10 +15,12 @@ import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
 import { HOUR, settings } from "./playbooks/settings.js";
+import { defineProduction } from "./playbooks/on-call.js";
+import { productionHost } from "./production-host.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "debt", "features", "simulation"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "debt", "features", "simulation", "production"];
 const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -62,6 +64,7 @@ function defineGame(def = {}) {
   const quality = defineQuality(def.quality);
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
+    production: def.production === undefined ? false : defineProduction(def.production),
     id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
@@ -380,7 +383,9 @@ function createWorld(state, gameInput, options = {}) {
       if (r.delivery) finishDelivery(n, r);
     }
   }
+  let queuedSteps = 0;
   function step() {
+    if (production?.waiting) { queuedSteps++; return; }
     const dt = game.step;
     for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
     const events = queue; queue = [];
@@ -388,11 +393,13 @@ function createWorld(state, gameInput, options = {}) {
     try { workflows.tick(); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
     for (const [id, r] of runtime) {
-      if (r.player || playbooks?.holds(id)) continue;
+      r.preempted = !r.player && !playbooks?.holds(id) && production && !production.available(id);
+      if (r.player || playbooks?.holds(id) || r.preempted) continue;
       resume(npcs.get(id), r);
     }
-    for (const [id, r] of runtime) if (!playbooks?.holds(id)) move(npcs.get(id), r, dt);
+    for (const [id, r] of runtime) if (!r.preempted && !playbooks?.holds(id)) move(npcs.get(id), r, dt);
     time += dt; frame++;
+    production?.tick();
     for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
   }
   function advance(seconds) {
@@ -486,6 +493,7 @@ function createWorld(state, gameInput, options = {}) {
       if (seat) { n.x = n.px = seat.x; n.z = n.pz = seat.z; } else n.seated = null;
     }
     playbooks?.observe(before, model);
+    production?.sync(before, model);
     return world;
   }
 
@@ -533,6 +541,13 @@ function createWorld(state, gameInput, options = {}) {
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
     get playbooks() { return playbooks?.api ?? null; },
+    get production() { return production?.state ?? null; },
+    productionTruth: () => production?.truth() ?? null,
+    setWeather(weather) {
+      if (!production) fail("Production is unavailable");
+      return production.setWeather(weather);
+    },
+    disposeProduction: () => production?.dispose(),
     get rateLimits() { return options?.rateLimits ?? null; },
     get npcs() { return [...npcs.values()]; },
     get errors() { return errors.slice(); },
@@ -570,21 +585,37 @@ function createWorld(state, gameInput, options = {}) {
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; }, update, emit, on, economy,
+    capture: () => production?.build(model),
+    deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`), live: !!options?.live });
   for (const p of model.people) spawn(p);
+  const resident = id => {
+    const n = npcs.get(id), r = runtime.get(id);
+    return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
+      ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
+  };
+  const roster = () => model.people.map(p => p.id).filter(resident).sort();
+  const production = options.live || options.history || !game.production ? null : productionHost({
+    roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
+    resume() {
+      while (queuedSteps && !production.waiting) { queuedSteps--; step(); }
+    },
+    followUp(incident) {
+      if (!game.features.issues || options.replicated) return;
+      if (model.entities.length >= MAX_ENTITIES) return record({ system: "production", message: "No room for reliability follow-up" });
+      workflows.file({ title: `Improve reliability after incident ${incident.id}`,
+        body: `${incident.version}: ${incident.failed} failed requests. Investigate ${incident.suspect}.` }, incident.owner);
+    },
+  }, game, typeof document !== "undefined");
+  production?.sync(null, model);
   if (!options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls) {
-    const resident = id => {
-      const n = npcs.get(id), r = runtime.get(id);
-      return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
-        ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
-    };
     playbooks = createPlaybooks({
       game, emit, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
-      roster: () => model.people.map(p => p.id).filter(resident).sort(),
+      roster, capacity: id => production?.capacity(id) ?? 1,
       ready(id) {
         const r = runtime.get(id);
         return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));

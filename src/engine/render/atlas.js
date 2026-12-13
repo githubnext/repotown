@@ -36,6 +36,7 @@ function signOf(e) {
 // at mid-storey (signShift), except on the top floor, which carries the crane.
 function signHeight(e, lot = null) {
   if (e.kind === "agent") return 1.32;
+  if (e.kind === "deployment") return 1.4;
   if (e.kind === "run") return 0.86;
   if (e.kind === "pull" && e.stack?.feature) {
     const s = e.stack;

@@ -105,20 +105,6 @@ const PREFABS = {
     b(-0.018, 0.94, -0.018, 0.018, 0.98, 0.018, roof);
     b(-0.008, 0.98, -0.008, 0.008, 1, 0.008, roof);
   },
-  stadium(b, _g, _p, wall, roof, glass, { turf = glass } = {}) {
-    b(-0.28, 0, -0.2, 0.28, 0.08, 0.2, turf);
-    for (let i = 0; i < 3; i++) {
-      const x = 0.28 + i * 0.045, z = 0.2 + i * 0.045, y = 0.12 + i * 0.16;
-      b(-x, 0, -z - 0.04, x, y, -z, wall);
-      b(-x, 0, z, x, y, z + 0.04, wall);
-      b(-x - 0.04, 0, -z, -x, y, z, roof);
-      b(x, 0, -z, x + 0.04, y, z, roof);
-    }
-    for (const x of [-0.34, 0.34]) for (const z of [-0.26, 0.26]) {
-      b(x - 0.012, 0.44, z - 0.012, x + 0.012, 0.91, z + 0.012, roof);
-      b(x - 0.055, 0.91, z - 0.025, x + 0.055, 1, z + 0.025, glass);
-    }
-  },
   warehouse(b, g, _p, wall, roof, glass) {
     b(-0.36, 0, -0.3, 0.36, 0.68, 0.3, wall);
     for (let i = 0; i < 3; i++) g(-0.36, -0.3 + i * 0.2, 0.36, -0.1 + i * 0.2, 0.68, 1, roof);

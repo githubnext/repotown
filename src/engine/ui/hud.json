@@ -242,7 +242,7 @@
     }},
     { "id": "counter.deployments", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "rocket", "tone": "info", "picker": "deployments", "visible": { "field": "deployments" },
-      "label": "deployments", "title": "Stadiums: deployment environments"
+      "label": "deployments", "title": "Airports: deployment environments"
     }},
     { "id": "counter.releases", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "tag", "tone": "ok", "picker": "releases", "visible": { "field": "releases" },
@@ -338,7 +338,7 @@
     { "id": "legend.deployments", "point": "legend.items", "item": {
       "visible": { "field": "deploymentsEnabled" },
       "markers": [{ "icon": "sync", "tone": "run" }, { "icon": "rocket", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
-      "value": "Stadium: deployment environment (running, deployed or failed)"
+      "value": "Airport: deployment environment (running, deployed or failed)"
     }},
     { "id": "legend.releases", "point": "legend.items", "item": {
       "visible": { "field": "releasesEnabled" }, "markers": [{ "icon": "tag", "tone": "ok" }, { "icon": "hourglass", "tone": "run" }],

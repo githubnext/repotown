@@ -164,7 +164,7 @@ test("an issue closed as not planned keeps its distinct sign until reopened", ()
   assert.equal(signOf(issue()), "issue:closed");
 });
 
-test("deployment stadiums keep their lots, status and site links through world edits", () => {
+test("deployment airports keep their lots, status and site links through world edits", () => {
   const deployments = [{ id: "pages", environment: "github-pages", status: "success" }, { id: "test", environment: "staging", status: "in_progress" }];
   const model = C.normalize(state({ deployments, flows: [{ from: "r1", to: "pages" }] }));
   const plan = C.layout(model, null, { grid: "H.s" });
@@ -182,6 +182,29 @@ test("deployment stadiums keep their lots, status and site links through world e
   for (const host of [false, "https://git.example.org"]) assert.equal(C.normalize(state({ deployments, host })).byId.get("pages").url, "");
   assert.throws(() => C.normalize({ deployments: [{ id: "x", status: "bad" }] }), /deployment x status/);
   assert.throws(() => C.normalize({ deployments: [{ id: "x", url: "javascript:bad" }] }), /http\(s\) URL/);
+});
+
+test("only the production airport flies with throughput, and outages ground its plane", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  function draw(flight, { id = "prod", still = false, at = 0, time = 0, health = "healthy", weather = "clear", freeze = null, backlog = 0 } = {}) {
+    const solid = buffer(), production = { at, flight, health, weather, freeze, telemetry: { backlog, throughput: 1 } };
+    const ctx = { T, solid, c: rgb => rgb, airport: "prod", production, still, time };
+    EFFECTS.deployment(ctx, { id }, { x: 0, z: 0 }, 0);
+    assert.ok(solid.view().every(Number.isFinite));
+    return solid.view();
+  }
+  assert.notDeepEqual(draw(0.25), draw(0.75));
+  assert.deepEqual(draw(0.25), draw(0.25, { time: 100 }));
+  assert.deepEqual(draw(0, { id: "test" }), draw(0.75, { id: "test" }));
+  const outage = { health: "unavailable" };
+  assert.deepEqual(draw(0.1, outage), draw(0.7, outage));
+  assert.ok(draw(0, outage).length > draw(0).length);
+  const storm = { weather: "storm", still: true, freeze: {}, backlog: 100 };
+  assert.deepEqual(draw(0.25, storm), draw(0.75, { ...storm, at: 103.25 }));
+  const rain = { weather: "rain" };
+  assert.deepEqual(draw(0, rain), draw(0, { ...rain, time: 103 }));
+  assert.notDeepEqual(draw(0, rain), draw(0, { ...rain, at: 0.25 }));
+  assert.ok(draw(0, storm).length > draw(0, outage).length);
 });
 
 test("feature constructions keep dependency order, and closed PRs break out", () => {

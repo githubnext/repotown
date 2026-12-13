@@ -1,0 +1,235 @@
+# Airport reliability model (experimental)
+
+This is a generative game model, not an estimator of real availability,
+developer performance or staffing needs. The [finite specification](Production.md)
+constrains what can happen. The distributions here choose among those
+possibilities. See [paired results](production-study.md) and the
+[architecture decision](production-decision.md).
+
+## Time, state and inputs
+
+Use hours since airport creation. The town starts Monday 09:00; a later
+airport inherits that calendar offset for work and sleep. A world day is
+20 world seconds. Accumulate `96 * game.step / 20` intervals per fixed
+world step, retaining the fraction. One production interval Δ = 0.25 h.
+Headless `step()` performs one such interval. Draw from the engine's
+seeded generators keyed by `seed:production:` and `weather`, `failure`,
+`recovery`, `traces`. No rendering, NPC or Actions draws advance them.
+
+The state consists of a deployed artifact and one rollback slot, a pending
+ordinary batch and one incident-authorized recovery request, service health,
+a latent fault episode, weather, delayed observations, two rolling windows,
+alerts, an optional incident, freeze and clean streak, a rotation and a
+personal workload ledger. Start healthy, with no fault or pending work.
+At each boundary, in order:
+
+1. Transfer ownership if due. Admit at most one operation using the **prior**
+   freeze. A failure consumes the attempt, not the live artifact.
+2. Update weather, sample at most one health transition and account for
+   traffic against the now-active version.
+3. Deliver delayed telemetry, update alerts and severity, and apply policy.
+4. Charge the engineer's activity and take at most one response step.
+   A recovery deployment therefore cannot be admitted in the tick that
+   planned it. The resolving interval still costs labor.
+
+Repository input is sampled at dispatch, or at merge when no Pages workflow
+exists. `D = min(1, outstanding remediation minutes / 600)`, `Q` is mean
+merged floor health / 100, ignoring missing grades (default 0.9 if none).
+The initial artifact has no change exposure. Each successful ordinary
+activation records immutable `(id, time, D, Q, L, R, previous id)` where
+`L` is accumulated new lines, `R = min(1,L/500)`. Edits alone never change
+these inputs. A request supplies **incremental** size but **absolute** D and Q.
+Latest candidate wins, counts and incremental sizes sum, oldest enqueue
+time survives. One queue record suffices even in a long freeze. A failed
+attempt leaves the previous live artifact and rollback slot unchanged.
+Rollback restores that exact slot (including age), consumes it and records
+a new operation timestamp. It does not reverse requests or weather.
+
+## Stochastic kernel
+
+At the start of every `weatherSteps` block (24 by default = 6 h), a uniform
+draw selects storm with probability .10, rain .25, otherwise clear. Repeats
+are allowed; consecutive blocks in a state of mass p have geometric run
+length with mean `1/(1-p)` blocks. Stress S is respectively 1, .4, 0.
+An override masks, but does not stop, this process. Set weather to null
+to reveal the current seeded block. This is an exogenous exposure, not a
+health label. Equal seeds and weather parameters give equal storm schedules
+even if staffing and policy differ.
+
+For version age A in hours define
+
+```text
+X = R exp(-A / decayHours)
+λ = baseline exp(βDebt D + βQuality (1-Q) + βStress S
+                 + βInteraction S (D + 1-Q)/2 + βChange X)
+E = 1 - 0.5 F during active mitigation, 0 otherwise
+μ = (recovery + mitigation E + B) / (1 + S + 0.5 U)
+```
+
+λ and μ have units h⁻¹. B is 1 h⁻¹ of relief after a fix targeting the
+fault's version or a rollback of that version's regression, zero otherwise;
+U is one for a fault without relief. Both clear on recovery. Neither action
+guarantees recovery. A new failure starts a single persistent episode;
+escalation preserves it. Its diagnostic attribution, in precedence order,
+is regression (nonzero exposure and age ≤6 h), external stress (storm),
+fragility (D > .4 or Q < .6), otherwise unknown. This attribution heuristic
+does not identify a real root cause. The responder cannot read it.
+
+| Origin | Destination and competing intensities |
+| --- | --- |
+| Healthy | degraded .8λ, unavailable .2λ |
+| Degraded | unavailable λ, healthy μ |
+| Unavailable | healthy μ |
+
+With total intensity T, sample a transition with probability
+`-expm1(-T Δ)` and allocate it proportionally to the intensities with a
+second uniform draw. For T = 0 stay put. Both draws are consumed even on
+no change. This is the exact first-event law for constant rates, not the
+full continuous-time transition matrix. Constant recovery alone gives a
+geometric interval count with mean `1/(1-exp(-μ Δ))`. Changing stress,
+fatigue and release age give a time-dependent hazard; survival is the
+product of conditional no-event probabilities. The expanded state carries
+clocks and queues; health alone is not memoryless.
+
+Resolution matters. At T = .1/h the probability of two or more arrivals
+in a constant-rate comparison Poisson process is `1-(1+TΔ)exp(-TΔ)`
+≈ .00031; at 4/h it is .264. The grid suppresses rapid reversals and
+rounds detection, rest and service times. Extreme coefficients saturate
+transition probabilities. Changing world FPS does not change Δ. Changing
+Δ would require rescaling all interval parameters and re-running both
+studies. The fixed-seed unit test allows five binomial standard errors
+around the theoretical one-step probability over 5,000 independent seeds.
+
+## Virtual telemetry and observation
+
+Each batch has N arrivals (default 900). Failures are 0, `ceil(.3 N)` or N
+by health. Successful durations are 100 or 800 ms; failures time out at
+3,000 ms. The discrete duration histogram counts each request once.
+Successful throughput is successes / 900 seconds. Approximate concurrent
+requests by ceiling total duration in ms / 900,000. Retry pressure is
+`clamp(previous + failed - success/4, 0, 4N)`; it is not billed again as
+new failures. Each batch advances the aircraft phase by throughput / 4
+cycles, capped at .45 to avoid aliasing at high traffic. The renderer
+consumes this number, never the deployment status.
+
+One Bernoulli draw per nonempty batch selects a representative successful
+request if present, otherwise a timeout. This is **not** an unbiased trace
+sample for error estimation. Logs group actual failures. These local
+records use [OpenTelemetry HTTP attributes](https://opentelemetry.io/docs/specs/semconv/http/http-spans/)
+and `service.version`; no collector, network or OTLP wire format is implied.
+
+After `delay` ticks, compute error fraction r over the latest `aggregate`
+observed batches, with shorter windows during warm-up. A page lists all
+matching symptoms: r = 1, r ≥ `errors`, any batch latency above `latency`,
+or success fraction < `throughput`. Severity is critical at r ≥ `critical`,
+major at r ≥ `major`, minor otherwise. Nonurgent notifications are
+`r/(1-slo) ≥ burn` and exhausted budget. Budget spent is
+`sum(failed)/((1-slo) sum(requests))` over `window` batches, not clipped
+at one. Zero traffic yields null availability and budget, no page, and
+cannot prove stability. Only observed batches, not latent faults or traces,
+drive these rules. Sampling affects exemplars, not counters.
+
+Deduplicate open alerts by symptom and maintain one incident with a severity
+timeline and failed-request count since detection. Detection precedes
+acknowledgement, investigation, mitigation and verified resolution.
+An unattended incident remains open even if telemetry clears. The playbook
+suspects a storm, a recent matching release with predecessor, latency-related
+fragility, or unknown, in that order. If symptoms persist, prefer an enabled
+recent rollback, otherwise an enabled ten-line hotfix (+.1 Q capped at 1,
+unchanged D), otherwise manual mitigation. Verify without deploying if
+symptoms already stopped. An ordinary caller cannot supply emergency
+authority. A critical page or optional exhausted-budget gate freezes ordinary
+admission. Any symptom, missing traffic or active gate resets the clean
+counter. Lift after `stableSteps` consecutive clean observations. Under
+`emergencyFirst:false`, older ordinary work may go first only outside
+a freeze. Rollback, fix and freeze never directly set health.
+
+## Work, sleep and feedback
+
+One eligible owner per 672 intervals; rotate in declared order modulo team
+size, carrying the open incident and preserving personal ledgers. With
+intervention enabled, the owner responds at all hours, except that disabling
+night paging defers new acknowledgements between 22:00 and 07:00. Already
+acknowledged work continues. Entering response interrupts the previous
+activity, incurs one context switch and, at night, one sleep interruption.
+Response adds Δ to operational and incident hours, no feature credit.
+
+```text
+F' = min(1, F + fatigueCost Δ + wakeCost × nighttime entry)  during response
+F' = max(0, F - restRate Δ)                                 during rest
+effective hours = Δ (1 - monitoring × assigned) (1 - .6 F)   during development
+```
+
+Unlisted fatigue changes are zero. At F ≥ .7 during response owe at least
+two hours of rest. Without demand, rest off shift or while tired or owing
+rest; decrement rest owed concurrently. Then pay `switchHours` of resumption
+on shift, rounded up to a tick. Only then credit development, weekdays
+09:00–17:00 per the existing attention calendar. Monitoring counts only
+its own fraction of that time. Available feature hours do not imply a task
+was completed. Jobs keep reservations; autonomous CI can proceed. No
+second interruption charge is added by the playbook for a page.
+
+Debt → deployed fragility → incidents → operational work → lost sleep and
+fatigue → reduced capacity → less time for maintenance → potentially more
+debt. The arrow back to debt is **not** a transition on incident detection:
+it requires new work and a release. The [eight-week workload](production-study.md#eight-week-feedback-experiment)
+spends actual effective capacity on either features or remediation. Lower
+capacity can also *reduce* new debt by delaying features.
+
+## Parameter domain
+
+`RepoTown.defineProduction()` returns the frozen defaults. Nonnegative
+finite real values unless specified. `game.production:false` disables it.
+
+| Keys | Defaults | Allowed |
+| --- | --- | --- |
+| baseline, recovery, mitigation | .006, .12, .65 per h | [0,1], [0,10], [0,10] |
+| betaDebt, betaQuality, betaStress, betaInteraction, betaChange | 1.4, 1.4, 1, 1.5, 1.5 | [0,6] |
+| decayHours, switchHours | 12, .5 | (0,168], [0,8] |
+| weather, rainChance, stormChance | null, .25, .1 | null/clear/rain/storm; probabilities sum ≤1 |
+| weatherSteps, window, aggregate, stableSteps, delay | 24, 672, 1, 4, 1 | integers 1–2880; delay also permits 0 |
+| traffic, sample | 900, .1 | integer 0–1,000,000; [0,1] |
+| slo, burn, latency, throughput | .99, 10, 500 ms, .8 | (0,1), [0,1000], [0,60000], [0,1] |
+| errors, major, critical | .05, .25, .8 | nondecreasing in (0,1] |
+| fatigueCost, wakeCost, restRate, monitoring | .04/h, .22, .08/h, .1 | [0,1] |
+| intervention, criticalFreeze, emergencyFirst, nightPaging, rollback, allowFix | true | boolean |
+| budgetFreeze, order | false, [] | boolean; unique eligible IDs, empty selects sorted roster |
+
+## Evidence and rejected alternatives
+
+* Goel–Okumoto (1979), *Time-dependent error-detection rate model*,
+  `m(t)=a(1-exp(-bt))`, and Musa–Okumoto (1984), *A logarithmic Poisson
+  execution time model*, `m(t)=log(1+λ₀θt)/θ`, model reliability growth
+  during testing. [Comparative NHPP review](https://www.mdpi.com/2674-113X/2/1/1).
+  Neither monotone discovery curve describes renewed faults after releases
+  and repeating external shocks. Keep exponential decay for change exposure
+  only, not an assumption that defects are permanently removed.
+* [Cox (1972)](https://doi.org/10.1111/j.2517-6161.1972.tb00899.x)
+  motivates multiplicative covariates, not these coefficients. A homogeneous
+  three-state Markov chain would lose duration dependence. Use explicit
+  residence clocks (semi-Markov weather blocks) and cause-specific hazards
+  instead of fitting a sojourn-time distribution without observations.
+* [Nagappan and Ball (2005)](https://www.microsoft.com/en-us/research/publication/use-of-relative-code-churn-measures-to-predict-system-defect-density/)
+  found relative churn preferable to raw size in their case study. A
+  500-line saturation scale is a game proxy, not a transferable predictor.
+  [Technical debt and productivity replication](https://www.sciencedirect.com/science/article/pii/S0164121219301335)
+  motivates opportunity cost, not a causal conversion from minutes to faults.
+* Google SRE: [on-call](https://sre.google/sre-book/being-on-call/),
+  [incidents](https://sre.google/sre-book/managing-incidents/),
+  [toil](https://sre.google/sre-book/eliminating-toil/),
+  [burn rates](https://sre.google/workbook/alerting-on-slos/) and
+  [release policy](https://sre.google/workbook/error-budget-policy/).
+  Adopt observable symptoms, acknowledgement and conditional release
+  limits. Reject multi-role escalation and a universal budget gate for this
+  experiment. One overloaded owner is a stress case, not recommended staffing.
+* [Van Dongen et al. (2003)](https://pubmed.ncbi.nlm.nih.gov/12683469/)
+  found cumulative performance deficits under sleep restriction.
+  [Parnin and Rugaber (2011)](https://doi.org/10.1007/s11219-010-9118-8)
+  describe programmer resumption strategies. Neither justifies an individual
+  productivity score. Linear bounded fatigue and deterministic re-entry
+  are deliberately falsifiable simplifications.
+* [DORA delivery metrics](https://dora.dev/guides/dora-metrics/) motivate
+  tracking frequency, lead time, failure and recovery together. `delivery`
+  uses enqueue-to-activation and a new page on the current release within
+  six hours as proxies; the offline study uses privileged regression labels
+  and also reports all-cause restoration. Neither is an attribution study.

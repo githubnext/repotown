@@ -165,7 +165,7 @@ cityTest("the release label appears only while hovering over its boat", async ({
   assert.deepEqual(await labels(), [], "the boat sailing out from under the cursor hides its label");
 });
 
-cityTest("hovering a deployment stadium previews its site without changing the published site link", async ({ send, evaluate }) => {
+cityTest("hovering a deployment airport previews its site without changing the published site link", async ({ send, evaluate }) => {
   const at = await evaluate(`(async () => {
     const v = town.viewer;
     const data = { name: "octo/city", deployments: [
@@ -216,6 +216,33 @@ cityTest("hovering a deployment stadium previews its site without changing the p
   })()`);
   assert.match(details[0], /GitHub Pages.*View site.*success/);
   assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer", false]);
+});
+
+cityTest("production details distinguish service health from deployment status and identify the on-call developer", async ({ evaluate }) => {
+  const rows = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "sample/air", host: false, deployments: [{ id: "prod", status: "failure" }, { id: "test" }],
+      people: [{ id: "ada", avatar: "mona" }] }, { game: { production: { baseline: 0 } } });
+    for (let i = 0; i < 60 && !v.world.production; i++) await frames2();
+    v.world.setWeather("storm");
+    for (let i = 0; i < 14; i++) v.world.step();
+    for (let i = 0; i < 60 && v.world.production.at < .5; i++) await frames2();
+    const read = id => {
+      v.inspect(id);
+      const text = v.el.querySelector(".ccity-details[open]").textContent;
+      v.closeInspector();
+      return text;
+    };
+    const result = [read("prod"), read("test"), read("ada"), v.world.production.weather, v.world.production.at];
+    v.destroy(); box.remove();
+    return result;
+  })()`);
+  assert.match(rows[0], /Statusfailure.*Productionhealthy.*On call.*ada/);
+  assert.doesNotMatch(rows[1], /On call/);
+  assert.match(rows[2], /On call.*ada.*Fatigue.*Night pages.*Efficiency/);
+  assert.equal(rows[3], "storm");
+  assert.ok(rows[4] >= .5);
 });
 
 cityTest("deployment previews fail closed without credentialless support", async ({ evaluate }) => {

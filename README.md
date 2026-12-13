@@ -5,7 +5,7 @@
 What if you could see your backlog from the top of town hall?
 In RepoTown, GitHub issues get plots of land, pull requests rise into
 buildings, and GitHub Actions keeps the factories humming. Merge a pull
-request and watch the windows light up. Select a deployment stadium to
+request and watch the windows light up. Select a deployment airport to
 visit the published site, or a Shipyard dock to read release notes and
 watch a cargo boat sail downriver. Along the same bank, docked boats carry
 dependencies. A sinking boat leaking oil marks a Dependabot alert.
@@ -38,6 +38,7 @@ run checks on the fix.
 - [Join Ducky's code review](https://githubnext.github.io/repotown/?review) · Step through Copilot's feedback and Mona's final review.
 - [Bring your own repository](https://githubnext.github.io/repotown/?picker) · Explore a public repo read-only, start an empty town, or reopen a save.
 - [Watch a workday](https://githubnext.github.io/repotown/?demo) or [replay repository history](https://githubnext.github.io/repotown/?history) · Sit back and watch the city change.
+- [Try the experimental airport](https://githubnext.github.io/repotown/?demo&production) · Inspect **Deployments** to follow traffic, incidents and the developer on call. [Research notes](spec/production-decision.md).
 
 Click the **RepoTown** version at the bottom right to switch levels or
 themes. Use the **Settings** gear in the toolbar to adjust music and sound effects.

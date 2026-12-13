@@ -123,7 +123,8 @@ window.citySim = citySim;
     const configured = params.has("config");
     const creative = params.has("creative");
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = params.has("demo") && !creative ? { ...citySim.game, features: { npcEditor: false } } : citySim.game;
+    const sampleGame = { ...citySim.game, production: params.has("production"),
+      ...(params.has("demo") && !creative && { features: { npcEditor: false } }) };
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {

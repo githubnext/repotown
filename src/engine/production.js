@@ -1,0 +1,248 @@
+import { fail, random, oneOf } from "./util.js";
+import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
+import { observeTraffic } from "./telemetry.js";
+
+const dt = .25, week = 168;
+const riskOf = size => Math.min(1, size / 500);
+function append(rows, row) {
+  if (rows.length >= 128) rows.shift();
+  rows.push(row);
+  return row;
+}
+function artifact({ id, debt, quality, size }) {
+  if (typeof id !== "string" || !id || ![debt, quality].every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
+      !Number.isSafeInteger(size) || size < 0) fail("Invalid production artifact");
+  return Object.freeze({ id, debt, quality, size });
+}
+
+export function intensities(v, stress, at, c) {
+  const recent = v.risk * Math.exp(-(at - v.at) / c.decayHours);
+  return c.baseline * Math.exp(c.betaDebt * v.debt + c.betaQuality * (1 - v.quality) +
+    c.betaStress * stress + c.betaInteraction * stress * (v.debt + 1 - v.quality) / 2 + c.betaChange * recent);
+}
+
+export function createProduction({ seed, roster, config = {}, initial, startHours = 0 }) {
+  const c = defineProduction(config);
+  if (!c) fail("Production disabled");
+  const order = c.order.length ? c.order : [...roster];
+  if (!order.length || order.some(id => !roster.includes(id)) || new Set(roster).size !== roster.length ||
+      roster.some(id => typeof id !== "string" || !id))
+    fail("Production needs eligible developers");
+  const stream = name => random(`${seed}:production:${name}`);
+  const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
+  const measure = observeTraffic(c, stream("traces"));
+  const engineers = roster.map(id => ({ id, activity: "developing", fatigue: 0, restHours: 0,
+    interrupted: null, switchLeft: 0, nightPages: 0, sleepInterruptions: 0, contextSwitches: 0,
+    operationalHours: 0, recoveryHours: 0, featureHours: 0, efficiency: 1 }));
+  const metrics = { deployments: 0, rollbacks: 0, fixes: 0, freezes: 0, frozenHours: 0, failed: 0,
+    requests: 0, changeFailures: 0, maxPending: 0, resumeHours: null, postFreezeRisk: null };
+  const history = [], faults = [], incidents = [], alerts = [], healthHistory = [], decisions = [], freezes = [];
+  const delivery = { ordinary: 0, affected: 0, leadHours: 0, emergencyHours: 0 };
+  let measuredRelease = null;
+  let owner = order[0], at = 0, weather = c.weather ?? "clear", ambient = "clear", override = c.weather;
+  let stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
+  const rotations = [{ at, owner }];
+  let version = Object.freeze({ ...artifact(initial), at, risk: 0, previous: null }), previous = null;
+  let health = "healthy", fault = null, telemetry = { requests: 0, success: 0, failed: 0, throughput: 0, backlog: 0 };
+  let observation = null, flight = 0, incident = null, freeze = null, stable = 0, serial = 0;
+  let ordinary = null, emergency = null, lifted = null, relief = 0;
+  function setWeather(value) {
+    override = value === null ? null : oneOf(value, weatherTypes, "weather");
+  }
+  function request(input, success = true) {
+    const candidate = artifact(input);
+    if (input.kind && input.kind !== "normal") {
+      append(decisions, { at, id: candidate.id, decision: "unauthorized" });
+      return false;
+    }
+    if (typeof success !== "boolean") fail("Expected a deployment outcome");
+    const size = (ordinary?.size ?? 0) + candidate.size;
+    if (!Number.isSafeInteger(size)) fail("Accumulated deployment too large");
+    ordinary = { kind: "normal", candidate, success, requested: ordinary?.requested ?? at,
+      count: (ordinary?.count ?? 0) + 1, size };
+    metrics.maxPending = Math.max(metrics.maxPending, ordinary.count);
+    append(decisions, { at, id: candidate.id, decision: freeze ? "held" : "queued" });
+    return true;
+  }
+  function deploy() {
+    if (emergency && emergency.incident !== incident?.id) {
+      append(decisions, { at, decision: "expired", incident: emergency.incident });
+      emergency = null;
+    }
+    const urgent = emergency && (freeze || c.emergencyFirst || !ordinary || emergency.requested <= ordinary.requested);
+    const job = urgent ? emergency : !freeze && ordinary;
+    if (!job) return;
+    if (urgent) emergency = null;
+    else ordinary = null;
+    const { kind, candidate, requested, size, success } = job;
+    const risk = kind === "rollback" ? 0 : riskOf(size);
+    const entry = append(history, { at, kind, requested, size, risk, version: candidate.id,
+      status: success ? "success" : "failure", incident: job.incident ?? null });
+    append(decisions, { at, decision: "admitted", kind, incident: job.incident ?? null });
+    if (!success) return;
+    metrics.deployments++;
+    if (urgent) delivery.emergencyHours += at - requested;
+    else {
+      delivery.ordinary++;
+      delivery.leadHours += at - requested;
+      measuredRelease = candidate.id;
+    }
+    if (kind === "normal" && lifted !== null) {
+      metrics.resumeHours = at - lifted;
+      metrics.postFreezeRisk = risk;
+      lifted = null;
+    }
+    const old = version;
+    version = kind === "rollback" ? candidate :
+      Object.freeze({ ...candidate, at, size, risk, previous: old.id });
+    previous = kind === "rollback" ? null : old;
+    entry.snapshot = version;
+    if (urgent) {
+      if (kind === "rollback") metrics.rollbacks++;
+      else metrics.fixes++;
+      append(incident.actions, { at, kind, version: version.id, owner });
+      if (fault?.version === old.id && (kind === "fix" || fault.cause === "regression")) relief = 1;
+    }
+  }
+  function runtime() {
+    if ((at / dt - 1) % c.weatherSteps === 0) {
+      const u = weatherDraw();
+      ambient = u < c.stormChance ? "storm" : u < c.stormChance + c.rainChance ? "rain" : "clear";
+    }
+    weather = override ?? ambient;
+    stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
+    const lambda = intensities(version, stress, at, c);
+    const responder = engineers.find(e => e.id === owner);
+    const effort = incident?.stage === "mitigating" && c.intervention ? 1 - .5 * responder.fatigue : 0;
+    const mu = (c.recovery + c.mitigation * effort + relief) / (1 + stress + (fault && !relief ? .5 : 0));
+    const down = health === "unavailable" ? 0 : lambda;
+    const up = health === "healthy" ? 0 : mu;
+    const total = down + up, u = failure(), choice = recover();
+    if (u >= -Math.expm1(-total * dt)) return;
+    if (choice < down / total) {
+      if (!fault) {
+        const cause = version.risk && at - version.at <= 6 ? "regression" :
+          stress > .5 ? "external stress" : version.debt > .4 || version.quality < .6 ? "fragility" : "unknown";
+        fault = append(faults, { at, version: version.id, cause, resolved: null });
+        if (cause === "regression") metrics.changeFailures++;
+      }
+      health = health === "degraded" || choice < .2 * down / total ? "unavailable" : "degraded";
+    } else {
+      health = "healthy";
+      fault.resolved = at;
+      fault = null;
+      relief = 0;
+    }
+    append(healthHistory, { at, health, weather, version: version.id });
+  }
+  function evaluate(o) {
+    const { seen, symptoms, notices, severity } = o;
+    for (const alert of alerts) if (!alert.resolved && !symptoms.includes(alert.name) && !notices.includes(alert.name)) {
+      alert.resolved = at;
+      alert.state = "resolved";
+    }
+    for (const name of [...symptoms, ...notices]) {
+      let alert = alerts.find(a => a.name === name && !a.resolved);
+      if (!alert) {
+        if (alerts.length >= 128) alerts.splice(alerts.findIndex(a => a.resolved), 1);
+        alert = { name, detected: at, page: symptoms.includes(name), state: "open", acknowledged: null, resolved: null };
+        alerts.push(alert);
+      }
+      alert.severity = alert.page ? severity : "minor";
+    }
+    if (symptoms.length && !incident) {
+      incident = append(incidents, { id: ++serial, owner, version: seen.version, detected: at, stage: "detected",
+        acknowledged: null, mitigating: null, resolved: null, suspect: "unknown", actions: [], severities: [],
+        failed: 0, engineeringHours: 0, freeze: null });
+      if (seen.version === measuredRelease && seen.version === version.id && seen.at - version.at <= 6) {
+        delivery.affected++;
+        measuredRelease = null;
+      }
+    }
+    if (!incident) return;
+    if (symptoms.length && severity !== incident.severity) {
+      incident.severity = severity;
+      append(incident.severities, { at, severity });
+    }
+    incident.symptoms = symptoms;
+    incident.failed += seen.failed;
+    incident.duration = at - incident.detected;
+  }
+  function policy(o) {
+    const reasons = [];
+    if (c.criticalFreeze && incident?.severity === "critical" && o.symptoms.length) reasons.push("critical");
+    if (c.budgetFreeze && o.budget >= 1) reasons.push("budget");
+    if (reasons.length && !freeze) {
+      freeze = append(freezes, { at, triggeredBy: reasons, reasons, lifted: null });
+      metrics.freezes++;
+    }
+    if (!freeze) return;
+    freeze.duration = at - freeze.at;
+    if (incident) incident.freeze = freeze.at;
+    stable = reasons.length || o.rate === null || o.symptoms.length ? 0 : stable + 1;
+    if (stable >= c.stableSteps) {
+      freeze.lifted = lifted = at;
+      freeze = null;
+    } else {
+      freeze.reasons = reasons.length ? reasons : ["verifying recovery"];
+      metrics.frozenHours += dt;
+    }
+  }
+  function respond(o) {
+    if (!incident || incident.detected === at || engineers.find(e => e.id === owner).activity !== "responding") return;
+    const next = decideResponse({ stage: incident.stage, symptoms: o.symptoms, weather, version,
+      at, affected: incident.version, rollback: c.rollback && !!previous, allowFix: c.allowFix });
+    if (next.stage === incident.stage) return;
+    incident.stage = next.stage;
+    incident[next.stage] = at;
+    if (next.suspect) incident.suspect = next.suspect;
+    if (next.action) {
+      const kind = next.action;
+      append(incident.actions, { at, kind: `plan:${kind}`, owner });
+      if (kind === "fix" || kind === "rollback") {
+        const candidate = kind === "rollback" ? previous : artifact({ id: `fix-${incident.id}`,
+          debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10 });
+        emergency = { kind, candidate, size: candidate.size, requested: at, success: true, incident: incident.id };
+      }
+    }
+    if (next.stage === "resolved") incident = null;
+  }
+  function step() {
+    at += dt;
+    if (at % week === 0) {
+      owner = order[at / week % order.length];
+      append(rotations, { at, owner, incident: incident?.id ?? null });
+      if (incident) incident.owner = owner;
+    }
+    deploy();
+    runtime();
+    ({ telemetry, observation } = measure(at, version.id, health));
+    flight += Math.min(.45, telemetry.throughput / 4);
+    metrics.failed += telemetry.failed;
+    metrics.requests += telemetry.requests;
+    if (observation) {
+      evaluate(observation);
+      policy(observation);
+    }
+    staff(engineers, owner, incident, startHours + at, c);
+    if (observation) respond(observation);
+    if (incident?.acknowledged) for (const alert of alerts)
+      if (alert.page && !alert.resolved && !alert.acknowledged) {
+        alert.acknowledged = at;
+        alert.state = "acknowledged";
+      }
+  }
+  function snapshot(copy = true) {
+    const state = { seed, config: c, at, startHours, owner, remainingHours: week - at % week, rotations, engineers,
+      health, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
+      incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
+      delivery: { ...delivery, frequencyPerDay: at ? delivery.ordinary * 24 / at : null,
+        changeFailureRate: delivery.ordinary ? delivery.affected / delivery.ordinary : null,
+        meanLeadHours: delivery.ordinary ? delivery.leadHours / delivery.ordinary : null,
+        meanEmergencyHours: metrics.fixes + metrics.rollbacks ? delivery.emergencyHours / (metrics.fixes + metrics.rollbacks) : null },
+      pending: { ordinary: ordinary?.count ?? 0, emergency: Number(!!emergency), size: ordinary?.size ?? 0,
+        age: ordinary ? at - ordinary.requested : 0, latest: ordinary?.candidate.id ?? null } };
+    return copy ? structuredClone(state) : state;
+  }
+  return { step, request, snapshot, setWeather, truth: () => structuredClone({ faults, fault }) };
+}

@@ -11,7 +11,7 @@ import { shortcuts } from "./ui/shortcuts.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
-const TABLES = ["entities", "people", ...Object.keys(KIND_TABLES)];
+const TABLES = ["entities", "people", "production", "engineers", "telemetry", "incidents", "alerts", ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -128,11 +128,31 @@ export function createCityDatabase(host) {
       return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health,
         debtLevel: severity(e.debt), interestLevel: severity(e.interest) };
     });
+    const production = host.production?.();
+    const engineers = new Map(production?.engineers.map(e => [e.id, { ...e, onCall: e.id === production.owner }]));
     const people = model.people.map(p => {
       const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
-      return { id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
+      return { ...engineers.get(p.id), id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
     });
-    const root = { entities: args => table(entities, args), people: args => table(people, args) };
+    // Service rows resolve to the airport lot; preserve the incident's own identifier separately.
+    const airport = production && entities.find(e => e.kind === "deployment");
+    const site = airport && { id: airport.id, title: airport.title };
+    const root = {
+      entities: args => table(entities, args), people: args => table(people, args),
+      engineers: args => table(people.filter(p => engineers.has(p.id)), args),
+      production: args => table(site ? [{ ...site, health: production.health, weather: production.weather,
+        version: production.version.id, quality: production.version.quality, debt: production.version.debt,
+        owner: production.owner, remainingHours: production.remainingHours, budget: production.budget,
+        frozen: !!production.freeze, pending: production.pending.ordinary, incident: production.incident?.id,
+        severity: production.incident?.severity, stage: production.incident?.stage,
+        telemetry: production.telemetry, metrics: production.metrics, delivery: production.delivery,
+        seed: production.seed, config: production.config, rotations: production.rotations, history: production.history,
+        snapshots: production.healthHistory, freezes: production.freezes, decisions: production.decisions,
+        queue: production.pending, deployed: production.version }] : [], args),
+      telemetry: args => table(site ? [{ ...site, ...production.telemetry }] : [], args),
+      incidents: args => table(site ? production.incidents.map(i => ({ ...i, ...site, incident: i.id })) : [], args),
+      alerts: args => table(site ? production.alerts.map(a => ({ ...a, ...site })) : [], args),
+    };
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
     return root;
   };

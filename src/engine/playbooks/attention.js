@@ -55,7 +55,7 @@ export function calendar(ctx) {
   const scheduled = config.meetings.find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;
   const attends = id => !scheduled.teams || scheduled.teams.includes(developer(config, id).team);
-  const people = ctx.roster().filter(attends);
+  const people = ctx.roster().filter(id => attends(id) && ctx.capacity(id));
   for (const id of people) interrupt(ctx, assigned(ctx, id), true);
   const reports = [];
   for (const p of ctx.items.values()) {
@@ -166,6 +166,7 @@ function agentPhase(ctx, job) {
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
   if (job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (!suspended(job) && !host.capacity(job.owner)) return;
   if (job.action === "delegate") return agentPhase(ctx, job);
   if (job.phase === "preparing") {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
@@ -195,18 +196,23 @@ export function transition(ctx, job, host) {
   return "complete";
 }
 
+const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));
+
 export function interval(ctx, end, host) {
   let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
+    if (!suspended(job) && !host.capacity(job.owner)) {
+      interrupt(ctx, job, false);
+      continue;
+    }
     if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
     active.push(job);
     if (job.recovery || job.left) dt = Math.min(dt, job.recovery || job.left);
     else {
-      const speed = job.flow ? ctx.config.flowPercent : 100;
-      dt = Math.min(dt, Math.ceil(job.units / speed));
+      dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
       if (!job.flow && job.action !== "investigate") dt = Math.min(dt, WINDOW - job.streak % WINDOW);
     }
   }
@@ -225,7 +231,7 @@ export function interval(ctx, end, host) {
       if (job.phase === "traveling") host.move(job.owner, dt, job.left);
       job.left -= dt;
     } else {
-      job.units = Math.max(0, job.units - dt * (job.flow ? ctx.config.flowPercent : 100));
+      job.units = Math.max(0, job.units - dt * workRate(ctx, job));
       job.streak += dt;
       if (job.flow) ctx.stats.flowSeconds += dt;
     }
