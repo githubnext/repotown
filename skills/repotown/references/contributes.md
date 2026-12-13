@@ -73,6 +73,58 @@ payload. Combine entries only when the player needs both behaviors.
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
+## Accessible colors and data
+
+Use `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`, `run`
+or `idle` for functional color. The viewer resolves these against the active
+[theme](city.md#theme); a manifest cannot set a theme, CSS, RGB values or
+custom stops. Only `brands` accepts six-digit hex for decorative logo
+`fg`/`bg` pairs (at least 3:1) and an optional `ring`. HUD icons use the
+widget tone, not the logo paint. Give icons, progress and charts meaningful
+labels. Explain legend markers in `value`, include the state in alert and
+inspector text, pair lot tones with patterns, and supply an attention `reason`.
+
+```json
+{
+  "version": 1, "id": "example.readings",
+  "contributes": [
+    { "id": "failures", "point": "hud.widgets", "widget": {
+      "type": "counter", "label": "Failed builds", "icon": "x-circle",
+      "tone": "fail", "value": { "field": "failing" }
+    }},
+    { "id": "work", "point": "hud.widgets", "widget": {
+      "type": "chart", "label": "Open issues / pull requests",
+      "palette": "categorical", "series": [{ "field": "openIssues" }, { "field": "openPulls" }]
+    }},
+    { "id": "quality", "point": "minimap.layers", "layer": {
+      "name": "PR health", "query": "SELECT title, health AS value FROM pulls WHERE health IS NOT NULL",
+      "palette": { "name": "cividis", "min": 0, "max": 100 },
+      "town": { "tint": 0.4 }, "empty": "No health readings"
+    }},
+    { "id": "links", "point": "city.layers", "layer": {
+      "name": "Pull requests closing issues", "relations": ["closes"], "tone": "info"
+    }}
+  ]
+}
+```
+
+`categorical` uses series order, not magnitude. Label the series in order;
+use at most three samples and omit `tone` and `highlight`. Single-tone
+charts still support 32 samples. Charts expose values as text and bar height.
+For ordered data use `cividis`; for differences use `balance` (blue to
+neutral to orange, neutral at the midpoint). Each SQL select must return
+a numeric `value`. Nulls are omitted; values outside the increasing finite
+domain (bounds within ±1 billion) use the end colors without changing the
+reported number. Do not mix a numeric palette with `picker`, `tones` or
+status `town.levels`. Existing `status` queries and pickers need no changes.
+
+In **Extension preview → Themes and palettes**, compare each skin and
+check the reported ratios against the indicated background. Then try
+**Map → Data**, **Apply layer to town**, **Layers → connections** and
+the keyboard Buildings list. Verify actual text, silhouettes, highlights
+and focus with forced colors too. A rejected reload leaves the previous
+contributions installed. Schema checks cannot establish WCAG conformance.
+
 ## Embed a Planetarium in a town
 
 Put a `planetariums` array in town data. Each building's ID is also its

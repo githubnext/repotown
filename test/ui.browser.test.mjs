@@ -1151,9 +1151,15 @@ cityTest("picker bindings follow count and membership changes independently", as
     const snapshot = async () => {
       await ui.ready;
       const badge = v.el.querySelector('[title="Check count"]');
+      if (badge) assertHighlight(badge);
       return [badge?.textContent ?? null, !!badge?.classList.contains("ccity-live-error"),
-        v.el.querySelector(".ccity-details[open] section")?.textContent ?? null];
+        v.el.querySelector(".ccity-details[open] .ccity-inspector section")?.textContent ?? null];
     };
+    function assertHighlight(badge) {
+      const highlighted = badge.textContent === "2";
+      if ((getComputedStyle(badge).outlineStyle === "dashed") !== highlighted ||
+          badge.hasAttribute("aria-description") !== highlighted) throw new Error("Missing or stale non-color highlight");
+    }
     const out = [await snapshot()];
     update("two"); out.push(await snapshot());
     update("one", "two"); out.push(await snapshot());
@@ -1986,7 +1992,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     other.dispose();
     return out;
   })()`);
-  const base = ["status", "activity", "attention"];
+  const base = ["status", "activity", "health-map", "attention"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
     retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
@@ -2035,9 +2041,9 @@ cityTest("minimap layers fit the map and respect the shared limit on reload", as
     const manifest = n => ({ version: 1, id: "many", contributes: Array.from({ length: n }, (_, i) => ({
       point: "minimap.layers", id: "reviews-" + i, layer: { name: "Waiting for review " + i, query: "SELECT state AS status FROM pulls" }
     })) });
-    const ext = v.ui.install(manifest(29));
+    const ext = v.ui.install(manifest(28));
     try {
-      ext.reload(manifest(30));
+      ext.reload(manifest(29));
       throw new Error("accepted too many layers");
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -2060,7 +2066,7 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  })()`), [["Custom", "Attention", "Issues"], "issues", true, false, [], null, false]);
+  })()`), [["Custom", "Health", "Attention", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {

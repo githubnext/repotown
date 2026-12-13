@@ -19,7 +19,8 @@ import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
-import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
+import { CSS, mix, hex } from "./render/style.js";
+import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
 import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
@@ -365,7 +366,7 @@ function view(container, input, options = {}) {
   };
   const database = createCityDatabase(cityData);
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
-    ...cityData, database,
+    ...cityData, database, message: key => message(key),
     lotStyle: district => lotStyles.get(district),
     theme: () => theme || readTheme(), plan: () => plan,
     picker: key => VITALS[key].items(),
@@ -487,20 +488,22 @@ function view(container, input, options = {}) {
     if (colorCache.size > 256) colorCache.clear();
     colorCache.set(value, out); return out;
   };
+  const forcedColors = win.matchMedia?.("(forced-colors: active)");
   function readTheme() {
     const cs = win.getComputedStyle(overlay ? themeProbe : host), token = name => cs.getPropertyValue(name).trim();
-    const bg = rgb(token("--city-bg") || token("--ui-bg"), "#0d1117");
+    const bg = rgb(forcedColors?.matches ? cs.backgroundColor : token("--city-bg") || token("--ui-bg"), "#0d1117");
     const light = 0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2] > 0.5;
-    const semantic = light ? LIGHT : DARK;
-    const fg = rgb(token("--city-fg") || token("--ui-hi"), light ? "#1f2328" : "#f0f6fc");
-    const t = { light, bg, fg, muted: rgb(token("--ui-fg"), light ? "#59636e" : "#9198a1"), line: rgb(token("--city-line") || token("--ui-line"), light ? "#d1d9e0" : "#3d444d"),
-      accent: rgb(token("--city-accent") || token("--ui-accent"), semantic.ok) };
-    for (const name of Object.keys(DARK)) t[name] = rgb(token(`--city-${name}`), semantic[name]);
+    const fg = readable(rgb(forcedColors?.matches ? cs.color : token("--city-fg") || token("--ui-hi"), light ? "#1f2328" : "#f0f6fc"), bg);
+    const t = { light, bg, fg, muted: readable(rgb(token("--ui-fg"), light ? "#59636e" : "#9198a1"), bg),
+      line: rgb(token("--city-line") || token("--ui-line"), light ? "#d1d9e0" : "#3d444d"),
+      categories: categorical(bg) };
+    const colors = semanticColors(token, light, bg, rgb);
+    for (const name of tones) t[name] = colors[name];
     t.ground = rgb(token("--city-ground"), hex(mix(bg, fg, light ? 0.05 : 0.045)));
     t.road = rgb(token("--city-road"), hex(mix(bg, fg, light ? 0.16 : 0.12)));
     t.building = rgb(token("--city-building"), hex(mix(bg, fg, light ? 0.3 : 0.22)));
     t.roof = rgb(token("--city-roof"), hex(mix(t.building, light ? [0, 0, 0] : fg, 0.18)));
-    t.park = rgb(token("--city-park"), hex(mix(t.ground, t.ok, light ? 0.1 : 0.075)));
+    t.park = rgb(token("--city-park"), hex(mix(t.ground, colors.ok, light ? 0.1 : 0.075)));
     t.mono = token("--mono") || "ui-monospace, SFMono-Regular, Menlo, monospace";
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
@@ -774,6 +777,14 @@ function view(container, input, options = {}) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      // A fully lit, opaque key above the roof stays legible even at zero tint
+      // or when the layer and the underlying building have the same color.
+      const marker = local && townLayer?.marker(entity.id, T);
+      if (marker) {
+        const { x, z } = lot, y = heightOf(entity, lot) + 0.12;
+        flat(staticSolid, x - 0.29, z - 0.29, x + 0.29, z + 0.29, y, c(INK, 1, 1), ALWAYS);
+        flat(staticSolid, x - 0.21, z - 0.21, x + 0.21, z + 0.21, y + 0.005, c(readable(marker, INK, 3), 1, 1), ALWAYS);
+      }
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
@@ -1067,14 +1078,16 @@ function view(container, input, options = {}) {
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
     if (camera.k >= 20) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
-      ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = hex(T.muted);
+      ctx.save(); ctx.fillStyle = hex(T.muted);
       const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
-      ctx.fillText(name.toUpperCase().split("").join("\u2009"), p.x, p.y); ctx.restore();
+      const text = name.toUpperCase().split("").join("\u2009");
+      ctx.strokeStyle = bg; ctx.lineWidth = 3; ctx.strokeText(text, p.x, p.y);
+      ctx.fillText(text, p.x, p.y); ctx.restore();
     }
     const tag = (text, x, y, color, strong, icon) => {
       ctx.font = `${strong ? 700 : 600} ${strong ? 13 : 11}px ${strong ? T.sans : T.mono}`;
       const g = icon ? 18 : 0, w = ctx.measureText(text).width + 14 + g;
-      ctx.fillStyle = bg; ctx.globalAlpha = 0.88; roundRect(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = bg; roundRect(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = strong ? fg : color; ctx.fillText(text, x + g / 2, y + 0.5);
       if (icon) {
         ctx.save(); ctx.translate(x - w / 2 + 7, y - 7); ctx.scale(14 / 24, 14 / 24); ctx.fillStyle = color;
@@ -1084,12 +1097,13 @@ function view(container, input, options = {}) {
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
     const values = hud.cityBars(model);
-    function drawBar(id, top, radius, alpha) {
+    if (values !== describedBars) describeBars(values);
+    function drawBar(id, top, radius) {
       const { percent, tone } = values.get(id);
       const w = clamp(camera.k * 0.8, 22, 40), hh = 5;
       const x = top.x - w / 2, y = top.y - radius - 4 - hh;
-      ctx.save(); ctx.globalAlpha = alpha * 0.88; ctx.fillStyle = bg; roundRect(ctx, x - 1.5, y - 1.5, w + 3, hh + 3, 3.5); ctx.fill();
-      ctx.globalAlpha = alpha; ctx.strokeStyle = hex(T.muted); ctx.lineWidth = 1; ctx.stroke();
+      ctx.save(); ctx.fillStyle = bg; roundRect(ctx, x - 1.5, y - 1.5, w + 3, hh + 3, 3.5); ctx.fill();
+      ctx.strokeStyle = hex(T.muted); ctx.lineWidth = 1; ctx.stroke();
       if (percent > 0) { ctx.fillStyle = hex(T[tone]); roundRect(ctx, x, y, Math.max(hh, w * percent / 100), hh, hh / 2); ctx.fill(); }
       ctx.restore();
       bars.push({ id, health: percent, x: top.x, y: y + hh / 2, width: w });
@@ -1111,12 +1125,12 @@ function view(container, input, options = {}) {
         const r = clamp(camera.k * 0.12, 6, 10), top = project(b, lot.x + signShift(e), signHeight(e), lot.z), x = top.x + signSize;
         ctx.beginPath(); ctx.arc(x, top.y - r * 0.6, r, 0, Math.PI * 2); ctx.fillStyle = hex(T.fail); ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = bg; ctx.stroke();
-        ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = "#ffffff"; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
+        ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = bg; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
       if (!values.has(e.id)) continue;
       const alpha = growthAlpha(still ? -1000 : (born.get(e.id) ?? -1000));
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
-      if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius, alpha);
+      if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
     }
     const glow = beaconState();
     if (glow) {
@@ -1151,7 +1165,7 @@ function view(container, input, options = {}) {
         portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
       }
       const hasBar = values.has(n.id);
-      if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0), 1);
+      if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0));
       let line = n.speech?.text;
       if (AVATARS.includes(n.person.avatar) && model.byId.has(n.id)) {
         const turn = (world.time + speaker++ * 4) % 13 < 3;
@@ -1355,6 +1369,15 @@ function view(container, input, options = {}) {
     refreshBuildings();
     tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
   }
+  let describedBars;
+  function describeBars(values) {
+    describedBars = values;
+    for (const button of list.querySelectorAll("button[data-id]")) {
+      const bar = values.get(button.dataset.id);
+      const reading = bar ? message("navigation.bar").replace("{percent}", String(Math.round(bar.percent))) + ". " : "";
+      button.setAttribute("aria-description", reading + message("navigation.details"));
+    }
+  }
   function refreshBuildings() {
     const focused = list.contains(doc.activeElement) && doc.activeElement.dataset.id;
     list.replaceChildren(...navigationGroups.flatMap(({ kind, heading, row }) => {
@@ -1383,6 +1406,7 @@ function view(container, input, options = {}) {
         return b;
       })];
     }));
+    describeBars(hud.cityBars(model));
     if (focused) [...list.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
   }
   function tickTicker(now, still) {
@@ -2380,7 +2404,7 @@ function view(container, input, options = {}) {
       returnFocus = doc.activeElement;
       const cs = win.getComputedStyle(host);
       overlay = h("div", { class: "ccity-fs", role: "dialog", "aria-modal": "true", "aria-label": `${label}, full screen` });
-      for (const token of ["--ui-bg", "--ui-fg", "--ui-hi", "--ui-line", "--ui-accent", "--sans", "--mono", "--city-bg", "--city-fg", "--city-line", "--city-accent", "--city-ground", "--city-road", "--city-building", "--city-roof", "--city-park", ...Object.keys(DARK).map(k => `--city-${k}`)]) {
+      for (const token of ["--ui-bg", "--ui-fg", "--ui-hi", "--ui-line", "--ui-accent", "--sans", "--mono", "--city-bg", "--city-fg", "--city-line", "--city-ground", "--city-road", "--city-building", "--city-roof", "--city-park", ...tones.map(k => `--city-${k}`)]) {
         const value = cs.getPropertyValue(token); if (value) overlay.style.setProperty(token, value);
       }
       marker = doc.createComment("repotown-city"); host.before(marker);
@@ -2515,18 +2539,25 @@ function view(container, input, options = {}) {
     if ((fresh || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
   });
   observer.observe(canvas);
-  // Ignore no-op mutations: refreshing the HUD can move focus and trigger more mutations.
-  const themeObserver = new win.MutationObserver(records => {
-    if (!records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) return;
+  function applyTheme(next) {
+    theme = next;
+    host.classList.toggle("ccity-light", theme.light);
+    for (const name of ["bg", "fg", "muted", ...tones]) host.style.setProperty(`--_cc-${name}`, hex(theme[name]));
+  }
+  function refreshTheme() {
     const next = readTheme();
     if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); schedule();
+    applyTheme(next); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); schedule();
+  }
+  if (forcedColors) on(forcedColors, "change", refreshTheme);
+  // Ignore no-op mutations: refreshing the HUD can move focus and trigger more mutations.
+  const themeObserver = new win.MutationObserver(records => {
+    if (records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) refreshTheme();
   });
   for (let ancestor = container; ancestor; ancestor = ancestor.parentElement) themeObserver.observe(ancestor, { attributes: true, attributeOldValue: true, attributeFilter: ["style", "class", "data-skin", "data-scheme"] });
 
   // ----- start -----
-  theme = readTheme();
-  host.classList.toggle("ccity-light", theme.light);
+  applyTheme(readTheme());
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
   const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); });
@@ -2592,10 +2623,13 @@ function view(container, input, options = {}) {
     list.setAttribute("aria-label", message("navigation.buildings"));
     pickFilter.placeholder = message("picker.filter");
     pickFilter.setAttribute("aria-label", message("picker.filterLabel"));
-    if (minimap) minimap.listButton.textContent = message("map.list");
+    if (minimap) {
+      minimap.listButton.textContent = message("map.list");
+      minimap.dataButton.textContent = message("map.data");
+    }
     refreshMapList();
   }
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];

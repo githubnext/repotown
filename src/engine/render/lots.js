@@ -3,6 +3,7 @@
 import { hash, random } from "../util.js";
 import { box, flat, pyramid } from "./mesh.js";
 import { mix } from "./style.js";
+import { readable } from "./palette.js";
 
 const LOT_SCENES = ["lawn", "trees", "meadow", "garden", "parking"];
 // r in [0, 1) picks the scene; trees stay the most common.
@@ -18,8 +19,12 @@ function districtColor(T, tone, base = T.ground) {
 // Keep the markings at the lot edges so they remain visible around buildings.
 function drawDistrictLot(ctx, { tone, pattern, scenes }, x, z, r, occupied) {
   const { T, solid, c, born } = ctx;
-  const ground = tone ? districtColor(T, tone) : T.park, ink = c(mix(ground, T[tone ?? "ok"], 0.35));
-  flat(solid, x - 0.49, z - 0.49, x + 0.49, z + 0.49, 0.001, c(ground), born);
+  const ground = c(tone ? districtColor(T, tone) : T.park);
+  // c() includes the applied town layer. Keep the marking independent of
+  // that transform and bypass directional shading on both flat surfaces.
+  ground[4] = 1;
+  const ink = [...readable(T[tone ?? "ok"], ground, 3), 1, 1];
+  flat(solid, x - 0.49, z - 0.49, x + 0.49, z + 0.49, 0.001, ground, born);
   const mark = (u, v, w, h) => flat(solid, x + u, z + v, x + u + w, z + v + h, 0.003, ink, born);
   switch (pattern) {
     case "corners":

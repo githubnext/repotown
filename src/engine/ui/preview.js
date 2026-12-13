@@ -1,3 +1,29 @@
+import { categorical, contrast, INK, rgbHex, scales, semanticColors, skins } from "../render/palette.js";
+import { hex } from "../render/style.js";
+
+function palettePreview(h) {
+  const theme = h("select", {}, ...Object.entries(skins).map(([value, { title }]) => h("option", { value }, title)));
+  const palette = h("select", {}, ...["semantic", "categorical", ...Object.keys(scales)].map(value => h("option", { value }, value)));
+  const samples = h("div", { class: "ccity-samples", "aria-live": "polite" });
+  function paint() {
+    const { tokens, scheme } = skins[theme.value];
+    const bg = rgbHex(tokens["--ui-bg"]), map = scales[palette.value];
+    const colors = map || (palette.value === "categorical" ? categorical(bg) :
+      semanticColors(key => tokens[key], scheme === "light", bg));
+    const surface = map ? INK : bg;
+    samples.style.background = hex(surface);
+    samples.style.color = map ? "#ffffff" : tokens["--ui-hi"];
+    samples.replaceChildren(...Object.entries(colors).map(([key, color]) =>
+      h("span", {}, h("i", { style: { background: hex(color) } }),
+        `${Array.isArray(colors) ? Number(key) + 1 : key} · ${contrast(color, surface).toFixed(1)}:1`)));
+  }
+  theme.onchange = palette.onchange = paint;
+  paint();
+  return h("details", {}, h("summary", {}, "Themes and palettes"), h("label", {}, "Theme", theme),
+    h("label", {}, "Palette", palette), samples,
+    h("p", {}, "Contrast against the theme surface or dark map rim. Check labels and the rendered town separately."));
+}
+
 const example = {
   version: 1,
   id: "preview.triage",
@@ -59,6 +85,7 @@ export function extensionPreview(h, host, hud, promptSelection) {
     h("label", {}, "Extension manifest (JSON)", editor),
     h("div", { class: "ccity-preview-actions" }, apply, remove),
     status,
+    palettePreview(h),
     h("section", { "aria-label": "Session prompts" },
       h("h3", {}, "Session prompts"), selection, h("label", {}, "Session action", action), matches),
     h("header", {}, h("h3", {}, "Custom contributions"), refresh),

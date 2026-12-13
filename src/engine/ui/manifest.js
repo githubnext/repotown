@@ -9,6 +9,7 @@ import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
 import { canonicalLocale, messages } from "./locales.js";
 import { MAX_BODY } from "../issues.js";
+import { contrast, rgbHex } from "../render/palette.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -29,6 +30,9 @@ function error(rule, value, path) {
     return `${path}: expected ${rule.type}`;
   }
   if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
+  if (typeof value === "number" && (value < rule.minimum || value > rule.maximum)) return `${path}: expected ${rule.minimum} through ${rule.maximum}`;
+  if (rule.not && !error(rule.not, value, path)) return `${path}: cannot combine ${rule.not.required.join(" and ")}`;
+  if (!rule.items && rule.maxItems && Array.isArray(value) && value.length > rule.maxItems) return `${path}: expected at most ${rule.maxItems} items`;
   if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
   if (rule.minProperties && Object.keys(value).length < rule.minProperties) return `${path}: expected at least ${rule.minProperties} properties`;
@@ -43,7 +47,13 @@ function error(rule, value, path) {
   }
   for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) return `${path}: missing ${key}`;
   for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
-    if (Object.hasOwn(value, key) && required.some(k => !Object.hasOwn(value, k))) return `${path}: ${key} requires ${required}`;
+    if (!Object.hasOwn(value, key)) continue;
+    if (Array.isArray(required)) {
+      if (required.some(k => !Object.hasOwn(value, k))) return `${path}: ${key} requires ${required}`;
+    } else {
+      const issue = error(required, value, path);
+      if (issue) return issue;
+    }
   }
   if (rule.properties || rule.additionalProperties) for (const key of Object.keys(value)) {
     const known = Object.hasOwn(rule.properties ?? {}, key);
@@ -72,6 +82,7 @@ function error(rule, value, path) {
   }
   if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) {
     if (rule === schema.definitions.alternatives) return `${path}: expected a string or a nonempty array of distinct strings`;
+    if (rule === schema.definitions.accessibleValue) return `${path}: expected a nonempty accessible label, number or binding`;
     if (rule === schema.definitions.value && type === "object") return error(schema.definitions.binding, value, path);
     if (rule === schema.definitions.source) return `${path}: unknown field`;
     if (rule === schema.definitions.widget) return `${path}.picker: requires a counter or badge`;
@@ -146,6 +157,18 @@ function checkPickerFilter(filter, path) {
 }
 
 export function validate(input, picks) {
+  try { return validateManifest(input, picks); }
+  catch (err) {
+    const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
+    const id = input?.contributes?.[index]?.id;
+    if (index && /\b(?:palette|tones?|brand|theme|color|icon|contrast|markers|accessible)\b|\.series:/.test(err.message) &&
+        typeof id === "string" && typeof input.id === "string" &&
+        [input.id, id].every(key => /^[a-z][a-zA-Z0-9.-]{0,63}$/.test(key))) err.message += ` (${input.id} / ${id})`;
+    throw err;
+  }
+}
+
+function validateManifest(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
   function bound(value, depth, svgPath = false, issueBody = false) {
     check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
@@ -234,6 +257,8 @@ export function validate(input, picks) {
       continue;
     }
     if (point !== "brands") continue;
+    if (brand.fg) check(contrast(rgbHex(brand.fg), rgbHex(brand.bg)) >= 3,
+      `${path}.brand.fg: logo needs at least 3:1 contrast against brand.bg`);
     if (brands.size >= MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
     check(!Object.hasOwn(OCTICONS, id) && id !== "people" && !camera.includes(id), `${path}.id: reserved brand ${id}`);
     brands.set(id, brand);
@@ -470,7 +495,10 @@ export function validate(input, picks) {
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `${path}.layer`, key => checkPicker(key, `${path}.layer.picker`))); }
-      catch (err) { throw new TypeError(err.message); }
+      catch (err) {
+        const message = err.message.replace(/^RepoTown: /, "");
+        throw new TypeError(layer.palette && message.startsWith(`${path}.layer.query:`) ? `${message} (${manifest.id} / ${id})` : message);
+      }
       nodes++;
       continue;
     }
