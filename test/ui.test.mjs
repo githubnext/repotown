@@ -10,6 +10,20 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("lot contributions accept only distinct districts and bounded terrain choices", () => {
+  const entry = { id: "orchard", point: "lots", lot: { district: "issue", tone: "accent", pattern: "rails", scenes: ["trees", "garden"] } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(entry, { id: "grass", point: "lots", lot: { district: "open", scenes: ["lawn"] } });
+  assert.throws(() => check(entry, { ...entry, id: "again" }), /duplicate lot district/);
+  for (const lot of [
+    { district: "issue" }, { ...entry.lot, district: "water" }, { ...entry.lot, tone: "#fff" },
+    { ...entry.lot, pattern: "custom" }, { ...entry.lot, scenes: [] }, { ...entry.lot, scenes: ["trees", "trees"] },
+    { ...entry.lot, scenes: ["unknown"] }, { ...entry.lot, command: "session.create" },
+  ]) assert.throws(() => check({ ...entry, lot }), TypeError);
+  assert.throws(() => check({ ...widget(), lot: entry.lot }), TypeError);
+  assert.throws(() => check({ ...entry, widget: counter }), TypeError);
+});
+
 test("detail views accept bound display rows but not commands or unknown facts", () => {
   const check = row => validate(manifest({ id: "notes", point: "dialog.views", view: { target: "release", rows: [row] } }), new Set());
   check({ type: "section", value: { field: "itemNotes" } });

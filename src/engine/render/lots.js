@@ -11,61 +11,55 @@ const lotSceneOf = r => (r < 0.45 ? "trees" : r < 0.58 ? "lawn" : r < 0.72 ? "me
 // Reserve full-strength state colours for buildings and signs.
 const tint = (T, colour) => mix(T.road, colour, 0.32);
 
-// Keep the markings at the lot edges so they remain visible around buildings.
-const DISTRICTS = {
-  issue: { tone: "ok", scenes: ["meadow", "garden"] },
-  pull: { tone: "info", scenes: ["lawn", "parking"] },
-  run: { tone: "run", scenes: ["parking", "lawn"] },
-  agent: { tone: "agent", scenes: ["trees", "lawn"] },
-  queue: { tone: "warn", scenes: ["garden", "parking"] },
-  deployment: { tone: "idle", scenes: ["lawn", "meadow"] },
-  dependency: { tone: "done", scenes: ["trees", "meadow"] },
-};
-
-function districtColor(T, kind, base = T.ground) {
-  return mix(base, T[DISTRICTS[kind].tone], 0.34);
+function districtColor(T, tone, base = T.ground) {
+  return mix(base, T[tone], 0.34);
 }
 
-function drawDistrictLot(ctx, kind, x, z, r, occupied) {
-  const { T, solid, c, born } = ctx, { tone, scenes } = DISTRICTS[kind];
-  const ground = districtColor(T, kind), ink = c(mix(ground, T[tone], 0.35));
+// Keep the markings at the lot edges so they remain visible around buildings.
+function drawDistrictLot(ctx, { tone, pattern, scenes }, x, z, r, occupied) {
+  const { T, solid, c, born } = ctx;
+  const ground = tone ? districtColor(T, tone) : T.park, ink = c(mix(ground, T[tone ?? "ok"], 0.35));
   flat(solid, x - 0.49, z - 0.49, x + 0.49, z + 0.49, 0.001, c(ground), born);
   const mark = (u, v, w, h) => flat(solid, x + u, z + v, x + u + w, z + v + h, 0.003, ink, born);
-  switch (kind) {
-    case "issue": // Survey corners around each garden plot.
+  switch (pattern) {
+    case "corners":
       for (const u of [-0.48, 0.32]) for (const v of [-0.48, 0.32]) {
         mark(u, v < 0 ? v : 0.43, 0.16, 0.05);
         mark(u < 0 ? u : 0.43, v, 0.05, 0.16);
       }
       break;
-    case "pull": // Blueprint grid.
+    case "grid":
       for (const u of [-0.26, -0.01, 0.24]) {
         mark(u, -0.49, 0.02, 0.98);
         mark(-0.49, u, 0.98, 0.02);
       }
       break;
-    case "run": // Striped factory aprons.
+    case "stripes":
       for (let i = 0; i < 5; i++) for (const v of [-0.48, 0.38]) mark(-0.45 + i * 0.2, v, 0.1, 0.1);
       break;
-    case "agent": // Circuit traces with square contacts.
+    case "circuit":
       for (const s of [-1, 1]) {
         mark(-0.49, s * 0.44 - 0.02, 0.98, 0.04);
         mark(s * 0.24 - 0.06, s * 0.42 - 0.06, 0.12, 0.12);
       }
       break;
-    case "queue": // Loading rails.
+    case "rails":
       for (const u of [-0.47, -0.37, 0.33, 0.43]) mark(u, -0.49, 0.04, 0.98);
       break;
-    case "deployment": // Stadium paving.
+    case "checkerboard":
       for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
         if ((i + j) % 2 === 0) mark(-0.48 + i * 0.32, -0.48 + j * 0.32, 0.32, 0.32);
       }
       break;
-    case "dependency": // Boardwalk.
+    case "boardwalk":
       for (let i = 1; i < 6; i++) mark(-0.49, -0.49 + i * 0.16, 0.98, 0.025);
       break;
   }
-  if (!occupied) SCENES[scenes[r < 0.65 ? 0 : 1]](ctx, x, z, r);
+  if (occupied) return;
+  // The first scene dominates; split the remaining lots between the alternatives.
+  const scene = !scenes ? lotSceneOf(r) : scenes.length === 1 || r < 0.65 ? scenes[0] :
+    scenes[1 + Math.floor((r - 0.65) / 0.35 * (scenes.length - 1))];
+  SCENES[scene](ctx, x, z, r);
 }
 
 const SCENES = {

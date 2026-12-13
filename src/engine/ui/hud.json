@@ -3,6 +3,13 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "lot.issue", "point": "lots", "lot": { "district": "issue", "tone": "ok", "pattern": "corners", "scenes": ["meadow", "garden"] } },
+    { "id": "lot.pull", "point": "lots", "lot": { "district": "pull", "tone": "info", "pattern": "grid", "scenes": ["lawn", "parking"] } },
+    { "id": "lot.run", "point": "lots", "lot": { "district": "run", "tone": "run", "pattern": "stripes", "scenes": ["parking", "lawn"] } },
+    { "id": "lot.agent", "point": "lots", "lot": { "district": "agent", "tone": "agent", "pattern": "circuit", "scenes": ["trees", "lawn"] } },
+    { "id": "lot.queue", "point": "lots", "lot": { "district": "queue", "tone": "warn", "pattern": "rails", "scenes": ["garden", "parking"] } },
+    { "id": "lot.deployment", "point": "lots", "lot": { "district": "deployment", "tone": "idle", "pattern": "checkerboard", "scenes": ["lawn", "meadow"] } },
+    { "id": "lot.dependency", "point": "lots", "lot": { "district": "dependency", "tone": "done", "pattern": "boardwalk", "scenes": ["trees", "meadow"] } },
     { "id": "issue.title", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10 } },
     { "id": "issue.description", "point": "dialog.fields", "dialog": { "target": "issue", "control": "description", "order": 20 } },
     { "id": "issue.timeline", "point": "dialog.timeline", "dialog": { "target": "issue", "control": "timeline", "order": 30 } },

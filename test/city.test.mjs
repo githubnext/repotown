@@ -6,6 +6,7 @@ import { STRUCTURES, EFFECTS, dependencyVoyage, releaseBoat } from "../src/engin
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
 import { KINDS } from "../src/engine/catalog.js";
+import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition } from "../src/engine/islands.js";
@@ -446,9 +447,10 @@ test("district paving stays distinct without colour and persists under buildings
   const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
   const paving = new Set();
   for (const kind of KINDS) {
+    const style = hud.contributes.find(c => c.lot?.district === kind).lot;
     const draw = occupied => {
       const solid = buffer();
-      drawDistrictLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, kind, 3, -2, 0.1, occupied);
+      drawDistrictLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, style, 3, -2, 0.1, occupied);
       return solid.view();
     };
     const built = draw(true), vacant = draw(false);

@@ -1612,7 +1612,8 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
-Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
+Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
+`minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), `session.context` (new session details),
 `session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks),
