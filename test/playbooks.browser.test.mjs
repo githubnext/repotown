@@ -279,6 +279,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const saved = bookNav().selected;
     v.editPlaybooks(saved);
     input(field("Action"), "delegate");
+    input(field("Implementation"), "refactor");
     act("save");
     const edited = board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
     v.editPlaybooks(empty); choose("blank"); v.closeEditor();
@@ -290,7 +291,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const after = person.querySelector("[data-preview]").innerText;
     const end = v.layout.lots.get(empty);
     return { created, strict, unique, duplicate, saved, targets, during, after, query:q.query, settings:[r.rule.priority, r.rule.cooldownMinutes],
-      changed:[edited[0].query, edited[1].rule.action.id, !!edited[1].rule.model.workMinutes],
+      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, !!edited[1].rule.model.workMinutes],
       active:board.snapshot(), pins:board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
       count:tables().length, same:start.x === end.x && start.z === end.z && v.model.byId.get(empty).state === "empty" };
   })()`);
@@ -304,7 +305,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.match(result.after, /Off shift/);
   assert.deepEqual(result.query, { kind: "pull", state: "open", checks: "failure", domain: "ui" });
   assert.deepEqual(result.settings, [19, 60]);
-  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", true]);
+  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
   assert.equal(result.count, 8);
@@ -573,4 +574,35 @@ cityTest("?configz= loads the same scenario from compressed JSON", async ({ navi
   assert.equal(await evaluate(`(async () => {
     while (!window.town?.viewer) await new Promise(r => setTimeout(r, 20));
     await town.viewer.ui.ready; return RepoTown.query("town", "navigation").selected; })()`), "p3");
+});
+
+cityTest("briefed residents gather in the meeting room, which shows the schedule and who is at the table", async browser => {
+  const { evaluate, navigate } = browser;
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows, game: { seed: "triage", step: 1 / 72 } }))}`);
+  await evaluate(`(async () => {
+    window.v = town.viewer;
+    await v.ui.ready;
+    window.paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    v.world.playbooks.enable(RepoTown.playbooks[0], ["ducky", "mona"]);
+    await paint();
+  })()`);
+  await clickMap(browser, "meeting:room");
+  await evaluate(`v.inspect("meeting:room")`);
+  const read = `(() => {
+    const room = v.model.byId.get("meeting:room"), dialog = v.el.querySelector("dialog[open]");
+    return { state: room.state, lots: v.world.npcs.map(n => n.lot), activity: dialog?.querySelector(".ccity-pb-activity").innerText };
+  })()`;
+  const idle = await evaluate(read);
+  assert.equal(idle.state, "idle");
+  assert.match(idle.activity, /Schedule\s+Weekdays 10:00, 20 min/);
+  assert.match(idle.activity, /Now\s+Free/);
+  const meeting = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.97 }); await paint(); return ${read}; })()`);
+  assert.equal(meeting.state, "active");
+  assert.deepEqual(meeting.lots, ["meeting:room", "meeting:room"]);
+  assert.match(meeting.activity, /Now\s+Briefing until Mon 10:20/);
+  assert.match(meeting.activity, /At the table\s+\S+, \S+/);
+  const after = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.25 }); await paint(); return ${read}; })()`);
+  assert.equal(after.state, "idle");
+  assert.ok(!after.lots.includes("meeting:room"));
+  assert.match(after.activity, /Now\s+Free/);
 });

@@ -150,9 +150,10 @@ function createEconomy(host, settings, rng) {
     return "stalled";
   }
   /** Samples a run's cost when it starts. */
-  function quote(agent, trigger) {
+  function quote(agent, trigger, effort = 1) {
     if (!settings) return { aic: 0, failed: false };
     const run = sampleRun(agent, rng, trigger), cap = capOf(agent, "maxAic");
+    run.aic = Math.max(0.01, round(run.aic * effort));
     // max-ai-credits: the firewall stops a run at its per-run budget, and a stopped run fails.
     return run.aic > cap ? { aic: cap, failed: true, capped: true } : run;
   }

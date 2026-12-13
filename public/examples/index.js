@@ -1,3 +1,5 @@
+import { skins } from "../engine/modules/render/palette.js";
+
 export default (() => {
   // A seeded simulation of one repository's day. Every issue, pull request, run and agent below is SYNTHETIC.
   const random = (seed => () => {
@@ -217,13 +219,6 @@ export default (() => {
   }
 
   for (let i = 0; i < 36; i++) tick();
-  const themeTokens = (bg, fg, muted, line, accent, extra = {}) => ({ "--ui-bg": bg, "--ui-hi": fg, "--ui-fg": muted, "--ui-line": line, "--ui-accent": accent, ...extra });
-  const skins = {
-    night: { title: "Night shift", scheme: "dark", tokens: themeTokens("#0d1117", "#f0f6fc", "#9198a1", "#3d444d", "#3fb950") },
-    daylight: { title: "Daylight", scheme: "light", tokens: themeTokens("#f6f8fa", "#1f2328", "#59636e", "#d1d9e0", "#0969da") },
-    dimmed: { title: "Dark dimmed", scheme: "dark", tokens: themeTokens("#212830", "#d1d7e0", "#9198a1", "#3d444d", "#478be6", { "--city-ground": "#262c36", "--city-road": "#3d444d" }) },
-    contrast: { title: "High contrast", scheme: "dark", tokens: themeTokens("#010409", "#ffffff", "#b7bdc8", "#9ea7b3", "#71b7ff", { "--city-ok": "#26cd4d", "--city-open": "#26cd4d", "--city-fail": "#ff6a69", "--city-done": "#b780ff", "--city-run": "#f0b72f" }) },
-  };
   // The city as a small game: the predefined town game on a hand-drawn map (one character per block) with pinned
   // items and a reviewer NPC.
   const game = {

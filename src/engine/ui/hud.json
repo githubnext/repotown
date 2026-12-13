@@ -221,6 +221,11 @@
     { "id": "counter.merged", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
     }},
+    { "id": "counter.debt", "point": "hud.widgets", "widget": {
+      "type": "counter", "tone": "warn", "label": "simulated debt (min)", "value": { "field": "debt" },
+      "visible": { "field": "debt", "above": -1 }, "trend": { "samples": 12 },
+      "title": { "template": "Remediation minutes: {debtBorrowed} borrowed, {debtRepaid} repaid, {debtInterest} interest incurred" }
+    }},
     { "id": "counter.features", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
@@ -322,8 +327,8 @@
       "value": "Red cross: merge conflict; merge the constructions below first"
     }},
     { "id": "legend.health", "point": "legend.items", "item": {
-      "visible": { "field": "pullsEnabled" }, "markers": [{ "tone": "ok" }, { "tone": "warn" }, { "tone": "fail" }],
-      "value": "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "check-circle", "tone": "ok" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": "Health: the bar fills from 0 to 100. Open Map → Health → Data for exact readings."
     }},
     { "id": "legend.runs", "point": "legend.items", "item": {
       "visible": { "field": "runsEnabled" },
@@ -423,6 +428,9 @@
       { "type": "field", "label": "Closes", "relation": "closes", "value": { "field": "itemCloses" } }
     ] }},
     { "id": "item.floors", "point": "inspector.sections", "widget": { "type": "field", "label": "Floors", "value": { "field": "itemFloors" } }},
+    { "id": "item.debt-delta", "point": "inspector.sections", "widget": { "type": "field", "label": "Simulated debt change", "value": { "field": "itemDebtDelta" } }},
+    { "id": "item.debt", "point": "inspector.sections", "widget": { "type": "field", "label": "Simulated debt", "value": { "field": "itemDebt" } }},
+    { "id": "item.interest", "point": "inspector.sections", "widget": { "type": "field", "label": "Interest incurred", "value": { "field": "itemInterest" } }},
     { "id": "item.health", "point": "inspector.sections", "widget": { "type": "field", "label": "Health", "value": { "field": "itemHealth" }, "visible": { "field": "itemKind", "equals": "feature" } }},
     { "id": "item.blocked", "point": "inspector.sections", "widget": { "type": "field", "label": "Blocked", "value": { "field": "itemBlocked" }, "visible": { "field": "itemKind", "equals": "feature" } }},
     { "id": "item.facility", "point": "inspector.sections", "widget": { "type": "field", "label": "Facility", "value": { "field": "itemFacility" } }},
@@ -557,12 +565,17 @@
       "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},
     { "id": "status", "point": "minimap.layers", "layer": {
-      "name": "Status", "hint": "Every building in its state colour",
+      "name": "Status", "hint": "Every building by status. Open Data for individual readings.",
       "query": "SELECT title, url, tone AS status FROM entities", "empty": "No buildings"
     }},
     { "id": "activity", "point": "minimap.layers", "layer": {
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
+    }},
+    { "id": "health-map", "point": "minimap.layers", "layer": {
+      "name": "Health", "hint": "Health from 0 to 100. Open Data for exact values.",
+      "query": "SELECT title, health AS value FROM entities WHERE health IS NOT NULL",
+      "palette": { "name": "cividis", "min": 0, "max": 100 }, "empty": "No health readings"
     }},
     { "id": "health", "point": "city.bars", "view": {
       "query": "SELECT health AS value FROM entities WHERE health IS NOT NULL", "bands": [
@@ -585,6 +598,20 @@
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
       "town": { "tint": 0.55, "levels": { "warn": 0.75 } },
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
+    }},
+    { "id": "debt", "point": "minimap.layers", "layer": {
+      "name": "Debt", "hint": "Simulated remediation minutes outstanding", "list": true,
+      "query": "SELECT title, debt AS value, debtLevel AS status FROM entities WHERE debt > 0 ORDER BY debt DESC",
+      "legend": "Simulated min: Low 1–9 · Medium 10–29 · High 30+",
+      "tones": { "Low": "warn", "Medium": "warn", "High": "warn" },
+      "town": { "levels": { "Low": 0.35, "Medium": 0.65, "High": 1 } }, "empty": "No outstanding debt"
+    }},
+    { "id": "interest", "point": "minimap.layers", "layer": {
+      "name": "Interest", "hint": "Extra minutes spent working around simulated debt", "list": true,
+      "query": "SELECT title, interest AS value, interestLevel AS status FROM entities WHERE interest > 0 ORDER BY interest DESC",
+      "legend": "Simulated min: Low 1–9 · Medium 10–29 · High 30+",
+      "tones": { "Low": "info", "Medium": "info", "High": "info" },
+      "town": { "levels": { "Low": 0.35, "Medium": 0.65, "High": 1 } }, "empty": "No interest incurred"
     }}
   ]
 }

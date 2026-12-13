@@ -1,5 +1,6 @@
 import { clamp } from "../util.js";
-import { HOUR, DAY, WEEK, STEERING, developer, regionsOf } from "./settings.js";
+import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
+import { quoteDebt } from "../debt.js";
 import { draw, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended } from "./board.js";
 
@@ -14,7 +15,8 @@ export function calendarDeadline(ctx) {
   for (const offset of [9 * HOUR, 17 * HOUR, ...ctx.config.meetings.map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
-  return Math.min(next, ctx.meeting?.end ?? Infinity);
+  const leave = ctx.meeting?.room?.leave;
+  return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
 }
 
 function interrupt(ctx, job, resume) {
@@ -75,6 +77,14 @@ function footprint(ctx, job) {
   return selected;
 }
 
+function plan(ctx, job) {
+  job.regions = footprint(ctx, job);
+  const e = ctx.model.byId.get(job.target), person = developer(ctx.config, job.owner);
+  job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
+  job.effort += (job.debtPlan?.extra ?? 0) * 60;
+  job.units = job.effort * 100;
+}
+
 export function assignment(ctx, offer) {
   const { owner, action, target, model, rule, key, size } = offer;
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
@@ -84,7 +94,7 @@ export function assignment(ctx, offer) {
   const agent = action === "delegate", cognitive = action !== "investigate";
   const steering = STEERING[person.proficiency];
   const job = {
-    owner, target, action, rule, key, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
+    owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: agent ? "brief" : "preparing", ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
@@ -98,7 +108,7 @@ export function assignment(ctx, offer) {
   if (agent) {
     interrupt(ctx, assigned(ctx, owner), true);
     job.clarify = draw(100, ...samples, "clarify") < steering.clarify;
-  } else if (action === "code") job.regions = footprint(ctx, job);
+  } else if (action === "code") plan(ctx, job);
   return job;
 }
 
@@ -131,7 +141,7 @@ function charge(ctx, elapsed) {
 function agentPhase(ctx, job) {
   const profile = STEERING[developer(ctx.config, job.owner).proficiency];
   if (job.phase === "brief" || job.phase === "redirect") {
-    if (job.phase === "brief") job.regions = footprint(ctx, job);
+    if (job.phase === "brief") plan(ctx, job);
     job.left = job.phase === "brief" ? job.effort : 30 * 60;
     job.phase = "autonomous";
   } else if (job.phase === "autonomous" && job.clarify) {
@@ -187,7 +197,8 @@ export function transition(ctx, job, host) {
 
 export function interval(ctx, end, host) {
   let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
-  const active = [];
+  const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
+  for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
     if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
@@ -201,11 +212,17 @@ export function interval(ctx, end, host) {
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
+  // Walks to and from the meeting room take place inside the meeting, so they never delay work.
+  for (const [id, left] of Object.entries(walkers)) {
+    if (ctx.held.has(id)) host.move(id, dt, left);
+    if (left > dt) walkers[id] = left - dt;
+    else delete walkers[id];
+  }
   for (const job of active) {
     if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
     if (job.recovery) job.recovery -= dt;
     else if (job.left) {
-      if (job.phase === "traveling") host.move(job.owner, dt);
+      if (job.phase === "traveling") host.move(job.owner, dt, job.left);
       job.left -= dt;
     } else {
       job.units = Math.max(0, job.units - dt * (job.flow ? ctx.config.flowPercent : 100));

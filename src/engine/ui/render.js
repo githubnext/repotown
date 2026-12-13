@@ -19,7 +19,7 @@ function trendBars(h, series, ink, className) {
   })));
 }
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions, browse, message }) {
+export function renderer({ doc, h, face, octicon, swatch, color, category, commands, legendItems, minimap, details, fields, sections, actions, browse, message }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -74,6 +74,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { item?.remove(); return; }
+      if (["icon", "progress", "chart"].includes(type) && !String(label).trim()) label = widget.icon || type;
       if (type === "minimap") {
         el.title = shortcutHint(command, title);
         el.textContent = label;
@@ -126,13 +127,18 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         if (count.textContent !== String(value)) count.textContent = value;
       } else if (type === "legend-item") {
         item ??= h("li");
-        const markers = widget.markers.map(({ icon, tone }) => {
+        const markers = widget.markers.map(({ icon, tone }, i) => {
           if (icon === "people") return [face("mona"), face("ducky")];
-          if (!icon) return swatch(color(tone));
+          if (!icon) {
+            const dot = swatch(color(tone));
+            dot.dataset.shape = i;
+            return dot;
+          }
           return octicon(icon, tone ? color(tone) : "currentColor");
         });
         const row = widget.picker ? pickerButton(action, value) : item;
-        row.replaceChildren(h("span", { class: "ccity-icons" }, ...markers), String(value));
+        row.replaceChildren(h("span", { class: "ccity-icons" }, ...markers),
+          String(value).trim() || widget.markers.map(m => m.icon || m.tone).join(", "));
       } else if (type === "field") {
         item ??= h("div", {}, h("dt"), h("dd"));
         item.title = title;
@@ -262,9 +268,15 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           const peak = Math.max(1, ...series.map(n => Number(n) || 0));
           const samples = series.map((n, i) => formatValue(n, widget.series[i].format));
           const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${samples.join(", ")}` });
-          for (const n of series) chart.append(h("i", { style: { background: ink, height: `${Math.max(0, Number(n) || 0) / peak * 100}%` } }));
-          item.replaceChildren(chart);
+          for (const [i, n] of series.entries()) chart.append(h("i", { style: { background: widget.palette ? category(i) : ink, height: `${Math.max(0, Number(n) || 0) / peak * 100}%` } }));
+          item.replaceChildren(chart, h("span", { class: "ccity-readings", "aria-hidden": "true" }, `${label}: ${samples.join(", ")}`));
         }
+      }
+      if (widget.highlight) {
+        const target = type === "counter" || type === "button" ? el : type === "field" ? item.lastChild : item;
+        target.classList.toggle("ccity-highlight", !!highlight);
+        if (highlight) target.setAttribute("aria-description", `Highlighted: ${tone}`);
+        else target.removeAttribute("aria-description");
       }
       if (!item.parentNode) anchor.before(item);
     }

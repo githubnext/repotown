@@ -24,10 +24,12 @@ export function createCityLayers(h, host, changed) {
         input.onchange = changed;
         const count = h("span");
         const row = h("label", {}, input, h("span", {}, layer.name), count);
-        next.set(key, { layer, input, count, row });
+        const connections = h("ul");
+        const details = h("details", {}, h("summary", {}, message("layers.connections").replace("{name}", () => layer.name)), connections);
+        next.set(key, { layer, input, count, row, details, connections });
       }
       entries = next;
-      list.replaceChildren(...[...entries.values()].map(entry => entry.row));
+      list.replaceChildren(...[...entries.values()].flatMap(entry => [entry.row, entry.details]));
       if (panel.open && focused) (entries.get(focused)?.input ?? done).focus();
       changed();
     },
@@ -40,6 +42,9 @@ export function createCityLayers(h, host, changed) {
         if (!entry.input.checked && !panel.open) continue;
         const { paths, limited } = layerPaths(entry.layer, model, plan);
         entry.count.textContent = `${paths.length}${limited ? "+" : ""}`;
+        entry.details.hidden = !paths.length;
+        if (panel.open) entry.connections.replaceChildren(...paths.map(({ from, to }) =>
+          h("li", {}, `${model.byId.get(from).label} → ${model.byId.get(to).label}`)));
         const tone = entry.layer.tone ?? "accent";
         entry.row.style.setProperty("--wire", hex(ctx.T[tone]));
         if (entry.input.checked) buildLayer(ctx, paths, tone, selected, signals);

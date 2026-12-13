@@ -63,3 +63,15 @@ allowed versus blocked, and pair color with a label, Octicon or shape.
 Preview changed UI in dark and light themes. Check contrast against the actual
 background, including translucent panels over the city: at least **7:1** for
 body text and **4.5:1** for muted text.
+
+For [declarative data displays](contributes.md#accessible-colors-and-data),
+check all four skins and forced colors. WCAG 2.2 AA requires at least **4.5:1**
+for normal text, **3:1** for large text (18 pt, or 14 pt bold) and **3:1**
+for meaningful graphical elements against adjacent colors. Inspect the
+final pixels after opacity, tint, lighting and compositing. Separate data
+marks with an opaque rim where the scene varies. Labels, shapes, values and
+keyboard-accessible lists must convey the same information without color.
+Color vision simulations are regression aids, not proof of accessibility.
+See [WCAG 2.2](https://www.w3.org/TR/WCAG22/),
+[Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+and [Cividis](https://doi.org/10.1371/journal.pone.0199239).

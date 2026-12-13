@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("theme and palette previews use the rendered map rim without changing the viewer", async ({ navigate, evaluate }) => {
+  await navigate("?demo&cityTime&diagnose");
+  assert.deepEqual(await evaluate(`(() => {
+    const host = town.viewer.el;
+    const bg = getComputedStyle(host).backgroundColor;
+    [...host.querySelectorAll("button")].find(b => b.textContent === "Extension preview").click();
+    const panel = host.querySelector(".ccity-preview details");
+    panel.querySelector("summary").click();
+    const [theme, palette] = panel.querySelectorAll("select");
+    const samples = panel.querySelector(".ccity-samples");
+    theme.value = "daylight"; theme.dispatchEvent(new Event("change"));
+    const semantic = [samples.children.length, samples.innerText.includes("accent"), getComputedStyle(samples).backgroundColor];
+    palette.value = "cividis"; palette.dispatchEvent(new Event("change"));
+    return [...semantic, samples.children.length, getComputedStyle(samples).backgroundColor, bg === getComputedStyle(host).backgroundColor];
+  })()`), [10, true, "rgb(246, 248, 250)", 7, "rgb(1, 4, 9)", true]);
+});
+
 cityTest("preview explains session prompt precedence without opening a draft", async ({ navigate, evaluate }) => {
   await navigate("?demo&cityTime&diagnose");
   const result = await evaluate(`(async () => {

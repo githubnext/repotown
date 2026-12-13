@@ -8,6 +8,21 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Extension colors and map data.** Give logo foreground/background pairs
+at least 3:1 contrast, and replace blank chart, progress, icon or legend
+labels with meaningful text. The built-in Health map uses one of the 32
+layer slots. Existing status queries still work. See
+[accessible contribution examples](skills/repotown/references/contributes.md#accessible-colors-and-data).
+
+**Synthetic towns now track technical debt in remediation minutes.** Choose
+rapid delivery or refactoring on Code and Delegate playbooks. A shortcut
+can ship sooner; later work in the same region costs time and factory AI
+Credits. Inspect a PR's signed change or follow balances and interest on
+the HUD and Map. Live GitHub repositories receive no estimates.
+Existing `/2` saves load without migration. The optional `data.debt` journal
+preserves merge order, quotes and settings. Set `game.debt: false` to opt out.
+See [technical debt strategies](skills/repotown/references/playbooks.md#manage-technical-debt).
+
 **Saved towns now require `repotown-city-save/2`.** Start fresh in the repo
 picker. Earlier town state and lot positions are not loaded or migrated.
 Synthetic saves now retain [NPC playbooks](skills/repotown/references/playbooks.md),

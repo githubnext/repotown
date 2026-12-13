@@ -13,6 +13,8 @@ Use Node.js 24+. Choose the path that matches the work:
 - **Design NPC behavior:** use the [playbook designer guide](references/playbooks.md)
   to craft a rule at the empty **+** table, select residents to assign it,
   explain their choices, formalize constraints and compare scenarios on the same seeds.
+  For delivery pressure versus maintenance, [model simulated technical debt](references/playbooks.md#manage-technical-debt)
+  and compare early delivery, cumulative interest and outstanding remediation minutes.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
   For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).

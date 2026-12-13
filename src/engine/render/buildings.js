@@ -433,6 +433,31 @@ const STRUCTURES = {
     }
     flat(g, x + 0.08, z + 0.1, x + 0.15, z + 0.36, 0.555, cover, t0);
   },
+  // An open-plan meeting room: low glass rails keep attendees visible around the table, a screen lights in session.
+  meeting({ T, solid: g, c }, e, lot, t0) {
+    const { x, z } = lot, active = e.state === "active", r = 0.44, rail = 0.13, door = lot.slot % 2 ? 1 : -1;
+    const frame = c(mix(T.roof, T.fg, 0.2)), glass = c(mix(T.info, T.bg, 0.55), 1, 0.15);
+    box(g, x - r, 0, z - r, x + r, 0.04, z + r, c(mix(T.road, T.fg, 0.08)), t0);
+    flat(g, x - 0.36, z - 0.34, x + 0.36, z + 0.34, 0.041, c(mix(T.building, active ? T.accent : T.info, 0.16)), t0);
+    box(g, x - r, 0.04, z - r, x + r, rail, z - r + 0.04, glass, t0, frame);
+    box(g, x - r, 0.04, z + r - 0.04, x + r, rail, z + r, glass, t0, frame);
+    // The side facing the street has a doorway in the middle.
+    const near = x + door * (r - 0.02), far = x - door * (r - 0.02);
+    for (const [z0, z1] of [[z - r, z - 0.12], [z + 0.12, z + r]]) box(g, near - 0.02, 0.04, z0, near + 0.02, rail, z1, glass, t0, frame);
+    box(g, far - 0.02, 0.04, z - r, far + 0.02, rail, z + r, glass, t0, frame);
+    for (const dx of [-r, r]) for (const dz of [-r, r]) box(g, x + dx - 0.025, 0.04, z + dz - 0.025, x + dx + 0.025, 0.36, z + dz + 0.025, frame, t0);
+    // A screen on the back rail shows the briefing.
+    box(g, x - 0.2, 0.17, z - r + 0.005, x + 0.2, 0.36, z - r + 0.035, frame, t0);
+    flat(g, x - 0.18, z - r + 0.036, x + 0.18, z - r + 0.04, 0.2, frame, t0);
+    box(g, x - 0.18, 0.19, z - r + 0.035, x + 0.18, 0.34, z - r + 0.04, active ? c(T.accent, 1, 0.8) : c(mix(T.bg, T.fg, 0.15)), t0);
+    // The table and its chairs.
+    const wood = c(mix(T.road, T.warn, 0.46)), edge = c(mix(T.road, T.warn, 0.2));
+    box(g, x - 0.03, 0.04, z - 0.03, x + 0.03, 0.15, z + 0.03, edge, t0);
+    box(g, x - 0.17, 0.15, z - 0.12, x + 0.17, 0.19, z + 0.12, edge, t0, wood);
+    for (const [dx, dz] of [[-0.24, 0], [0.24, 0], [0, -0.19], [0, 0.19]]) {
+      box(g, x + dx - 0.04, 0.04, z + dz - 0.04, x + dx + 0.04, 0.1, z + dz + 0.04, c(mix(T.building, T.fg, 0.1)), t0, c(active ? T.accent : T.info));
+    }
+  },
   queue(ctx, e, { x, z }, t0) {
     const { T, solid: g, c } = ctx, strap = c(T.roof);
     box(g, x - 0.4, 0, z - 0.4, x + 0.4, 0.14, z + 0.4, strap, t0);

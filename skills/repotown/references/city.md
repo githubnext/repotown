@@ -56,6 +56,7 @@ has a crafting table south of the plaza. Click the empty **+** table to
 design a new one from scratch or a template. Click a book to edit shared
 rules and assignees in the issue-style form, or a resident to assign
 playbooks and adjust personal priorities on their crafting grid.
+Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
 Append `?config=` followed by URL-encoded JSON. For example,
@@ -2258,12 +2259,13 @@ river, roads, parks and plazas as dark tints. Each building is a dot in its
 state colour at full brightness, lifted to at least 7:1 contrast against the
 map and rimmed in black. Dots a layer does not call out
 turn small and gray. An outline marks the part of the city in view and turns
-as the camera rotates. Three built-in layers recolour the dots:
+as the camera rotates. Four built-in layers recolour the dots:
 
 | Layer | Shows |
 | --- | --- |
 | Status | Each item in its state colour, as on its tile |
 | Activity | Running builds and agents, PRs with checks running, and people (red when their script failed); the rest fade |
+| Health | Available readings from 0 to 100 on the sequential Cividis scale, with at least 3:1 contrast against the dark rim |
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
 Click open ground to glide the camera there, or drag to pan. Click a dot to
@@ -2275,6 +2277,13 @@ zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
+
+**Data** opens a keyboard-accessible list of the matched names and statuses,
+attention reasons or exact numeric readings, even for layers without a
+picker. Escape returns to Data. Reopen for a fresh snapshot. **Layers**
+lists connection endpoints; the Buildings list describes city bar percentages.
+Town tints are supplementary: opaque roof markers retain a contrasting rim
+when tinting would otherwise hide the reading.
 
 Open **Map** with **N**, select a layer and check **Apply layer to town**
 to highlight the same results on the town's lots and buildings. Uncheck it
@@ -2296,7 +2305,10 @@ All values range from 0 to 1. `tint` blends the original colour toward
 the row's theme tone; `dim` darkens the grayscale background (both default
 to 0.35). `levels` maps exact status values to strengths between that
 background (0) and full tint (1). Matches default to 1, other lots to 0.
-The first matching row wins. These settings do not change the map dots.
+The first matching row wins. On a layer with a `legend` (up to 120 characters),
+levels also lighten matching building dots toward white; otherwise they
+do not change the map dots. The [debt layers](contributes.md#show-simulated-debt)
+use this sequential palette with numerical list readings.
 
 A contributed layer requires `name` and exactly one of `picker` or `query`.
 For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
@@ -2355,9 +2367,10 @@ viewer.minimapLayers({
 ```
 
 Layer ids are lowercase letters, digits and dashes. Every select must have a
-`status` column. A status resolves to a tone through the layer's `tones`, then
+`status` column, or `value` for a [numeric palette](contributes.md#accessible-colors-and-data).
+A status resolves to a tone through the layer's `tones`, then
 as a tone name itself (`ok`, `open`, `done`, `run`, `fail`, `warn`, `info`,
-`agent` or `idle`), then through common GitHub statuses in any case (`success`
+`agent`, `accent` or `idle`), then through common GitHub statuses in any case (`success`
 and `passing` are ok; `merged`, `completed` and `closed` are done; `failure`,
 `error`, `alert` and `conflict` are fail; `in_progress`, `pending` and `running`
 are run; `blocked` and `outdated` are warn; `draft`, `queued` and `cancelled`
@@ -2707,6 +2720,7 @@ is either an id or an object of data options:
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
+| `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
 | `features` | Boolean feature switches (all default to `true`); see below |
@@ -3493,6 +3507,12 @@ closed, red failing, amber running and gray draft. Buildings carry the matching
 Octicon. Terrain and empty lots use muted tints so buildings and their status
 icons stand out in both light and dark themes.
 
+Night shift, Daylight, Dark dimmed and High contrast share these tokens.
+The viewer adjusts semantic inks toward black or white for contrast on the
+active opaque background. Numerical map scales keep the same dark rim
+in all skins. Use opaque surface tokens in embeds and check the actual
+composite; extensions inherit the host theme rather than selecting a skin.
+
 ## Source layout
 
 Edit the native ES modules under `src/engine/`, using relative `.js` imports
@@ -3517,6 +3537,7 @@ fails when a required output is missing or stale.
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
+| `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |

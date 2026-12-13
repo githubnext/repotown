@@ -111,7 +111,7 @@ function* developer(_npc, api) {
     } else if (job.act === "merge" && e.stack?.ready) { if (api.merge(e.id)) api.say("Merged!"); }
     else if (job.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
     else if (job.act === "build" && e.kind === "feature") { if (api.build(e.id)) api.say("New floor"); }
-    yield api.rest(1 + api.random());
+    yield api.rest((1 + api.random()) * (job.act === "ready" ? e.debtEffort ?? 1 : 1));
   }
 }
 
@@ -131,7 +131,7 @@ function* coder(npc, api) {
     const pr = mine() ? api.code(issueId) : "";
     if (pr) {
       api.say("Building...", 3);
-      yield 3 + api.random() * 2;
+      yield (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1);
       npc.memory.coding = false;
       if (api.get(pr)?.state === "draft") {
         if (npc.memory.guidance) api.repair(pr);

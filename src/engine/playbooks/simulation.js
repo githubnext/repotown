@@ -1,7 +1,8 @@
 import { fail } from "../util.js";
 import { defineQuality } from "../quality.js";
+import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
-import { AVATARS, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
+import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, draw, fields, materialize, MAX_BOOKS, sample, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
@@ -166,6 +167,14 @@ function collide(ctx, p) {
   }
 }
 
+// Where each attendee sat before a briefing and how long their walk to or from the meeting room has left.
+function validRoom(room, end) {
+  const { leave, seats, walkers } = room;
+  return Number.isSafeInteger(leave) && leave <= end && seats && typeof seats === "object" && walkers && typeof walkers === "object" &&
+    Object.values(seats).every(s => (s.lot === null || typeof s.lot === "string") && typeof s.sit === "boolean" && typeof s.trip === "boolean") &&
+    Object.entries(walkers).every(([id, left]) => Object.hasOwn(seats, id) && Number.isSafeInteger(left) && left > 0);
+}
+
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step);
   if (saved.version !== 1 || saved.repo !== ctx.model.name || saved.step !== step ||
@@ -203,11 +212,12 @@ function restore(host, step, input) {
     fail("Invalid saved playbook activity");
   if (open !== ctx.items.size || !Array.isArray(ctx.reports) ||
       ctx.meeting && (!Number.isSafeInteger(ctx.meeting.end) || ctx.meeting.end < ctx.now || !Array.isArray(ctx.meeting.people) ||
-        !Array.isArray(ctx.meeting.reports)) ||
+        !Array.isArray(ctx.meeting.reports) || ctx.meeting.room && !validRoom(ctx.meeting.room, ctx.meeting.end)) ||
       ctx.nextChoice != null && !Number.isSafeInteger(ctx.nextChoice)) fail("Invalid saved board");
   for (const r of [...ctx.reports, ...(ctx.meeting?.reports ?? [])]) {
     if (!Array.isArray(r.to) || !Array.isArray(r.regions)) fail("Invalid saved briefing");
   }
+  const trip = id => !!ctx.meeting?.room?.seats[id]?.trip;
   const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0;
   for (const [id, p] of ctx.items) {
     const e = ctx.model.byId.get(id);
@@ -221,12 +231,13 @@ function restore(host, step, input) {
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
   let held = 0;
   for (const [key, job] of ctx.jobs) {
+    if (job.debtPlan) readQuote(job.debtPlan);
     const p = ctx.items.get(job.target);
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !phases.includes(job.phase) ||
         (job.action === "delegate") !== (phases.indexOf(job.phase) >= 4) || !ctx.books.has(job.rule.split("/")[0]) ||
         !Array.isArray(job.key) || job.phase === "ci" && !validBuild(job.ci) ||
-        job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== job.target)
+        job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== job.target && !trip(job.owner))
       fail("Invalid saved playbook claim");
     if (job.action !== "delegate") {
       if (busy.has(job.owner) || (job.action === "code" || job.action === "repair") && awaitingCI(ctx, job.owner)) fail("Duplicate saved assignment");
@@ -288,7 +299,7 @@ export function createPlaybooks(host, saved) {
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
     if (action === "investigate" && p?.alert) p.alert.outcome = result;
-    if (job.phase === "traveling") host.stop(owner);
+    if (job.phase === "traveling" && !ctx.meeting?.room?.seats[owner]) host.stop(owner);
     const previous = ctx.last.get(owner);
     const last = { owner, action, rule, target, result, time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0) };
     ctx.last.set(owner, last);
@@ -314,7 +325,8 @@ export function createPlaybooks(host, saved) {
       if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
           old.checks === e.checks && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
           old.closes === e.closes && old.size === e.size && old.repo === e.repo && old.branch === e.branch &&
-          JSON.stringify(old.work) === JSON.stringify(e.work)) continue;
+          JSON.stringify(old.work) === JSON.stringify(e.work) &&
+          JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics)) continue;
       ctx.dirty = true;
       for (const book of ctx.books.values()) book.update(id, e);
       let p = ctx.items.get(id);
@@ -381,7 +393,8 @@ export function createPlaybooks(host, saved) {
       const agent = action === "delegate", e = ctx.model.byId.get(target);
       const work = { domain: p.domain, priority: p.priority, regions: job.regions, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };
       job.submitting = true;
-      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent);
+      if (job.strategy) work.strategy = job.strategy;
+      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent, job.debtPlan);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
@@ -412,6 +425,34 @@ export function createPlaybooks(host, saved) {
     if (approved(p)) host.merge(p.id);
   }
 
+  // Briefed residents walk to the meeting room, take a place at the table and walk back before it ends.
+  // Anyone interrupted mid-trip resumes that trip from the room once the meeting is over.
+  function convene(was) {
+    const m = ctx.meeting;
+    if (was?.room && was !== m) for (const [id, s] of Object.entries(was.room.seats)) {
+      const job = assigned(ctx, id);
+      if (s.trip && ctx.held.has(id) && job?.phase === "traveling" && job.left) host.travel(id, job.target);
+    }
+    if (!m) return;
+    if (!m.room) {
+      const ids = m.people.filter(id => ctx.held.has(id)), walk = Math.floor((m.end - ctx.now) / 4);
+      m.room = { leave: m.end - walk, seats: {}, walkers: {} };
+      if (walk) ids.forEach((id, i) => {
+        const { lot, seated } = host.actor(id), job = assigned(ctx, id);
+        if (!host.meet(id, i, ids.length)) return;
+        m.room.seats[id] = { lot, sit: !!lot && seated === lot, trip: job?.phase === "traveling" && job.left > 0 };
+        m.room.walkers[id] = walk;
+      });
+      ctx.dirty = true;
+    } else if (ctx.now >= m.room.leave && !m.room.adjourned) {
+      m.room.adjourned = true;
+      for (const [id, s] of Object.entries(m.room.seats)) {
+        const job = assigned(ctx, id), lot = !s.trip ? s.lot : job?.phase === "traveling" && job.left ? null : HALL;
+        if (lot && ctx.held.has(id) && host.walk(id, lot, !s.trip && s.sit)) m.room.walkers[id] = m.end - ctx.now;
+      }
+      ctx.dirty = true;
+    }
+  }
   function stepBoard() {
     if (ctx.wake <= ctx.now) ctx.dirty = true;
     for (const job of [...ctx.jobs.values()].sort(byOwner)) {
@@ -431,7 +472,9 @@ export function createPlaybooks(host, saved) {
       }
       for (const p of ctx.items.values()) if (p.managed) reconcile(p);
     }
+    const was = ctx.meeting;
     calendar(ctx);
+    convene(was);
     for (const job of ctx.jobs.values()) if (job.phase === "preparing" && !job.left) {
       const event = transition(ctx, job, host);
       if (event) release(job, event, false);
@@ -659,7 +702,12 @@ export function createPlaybooks(host, saved) {
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
       jobs: [...ctx.jobs], cooldowns: [...ctx.cooldowns], last: [...ctx.last] });
   }
-  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, status, inspect, snapshot, save,
+  function room() {
+    const m = ctx?.meeting;
+    return structuredClone({ meetings: (ctx?.config ?? host.game.simulation).meetings, now: ctx?.now ?? null,
+      session: m ? { end: m.end, people: m.people, present: Object.keys(m.room?.seats ?? {}) } : null });
+  }
+  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, status, inspect, snapshot, save, room,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
     coverage: () => structuredClone(ctx?.suites ?? suites(host.game.simulation)),
