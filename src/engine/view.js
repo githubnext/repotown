@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
-import { evaluate } from "./ui/bindings.js";
+import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
@@ -1251,13 +1251,16 @@ function view(container, input, options = {}) {
   }
   function refreshBuildings() {
     const focused = list.contains(doc.activeElement) && doc.activeElement.dataset.id;
-    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading }) => {
+    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading, row }) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
       heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
+        const description = describe(e);
+        const text = row ? renderTemplate(row, itemFacts(e)) : description;
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
-          "aria-keyshortcuts": "Alt+Enter", "aria-description": "Alt+Enter for details" }, describe(e));
+          "aria-keyshortcuts": "Alt+Enter", "aria-description": "Alt+Enter for details" }, text);
+        if (text !== description) b.setAttribute("aria-label", `${text} — ${description}`);
         b.addEventListener("keydown", event => {
           if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
@@ -1965,13 +1968,17 @@ function view(container, input, options = {}) {
     pickHead.textContent = picker.heading;
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
-    const reasons = picker.reasons;
-    const secondary = e => pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
-      reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
-    const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
-    pickItems.replaceChildren(...shown.map(e => {
-      const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", { class: "ccity-pick-label" }, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
+    const { secondary, reasons } = picker;
+    const shown = items.flatMap(e => {
+      const label = pickText(e), title = describe(e);
+      const detail = pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
+        secondary?.template ? renderTemplate(secondary.template, itemFacts(e)) :
+        reasons?.get(e.id) ?? (secondary ? e[secondary] : "");
+      if (q && !`${label} ${title} ${detail}`.toLowerCase().includes(q)) return [];
+      const text = !secondary?.template && e.kind === "queue" ? `${e.count} waiting` : detail || e.state;
+      const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title },
+        pickIcon(e), h("span", { class: "ccity-pick-label" }, label));
+      if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
         if (!event.detail || !gl) { choosePick(e.id); return; }
@@ -1981,7 +1988,8 @@ function view(container, input, options = {}) {
       });
       const extra = actionButtons("picker", e);
       return extra.length ? h("div", { class: "ccity-pick-row-actions" }, b, h("div", { class: "ccity-context-actions" }, extra)) : b;
-    }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
+    });
+    pickItems.replaceChildren(...(shown.length ? shown : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
     if (items.length && focused && !switching) {
       const buttons = [...pickItems.querySelectorAll("button")];
       (buttons.find(b => b.dataset.id === focused.id && b.dataset.action === focused.action && !b.disabled) ??

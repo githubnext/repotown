@@ -73,6 +73,14 @@ test("town views only configure known contexts and cannot supply commands or dra
     dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
 });
 
+test("Buildings row templates accept only bounded text with known item facts", () => {
+  const check = row => validate(manifest({ id: "notes", point: "navigation.groups", view: { kind: "memory", row } }), new Set());
+  check("{itemBranch} · Files: {itemFiles}");
+  for (const row of [" ", "x".repeat(161), { field: "itemLabel" }, "{itemLabel", "{{itemId}}", "{itemLabel.trim()}", "{openIssues}", "{itemUnknown}"]) {
+    assert.throws(() => check(row), /view\.row/);
+  }
+});
+
 test("lot contributions accept only distinct districts and bounded terrain choices", () => {
   const entry = { id: "orchard", point: "lots", lot: { district: "issue", tone: "accent", pattern: "rails", scenes: ["trees", "garden"] } };
   const check = (...entries) => validate(manifest(...entries), new Set());
@@ -236,6 +244,17 @@ test("inspector relations require the corresponding direct host field", () => {
   assert.throws(() => validate(manifest({ ...widget(field), point: "session.context" }), new Set()), TypeError);
 });
 
+test("saved search secondary templates allow only bounded text and inspector facts", () => {
+  const check = secondary => validate(manifest({
+    id: "search", point: "picker.views", view: { heading: "Search", filter: { kind: "issue" }, secondary },
+  }), new Set());
+  check({ template: "{itemState} · {itemAssignee}" });
+  for (const secondary of [
+    {}, { field: "itemLabel" }, { template: "text", extra: true }, { template: " " }, { template: "x".repeat(161) },
+    { template: "{itemId" }, { template: "{itemId.trim()}" }, { template: "{openIssues}" }, { template: "{itemUnknown}" },
+  ]) assert.throws(() => check(secondary), /view\.secondary/);
+});
+
 test("saved searches validate terms against the selected building kind, not current matches", () => {
   const check = (filter, options = {}) => validate(manifest(widget(), {
     id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
@@ -334,10 +353,25 @@ test("city bars require read-only queries, positive scales and ordered theme ban
   }
 });
 
+test("queue cards accept one subtitle bound only to crate facts", () => {
+  const card = { id: "waiting", point: "queue.cards", view: { subtitle: "Waiting" } };
+  const check = view => validate(manifest({ ...card, view }), new Set(["pick.issues"]));
+  check({ subtitle: { when: { field: "cratePosition", above: 1 }, then: "{crateTitle}", else: "{crateWorkflow}" } });
+  check({ subtitle: { field: "crateTarget" } });
+  for (const view of [{}, { ...card.view, title: "Other" }, { ...card.view, command: "session.create" },
+    { subtitle: { field: "itemTitle" } }, { subtitle: { template: "{running}" } },
+    { subtitle: { when: { field: "crateTarget" }, then: "{crateId}", else: "{itemPrompt}" } },
+    { subtitle: { pickerCount: "issues" } }, { subtitle: { aggregate: "count" } }]) {
+    assert.throws(() => check(view), TypeError);
+  }
+  assert.throws(() => validate(manifest(card, { ...card, id: "other" }), new Set()), /duplicate queue cards/);
+});
+
 test("crate, crafting and attention contributions cannot change host mechanics", () => {
   const check = entry => validate(manifest({ id: "custom", ...entry }), new Set());
   const tab = { target: "run", station: "jobs", title: "Tasks" };
-  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }]) {
+  check({ point: "crafting.tabs", view: { target: "run", station: "jobs", order: -0.5 } });
+  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }, { order: "5" }, { order: Infinity }]) {
     assert.throws(() => check({ point: "crafting.tabs", view: { ...tab, ...patch } }), TypeError);
   }
   for (const patch of [{ tone: "#abc" }, { when: "script" }, { reason: "{blocker}" }]) {

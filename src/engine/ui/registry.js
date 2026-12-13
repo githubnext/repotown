@@ -216,7 +216,7 @@ export function createUI(host) {
     const context = [], review = [], crates = [], filters = [];
     const tabs = new Map();
     barViews = [];
-    let attention;
+    let attention, subtitle;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
     const lots = new Map();
@@ -227,6 +227,7 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
+      if (ext.queueCards) subtitle = ext.queueCards.subtitle;
       for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
@@ -255,7 +256,8 @@ export function createUI(host) {
     host.notifications?.setRecipes(filters);
     host.agentTable?.setTabs(tabs);
     host.actionsTable?.setTabs(tabs);
-    host.queueTable?.setReview(facts => itemRows(crates, facts));
+    host.queueTable?.setViews(facts => itemRows(crates, facts),
+      facts => typeof subtitle === "string" ? subtitle : evaluate(subtitle, facts));
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }

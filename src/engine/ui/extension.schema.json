@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -104,6 +104,10 @@
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "notifications.filters" }, "view": { "$ref": "#/definitions/notificationFilter" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "minimap.attention" }, "view": { "$ref": "#/definitions/attention" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.bars" }, "view": { "$ref": "#/definitions/cityBar" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "queue.cards" }, "view": {
+            "type": "object", "additionalProperties": false, "required": ["subtitle"],
+            "properties": { "subtitle": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "$ref": "#/definitions/binding" }] } }
+          }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review", "queue.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
           }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
@@ -134,13 +138,14 @@
     },
     "craftingTab": {
       "type": "object", "additionalProperties": false, "required": ["target", "station"],
-      "anyOf": [{ "required": ["title"] }, { "required": ["tab"] }, { "required": ["icon"] }, { "required": ["hint"] }, { "required": ["empty"] }],
+      "anyOf": [{ "required": ["title"] }, { "required": ["tab"] }, { "required": ["icon"] }, { "required": ["hint"] }, { "required": ["empty"] }, { "required": ["order"] }],
       "oneOf": [
         { "properties": { "target": { "const": "agent" }, "station": { "enum": ["craft", "engine", "network", "permissions", "settings", "recipes", "search", "md"] } } },
         { "properties": { "target": { "const": "run" }, "station": { "enum": ["jobs", "steps", "needs", "triggers", "runner", "permissions", "settings", "recipes", "search", "yaml"] } } }
       ],
       "properties": {
         "target": { "type": "string" }, "station": { "type": "string" },
+        "order": { "type": "number" },
         "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
         "tab": { "type": "string", "pattern": "\\S", "maxLength": 24 },
         "icon": { "type": "string" },
@@ -236,7 +241,8 @@
     "navigationGroup": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "properties": {
-        "kind": { "$ref": "#/definitions/townKind" }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" }
+        "kind": { "$ref": "#/definitions/townKind" }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" },
+        "row": { "$ref": "#/definitions/caption" }
       }
     },
     "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "memory", "queue"] },
@@ -271,7 +277,11 @@
         "headingWithLab": { "type": "string", "pattern": "\\S", "maxLength": 80 },
         "order": { "const": "runningFirst" },
         "aliases": { "$ref": "#/definitions/aliases" },
-        "secondary": { "enum": ["checks", "review", "severity"] },
+        "secondary": { "anyOf": [
+          { "enum": ["checks", "review", "severity"] },
+          { "type": "object", "additionalProperties": false, "required": ["template"],
+            "properties": { "template": { "$ref": "#/definitions/caption" } } }
+        ] },
         "filter": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
           "properties": {
@@ -336,7 +346,7 @@
         "itemPrompt", "itemNotes", "itemBody", "itemCommentMemory"
       ]
     },
-    "crateField": { "enum": ["crateId", "crateTitle", "crateTarget", "crateWorkflow"] },
+    "crateField": { "enum": ["crateId", "crateTitle", "crateTarget", "crateWorkflow", "cratePosition"] },
     "source": { "anyOf": [{ "$ref": "#/definitions/field" }, { "$ref": "#/definitions/inspectorField" }, { "$ref": "#/definitions/crateField" }, { "const": "initialState" }] },
     "tone": { "enum": ["open", "ok", "warn", "fail", "info", "accent", "done", "agent", "run", "idle"] },
     "command": {

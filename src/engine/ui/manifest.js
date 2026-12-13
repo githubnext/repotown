@@ -76,6 +76,17 @@ function error(rule, value, path) {
   }
 }
 
+function checkTemplate(template, path, checkField) {
+  check(!/[{}]/.test(template.replace(/\{[a-zA-Z]+\}/g, "")), `${path}: invalid template`);
+  for (const field of dependencies({ template })) checkField(field, path);
+}
+
+function checkItemTemplate(template, path, point) {
+  checkTemplate(template, path, (field, at) => {
+    check(isInspectorField(field), `${at}: unknown field ${field} in ${point}`);
+  });
+}
+
 function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
@@ -159,7 +170,7 @@ export function validate(input, picks) {
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
   const bars = [];
-  let attention;
+  let attention, queueCards;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -172,6 +183,8 @@ export function validate(input, picks) {
         check(!view.aboutLabel || view.kind === "issue", `${path}.view.aboutLabel: requires issue`);
         check(!view.cloudHint || view.kind === "task", `${path}.view.cloudHint: requires task`);
         check(view.icon == null || view.icon === "copilot" || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown icon`);
+      } else if (view.row) {
+        checkItemTemplate(view.row, `${path}.view.row`, point);
       }
       entries.set(view.kind, view);
       nodes++;
@@ -204,7 +217,9 @@ export function validate(input, picks) {
       for (const field of ["headingWithLab", "order"]) {
         if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
       }
-      if (view.secondary) {
+      if (view.secondary?.template) {
+        checkItemTemplate(view.secondary.template, `${path}.view.secondary.template`, point);
+      } else if (view.secondary) {
         const kinds = view.secondary === "severity" ? ["dependency", "scan"] : ["pull"];
         check(kinds.includes(view.filter.kind), `${path}.view.secondary: ${view.secondary} requires kind ${kinds.join(" or ")}`);
       }
@@ -224,7 +239,7 @@ export function validate(input, picks) {
   }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
-    const crate = point === "queue.review";
+    const crate = point === "queue.review" || point === "queue.cards";
     const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
@@ -300,10 +315,10 @@ export function validate(input, picks) {
       for (const key of ["template", "then", "else"]) {
         const template = b[key];
         if (template == null) continue;
-        check(!/[{}]/.test(template.replace(/\{[a-zA-Z]+\}/g, "")), `${at}.${key}: invalid template`);
-        for (const field of dependencies({ template })) checkField(field, `${at}.${key}`);
+        checkTemplate(template, `${at}.${key}`, checkField);
       }
     }
+    if (point === "queue.cards") return binding(w.subtitle, `${path}.subtitle`);
     for (const key of ["value", "label", "title", "max", "visible"]) binding(w[key], `${path}.${key}`);
     binding(w.highlight?.when, `${path}.highlight.when`);
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
@@ -327,6 +342,12 @@ export function validate(input, picks) {
     }
     if (point === "notifications.filters") {
       nodes++;
+      continue;
+    }
+    if (point === "queue.cards") {
+      check(!queueCards, `${path}: duplicate queue cards`);
+      queueCards = view;
+      node(view, point, `${path}.view`);
       continue;
     }
     if (point === "crafting.tabs") {
@@ -398,5 +419,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards };
 }

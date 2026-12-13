@@ -18,7 +18,7 @@ payload. Combine entries only when the player needs both behaviors.
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
-| Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading or order |
+| Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
 | Suggest a new issue about an item | `issue.templates` | `view` with a `kind` and draft suggestions |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
@@ -30,10 +30,11 @@ payload. Combine entries only when the player needs both behaviors.
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Suggest a rule to hide GitHub notifications | `notifications.filters` | `view` with a label and matching conditions |
+| Customize waiting work subtitles | `queue.cards` | `view.subtitle` text or crate binding |
 | Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
 | Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
-| Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
+| Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
 ## Show a goal card
@@ -126,8 +127,15 @@ nor match counts are exposed to extension bindings.
 
 ## Review work and customize crafting tabs
 
+`queue.cards` sets the plain-text subtitle on every **Waiting work** card.
+Supply one `view.subtitle` per manifest: a caption (up to 160 characters),
+field, template or conditional binding. The last installed override wins;
+removing it restores the previous subtitle (default: `{cratePosition} · {crateId}`).
+The host keeps the title, order and selection controls.
+
 `queue.review` appends plain-text rows below the selected crate's title.
-Use `crateId`, `crateTitle`, `crateTarget` (reference and label) and
+Both points use `cratePosition` (one-based in the current queue),
+`crateId`, `crateTitle`, `crateTarget` (reference and label) and
 `crateWorkflow` (factory label). A missing target or workflow has no value.
 The host owns warnings, eligibility, dispatch and cancellation.
 
@@ -138,16 +146,26 @@ or `empty` message for inventory or search. Later extensions override only
 the fields they supply. Slots, editing rules and which tabs are available
 in live and read-only modes stay with the host.
 
+Set numeric `order` alone or alongside those fields. Each profile starts at
+10 and increases by 10 in `hud.json`. Lower values come first, with ties in
+built-in order. For example, 15 puts Network between Craft and Engine.
+Arrow keys, Home and End follow the displayed order. Reordering doesn't
+change the starting station or move focus away from the active tab.
+
 ```json
 {
   "version": 1, "id": "team.work",
   "contributes": [
+    { "id": "waiting", "point": "queue.cards", "view": {
+      "subtitle": { "when": { "field": "crateTarget" },
+        "then": "{cratePosition} · {crateTarget}", "else": "{cratePosition} · {crateId}" }
+    } },
     { "id": "confirm", "point": "queue.review", "widget": {
       "type": "section", "visible": { "field": "crateWorkflow" },
       "value": { "template": "Check the inputs for {crateWorkflow} before dispatch." }
     } },
     { "id": "access", "point": "crafting.tabs", "view": {
-      "target": "agent", "station": "network", "title": "Access", "icon": "globe"
+      "target": "agent", "station": "network", "order": 15, "title": "Access", "icon": "globe"
     } },
     { "id": "jobs", "point": "crafting.tabs", "view": {
       "target": "run", "station": "needs", "empty": "Add a second job first."
@@ -308,7 +326,7 @@ in hover tooltips; dialog rows don't change what clicking a building opens.
 {
   "version": 1, "id": "team.maintenance",
   "contributes": [
-    { "id": "notes", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Shared notes", "order": 15 } },
+    { "id": "notes", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Shared notes", "row": "{itemBranch} · Files: {itemFiles}", "order": 15 } },
     { "id": "plan", "point": "lots.actions", "view": { "kind": "issue", "label": "Plan work", "aboutLabel": "Plan work on {label}", "icon": "issue-opened", "order": 5 } },
     { "id": "failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Repair {label}", "labels": ["bug"], "assignee": "mona" } },
     { "id": "goal", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10, "label": "Goal", "placeholder": "What should change?", "guidance": "Name the affected feature." } }
@@ -321,6 +339,12 @@ once per kind per extension. Later extensions win; disposal restores earlier
 values. Lower `order` comes first, with ties in built-in order. Navigation
 includes each building kind and `person`, omits empty groups and keeps the
 town hall, agent and release headings dynamic unless overridden.
+Set `row` to a plain-text template (up to 160 characters) for the buttons
+in that group. Use only `inspectorField` names such as `{itemLabel}`,
+`{itemRef}` and `{itemState}`. Missing facts render as `—`. The accessible
+name keeps the original description after the custom text. Omit `row` to
+show the original description alone.
+
 Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
 `copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
 (cloud task). The host selects eligible actions and runs them.
@@ -507,7 +531,12 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   The built-in **Blocked pull requests** and **Dependabot alerts** searches
   show review and severity respectively. A stack prerequisite takes precedence
   over review in **Blocked pull requests** (for example, **Blocked by #12**).
-  Rows without a secondary value otherwise show the state.
+  Missing preset values fall back to state. For any kind, use
+  `"secondary": { "template": "Owner: {itemAssignee} · {itemState}" }`
+  to display searchable plain text beside each result. Like Buildings rows,
+  templates accept up to 160 characters and only `inspectorField` names.
+  Missing facts render as `—`. Omit `secondary` for the usual state, queue
+  waiting count or no extra text for people.
 - **Open the list:** on a HUD counter, use `picker` and `label` instead of
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend

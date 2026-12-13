@@ -22,6 +22,10 @@ export function dependencies(binding) {
   return [...fields];
 }
 
+export function renderTemplate(text, facts) {
+  return text.replace(token, (_, field) => String(facts[field] ?? "\u2014").slice(0, 512)).slice(0, 512);
+}
+
 /** @param {import("./state.js").Patch} state */
 export function evaluate(binding, state, missing = "\u2014") {
   const test = p => {
@@ -32,7 +36,7 @@ export function evaluate(binding, state, missing = "\u2014") {
   if (binding.predicate) return test(binding);
   if (binding.when || binding.template != null) {
     const text = binding.template ?? (test(binding.when) ? binding.then : binding.else);
-    return text.replace(token, (_, field) => String(state[field] ?? "\u2014").slice(0, 512)).slice(0, 512);
+    return renderTemplate(text, state);
   }
   let value = state[source(binding)];
   if (binding.aggregate) {

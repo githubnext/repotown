@@ -396,6 +396,32 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
   ]);
 });
 
+cityTest("saved searches filter by rendered plain-text facts and override queue and person defaults", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", people: [{ id: "visitor", avatar: "mona" }], queues: [{ id: "work", items: [{ id: "1" }] }],
+      issues: Array.from({ length: 9 }, (_, i) => ({ id: "i" + i, title: i ? "Other" : "<b>Clock</b> $&" })) });
+    const view = (id, kind, template) => ({ id, point: "picker.views", view: { heading: id, filter: { kind }, secondary: { template } } });
+    v.ui.install({ version: 1, id: "details", contributes: [
+      view("plots", "issue", "Topic: {itemLabel} / {itemAssignee}"),
+      view("visitors", "person", "Guest: {itemId}"), view("jobs", "queue", "Queue: {itemId}")
+    ] });
+    await v.ui.ready;
+    const detail = key => {
+      v.pickVital(key);
+      const text = v.el.querySelector(".ccity-pick-items small")?.textContent;
+      v.closeVital();
+      return text ?? null;
+    };
+    const defaults = ["people", "queues", "visitors", "jobs"].map(detail);
+    v.pickVital("plots");
+    const filter = v.el.querySelector(".ccity-pick-filter");
+    filter.value = "topic: <b>clock";
+    filter.dispatchEvent(new Event("input"));
+    return [...defaults, ...Array.from(v.el.querySelectorAll(".ccity-pick-items small"), el => el.textContent)];
+  })()`), [null, "1 waiting", "Guest: visitor", "Queue: work", "Topic: <b>Clock</b> $& / —"]);
+});
+
 cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
@@ -862,6 +888,26 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
   assert.equal(result.open, true);
 });
 
+cityTest("Buildings row templates preserve item identity and keyboard focus", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "<b>Clock</b> $&" }] });
+    const list = v.el.querySelector('[aria-label="Buildings"]');
+    const button = () => list.querySelector('[data-id="i"]');
+    const original = button().textContent;
+    button().focus();
+    const manifest = row => ({ version: 1, id: "rows", contributes: [
+      { id: "issues", point: "navigation.groups", view: { kind: "issue", row } }
+    ] });
+    const ext = v.ui.install(manifest("{itemLabel} / {itemAssignee}"));
+    const before = [button().textContent, button().childElementCount, document.activeElement === button()];
+    ext.reload(manifest("State: {itemState}"));
+    const after = [button().textContent, button().getAttribute("aria-label").includes(original), document.activeElement === button()];
+    ext.dispose();
+    return [before, after, button().textContent === original, !button().hasAttribute("aria-label"), document.activeElement === button()];
+  })()`), [["<b>Clock</b> $& / —", 0, true], ["State: open", true, true], true, true, true]);
+});
+
 cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
@@ -940,7 +986,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

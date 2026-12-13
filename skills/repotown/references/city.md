@@ -1660,7 +1660,7 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
-`session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
+`session.review` (completed work), [`queue.cards`, `queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
 [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
@@ -1759,8 +1759,12 @@ with `"checks": "failure"`. At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
-beside each result. Missing values fall back to state. Omit `secondary` to
-keep the default (state, or the number waiting for queues).
+beside each result. Missing preset values fall back to state. For any kind,
+`"secondary": { "template": "Owner: {itemAssignee} · {itemState}" }`
+shows plain text that the list filter also searches. Use up to 160 characters
+and only `inspectorField` placeholders; missing facts render as `—`.
+Omit `secondary` to keep the default (state, the number waiting for queues,
+or no extra text for people).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
 even without a counter. Escape returns focus to Clover or, if unavailable,
