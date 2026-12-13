@@ -6,6 +6,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
 import { evaluate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
 import { extensionPreview } from "./ui/preview.js";
@@ -2168,6 +2169,7 @@ function view(container, input, options = {}) {
       return;
     }
     // Dismiss the top layer even when focus has moved back to the table or map.
+    if (e.key === "Escape" && notifications?.escape()) { e.preventDefault(); return; }
     if (e.key === "Escape" && (!pickMenu.hidden || !buildMenu.hidden || permit?.isOpen || editor?.id)) {
       e.preventDefault();
       if (!pickMenu.hidden) closePick();
@@ -2331,7 +2333,12 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const notifications = live && "notifications" in live ? notificationCenter({
+    h, host, bar, on, octicon, reducedMotion, model: () => model, links,
+    setBell: action => hud.command("github.notifications", action),
+    inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
+  }) : null;
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
@@ -2422,14 +2429,16 @@ function view(container, input, options = {}) {
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
   // Following the real repository: every new poll updates the city and the live chip.
-  function refreshLive() {
+  function refreshLive(townChanged = false) {
+    notifications?.update(inRoom() ? null : live.notifications, townChanged);
     hud.update(polling(live, live && world.rateLimits, !!chat, inRoom()));
   }
   let liveVersion = live?.version;
   const unlive = live?.on(() => {
     if (destroyed) return;
-    try { if (live.data && live.version !== liveVersion) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
-    refreshLive();
+    const townChanged = live.data && live.version !== liveVersion;
+    try { if (townChanged) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
+    refreshLive(townChanged);
     refreshLink();
   });
   refreshLive();
@@ -2572,6 +2581,7 @@ function view(container, input, options = {}) {
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
+      notifications?.destroy();
       hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },

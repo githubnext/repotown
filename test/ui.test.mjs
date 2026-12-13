@@ -25,6 +25,16 @@ test("ticker widgets require a top-level HUD contribution with a label and value
   ]) assert.throws(() => check(spec), TypeError);
 });
 
+test("notification filter contributions are bounded suggestions, not automatic actions", () => {
+  const check = fields => validate(manifest({ id: "quiet", point: "notifications.filters",
+    view: { label: "Quiet", ...fields } }), new Set());
+  check({ types: ["SecurityAdvisory"], reasons: ["security_alert"], titleContains: "dependency" });
+  for (const fields of [{}, { reasons: [] }, { types: ["Issue", "Issue"] }, { titleContains: " " },
+    { reasons: ["a.*"] }, { types: ["Issue"], apply: true }, { titleContains: "x".repeat(181) }]) {
+    assert.throws(() => check(fields), TypeError);
+  }
+});
+
 test("craft recipes are bounded workflow data, never commands or budget overrides", () => {
   const agent = { on: "issues", prompt: "Read the issue.", outputs: [] };
   const actions = { on: ["push"], jobs: [{ id: "build" }] };

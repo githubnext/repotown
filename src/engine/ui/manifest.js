@@ -317,6 +317,10 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "notifications.filters") {
+      nodes++;
+      continue;
+    }
     if (point === "crafting.tabs") {
       const key = `${view.target}.${view.station}`;
       check(!tabs.has(key), `${path}: duplicate crafting tab ${key}`);

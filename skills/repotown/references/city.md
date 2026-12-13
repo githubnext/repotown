@@ -1654,7 +1654,8 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
-(agent and Actions presets), `session.context` (new session details),
+(agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
+(local hide recipes), `session.context` (new session details),
 `session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
 [`interactions`](contributes.md#item-clicks) (item clicks),
@@ -2756,6 +2757,22 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   `https://git.example.org` in Actions), for both `gh` and the City
   picker. Restart the server to change hosts. History's `--host URL` overrides
   links only.
+- **GitHub notifications**: the HUD bell shows up to 50 unread threads for
+  this repository from the signed-in account. The server checks on repository
+  polls at most once a minute. The initial inbox is quiet; new activity shows
+  a six-second banner. Open the bell for the full list, or press Escape to
+  close it. Choose a card to inspect its issue or pull request in town;
+  other cards link to GitHub when links are enabled. Dismiss and **Clear all**
+  hide the current updates only in this viewer, not on GitHub. New activity
+  brings a dismissed thread back. The inbox is not part of town data and is
+  unavailable in anonymous, simulated and room games.
+- Open the bell and choose **Filter** to craft a hide rule. Pick types and
+  reasons, or enter part of a title (case-insensitive). Any block in a row
+  matches, but all filled rows must match. Preview the count and sample
+  titles, then choose **Apply filter**. Matches disappear from the list, bell
+  count and banners, including future updates. The filter stays in this tab
+  for this repository. **Reset** then **Apply filter** restores hidden threads
+  without undoing dismissals. **Cancel** or Escape discards edits.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
   polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's

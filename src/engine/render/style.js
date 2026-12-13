@@ -47,6 +47,35 @@ const CSS = `
 .ccity-island-form .ccity-details-bar{justify-content:space-between;padding:8px 0 16px;color:var(--_cc-fg)}
 .ccity .ccity-island-form h2{margin:0;letter-spacing:normal;font-weight:700}
 .ccity-bar .ccity-bar-icon{padding:5px}.ccity-bar-icon svg{display:block;margin:auto;width:20px;height:20px}
+.ccity .ccity-bell{position:relative;display:flex;align-items:center;gap:3px}
+.ccity-bell span{border-radius:99px;padding:1px 5px;background:var(--_cc-accent);color:var(--_cc-bg);font:700 12px var(--mono,monospace)}
+.ccity-notifications{position:absolute;z-index:6;top:54px;right:10px;width:min(358px,calc(100% - 20px));max-height:calc(100% - 64px);overflow:auto;overscroll-behavior:contain;border-radius:20px;box-shadow:0 8px 28px #0003;background:color-mix(in srgb,var(--_cc-bg) 94%,transparent);backdrop-filter:blur(22px);border:1px solid var(--_cc-line)}
+.ccity-notifications header,.ccity-notice,.ccity-notice-meta{display:flex;align-items:center;gap:6px}
+.ccity-notifications header{position:sticky;top:0;background:var(--_cc-bg);padding:8px 10px 8px 16px;font-size:15px;z-index:1}
+.ccity-notifications header strong{margin-right:auto}
+.ccity-notifications p{margin:16px;text-align:center}
+.ccity-notifications .ccity-oct{margin:0}
+.ccity-notice{padding:5px 8px 5px 5px;background:var(--_cc-bg);border-radius:16px}
+.ccity-notifications header~.ccity-notice{margin:0 6px 6px;border:1px solid var(--_cc-line)}
+.ccity-notifications button{border-color:transparent;background:transparent;padding:4px}
+.ccity-notice-more{width:100%}
+.ccity-notice-edit .ccity-oct{margin-right:4px}
+.ccity-notice-filter:not([open]){display:none}
+dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;width:min(580px,calc(100% - 20px));overflow-wrap:anywhere;--_wf-item-tone:var(--_cc-accent)}
+.ccity-notice-ingredients{overflow:auto;padding:4px;margin:-4px;min-height:90px;isolation:isolate}
+.ccity-notice-ingredients>div{flex:none}
+.ccity-notice-filter .ccity-wf-foot{margin:0 -16px -16px;padding:12px 16px;border-top:1px solid var(--_cc-line)}
+.ccity-notice-filter button{overflow-wrap:anywhere}
+.ccity-notice-filter label{font-weight:600}.ccity-notice-filter input{margin-top:6px}
+.ccity-notice-filter ul{margin:8px 0 0;padding-left:20px;line-height:1.6}.ccity-notice-filter ul:empty{display:none}
+.ccity-notice .ccity-notice-open{display:flex;align-items:center;flex:1;min-width:0;padding:8px;gap:12px;color:inherit;text-decoration:none;text-align:left;overflow-wrap:anywhere;font:13px/1.4 var(--sans,system-ui,sans-serif)}
+.ccity-notice a:hover{text-decoration:underline}
+.ccity-notice-open>.ccity-oct{width:24px;height:24px;color:var(--_cc-accent)}
+.ccity-notice-open>span{flex:1;min-width:0}
+.ccity-notice-meta,.ccity-notice small{display:flex;justify-content:space-between;color:color-mix(in srgb,var(--_cc-fg) 78%,var(--_cc-bg));font-size:12px}
+.ccity-notice-meta time{flex:none}
+.ccity-notice strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:2px 0}
+@container ccity (max-width:760px){.ccity-notifications{top:auto;bottom:10px;max-height:calc(100% - 110px)}.ccity-bell{order:-1}}
 .ccity-bar-icon svg:not(.ccity-oct){fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ccity-foot{position:absolute;inset:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none}.ccity-foot>*{pointer-events:auto}
 .ccity-legend{max-width:min(380px,60%);max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);font-size:12px}
@@ -140,7 +169,7 @@ const CSS = `
 .ccity-memory-files summary{cursor:pointer;font:600 13px/1.5 var(--mono,ui-monospace,monospace);display:flex;align-items:center;gap:6px}
 .ccity-memory-files pre{margin:6px 0 0;padding:10px 12px;max-height:40dvh;overflow:auto;white-space:pre-wrap;border-radius:8px;background:var(--_cc-line);font:12px/1.5 var(--mono,ui-monospace,monospace)}
 .ccity-memory-empty{color:var(--_cc-muted);margin-top:16px}
-.ccity-sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ccity-sr,.ccity-notice-status{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ccity-sr:focus-within,.ccity-nogl .ccity-sr{z-index:5;inset:auto 10px 10px;width:calc(100% - 20px);height:auto;max-height:55%;overflow:auto;clip-path:none;white-space:normal;padding:6px;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:12px}
 .ccity-sr button{display:block;width:100%;text-align:left;margin:2px 0}.ccity-sr h3{margin:4px 6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-wf{--_wf-surface:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));--_wf-control:color-mix(in srgb,var(--_cc-fg) 7%,var(--_cc-bg));--_wf-hover:color-mix(in srgb,var(--_cc-fg) 12%,var(--_cc-bg));--_wf-focus:var(--city-info,light-dark(#0969da,#2f81f7));--_wf-selected:color-mix(in srgb,var(--_wf-focus) 14%,var(--_cc-bg));--_wf-s:clamp(32px,min(7vmin,11cqw),56px);container-type:inline-size;position:absolute;z-index:6;top:50%;left:50%;transform:translate(-50%,-50%);width:min(780px,calc(100% - 20px));max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 0 0 100vmax #01040980,0 8px 24px #01040966;overflow:auto;overscroll-behavior:contain;color-scheme:dark;font-size:13px}
