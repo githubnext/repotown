@@ -187,3 +187,66 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
     ],
   });
 });
+
+cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match and change requests as no-ops", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    window.commands = [];
+    window.Worker = class {
+      constructor() { window.worker = this; }
+      postMessage(data) {
+        commands.push(data.action + ":" + data.model);
+        if (data.action === "check") this.reply({ cached: false });
+        if (data.action === "download") this.reply({ ready: true });
+        if (data.action === "run") window.prompt = data.messages.at(-1).content;
+      }
+      reply(data) { this.onmessage({ data }); }
+      terminate() {}
+    };
+    for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+    const input = document.querySelector(".clover-console input"), log = document.querySelector(".clover-log");
+    const say = async text => {
+      document.querySelector(".clover-toggle").click();
+      input.value = text;
+      input.form.requestSubmit();
+      await frames2();
+    };
+    document.querySelector(".clover-toggle").click();
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", ctrlKey: true, shiftKey: true, bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " ", bubbles: true }));
+    await frames2();
+    const speech = document.querySelector(".ccity-download[open]");
+    if (!speech?.textContent.includes("Whisper")) throw Error("Expected dictation setup");
+    speech.querySelector("button").click();
+    await frames2();
+    input.value = "/clover show me the PR with failing checks";
+    input.form.requestSubmit();
+    await frames2();
+    const dialog = document.querySelector(".ccity-download[open]");
+    if (dialog !== speech || !dialog.textContent.includes("Qwen") || !dialog.textContent.includes("Clover")) throw Error("Expected the shared Qwen download dialog");
+    dialog.querySelector("button:last-child").click();
+    await frames2();
+    const id = /^(A\\d+): Search pull requests with failing checks$/m.exec(prompt)[1];
+    worker.reply({ choice: id });
+    await frames2();
+    const picked = [document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
+    document.querySelector(".clover-toggle").click();
+    [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "find").click();
+    if (input.value !== "find ") throw Error("Follow-up should not repeat the skill prefix");
+    input.value += "the PR about baking bread";
+    input.form.requestSubmit();
+    await frames2();
+    worker.reply({ choice: "none" });
+    await frames2();
+    const none = log.lastElementChild.textContent;
+    await say("ok merge the PR with failing checks");
+    const change = log.lastElementChild.textContent;
+    return { commands, picked, none, change, dialogs: document.querySelectorAll(".ccity-download[open]").length };
+  })()`), {
+    commands: ["check:speech", "check:commands", "download:commands", "run:commands", "run:commands"],
+    picked: ["Pull requests with failing checks", "<Clover> Search pull requests with failing checks"],
+    none: "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+    change: "<Clover> I can only find things in town, not change them. Try a search such as failing checks.",
+    dialogs: 0,
+  });
+});

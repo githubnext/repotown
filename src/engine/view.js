@@ -1096,7 +1096,19 @@ function view(container, input, options = {}) {
     queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
     alerts: { heading: "Dependabot alerts", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "alert") },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
+    // Operational searches without a chip, for Clover's /clover skill.
+    checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
+    checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
+    changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
+    awaitingReview: { heading: "Pull requests awaiting review", items: () => openPulls().filter(e => e.state === "open" && e.review === "pending") },
+    drafts: { heading: "Draft pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "draft") },
+    conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
+    agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
+    agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
+    outdated: { heading: "Outdated dependencies", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "outdated") },
+    closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
+  function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1725,6 +1737,37 @@ function view(container, input, options = {}) {
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
   }
+  // Clover's /clover skill: the fixed searches and places valid right now. Searches and islands come first so a capped model prompt keeps them.
+  function guideActions() {
+    const actions = [];
+    if (islands) {
+      actions.push({ id: "map", label: islands.overview ? "Return to town from the repository map" : "Show the repository map of all islands" });
+      for (const t of islands.tiles) {
+        if (t.viewer && t.slot !== islands.current) actions.push({ id: `island:${t.slot}`, label: `Visit ${t.viewer.model.name} (repository island)` });
+      }
+    }
+    for (const [key, vital] of Object.entries(VITALS)) {
+      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}` });
+    }
+    for (const e of [...model.entities, ...model.people.filter(p => model.byId.has(p.id))]) {
+      actions.push({ id: `entity:${e.id}`, label: describe(e), keywords: `${BUILDINGS[e.kind] || ""} ${e.ref || ""}` });
+    }
+    return actions;
+  }
+  // Performs a Clover command action by id; only ids from guideActions() are accepted. Returns the action or null.
+  function guide(id) {
+    const action = guideActions().find(a => a.id === id);
+    if (!action) return null;
+    const [kind, value] = [id.split(":")[0], id.slice(id.indexOf(":") + 1)];
+    if (kind === "map") islands.key("g");
+    else if (kind === "island") islands.choose(islands.tiles.find(t => String(t.slot) === value));
+    else {
+      if (islands?.overview) islands.key("Escape");
+      if (kind === "list") openPick(value);
+      else { choosePick(value); }
+    }
+    return action;
+  }
   // Selects a listed building or person and centres the view on it.
   function choosePick(id) {
     closePick(false);
@@ -2120,6 +2163,10 @@ function view(container, input, options = {}) {
      * "deployments", "releases", "agents" or "people"); choosing an item selects it and centres the view on it. Returns false when it lists nothing.
      */
     pickVital: key => openPick(key),
+    /** Clover command navigation actions valid now: [{ id, label, keywords? }] for buildings, people, lists and islands. */
+    guideActions,
+    /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
+    guide,
     /** Closes the vital sign picker. */
     closeVital: () => closePick(false),
     /** The vital sign whose picker is open, or null. */

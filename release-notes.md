@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+Clover's console now appears in every town with the `clover` feature, without
+`--copilot-sdk`. **T** and **/** open it. Its on-device `/clover` skill searches
+the town with a local model after you confirm the download. It only finds
+things: requests to merge, close, rerun or otherwise change GitHub get a
+no-match reply without running the model. Copilot chat still
+requires `--copilot-sdk` and the private `clover:` link. Set
+`game.features.clover` to `false` to remove Clover and free those keys.
+
 ## v0.0.3
 
 Active towns now run continuously, including with reduced motion and while

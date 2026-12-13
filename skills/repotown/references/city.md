@@ -103,7 +103,30 @@ news with the starting town. Boats never install updates or write to GitHub.
 ### Clover console
 
 Clover is the calf who helps you explore GitHub activity from town.
-To enable her, run `npm ci` in a source checkout, then
+She is in every town that has the `clover` feature. Press **T** or click her
+avatar, then type `/clover` and a request, for example
+`/clover show me the PR with failing checks`. This on-device skill searches
+GitHub activity in this town: failing checks, open PRs, workflows, and more.
+A local model picks one search, item or island from the town's current list,
+or reports no match. It cannot change the town or GitHub, and an
+unmatched request does nothing. Requests to change something, such as
+`merge PR 12` or `rerun the failing checks`, never reach the model:
+Clover replies that she can only find things. Follow-up messages stay in `/clover` until
+you type another command. Typing `/clover` alone prepares the model.
+
+After `/clover ` or at the start of a follow-up, click a suggested first
+word such as `find`, `list` or `failing`, or cycle with **Tab** and
+**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
+request is free text. Without the Copilot SDK, choosing a starter in a
+fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
+
+`/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
+same storage check and **Download** dialog as
+[dictation cleanup](#push-to-talk-dictation). Nothing downloads until you
+confirm. Requests and town data stay on your device. Hold the dictation
+shortcut in Clover's input to speak a request.
+
+To chat about GitHub with Copilot, run `npm ci` in a source checkout, then
 `npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
 SDK with `npm install --no-save @github/copilot-sdk@1.0.34` and run
 `node src/runtime/serve.mjs --copilot-sdk`. Sign in to GitHub.com with `gh`
@@ -280,9 +303,11 @@ field. Cleanup edits the selection or, if nothing is selected, the whole field.
 It works on typed text too and never starts the microphone.
 
 Each tool checks IndexedDB and asks before downloading its model from Hugging
-Face. Dictation uses Whisper Base (about 80 to 210 MB); optional cleanup uses
-Qwen2.5-0.5B Instruct (about 490 to 800 MB). Qwen downloads only after you
-activate the wand and confirm **Download**. **Cancel** leaves the text
+Face, with one shared worker and dialog. Dictation uses Whisper Base (about
+80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
+800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
+which cleanup shares on devices without 16-bit WebGPU shaders. Qwen downloads only after you
+use the wand or `/clover` and confirm **Download**. **Cancel** leaves the text
 unchanged. Hold again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
@@ -1384,8 +1409,16 @@ call `attach(world)` and then `active(true)`.
   - `pickVital(key)` opens the picker for a vital sign (`"issues"`, `"pulls"`,
     `"merged"`, `"features"`, `"blocked"`, `"running"`, `"failing"`,
     `"deployments"`, `"releases"`, `"agents"`, `"queues"`, `"dependencies"`, `"memories"`, `"alerts"` or `"people"`) and returns whether it opened (`false` when it
-    lists nothing). `closeVital()` closes it and `pickingVital()` returns the
+    lists nothing). Searches without a chip also open: `"checksFailing"`,
+    `"checksRunning"`, `"changesRequested"`, `"awaitingReview"`, `"drafts"`,
+    `"conflicts"`, `"agentsRunning"`, `"agentsFailing"`, `"outdated"` and
+    `"closedIssues"`. `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
+  - `guideActions()` lists the searches and places that
+    [`/clover`](#clover-console) can choose now, as `{ id, label, keywords? }`.
+    `guide(id)` performs one (opens a search, selects and centres an item,
+    visits an island or toggles the repository map) and returns it, or `null`
+    for an id that is not currently listed.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer

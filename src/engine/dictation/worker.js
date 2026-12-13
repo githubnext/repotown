@@ -10,13 +10,16 @@ function status(message) {
   if (message !== previousStatus) self.postMessage({ status: message });
   previousStatus = message;
 }
-let transcriber, generator, cache, device, precision;
+let transcriber, cache, device, precision;
+// Qwen pipelines by dtype. Clover commands always use q4: q4f16 replies are often malformed on Apple GPUs.
+const generators = {};
+const dtypeOf = model => model === "commands" ? "q4" : precision;
 
 async function cachedModel(model) {
   const keys = await cache.keys();
   const cached = (name, revision, files) => files.every(file => keys.has(`https://huggingface.co/${name}/resolve/${revision}/${file}`));
   const common = ["config.json", "tokenizer.json", "tokenizer_config.json", "generation_config.json"];
-  if (model === "cleanup") return cached(vocabularyModel, qwen, [...common, `onnx/model_${precision}.onnx`]);
+  if (model !== "speech") return cached(vocabularyModel, qwen, [...common, `onnx/model_${dtypeOf(model)}.onnx`]);
   const encoder = device === "webgpu" ? "encoder_model" : "encoder_model_quantized";
   const decoder = device === "webgpu" ? "decoder_model_merged_q4" : "decoder_model_merged_quantized";
   return cached(speech, whisper, [...common, "preprocessor_config.json", `onnx/${encoder}.onnx`, `onnx/${decoder}.onnx`]);
@@ -35,10 +38,10 @@ async function load(model, download) {
   const progress = label => ({ status: phase, loaded, total }) => {
     if (phase === "progress" && total > 1024 * 1024) status(`Loading ${label} model · ${Math.round(100 * loaded / total)}%`);
   };
-  if (model === "cleanup") {
-    status("Loading cleanup model…");
-    generator = await pipeline("text-generation", vocabularyModel, {
-      device, dtype: precision, revision: qwen, progress_callback: progress("cleanup"),
+  if (model !== "speech") {
+    status(model === "commands" ? "Loading Clover model…" : "Loading cleanup model…");
+    generators[dtypeOf(model)] = await pipeline("text-generation", vocabularyModel, {
+      device, dtype: dtypeOf(model), revision: qwen, progress_callback: progress(model === "commands" ? "Clover" : "cleanup"),
     });
   } else {
     status("Loading speech model…");
@@ -51,6 +54,8 @@ async function load(model, download) {
 
 self.onmessage = async ({ data }) => {
   const { action, model } = data;
+  const loaded = () => model === "speech" ? transcriber : generators[dtypeOf(model)];
+  const generator = () => generators[dtypeOf(model)];
   try {
     if (action === "check") {
       if (!cache) {
@@ -61,10 +66,15 @@ self.onmessage = async ({ data }) => {
       }
       return self.postMessage({ cached: await cachedModel(model) });
     }
-    if (!(model === "cleanup" ? generator : transcriber)) await load(model, action === "download");
+    if (!loaded()) await load(model, action === "download");
     if (action === "download") {
       if (!await cachedModel(model)) return self.postMessage({ error: "Could not save the model. Free up browser storage and try again." });
       return self.postMessage({ ready: true });
+    }
+    if (model === "commands") {
+      // Clover commands: pick one action id from a fixed list; the page validates the choice.
+      const [out] = await generator()(data.messages, { do_sample: false, max_new_tokens: 6 });
+      return self.postMessage({ choice: out.generated_text.at(-1).content });
     }
     if (model === "cleanup") {
       status("Cleaning up text…");
@@ -72,7 +82,7 @@ self.onmessage = async ({ data }) => {
       for (const [i, line] of lines.entries()) {
         const raw = line.trim();
         if (!raw) continue;
-        const [out] = await generator(messages(raw, vocabulary), { do_sample: false, max_new_tokens: Math.max(192, raw.length) });
+        const [out] = await generator()(messages(raw, vocabulary), { do_sample: false, max_new_tokens: Math.max(192, raw.length) });
         const text = correction(raw, out.generated_text.at(-1).content);
         lines[i] = line.replace(raw, () => text);
       }
@@ -84,7 +94,7 @@ self.onmessage = async ({ data }) => {
   } catch (error) {
     console.warn("RepoTown: local dictation failed", error);
     if (action === "check") self.postMessage({ error: "Cannot open dictation storage. Allow site data and retry." });
-    else if (!(model === "cleanup" ? generator : transcriber)) self.postMessage({ error: `Could not load the ${model} model. Check your connection and storage, then retry.` });
-    else self.postMessage({ error: model === "cleanup" ? "Cleanup failed. Your text is unchanged." : "Transcription failed. Try again." });
+    else if (!loaded()) self.postMessage({ error: `Could not load the ${model === "commands" ? "Clover" : model} model. Check your connection and storage, then retry.` });
+    else self.postMessage({ error: model === "commands" ? "Clover couldn’t finish. Try again." : model === "cleanup" ? "Cleanup failed. Your text is unchanged." : "Transcription failed. Try again." });
   }
 };
