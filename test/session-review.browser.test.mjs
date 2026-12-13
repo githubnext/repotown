@@ -4,8 +4,8 @@ import { cityTest } from "./city-browser.mjs";
 cityTest("completed labs review their source, not the selection, without changing prompts", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
-    const click = (id, ctrlKey = false) => v.el.querySelector('.ccity-sr [data-id="' + id + '"]')
-      .dispatchEvent(new MouseEvent("click", { ctrlKey }));
+    const click = (id, altKey = false) => v.el.querySelector('.ccity-sr [data-id="' + id + '"]')
+      .dispatchEvent(new MouseEvent("click", { altKey }));
     const review = () => chat.querySelector(".ccity-task-review:not([hidden])")?.textContent || "";
     const submit = () => chat.querySelector("form").requestSubmit();
     const finish = async () => { for (let i = 0; i < 150; i++) v.world.step(); await frames2(); };

@@ -19,6 +19,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
 | Arrange the issue permit and editor | `dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions` | `dialog` with `target`, `control` and numeric `order` |
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
+| Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
@@ -52,7 +53,7 @@ Both take `value` and optional `title` and `visible` bindings. Missing values
 hide their rows. Pull request fields can use `relation` with a matching
 direct binding: `closes` with `itemCloses`, `feature` with `itemFeature`, or
 `blockingPR` with `itemBlockingPR`. Use `actions` for commands. Only built-in fields appear
-in hover tooltips; extensions don't change what clicking a building opens.
+in hover tooltips; dialog rows don't change what clicking a building opens.
 
 ## Arrange the issue dialog
 
@@ -82,6 +83,27 @@ One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
 `issue` targets the permit and editor. `pull` controls are reserved for a
 future editor; use `dialog.views` for the existing pull request inspector.
+
+## Item clicks
+
+The bundled HUD contributes these defaults for all item kinds:
+
+```json
+{
+  "version": 1, "id": "team.navigation",
+  "contributes": [
+    { "id": "clicks", "point": "interactions",
+      "interaction": { "itemClick": "centerThenOpen", "ctrlClick": "openLink" } }
+  ]
+}
+```
+
+`centerThenOpen` opens the item's editor or details only when the camera
+already centres on it. Use `centerOnly` for navigation without opening.
+`openLink` uses the item's existing link in a new tab (Ctrl-click or ⌘-click);
+`inspect` shows details instead. Alt-click always inspects. Each gesture can
+appear once per extension. The last installed contribution for that gesture
+wins; removing it restores the previous behavior. No URLs or commands are accepted.
 
 ## Design a human-directed agent handoff
 

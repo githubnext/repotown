@@ -30,6 +30,20 @@ test("dialog contributions validate controls by point and scope duplicates to th
   assert.throws(() => check({ ...widget(), dialog: entry.dialog }), TypeError);
 });
 
+test("item interactions only accept distinct, built-in click behaviors", () => {
+  const rule = { id: "map", point: "interactions", interaction: { itemClick: "centerThenOpen" } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(rule, { ...rule, id: "links", interaction: { ctrlClick: "openLink" } });
+  assert.throws(() => check(rule, { ...rule, id: "again" }), /duplicate interaction/);
+  for (const interaction of [{}, { ctrlClick: "session.create" }, { itemClick: "openLink" }, { itemClick: "centerOnly", url: "custom" }]) {
+    assert.throws(() => check({ ...rule, interaction }), TypeError);
+  }
+  assert.throws(() => check({ ...widget(), interaction: rule.interaction }), TypeError);
+  const dialog = { target: "issue", control: "title", order: 10 };
+  assert.throws(() => check({ ...rule, dialog }), TypeError);
+  assert.throws(() => check({ ...rule, point: "dialog.fields", dialog }), TypeError);
+});
+
 test("source browsers are inspector-only and cannot supply a reader or bind private source data", () => {
   const source = { type: "sourceBrowser" };
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());

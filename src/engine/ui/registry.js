@@ -70,6 +70,7 @@ export function createUI(host) {
   let inspected = null, local = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
+  let interactions;
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message, reason = "runtime", contribution = null) => {
@@ -172,8 +173,10 @@ export function createUI(host) {
   function rebuild() {
     const context = [], review = [];
     const controls = new Map();
-    for (const { manifest, dialogs } of extensions.values()) {
+    interactions = {};
+    for (const { manifest, dialogs, interactions: overrides } of extensions.values()) {
       for (const [key, control] of dialogs) controls.set(key, control);
+      Object.assign(interactions, overrides);
       for (const { point, widget } of manifest.contributes) {
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
@@ -318,7 +321,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -386,6 +389,7 @@ export function createUI(host) {
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
     ui, update, rows, inspect,
+    get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
       for (const { manifest, snapshots } of extensions.values()) {

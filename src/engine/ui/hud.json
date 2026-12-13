@@ -13,6 +13,7 @@
     { "id": "issue.cancel", "point": "dialog.actions", "dialog": { "target": "issue", "control": "cancel", "order": 20 } },
     { "id": "issue.state", "point": "dialog.actions", "dialog": { "target": "issue", "control": "state", "order": 30 } },
     { "id": "issue.submit", "point": "dialog.actions", "dialog": { "target": "issue", "control": "submit", "order": 40 } },
+    { "id": "item-click", "point": "interactions", "interaction": { "itemClick": "centerThenOpen", "ctrlClick": "openLink" } },
     { "id": "show-blocker", "point": "actions", "action": {
       "title": "Show blocking PR", "command": "inspect.blockingPR", "placements": ["clover"],
       "when": { "field": "itemBlockingPR" }

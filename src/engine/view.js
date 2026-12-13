@@ -53,7 +53,6 @@ function view(container, input, options = {}) {
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
-  const inspecting = e => e.ctrlKey || (MOD === "\u2318" && e.metaKey);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
   if (options.extensions !== undefined && (!Array.isArray(options.extensions) || options.extensions.length > 63)) fail("extensions must be an array of up to 63 UI manifests");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
@@ -80,7 +79,7 @@ function view(container, input, options = {}) {
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
   const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link, N to show or hide the minimap. Use the building list to navigate with a keyboard.` });
-  // Keep native Shift-click, middle-click and context menus; plain clicks select and Ctrl/Cmd-click inspects.
+  // Let the browser handle modified clicks and context menus on the underlying item link.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
@@ -305,7 +304,10 @@ function view(container, input, options = {}) {
       hideTooltip();
       if (animate) moveTo({ x, z }); else { camera.x = x; camera.z = z; motion = null; schedule(); }
     },
-    choose: id => { select(id, true); },
+    choose: (id, event) => {
+      const item = model.byId.get(id);
+      if (item && !modifiedClick(event, item)) clickItem(item);
+    },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
     zoom: f => zoom(f), changed: refreshMinimap, listChanged: refreshQueryList,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
@@ -1204,7 +1206,11 @@ function view(container, input, options = {}) {
       if (!items.length) return [];
       return [h("h3", {}, heading), ...items.map(e => {
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id }, describe(e));
-        b.addEventListener("click", event => { if (inspecting(event)) showDetails(e); else { select(e.id, true); edit(e); } });
+        b.addEventListener("click", event => {
+          if (modifiedClick(event, e)) return;
+          if (event.detail && gl) clickItem(e);
+          else { select(e.id, true); openDialog(e); }
+        });
         b.addEventListener("focus", () => { const r = b.getBoundingClientRect(); showTooltip(e.id, { x: r.right, y: r.top }, b); });
         b.addEventListener("blur", () => { if (tooltipTarget === b) hideTooltip(); });
         return b;
@@ -1513,14 +1519,16 @@ function view(container, input, options = {}) {
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
     else if (e.kind !== "hall" && (e.ref || (gh && !gh.site))) fields.push(["GitHub", e.ref || (gh.exact ? "linked" : gh.text)]);
-    // The tooltip ignores the pointer, so it names where the item leads and how to get there: select it, then O or the toolbar link.
+    // The tooltip ignores the pointer, so name the destination and the shortcut.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
     const kind = e.kind === "hall" ? hallName() : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
-    const hint = e.kind === "hall" ? "Click" : `${MOD}-click`;
+    const inspect = hud.interactions.ctrlClick === "inspect";
+    const hint = inspect ? MOD : "Alt";
+    const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint} for details${gh ? ` \u00B7 ${selected === e.id ? "O" : "Select then O"} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint}-click for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.
@@ -1582,11 +1590,38 @@ function view(container, input, options = {}) {
     const e = id && model.byId.get(id), t = e && itemLink(e);
     if (t) cover.href = t.url; else cover.removeAttribute("href");
   }
-  function openSelected() {
-    const t = selected && itemLink(model.byId.get(selected));
+  function openSelected() { return openItem(model.byId.get(selected)); }
+  function openItem(item) {
+    const t = itemLink(item);
     if (!t) return false;
     win.open(t.url, "_blank", "noopener,noreferrer");
     return true;
+  }
+  function modifiedClick(event, item) {
+    const modified = event.ctrlKey || event.metaKey;
+    if (!modified && !event.altKey) return false;
+    if (modified && hud.interactions.ctrlClick === "openLink") {
+      if (event.currentTarget !== cover) openItem(item);
+      return true;
+    }
+    event.preventDefault();
+    if (item) showDetails(item);
+    return true;
+  }
+  function focusPosition(e) {
+    return e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id)) : lotOf(e.id);
+  }
+  function clickItem(item) {
+    const at = focusPosition(item), spot = clearSpot();
+    const p = at && project(basis(), at.x, 0, at.z);
+    // Allow a walking person or sailing boat to move a little between clicks.
+    const tolerance = item.kind === "person" || voyages.has(item.id) ? Math.max(4, camera.k * 0.4) : 4;
+    const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
+    select(item.id);
+    hideTooltip();
+    if (centered && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    else editor?.close();
+    focus(item.id);
   }
   function select(id, center = false) {
     if (id != null) {
@@ -1612,7 +1647,7 @@ function view(container, input, options = {}) {
   function focus(id) {
     const e = resolveRef(model, id);
     if (!e) fail(`focus: unknown id ${id}`);
-    const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id) || { x: 0, z: 0 }) : lotOf(e.id);
+    const at = focusPosition(e) ?? { x: 0, z: 0 };
     // Land the item where it shows: the view's centre, or beside an open crafting table or permit.
     const saved = { ...camera }, spot = clearSpot();
     Object.assign(camera, { x: at.x, z: at.z, k: Math.max(camera.k, 60) });
@@ -1705,30 +1740,19 @@ function view(container, input, options = {}) {
       if (tile) { moved = true; islands.choose(tile); return; }
       if (islands.overview) { moved = true; return; }
     }
-    if (activate && !moved && e.button === 0 && inspecting(e) && e.pointerType !== "touch") return;
-    if (activate && !moved && cover.hasAttribute("href") && (e.button === 1 || (e.button === 0 && (e.metaKey || e.shiftKey)))) return;
-    if (activate && !moved) { const p = position(e), lot = pick(p.x, p.y) ? null : freeLot(p.x, p.y); if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; } }
-    if (activate && !moved) {
-      const p = position(e), hit = select(pick(p.x, p.y));
-      // Open details on click: the click following pointerup would light-dismiss the dialog.
-      if (!opensDetails(hit) && edit(hit)) hideTooltip(); else editor?.close();
-      if (hit) focus(hit.id);
-    }
   };
   on(canvas, "pointerup", e => endPointer(e, true));
   on(canvas, "pointercancel", e => endPointer(e, false));
   on(cover, "click", e => {
-    if (!moved && !inspecting(e) && (e.metaKey || e.shiftKey)) return;
-    e.preventDefault();
-    if (moved) return;
-    if (!inspecting(e)) {
-      const hit = model.byId.get(selected);
-      if (opensDetails(hit)) edit(hit);
-      return;
-    }
-    if (e.pointerType === "touch") return;
+    if (moved) { e.preventDefault(); return; }
+    if (e.shiftKey && cover.hasAttribute("href")) return;
     const p = position(e), item = model.byId.get(pick(p.x, p.y));
-    if (item) showDetails(item);
+    if (modifiedClick(e, item)) return;
+    e.preventDefault();
+    if (item) { clickItem(item); return; }
+    const lot = freeLot(p.x, p.y);
+    if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; }
+    select(null); editor?.close();
   });
   on(cover, "auxclick", e => { if (moved || e.button !== 1) e.preventDefault(); });
   on(canvas, "pointerleave", e => {
@@ -1737,7 +1761,10 @@ function view(container, input, options = {}) {
     if (hovered || hoverPoint) { hovered = hoverPoint = null; schedule(); }
     hoverOn(null);
   });
-  on(canvas, "dblclick", e => { const p = position(e); zoom(1.6, p.x, p.y); });
+  on(canvas, "dblclick", e => {
+    const p = position(e);
+    if (!selected && !pick(p.x, p.y) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) zoom(1.6, p.x, p.y);
+  });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
@@ -1859,7 +1886,13 @@ function view(container, input, options = {}) {
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
         pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
-      b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
+      b.addEventListener("click", event => {
+        if (modifiedClick(event, e)) return;
+        if (!event.detail || !gl) { choosePick(e.id); return; }
+        closePick(false);
+        canvas.focus({ preventScroll: true });
+        clickItem(e);
+      });
       const extra = actionButtons("picker", e);
       return extra.length ? h("div", { class: "ccity-pick-row-actions" }, b, h("div", { class: "ccity-context-actions" }, extra)) : b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
@@ -1955,6 +1988,9 @@ function view(container, input, options = {}) {
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
   const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
+  function openDialog(item) {
+    if (!edit(item)) showDetails(item);
+  }
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
@@ -2144,7 +2180,7 @@ function view(container, input, options = {}) {
     else if (e.key === "[") step(-1);
     else if (e.key.toLowerCase() === "i" && permit) fileAbout(selected);
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
-    else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
+    else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
@@ -2417,7 +2453,7 @@ function view(container, input, options = {}) {
     locate(id) {
       const e = resolveRef(model, id);
       if (!e) return null;
-      const at = e.kind === "person" ? (npcAt.get(e.id) || world.npc(e.id)) : lotOf(e.id);
+      const at = focusPosition(e);
       if (!at) return null;
       const p = project(basis(), at.x, e.kind === "person" ? 0.3 : heightOf(e, at) / 2, at.z);
       return { x: p.x, y: p.y };
