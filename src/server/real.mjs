@@ -289,6 +289,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     timeline.push({ time: p.mergedAt || p.updatedAt, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updatedAt);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state, size: (p.additions || 0) + (p.deletions || 0),
+      ...(p.headRefName ? { branch: clip(p.headRefName, 255) } : {}),
       ...(checks ? { checks } : {}), ...(state === "draft" || state === "closed" ? {} : { review }), ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.url };
   });
 

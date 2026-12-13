@@ -535,6 +535,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
+            branch,                       // optional PR head branch
             checks: "success" | "failure" | "running" | "pending",
             review: "approved" | "changes" | "pending", author, closes, url, commentMemory,
             feature,                      // optional feature id: stack in pulls[] dependency order
@@ -1786,8 +1787,9 @@ example, add this entry to `contributes`:
 
 Bindings use only the source item's `inspectorField` facts captured at
 open, not world fields, aggregates or the current selection. Missing or
-empty values are omitted. The built-in rows show dependency details or
-pull request checks and review status when available. Blank sessions and
+empty values are omitted. The built-in rows show dependency details, issue
+labels and assignee, or a pull request's head branch, closing issue, checks
+and review status when available. Blank sessions and
 follow-ups have no context. Rows render as plain text, never as links,
 actions or prompt instructions. The host controls the Dependabot link,
 the initial draft and submission. Only the editable message is sent to

@@ -290,6 +290,10 @@
     { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
     { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
     { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "session.labels", "point": "session.context", "widget": { "type": "field", "label": "Labels", "value": { "field": "itemLabels" } }},
+    { "id": "session.assignee", "point": "session.context", "widget": { "type": "field", "label": "Assignee", "value": { "field": "itemAssignee" } }},
+    { "id": "session.branch", "point": "session.context", "widget": { "type": "field", "label": "Branch", "value": { "field": "itemBranch" }, "visible": { "field": "itemKind", "equals": "pull" } }},
+    { "id": "session.closes", "point": "session.context", "widget": { "type": "field", "label": "Closes", "value": { "field": "itemCloses" } }},
     { "id": "session.checks", "point": "session.context", "widget": { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } }},
     { "id": "session.review", "point": "session.context", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
 

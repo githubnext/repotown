@@ -202,6 +202,7 @@ test("toCityData maps GitHub state to valid city data that links every building 
   assert.equal(data.branch.url, "https://github.com/octo/city/tree/main");
   assert.ok(!JSON.stringify(data).includes("octocat") && !JSON.stringify(data).includes("someone"), "logins never reach the data");
   assert.equal(model.byId.get("pull-4").closes, "issue-1");
+  assert.equal(model.byId.get("pull-4").branch, "fix");
 });
 
 test("live CI keeps the default branch result separate from newer PR runs", () => {

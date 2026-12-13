@@ -129,6 +129,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     timeline.push({ time: p.merged_at || p.updated_at, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
+      ...(p.head?.ref ? { branch: clip(p.head.ref, 255) } : {}),
       ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
       ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.html_url };
   });
