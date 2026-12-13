@@ -28,10 +28,10 @@ const toneOf = (status, tones) => {
 };
 const REFRESH = 300;
 
-/** Only manifests supply a picker validator; host-defined layers remain SQL-only. */
+/** Only manifests supply a picker validator and can request a list. */
 function defineLayer(def, where, checkPicker = null) {
   if (!isObject(def)) fail(`${where} must be { name, query } or false`);
-  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && k === "picker")) fail(`${where}: unknown field ${k}`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
   if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
   for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
   if (def.tones != null) {
@@ -46,7 +46,7 @@ function defineLayer(def, where, checkPicker = null) {
   let compiled;
   try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
   for (const s of compiled.selects) if (!s.columns.includes("status")) fail(`${where}.query: select a status column from ${s.table} (for example tone AS status)`);
-  return { ...layer, query: def.query, compiled };
+  return { ...layer, query: def.query, compiled, list: def.list === true };
 }
 
 const HIT = 7;
@@ -185,9 +185,16 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     try {
       const reasons = l === attention ? new Map() : null;
       const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled, reasons);
-      result = { layer, model, at: now, rows: found, reasons, error: null };
+      const items = new Set();
+      if (l.list || l === attention) {
+        for (const { id } of found) {
+          const item = model.byId.get(id);
+          if (item) items.add(item);
+        }
+      }
+      result = { layer, model, at: now, rows: found, items: [...items], reasons, error: null };
     }
-    catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
+    catch (error) { result = { layer, model, at: now, rows: [], items: [], error: error.message }; }
     return result;
   }
 
@@ -196,10 +203,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     key: "map:attention",
     get heading() { return attention.name; },
     get reasons() { return current().reasons; },
-    items() {
-      const { model, rows } = current();
-      return rows.map(row => model.byId.get(row.id));
-    },
+    items: () => current().items,
   };
 
   // World (x, z) to minimap pixels: a flat, north-up 2D plan (the river along the top), scaled to fit the canvas.
@@ -252,7 +256,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     }
     // The layer's rows, matched to buildings and people by id or else url. Matched buildings are drawn bright in their
     // status's tone, larger when the layer picks out only some of them; the others stay small and dim.
-    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error } = current();
+    const previous = result;
+    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items } = current();
+    // People can change activity between model updates.
+    if (l.list && previous !== result &&
+        (previous?.items.length !== items.length || items.some((item, i) => item !== previous.items[i]))) host.listChanged();
     const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
     const hits = new Map();
     let elsewhere = 0;
@@ -362,7 +370,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   return {
     el, canvas, draw, contribute, listButton,
     get picker() { return layers.get(layer)?.picker; },
-    get queryList() { return attention && layers.get(layer) === attention ? attentionList : null; },
+    get queryList() {
+      const def = layers.get(layer);
+      if (attention && def === attention) return attentionList;
+      return def?.list ? { key: `map:${layer}`, heading: def.name, items: () => current().items } : null;
+    },
     start() { setLayer(wanted); },
     get layer() { return layer; },
     setLayer,

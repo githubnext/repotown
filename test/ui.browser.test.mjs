@@ -934,6 +934,47 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
   })()`), [["alert"], "alert", true, true, "attention", "Attention: All clear", ["new"], false, true, true, true]);
 });
 
+cityTest("contributed SQL lists follow ordered unique IDs, model updates and layer reloads", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const query = "SELECT state AS status FROM issues ORDER BY id DESC UNION SELECT tone AS status FROM people " +
+      "UNION SELECT tone AS status FROM issues UNION SELECT title AS id, tone AS status FROM issues";
+    window.sqlLayer = (name, query, list) => ({ version: 1, id: "lesson.sql", contributes: [
+      { point: "minimap.layers", id: "work", layer: { name, query, list } }
+    ] });
+    v.update({ name: "sample/test", issues: [{ id: "a", title: "First" }, { id: "b", title: "Second" }],
+      people: [{ id: "visitor", avatar: "mona" }] });
+    window.ext = v.ui.install(sqlLayer("Work", query, false));
+    v.minimap(true); v.minimapLayer("work"); await frames2();
+    window.button = v.el.querySelector(".ccity-minimap-footer button");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    const hidden = button.hidden;
+    ext.reload(sqlLayer("Work", query, true));
+    button.click();
+    return [hidden, v.pickingVital(), ids(), document.activeElement.dataset.id];
+  })()`), [true, "map:work", ["b", "a", "visitor"], "b"]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, out = [menu.hidden, document.activeElement === button];
+    button.click();
+    v.update({ name: "sample/test", issues: [{ id: "c", title: "Third" }], pulls: [{ id: "pr" }] });
+    out.push(ids(), document.activeElement.dataset.id);
+    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    out.push(ids(), menu.querySelector(".ccity-build-head").textContent, document.activeElement.dataset.id);
+    ext.reload(sqlLayer("Missing", "SELECT title AS id, state AS status FROM issues", true));
+    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer);
+    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    button.click();
+    v.update({ name: "sample/test" });
+    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer);
+    v.update({ name: "sample/test", pulls: [{ id: "new" }] });
+    button.click();
+    ext.dispose();
+    return [...out, menu.hidden, button.hidden, document.activeElement.dataset.layer];
+  })()`), [true, true, ["c"], "c", ["pr"], "Reviews", "pr", true, true, "work", true, true, "work", true, true, "status"]);
+});
+
 cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
   await evaluate(`(async () => {

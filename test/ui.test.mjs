@@ -210,7 +210,10 @@ test("SQL minimap layers require a bounded, read-only query with a status per se
   const item = { id: "reviews", point: "minimap.layers", layer };
   const check = contribution => validate(manifest(contribution), new Set());
   assert.match(check(item).layers.get("reviews").compiled.ghql, /pulls \{ status: state id \}/);
+  assert.equal(check({ ...item, layer: { ...layer, list: true } }).layers.get("reviews").list, true);
   for (const invalid of [
+    { ...item, layer: { name: "Issues", picker: "issues", list: true } },
+    { ...item, layer: { ...layer, list: "true" } },
     { ...item, point: "hud.widgets" }, { ...item, widget: counter }, { ...item, id: "not.local" },
     ...[{ name: " " }, { name: "x".repeat(25) }, { hint: "x".repeat(121) }, { onclick: "run" },
       { tones: { draft: "pink" } }, { query: "SELECT state AS status FROM unknown" },

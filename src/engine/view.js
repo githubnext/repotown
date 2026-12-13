@@ -303,7 +303,7 @@ function view(container, input, options = {}) {
     },
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
-    zoom: f => zoom(f), changed: refreshMinimap,
+    zoom: f => zoom(f), changed: refreshMinimap, listChanged: refreshQueryList,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
   if (minimap) on(minimap.listButton, "click", () => {
     const { picker, queryList, listButton } = minimap;
@@ -336,8 +336,16 @@ function view(container, input, options = {}) {
       target?.focus({ preventScroll: true });
     }
   }
-  function refreshMinimap() {
+  function refreshQueryList() {
     refreshMapList();
+    if (minimap?.queryList && pickAnchor === minimap.listButton) {
+      pickHead.textContent = minimap.queryList.heading;
+      renderPick();
+      positionPick();
+    }
+  }
+  function refreshMinimap() {
+    refreshQueryList();
     hud.update(minimapState(minimap));
     if (minimap && toggleMap.pressed !== minimap.open) {
       toggleMap.pressed = minimap.open;

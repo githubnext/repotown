@@ -1916,15 +1916,22 @@ when there are no matches. The built-in **Attention** layer also offers
 why the building needs attention: a failure, a merge conflict (with the
 blocking pull request number when available), a dependency alert, low
 health, blocked work or an outdated dependency. When it reads
-**All clear**, the button is disabled. Other SQL layers, including host
-replacements for Attention, do not show the button.
+**All clear**, the button is disabled. Host SQL layers, including replacements
+for Attention, do not show the button.
+
+On a contributed SQL layer, set `"list":true` to offer **View list**.
+Omit `list` or set it to `false` for a map only. The list uses the cached
+query results in order, keeping the first occurrence of each building or
+person ID. It skips unresolved IDs without trying `url` and disables the
+button when no IDs resolve. Picker layers already offer a list and do not
+accept `list`.
 
 For richer queries, use RepoTown's tiny SQL dialect. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
 
-For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls"}}`
+For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls","list":true}}`
 to a manifest's `contributes` array. See the [playable example](design.md#design-a-hud-extension).
 Use a unique id per viewer (a lowercase letter, then lowercase letters,
 digits or dashes, 24 characters total at most). `hint` and `empty` allow

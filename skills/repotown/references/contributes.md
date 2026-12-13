@@ -74,6 +74,9 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend
   row stays disabled while there are no matches.
+- **List map query results:** add `"list":true` beside `query` on a
+  [SQL minimap layer](city.md#minimap-layers) to open matching buildings
+  and people with **View list**. A `picker` layer already has this button.
 - **Read the count:** use `{"pickerCount":"lesson-passing"}` as a value or
   `{"pickerCount":"lesson-passing","above":0}` as a visibility condition.
   Like a picker layer, this uses the full result set, not text typed into
