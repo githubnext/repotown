@@ -2031,9 +2031,15 @@ code.
 
   For `ui`, each list applies `limit` separately. Use `match` to narrow by
   extension or contribution ID, point, picker ID, diagnostic reason or path.
-  `visible` is true for a mounted widget outside hidden containers, false
-  for a hidden or absent widget, and null for points without a rendered
-  root. It does not measure viewport clipping or collapsed panels.
+  For each contribution, `mounted` means its root is connected to the DOM.
+  `visible` also requires rendered content outside hidden or collapsed
+  containers. A closed Legend can show its summary while its rows remain
+  mounted but invisible. Visibility does not measure clipping or occlusion.
+  `open` reports the disclosure itself or the enclosing details or dialog.
+  `enabled` reports whether the mounted control has an enabled action,
+  independently of visibility (an empty picker counter reports false).
+  Without a container or action the corresponding value is null. Points
+  without a rendered root, such as picker definitions, return four nulls.
   Diagnostics are the latest 32 entries, newest first, with extension `id`,
   `contribution` ID and validation `path` when available, and `reason`
   (`invalid`, `duplicate`, `capacity` or `runtime`). They can outlive a

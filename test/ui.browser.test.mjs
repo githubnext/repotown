@@ -34,6 +34,8 @@ cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contri
   assert.doesNotMatch(JSON.stringify(result), /Private|sample\/test/);
   assert.deepEqual(empty.extensions.items, ["probe"]);
   assert.deepEqual(empty.minimap, { open: true, layer: "places", picker: "list" });
+  assert.deepEqual(empty.contributions.items.map(c => [c.mounted, c.open, c.enabled]),
+    [[null, null, null], [false, null, null], [null, null, null]]);
   assert.deepEqual(empty.contributions.items.map(c => [c.id, c.point, c.visible]),
     [["list", "picker.views", null], ["notice", "hud.widgets", false], ["places", "minimap.layers", null]]);
   assert.deepEqual([empty, updated, rejected, reloaded].map(data => [data.pickers.items[0].count, data.contributions.items[1].visible]),
@@ -41,6 +43,48 @@ cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contri
   assert.deepEqual(rejected.diagnostics.items, [{ id: "probe", contribution: "list", reason: "invalid", path: "extension.contributes[0].view.filter.state" }]);
   assert.deepEqual([disposed.extensions.total, disposed.contributions.total, disposed.pickers.total], [0, 0, 0]);
   assert.notEqual(disposed.minimap.layer, "places");
+});
+
+cityTest("ui diagnostics separate mounted roots, visible content and enabled actions", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = async issues => {
+      v.update({ name: "sample/test", issues });
+      await v.ui.ready;
+    };
+    v.ui.install({ version: 1, id: "probe", contributes: [
+      { id: "key", point: "legend.items", item: { markers: [{ tone: "ok" }], value: "Issues", picker: "issues" } },
+      { id: "total", point: "hud.widgets", widget: { type: "counter", label: "Issues", picker: "issues" } },
+      { id: "info", point: "inspector.sections", widget: { type: "field", label: "Kind", value: { field: "itemKind" } } }
+    ] });
+    const read = id => {
+      const { mounted, visible, open, enabled } = RepoTown.query("town", { what: "ui", match: id, limit: 500 })
+        .contributions.items.find(c => c.id === id);
+      return [mounted, visible, open, enabled];
+    };
+    await update([]);
+    const legend = v.el.querySelector(".ccity-legend");
+    legend.open = false;
+    const closed = [read("legend"), read("key"), read("total"), read("info")];
+    legend.open = true;
+    const empty = read("key");
+    await update([{ id: "one", title: "Issue", state: "open" }]);
+    const active = [read("key"), read("total")];
+    legend.style.display = "none";
+    const hidden = read("key");
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const inspected = read("info");
+    v.el.querySelector(".ccity-details").close();
+    const dismissed = read("info");
+    await update([]);
+    return { closed, empty, active, hidden, inspected, dismissed, inactive: read("total"), picker: v.pickingVital() };
+  })()`);
+  assert.deepEqual(result, {
+    closed: [[true, true, false, true], [true, false, false, false], [true, true, null, false], [false, false, false, null]],
+    empty: [true, true, true, false], active: [[true, true, true, true], [true, true, null, true]],
+    hidden: [true, false, true, true], inspected: [true, true, true, null], dismissed: [true, false, false, null],
+    inactive: [true, true, null, false], picker: null,
+  });
 });
 
 cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {

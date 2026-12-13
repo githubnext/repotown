@@ -187,7 +187,7 @@ export function createUI(host) {
   function attach(ext, id, w, parent, alert = false, nested = false) {
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
-    if (id) ext.visibility.set(id, view.visible);
+    if (id) ext.snapshots.set(id, view.diagnostics);
     const inputs = [];
     const read = (spec, missing = "\u2014") => {
       if (typeof spec !== "object") return () => spec;
@@ -260,7 +260,7 @@ export function createUI(host) {
       current?.nodes.forEach(n => n.remove());
       // A reload replaces the completion even if it reuses the same id and heading.
       const searches = Array.from(checked.views, ([id, view]) => Object.freeze({ id, heading: view.heading.trim() }));
-      current = { ...checked, searches, nodes: [], ends, visibility: new Map() };
+      current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item } of manifest.contributes) {
         if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
@@ -270,7 +270,7 @@ export function createUI(host) {
         }
         if (widget.type === "minimap") {
           if (minimap) attach(current, id, widget, foot);
-          else current.visibility.set(id, () => false);
+          else current.snapshots.set(id, () => ({ mounted: false, visible: false, open: null, enabled: false }));
           continue;
         }
         if (widget.type === "legend") {
@@ -327,9 +327,10 @@ export function createUI(host) {
     ui, update, rows, inspect,
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
-      for (const { manifest, visibility } of extensions.values()) {
+      for (const { manifest, snapshots } of extensions.values()) {
         for (const { id, point } of manifest.contributes) {
-          contributions.push({ extension: manifest.id, id, point, visible: visibility.get(id)?.() ?? null });
+          const status = snapshots.get(id)?.() ?? { mounted: null, visible: null, open: null, enabled: null };
+          contributions.push({ extension: manifest.id, id, point, ...status });
           if (point === "picker.views") owners.set(id, manifest.id);
         }
       }

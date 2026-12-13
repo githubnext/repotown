@@ -8,7 +8,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -174,7 +174,21 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
       }
       if (!item.parentNode) anchor.before(item);
     }
-    return { draw, container: el, visible: () => !!item?.isConnected && !item.closest("[hidden]"),
+    function diagnostics() {
+      const mounted = !!item?.isConnected;
+      const disclosure = type === "legend" || type === "minimap";
+      // Inspector hosts are detached until the first selection.
+      const inspector = parent === fields || parent === sections || parent === actions;
+      const container = disclosure ? item : inspector ? details : parent.closest("details, dialog");
+      // Counter wrappers and inspector fields use display: contents.
+      const box = type === "counter" ? el : type === "field" ? item?.firstElementChild : item;
+      const visible = mounted && (disclosure || container?.open !== false) && !item.closest("[hidden]") &&
+        box.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      const enabled = disclosure || command || widget.relation ?
+        mounted && (disclosure || !!el?.matches("button:enabled, a[href]")) : null;
+      return { mounted, visible, open: container?.open ?? null, enabled };
+    }
+    return { draw, container: el, diagnostics,
       remove() { item?.remove(); anchor.remove(); } };
   };
 }

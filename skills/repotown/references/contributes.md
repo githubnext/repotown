@@ -118,7 +118,10 @@ Substitute your viewer and picker or extension ID. Check `contributions.items`
 for an installed but hidden widget (`visible: false`), `pickers.items` for an
 empty search (`count: 0`), and `diagnostics.items` for rejections. Check
 `more` before concluding an ID is missing. The [query](city.md#debugging)
-doesn't open the picker or switch the map.
+doesn't open the picker or switch the map. If `mounted` is true but `visible`
+is false, check `open` for a collapsed Legend or closed inspector. Check
+`enabled` separately for a disabled action. These flags are null where
+they don't apply.
 
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
