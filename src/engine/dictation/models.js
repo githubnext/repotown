@@ -1,7 +1,7 @@
 import { elements } from "../dom.js";
 
-// One local model service per document, shared by dictation, text cleanup and Clover's /clover skill: a single
-// worker, cache check, consent dialog and download. Speech uses Whisper; cleanup and commands share Qwen.
+// One local model service per document, shared by dictation and text cleanup: a single worker, cache check,
+// consent dialog and download. Speech uses Whisper; text cleanup uses Qwen.
 const CSS = `
 .ccity-dictating-field{padding-right:38px!important}.ccity-dictating-field.ccity-has-text{padding-right:68px!important}
 .ccity-mic[popover]{position:fixed;inset:auto;margin:0;padding:0;border:none;overflow:visible;background:none;color:var(--city-fg,var(--ui-hi,#f0f6fc));font:13px var(--sans,system-ui,sans-serif)}

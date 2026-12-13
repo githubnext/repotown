@@ -2,8 +2,7 @@ import { elements } from "./dom.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
-import { townGuide } from "./guide.js";
-import { asksForChange } from "./commands.js";
+import { asksForChange, commandCandidates } from "./commands.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
@@ -94,7 +93,6 @@ export async function cloverConsole(viewer, key, footer) {
   host.append(chat);
   const history = [];
   let chatId, cursor, draft, matches = [], completion = -1, busy = false, guiding = false;
-  const guide = townGuide(host, text => { if (busy) thinking.lastChild.textContent = text; });
   let thinking = null;
 
   function renderPart(part) {
@@ -222,20 +220,18 @@ export async function cloverConsole(viewer, key, footer) {
     } else return;
     event.preventDefault();
   };
-  // The /clover skill: a local model picks one of the viewer's searches or places; the viewer validates and runs it.
-  async function navigate(text, request) {
+  // The /clover skill: keyword ranking picks one local search or place; the viewer validates and runs it.
+  function navigate(text, request) {
     message("You", text);
-    thinking = message("Clover", request ? "Thinking…" : "Checking the local model…", false);
+    thinking = message("Clover", request ? "Searching this town…" : "What would you like to find?", false);
     busy = send.disabled = true;
     try {
       if (!request) {
-        if (await guide.prepare()) message("Clover", `Ready. ${GUIDE_SKILL} It runs on this device.`);
-        else message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
+        message("Clover", `${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”. No model download is needed.`);
         return;
       }
-      const action = await guide.choose(request, viewer.guideActions());
-      if (action === undefined) message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
-      else if (!action || !viewer.guide(action.id)) message("Clover", asksForChange(request)
+      const action = commandCandidates(request, viewer.guideActions(), 1)[0];
+      if (!action || !viewer.guide(action.id)) message("Clover", asksForChange(request)
         ? "I can only find things in town, not change them. Try a search such as failing checks."
         : "I couldn’t match that to anything in town. Try a number, a name or a state such as failing.");
       else message("Clover", action.label);

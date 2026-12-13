@@ -101,12 +101,12 @@ She is in every town that has the `clover` feature. Press **T** or click her
 avatar, then type `/clover` and a request, for example
 `/clover show me the PR with failing checks`. This on-device skill searches
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
-A local model picks one search, item or island from the town's current list,
-or reports no match. It cannot change the town or GitHub, and an
-unmatched request does nothing. Requests to change something, such as
-`merge PR 12` or `rerun the failing checks`, never reach the model:
-Clover replies that she can only find things. Follow-up messages stay in `/clover` until
-you type another command. Typing `/clover` alone prepares the model.
+Keyword matching picks the best search, item or island from the town's
+current list, or reports no match. It cannot change the town or GitHub, and
+an unmatched request does nothing. Requests to change something, such as
+`merge PR 12` or `rerun the failing checks`, are rejected. Follow-up messages
+stay in `/clover` until you type another command. Typing `/clover` alone
+shows a search example; no model download is needed.
 
 After `/clover ` or at the start of a follow-up, click a suggested first
 word such as `find`, `list` or `failing`, or cycle with **Tab** and
@@ -114,11 +114,8 @@ word such as `find`, `list` or `failing`, or cycle with **Tab** and
 request is free text. Without the Copilot SDK, choosing a starter in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
-`/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
-same storage check and **Download** dialog as
-[dictation cleanup](#push-to-talk-dictation). Nothing downloads until you
-confirm. Requests and town data stay on your device. Hold the dictation
-shortcut in Clover's input to speak a request.
+Searches use the town's current data and run locally without a model or
+download. Hold the dictation shortcut in Clover's input to speak a request.
 
 To chat about GitHub with Copilot, run `npm ci` in a source checkout, then
 `npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
@@ -295,13 +292,11 @@ focuses the wand. Press **Enter** to activate it or **Esc** to return to the
 field. Cleanup edits the selection or, if nothing is selected, the whole field.
 It works on typed text too and never starts the microphone.
 
-Each tool checks IndexedDB and asks before downloading its model from Hugging
-Face, with one shared worker and dialog. Dictation uses Whisper Base (about
-80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
-800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
-which cleanup shares on devices without 16-bit WebGPU shaders. Qwen downloads only after you
-use the wand or `/clover` and confirm **Download**. **Cancel** leaves the text
-unchanged. Hold again after speech setup and allow microphone access.
+Dictation and optional cleanup share one worker and download dialog. Dictation
+uses Whisper Base (about 80 to 210 MB); cleanup uses Qwen2.5-0.5B Instruct
+(about 490 to 800 MB). Models download from Hugging Face only after you use
+the tool and confirm **Download**. **Cancel** leaves the text unchanged. Hold
+again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
 from jsDelivr. Audio and text are processed in a browser worker using

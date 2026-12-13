@@ -113,16 +113,15 @@ verify it. If you have feedback rather than a patch, use
 ### Evaluate local Clover searches
 
 Run `node scripts/eval-clover.mjs --download --compare` in a source checkout
-with Chrome or Chromium. `--download` authorizes the shared model dialog in
-a temporary browser profile. Each run downloads about 800 MB. The evaluator
+with Chrome or Chromium. `--download` authorizes a model download in a
+temporary browser profile; each run downloads about 800 MB. The evaluator
 then takes the page offline and runs synthetic typed and spoken-style searches
-through the same Qwen worker as [`/clover`](city.md#clover-console), without
-the Copilot SDK, microphone or GitHub access.
+through Qwen, without the Copilot SDK, microphone or GitHub access. Production
+[`/clover`](city.md#clover-console) uses keyword ranking and does not load a model.
 
-Compare the production prompt against the generated variants and the first
-ranked result. Review the missed queries, adjust the rules in the evaluator,
-and repeat on the development set. Malformed replies count as errors, not
-successful rejections. Counts include requests filtered before inference.
-After choosing a prompt in `src/engine/commands.js`, run
-`node scripts/eval-clover.mjs --download --holdout` on the separate examples.
+Compare the candidate prompts against the first ranked result. Review missed
+queries and adjust prompt variants in the evaluator, then repeat on the
+development set. Malformed replies count as errors, not successful rejections.
+Counts include requests filtered before inference. Only consider restoring
+model inference if it outperforms keyword ranking on the held-out examples.
 Neither command edits the production prompt or performs a town action.
