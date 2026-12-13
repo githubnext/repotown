@@ -1,5 +1,6 @@
 import { textBox } from "../dictation/control.js";
 import { SIGNS } from "../catalog.js";
+import { withImages } from "./images.js";
 import hud from "./hud.json" with { type: "json" };
 
 export function stateBadge(h, octicon, label, icon, tone) {
@@ -13,14 +14,14 @@ export function workState(h, octicon, item) {
   return stateBadge(h, octicon, item.closeReason ? `${label} as ${item.closeReason}` : label, icon, tone);
 }
 
-// Only render lists and inline code. Repository HTML and links stay literal text.
+// Repository HTML and ordinary links stay literal text.
 function description(h, body) {
   const blocks = [];
   let list, paragraph;
   for (const line of body.split(/\r?\n/)) {
     const bullet = /^[-*+] +(.+)$/.exec(line);
-    const parts = (bullet?.[1] ?? line).split(/(`[^`]+`)/).map((part, i) =>
-      i % 2 ? h("code", {}, part.slice(1, -1)) : part);
+    const parts = (bullet?.[1] ?? line).split(/(`[^`]+`)/).flatMap((part, i) =>
+      i % 2 ? h("code", {}, part.slice(1, -1)) : withImages(h, part));
     if (bullet) {
       paragraph = null;
       if (!list) blocks.push(list = h("ul"));

@@ -1,4 +1,5 @@
 import { elements } from "./dom.js";
+import { imageParts, imagePreview } from "./ui/images.js";
 import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
@@ -47,8 +48,9 @@ function inline(text, format) {
 export function parseCloverMessage(text, format = true) {
   return text.split(/\r?\n/).map(line => {
     const item = format && /^ {0,3}(?:[-*+]|(\d{1,9})[.)])\s+(\S.*)$/.exec(line);
-    if (!item) return { parts: inline(line, format) };
-    return { list: item[1] ? "ol" : "ul", start: item[1] ? Number(item[1]) : undefined, parts: inline(item[2], true) };
+    const parts = format ? imageParts(item ? item[2] : line, value => inline(value, true)) : inline(line, false);
+    if (!item) return { parts };
+    return { list: item[1] ? "ol" : "ul", start: item[1] ? Number(item[1]) : undefined, parts };
   });
 }
 
@@ -105,6 +107,7 @@ export async function cloverConsole(viewer, key, footer) {
 
   function renderPart(part) {
     if (typeof part === "string") return part;
+    if (part.src) return imagePreview(h, part);
     if (part.icon) return octiconSvg(host.ownerDocument, OCTICONS[part.icon], "currentColor", part.label);
     const { href, label, title, id } = part;
     const attrs = { href, target: "_blank", rel: "noopener noreferrer" };

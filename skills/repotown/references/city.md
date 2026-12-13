@@ -980,7 +980,17 @@ item has an editor. The ID shares the dialog title's baseline and opens
 GitHub; the adjacent copy icon copies the link, or the ID when there is no link.
 Issue and pull request details show the state and description above the
 other fields. Pull requests show branches as `base ← head` when available.
-The description supports bullet lists and inline code. Live descriptions
+The description supports bullet lists and inline code. Descriptions, issue
+comments, Copilot sessions and Clover replies show Markdown images
+(`![caption](url)`) as small cards. Select a card for the full image and
+use **+** or **−** to zoom, or hold Ctrl (⌘ on macOS) and scroll over
+a detail to zoom around it. Drag or scroll to pan and select the percentage or
+press **0** to fit the image again. The top-right controls copy or download
+a PNG, share the image file (or its link when file sharing is unavailable),
+or close the viewer. Some hosts allow viewing but not copying image data.
+Press Escape to return. Use GitHub attachment, raw file
+or repository blob URLs, or bundled images under `/engine/assets/`.
+Live descriptions
 are previewed locally (up to 4,000 characters), not added to shared snapshots.
 When sessions are available, choose **Create agent session** to draft a task
 about the inspected item, even if a different item is selected. For example,

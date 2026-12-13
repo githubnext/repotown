@@ -1,5 +1,6 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
+import { withImages } from "./ui/images.js";
 
 function matchingSessionPrompts(prompts, item, intent = null) {
   const scoped = [], generic = [];
@@ -88,14 +89,18 @@ function conversation(h, octicon, cloud, resolveFacts) {
     label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
   }
   // Keep unchanged turns in place when a cloud log grows or the simulation ticks.
-  function message(index, you, text) {
+  const messageText = new WeakMap();
+  function message(index, you, text = "") {
     let row = log.children[index];
     if (!row) {
       row = h("div", { class: you ? "ccity-chat-you" : "ccity-chat-copilot" },
         h("strong", {}, you ? "You" : [octicon("copilot", "currentColor"), "Copilot"]), h("div"));
       log.append(row);
     }
-    if (row.lastChild.textContent !== text) row.lastChild.textContent = text;
+    if (messageText.get(row) !== text) {
+      row.lastChild.replaceChildren(...withImages(h, text));
+      messageText.set(row, text);
+    }
     return row;
   }
   function activity(row, kind, label, text) {

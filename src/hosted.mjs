@@ -109,7 +109,7 @@ export function createHostedAuth({ url, host = "0.0.0.0", fetch: request = fetch
     // The engine creates style elements and style attributes; scripts never need inline/eval.
     res.setHeader("Content-Security-Policy", [
       "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://avatars.githubusercontent.com", `connect-src 'self' ${apiOrigin}`,
+      "img-src 'self' data: https://avatars.githubusercontent.com https://github.com/user-attachments/assets/ https://raw.githubusercontent.com https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com https://github-production-user-asset-6210df.s3.amazonaws.com", `connect-src 'self' ${apiOrigin}`,
       "worker-src 'self'", "font-src 'self'", "base-uri 'none'", "object-src 'none'",
       "frame-ancestors 'none'", "form-action 'self'",
     ].join("; "));
