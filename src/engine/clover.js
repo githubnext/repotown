@@ -145,10 +145,12 @@ export async function cloverConsole(viewer, key, footer) {
     const explicit = input.value.startsWith(`${GUIDE} `);
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
-    const words = slash ? commands : (explicit || guiding || !key) ? SEARCH_STARTERS : [];
-    const addGuide = !slash && (explicit || !guiding);
-    matches = words.filter(word => word.startsWith(prefix))
-      .map(word => ({ word, value: addGuide ? `${GUIDE} ${word}` : word }));
+    const words = slash ? commands : (explicit || guiding || !key) ? [...SEARCH_STARTERS, ...viewer.ui.searchHeadings] : [];
+    matches = [...new Set(words)].filter(word => word.toLowerCase().startsWith(prefix)).map(word => {
+      // A contributed heading that starts with "/" is still a search, not a command.
+      const addGuide = !slash && (explicit || !guiding || word.startsWith("/"));
+      return { word, value: addGuide ? `${GUIDE} ${word}` : word };
+    });
     suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
   function open(prefix = "") {

@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+The built-in HUD now uses 16 of the 32 `picker.views` slots, leaving 16
+for extensions. If your town exceeds that limit, reuse built-in picker ids
+for equivalent searches or remove unused views. Existing `pick.*` commands
+and `viewer.pickVital()` keys are unchanged.
+
 `viewer.ui.points` now lists supported contribution points only. Use
 `points.includes("picker.views")` to detect saved searches. Reserved names
 `entity.decorations` and `panels` are no longer listed; neither accepted

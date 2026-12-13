@@ -1085,30 +1085,16 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    issues: { heading: "Open issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state === "open") },
     pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    merged: { heading: "Merged pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "merged") },
-    features: { heading: "Features", items: () => model.entities.filter(e => e.kind === "feature") },
     blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
-    running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
-    failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
-    deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
-    releases: { heading: "Shipyard releases", items: () => model.entities.filter(e => e.kind === "release") },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
-    memories: { heading: "Repo memory", items: () => model.entities.filter(e => e.kind === "memory") },
-    queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
-    alerts: { heading: "Dependabot alerts", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "alert") },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
     // Operational searches without a chip, for Clover's /clover skill.
     checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
     checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
     changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
     conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
-    agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
-    outdated: { heading: "Outdated dependencies", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "outdated") },
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }

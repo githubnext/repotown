@@ -68,10 +68,12 @@ export function validate(input, picks) {
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map();
   const views = new Map();
+  const pickerCommands = new Set(picks);
   for (const { point, id, view } of manifest.contributes) {
     if (point !== "picker.views") continue;
     check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
     views.set(id, view);
+    pickerCommands.add(`pick.${id}`);
   }
   let minimap = false;
   function node(w, inspector, nested = false) {
@@ -84,7 +86,7 @@ export function validate(input, picks) {
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
       check(!inspector && w.type === "counter", "picker requires a HUD counter");
-      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+      check(pickerCommands.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
     }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
@@ -101,7 +103,7 @@ export function validate(input, picks) {
       check(!nested && !minimap, "expected one top-level minimap");
       minimap = true;
     } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
-    else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
+    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
     for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
       if (typeof b !== "object") continue;

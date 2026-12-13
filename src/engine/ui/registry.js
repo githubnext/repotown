@@ -262,6 +262,13 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install, points,
+    get searchHeadings() {
+      const headings = new Set();
+      for (const ext of extensions.values()) for (const [key, view] of ext.views) {
+        if (commands.get(`pick.${key}`).count) headings.add(view.heading.trim());
+      }
+      return [...headings];
+    },
     /** @returns {import("./state.js").WorldState} */
     get state() {
       const { entities: _rows, ...facts } = state;

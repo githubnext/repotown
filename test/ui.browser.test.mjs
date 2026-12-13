@@ -1,6 +1,61 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {
+  const expected = {
+    issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
+    deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
+    queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
+  };
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "closed", state: "closed" }],
+      pulls: [{ id: "merged", state: "merged" }, { id: "pr" }], features: [{ id: "feature" }],
+      runs: [{ id: "build", status: "running" }, { id: "failure", status: "failure" }],
+      deployments: [{ id: "prod" }], releases: [{ id: "release", tag: "v1" }],
+      dependencies: [{ id: "old", state: "outdated" }, { id: "alert", state: "alert" }],
+      memories: [{ id: "memory/default" }], queues: [{ id: "queue", items: [{ id: "1" }, { id: "2" }] }],
+      agents: [{ id: "active", engine: "copilot", status: "running" }, { id: "failed", engine: "copilot", status: "failure" }]
+    });
+    await v.ui.ready;
+    const rows = {};
+    for (const key of ${JSON.stringify(Object.keys(expected))}) {
+      if (v.pickVital(key)) rows[key] = [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+      v.closeVital();
+    }
+    const count = key => v.el.querySelector('[data-pick="' + key + '"] b').textContent;
+    return [rows, v.ui.searchHeadings.length, count("queues"), count("agents")];
+  })()`);
+  assert.deepEqual(result, [expected, 14, "2", "1/2"]);
+});
+
+cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, input = v.el.querySelector(".clover-line input");
+    v.el.querySelector(".clover-toggle").click();
+    const type = text => {
+      input.value = text;
+      input.dispatchEvent(new Event("input"));
+      return [...v.el.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
+    };
+    const manifest = state => ({ version: 1, id: "sample", contributes: [
+      { point: "picker.views", id: "triage", view: { heading: "Triage inbox", filter: { kind: "issue", state } } }
+    ] });
+    const ext = v.ui.install(manifest("open"));
+    const out = [type("opEN i"), type("/clover triage i")];
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    out.push(input.value, document.activeElement === input);
+    ext.reload(manifest("absent"));
+    out.push(type("tri"));
+    ext.reload(manifest("open"));
+    out.push(type("tri"));
+    ext.dispose();
+    out.push(type("tri"));
+    return out;
+  })()`);
+  assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
@@ -170,12 +225,12 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     const v = town.viewer, ui = v.ui, stats = v.el.querySelector(".ccity-stats");
     const base = ui.metrics.subscriptions, original = stats.querySelector('[data-pick="issues"]');
     const manifest = widget => ({ version: 1, id: "user.builds", contributes: [{ id: "issues", point: "hud.widgets", widget }] });
-    const counter = { type: "counter", command: "pick.issues", value: { field: "openIssues" }, label: "<em>issues</em>" };
+    const counter = { type: "counter", command: "pick.issues", value: { field: "openIssues" }, title: { field: "openIssues" }, label: "<em>issues</em>" };
     const ext = ui.install(manifest(counter));
     counter.label = "mutated";
     await ui.ready;
     const chip = stats.lastElementChild.querySelector("button");
-    const out = { dedup: ui.metrics.subscriptions === base, safe: !chip.querySelector("em") && chip.textContent.endsWith("<em>issues</em>"),
+    const out = { dedup: ui.metrics.subscriptions === base + 1, safe: !chip.querySelector("em") && chip.textContent.endsWith("<em>issues</em>"),
       frozen: Object.isFrozen(ui.state), count: ui.state.openIssues === Number(chip.querySelector("b").textContent) };
     chip.click();
     out.pick = v.pickingVital();
