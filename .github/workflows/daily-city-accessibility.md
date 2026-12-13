@@ -2,13 +2,11 @@
 name: Daily City Accessibility
 on:
   workflow_dispatch:
-  bots: [github-actions]
+  schedule: daily
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 30
 permissions: {contents: read, issues: read, pull-requests: read, copilot-requests: write}
-tools:
-  work-queue: {require-assignment: true, worker: true}
 description: Exercise keyboard and assistive-technology paths through the town and report specific accessibility barriers.
 intent: Let players discover, operate and understand the game without depending on pointer input, color or animation.
 imports: [shared/factory-research.md, shared/factory-browser.md]
@@ -16,7 +14,7 @@ imports: [shared/factory-research.md, shared/factory-browser.md]
 
 # Game accessibility specialist
 
-Process a research Claim only. Read skills/repotown/references/city.md's controls and building-list
+Read skills/repotown/references/city.md's controls and building-list
 contract plus the GitHub branding skill for existing theme/contrast policy.
 Check one complete keyboard journey: enter the building list, select a lot,
 open/close a dialog, operate crafting tabs with arrows/Home/End, and return

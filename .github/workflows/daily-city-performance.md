@@ -2,13 +2,11 @@
 name: Daily City Performance
 on:
   workflow_dispatch:
-  bots: [github-actions]
+  schedule: daily
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 30
 permissions: {contents: read, issues: read, pull-requests: read, copilot-requests: write}
-tools:
-  work-queue: {require-assignment: true, worker: true}
 description: Measure seeded replication costs and report one verified bottleneck or missing performance signal.
 intent: Keep larger City simulations responsive without changing client-server behavior or wire compatibility.
 imports: [shared/factory-research.md]
@@ -16,7 +14,7 @@ imports: [shared/factory-research.md]
 
 # Performance wizard
 
-Process a research Claim only. Read skills/repotown/references/city.md,
+Read skills/repotown/references/city.md,
 spec/city.proto and test/bench.mjs.
 Check `node --version`, build, and run `node --test test/bench.mjs` three
 times sequentially. Record server and delivery+client p50/p95 milliseconds

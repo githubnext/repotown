@@ -64,7 +64,7 @@ safe-outputs:
 # Daily agent playtest
 
 Run the installed `agent-playtest` skill against this default-branch checkout.
-This is not a factory Claim. Work only on semantic navigation, user simulation
+Work only on semantic navigation, user simulation
 or read-only diagnostics. Do not modify the harness to hide a failure.
 
 First check this repository for open PRs with `gh-aw-workflow-id: daily-agent-playtest`
