@@ -56,6 +56,126 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
   assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
 });
 
+cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, input = v.el.querySelector(".clover-line input");
+    const manifest = { version: 1, id: "sample", contributes: ["one", "two"].map(id => ({
+      point: "picker.views", id, view: { heading: "Merge these", filter: { kind: id === "one" ? "issue" : "pull" } }
+    })) };
+    const ext = v.ui.install(manifest);
+    const type = text => { input.value = text; input.dispatchEvent(new Event("input")); };
+    const start = () => {
+      v.closeVital();
+      v.el.querySelector(".clover-toggle").click();
+      type("/clover merge th");
+      return [...v.el.querySelectorAll(".clover-suggestions button")];
+    };
+    const submit = async () => {
+      input.form.requestSubmit();
+      await frames2();
+      return [v.pickingVital(), v.el.querySelector(".clover-log").lastElementChild.textContent];
+    };
+    const buttons = start(), out = [buttons.map(b => b.textContent)];
+    buttons[1].click();
+    out.push((await submit())[0]);
+    start();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    out.push((await submit())[0]);
+    start()[0].click();
+    ext.reload(manifest);
+    out.push(await submit());
+    start()[1].click();
+    type(input.value + "now");
+    out.push(await submit());
+    start();
+    type("/clover Merge these");
+    out.push(await submit());
+    start()[1].click();
+    v.update({ name: "sample/test", issues: [{ id: "issue" }] });
+    out.push(await submit());
+    start()[0].click();
+    ext.dispose();
+    out.push(await submit());
+    return out;
+  })()`);
+  assert.deepEqual(result.slice(0, 3), [["Merge these (one)", "Merge these (two)"], "two", "one"]);
+  for (const [key, message] of [result[3], result[6], result[7]]) {
+    assert.equal(key, null);
+    assert.match(message, /no longer available/);
+  }
+  for (const [key, message] of result.slice(4, 6)) {
+    assert.equal(key, null);
+    assert.match(message, /not change them/);
+  }
+});
+
+cityTest("stack searches share live matches with legend, counts, inspector and map", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, el = v.el;
+    const update = state => v.update({ name: "sample/test", features: [{ id: "stack", title: "Search" }],
+      dependencies: [{ id: "pkg", severity: "high" }], pulls: [
+        { id: "base", feature: "stack", state, title: "Base", review: "approved" },
+        { id: "closed", feature: "stack", state: "closed" },
+        { id: "top", feature: "stack", title: "Top", state: "open", review: "approved", checks: "success" },
+        { id: "draft", feature: "stack", state: "draft" }
+      ] });
+    update("open");
+    const view = (id, filter, secondary) => ({ id, point: "picker.views", view: { heading: id, filter, secondary } });
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      view("cross", { kind: "pull", state: ["open", "draft"], conflict: true, ready: false }, "checks"),
+      view("blockedStack", { kind: "pull", blocked: true }, "review"),
+      view("green", { kind: "pull", blocked: false, ready: true }, "checks"),
+      view("risk", { kind: "dependency" }, "severity"),
+      { id: "count", point: "hud.widgets", widget: { type: "badge", title: "Conflicts", value: { pickerCount: "cross" } } },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", visible: { itemInPicker: "cross" }, value: "In conflict" } },
+      { id: "map", point: "minimap.layers", layer: { name: "Stack", picker: "cross" } }
+    ] });
+    v.minimap(true); v.minimapLayer("map");
+    await v.ui.ready; await frames2();
+    const legend = el.querySelector(".ccity-legend");
+    legend.open = true;
+    const rows = key => {
+      if (key === "features" || key === "conflicts") legend.querySelector('[data-pick=' + key + ']').click();
+      else v.pickVital(key);
+      const matches = [...el.querySelectorAll(".ccity-pick-items button")].map(b => [b.dataset.id, b.querySelector("small").textContent]);
+      const result = [v.pickingVital(), matches];
+      v.closeVital();
+      return result;
+    };
+    const out = ["features", "conflicts", "cross", "blockedStack", "green", "risk"].map(rows);
+    const dialog = el.querySelector(".ccity-details");
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const snapshot = () => [el.querySelector('[title=Conflicts]').textContent, dialog.innerText.includes("In conflict"),
+      el.querySelector(".ccity-minimap-caption").textContent];
+    out.push(snapshot());
+    const feature = dialog.querySelector("[data-relation=feature]"), blocker = dialog.querySelector("[data-relation=blockingPR]");
+    const back = () => dialog.querySelector(".ccity-details-bar .ccity-relation");
+    for (const button of [feature, blocker]) {
+      button.focus(); button.click();
+      out.push([dialog.querySelector("h2").textContent, document.activeElement === back()]);
+      back().click();
+      out.push(document.activeElement === button);
+    }
+    blocker.click();
+    update("merged");
+    await v.ui.ready; await frames2();
+    out.push([back().hidden, document.activeElement.title]);
+    dialog.close();
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    out.push(snapshot(), !!dialog.querySelector("[data-relation=blockingPR]"));
+    return out;
+  })()`);
+  assert.deepEqual(result.slice(0, 6), [
+    ["features", [["stack", "blocked"]]], ["conflicts", [["top", "open"], ["draft", "draft"]]],
+    ["cross", [["top", "success"], ["draft", "draft"]]], ["blockedStack", [["top", "approved"]]],
+    ["green", [["base", "open"]]], ["risk", [["pkg", "high"]]],
+  ]);
+  assert.deepEqual(result[6], ["2", true, "Stack: 2 buildings"]);
+  assert.deepEqual(result.slice(7, 12), [["Search stack", true], true, ["Base base", true], true, [true, "Close"]]);
+  assert.deepEqual(result[12], ["1", false, "Stack: 1 building"]);
+  assert.equal(result[13], false);
+});
+
 cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const { viewer } = town;
@@ -188,7 +308,7 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
     ] });
     await v.ui.ready;
     v.el.querySelector(".ccity-legend").open = true;
-    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick]")];
+    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick=plots]")];
   })()`);
   assert.deepEqual(await evaluate(`[
     triggers[0].previousElementSibling.getAttribute("role"), triggers[0].previousElementSibling.textContent,

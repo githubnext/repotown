@@ -147,6 +147,7 @@
       "value": { "when": { "field": "canEditIssues" }, "then": "Issue plot: open, completed or not planned (click to edit)", "else": "Issue plot: open, completed or not planned" }
     }},
     { "id": "legend.features", "point": "legend.items", "item": {
+      "picker": "features",
       "visible": { "field": "featuresEnabled" },
       "markers": [{ "icon": "stack", "tone": "idle" }, { "icon": "tools", "tone": "run" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "package", "tone": "done" }],
       "value": "Feature: architectural constructions stacked on supporting platforms in dependency order"
@@ -161,6 +162,7 @@
       "value": "Barrier tape: an open pull request awaiting a developer's approval blocks its building"
     }},
     { "id": "legend.conflict", "point": "legend.items", "item": {
+      "picker": "conflicts",
       "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "x-circle", "tone": "fail" }],
       "value": "Red cross: merge conflict; merge the constructions below first"
     }},
@@ -240,8 +242,9 @@
     { "id": "item.review", "point": "inspector.sections", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
     { "id": "item.floors", "point": "inspector.sections", "widget": { "type": "field", "label": "Floors", "value": { "field": "itemFloors" } }},
     { "id": "item.health", "point": "inspector.sections", "widget": { "type": "field", "label": "Health", "value": { "field": "itemHealth" } }},
-    { "id": "item.feature", "point": "inspector.sections", "widget": { "type": "field", "label": "Feature", "value": { "field": "itemFeature" } }},
+    { "id": "item.feature", "point": "inspector.sections", "widget": { "type": "field", "label": "View feature", "relation": "feature", "value": { "field": "itemFeature" } }},
     { "id": "item.conflict", "point": "inspector.sections", "widget": { "type": "field", "label": "Merge conflict", "value": { "field": "itemConflict" } }},
+    { "id": "item.blocking-pr", "point": "inspector.sections", "widget": { "type": "field", "label": "View blocking PR", "relation": "blockingPR", "value": { "field": "itemBlockingPR" } }},
     { "id": "item.blocked", "point": "inspector.sections", "widget": { "type": "field", "label": "Blocked", "value": { "field": "itemBlocked" } }},
     { "id": "item.ready", "point": "inspector.sections", "widget": { "type": "field", "label": "Ready", "value": { "field": "itemReady" } }},
     { "id": "item.size", "point": "inspector.sections", "widget": { "type": "field", "label": "Size", "value": { "field": "itemSize" } }},

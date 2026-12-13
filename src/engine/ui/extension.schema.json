@@ -54,11 +54,17 @@
       "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
       "properties": {
         "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "secondary": { "enum": ["checks", "review", "severity"] },
         "filter": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
           "properties": {
             "kind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "memory", "queue"] },
-            "state": { "type": "string" }, "review": { "type": "string" }, "checks": { "type": "string" }
+            "state": { "oneOf": [
+              { "type": "string" },
+              { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }
+            ] },
+            "review": { "type": "string" }, "checks": { "type": "string" },
+            "blocked": { "type": "boolean" }, "conflict": { "type": "boolean" }, "ready": { "type": "boolean" }
           }
         }
       }
@@ -96,7 +102,7 @@
         "itemMascot", "itemCoder", "itemVisits", "itemBranch", "itemCI", "itemStatus", "itemCondition",
         "itemEnvironment", "itemSite", "itemPublished", "itemAssets", "itemScript", "itemSeat", "itemError",
         "itemLabels", "itemAssignee", "itemAgent", "itemChecks", "itemReview", "itemHealth", "itemFeature",
-        "itemConflict", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
+        "itemConflict", "itemBlockingPR", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",
         "itemSeverity", "itemJobs", "itemOn", "itemFor", "itemFlows",
@@ -182,7 +188,7 @@
           "properties": { "when": { "$ref": "#/definitions/test" }, "tone": { "$ref": "#/definitions/tone" } }
         },
         "command": { "$ref": "#/definitions/command" },
-        "relation": { "const": "closes" },
+        "relation": { "enum": ["closes", "feature", "blockingPR"] },
         "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },
         "series": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/value" } },

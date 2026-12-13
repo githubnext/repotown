@@ -117,7 +117,10 @@ you type another command. Typing `/clover` alone prepares the model.
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
 Type the beginning of a heading to narrow the suggestions, or cycle with
-**Tab** and **Shift+Tab**. You can still edit the request before sending.
+**Tab** and **Shift+Tab**. Duplicate headings show their picker ids.
+Submit a selected search unchanged to open that exact list without loading
+the model. If the search was replaced, removed or emptied, Clover tells you
+instead. Editing the completion or typing a heading yourself uses normal routing.
 Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
@@ -656,13 +659,15 @@ construction until it merges. A PR without `feature` stands alone with the
 same architectural library.
 
 An open pull request needs a developer's approval (`review: "approved"`) and
-green checks before it can merge. Until then it is blocked: it shows a barrier
-band and a blocked sign, and its feature's state is `blocked`. A PR can
+passing or absent checks before it can merge. Missing approval or a dependency
+conflict makes an open PR `blocked`; failing or pending checks alone prevent
+readiness but do not count as blocked. A PR can
 merge only once every construction below it has merged. Otherwise it has a
 simulated **merge conflict** (`stack.conflict`): a red cross, red barrier and
 conflict sign explain why it cannot merge even with approval and green checks.
 `world.merge(id)` returns `false` without changing its state; merging the earlier
-PRs clears the conflict. Drafts also show dependency conflicts, but only open
+PRs clears the conflict. During a conflict `stack.blockingPR` identifies the
+lowest unmerged floor, skipping closed PRs. Drafts also show dependency conflicts, but only open
 PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
@@ -1638,15 +1643,25 @@ requests with failing checks. The counter, picker and map use the same matches.
 
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
 any supplied `state`, `checks` and `review` exactly, on buildings only.
-Use a state valid for that kind (`hall` uses the default branch status).
+Use a state valid for that kind (`hall` uses the default branch status),
+or a nonempty array of distinct states to match any of them.
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
 and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
-check or review, or omit the field to match any value. Invalid filters reject
+check or review, or omit the field to match any value. PRs also accept
+`blocked`, `conflict` and `ready` booleans from the [stack model](#features-and-floors).
+All supplied terms must match. For example,
+`"filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }`
+includes draft conflicts even though drafts aren't counted as blocked.
+Invalid filters reject
 installation or reload; a valid filter can match no buildings.
+Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
+for PRs, or `"secondary": "severity"` for dependencies, to show that value
+beside each result. Missing values fall back to state. Omit `secondary` to
+keep the default (state, or the number waiting for queues).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
 even without a counter. `viewer.ui.searchHeadings` lists the current unique
-headings. Open a search by id with
+headings; `viewer.ui.searches` lists each nonempty `{ id, heading }`. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
@@ -1659,6 +1674,9 @@ The alert announces the message separately from its **View** button.
 For a legend item the whole row becomes a button. Both stay disabled
 while there are no matches. Choose a building to centre it or press Escape
 to return to the button. Omit `picker` for a read-only message or row.
+The built-in **Red cross** and **Feature** rows open `conflicts` and
+`features`. **Barrier tape** is descriptive: missing approval isn't the
+same as an explicit pending review.
 
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
 a symbol, append a `legend.items` contribution to `contributes` rather than
@@ -1756,11 +1774,13 @@ never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
 bound directly to an absent item fact is omitted; zero is displayed.
 
 For a linked issue, use `{ "type": "field", "label": "Closes", "value": { "field": "itemCloses" }, "relation": "closes" }`.
-The built-in **Closes** row already uses this relation. The host resolves
-the inspected PR's issue by model ID and offers **Back to PR** in the same
-dialog without changing selection. Missing links are omitted. Without
-`relation`, the field remains plain text. No other relation, command or
-URL is accepted on this row.
+The built-in **Closes** row uses this pair. **View feature** pairs `feature`
+with `itemFeature`; **View blocking PR** pairs `blockingPR` with `itemBlockingPR`
+only for a real stack prerequisite, not a missing approval. The host resolves
+each target by live model ID. **Back to PR** restores focus to the originating
+field without changing selection. Missing links are omitted. Without `relation`,
+the field remains plain text. Relations require the matching direct field,
+not a template, command or URL.
 
 The dialog also accepts the regular world bindings. Its only command is the
 built-in `session.create` button. The host supplies its label, icon,

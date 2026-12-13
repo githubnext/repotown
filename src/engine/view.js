@@ -1226,13 +1226,15 @@ function view(container, input, options = {}) {
       if (e.checks) facts.itemChecks = e.checks;
       if (e.review) facts.itemReview = e.review;
       if (e.health != null) facts.itemHealth = `${e.health}/100`;
-      if (e.stack?.feature) facts.itemFeature = `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      const feature = relatedItem(e, "feature"), blocker = relatedItem(e, "blockingPR");
+      if (feature) facts.itemFeature = `${feature.label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      if (blocker) facts.itemBlockingPR = pickText(blocker);
       if (e.stack?.conflict) facts.itemConflict = "merge the constructions below first";
       else if (e.stack?.blocked) facts.itemBlocked = "awaiting a developer's approval";
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
-      const issue = closingIssue(e);
+      const issue = relatedItem(e, "closes");
       if (issue) facts.itemCloses = issue.label;
     }
     if (e.kind === "feature") {
@@ -1318,20 +1320,23 @@ function view(container, input, options = {}) {
     const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
-  function closingIssue(pull) {
-    const issue = pull?.kind === "pull" && pull.closes && model.byId.get(pull.closes);
-    return issue?.kind === "issue" ? issue : null;
+  function relatedItem(pull, relation) {
+    if (pull?.kind !== "pull") return null;
+    const id = relation === "closes" ? pull.closes : pull.stack?.[relation];
+    const target = id && model.byId.get(id);
+    return target?.kind === { closes: "issue", feature: "feature", blockingPR: "pull" }[relation] ? target : null;
   }
   let inspectedPull = null;
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
-    const issue = closingIssue(model.byId.get(inspectedPull));
-    if (issue) showDetails(issue, { id: inspectedPull, button });
+    const relation = button.dataset.relation;
+    const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
+    if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
   function showDetails(e, origin = null) {
     hideTooltip();
-    inspectedPull = e.kind === "pull" ? e.id : null;
+    inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
@@ -1339,14 +1344,14 @@ function view(container, input, options = {}) {
     const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
-      return closingIssue(pull)?.id === e.id ? pull : null;
+      return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
     };
     if (back) {
       bar.insertBefore(back, title.status);
       back.addEventListener("click", () => {
         const pull = source();
         if (!pull || !details.open || !back.isConnected) return;
-        showDetails(pull);
+        showDetails(pull, origin.previous);
         if (origin.button.isConnected) origin.button.focus();
       });
     }
@@ -1378,7 +1383,7 @@ function view(container, input, options = {}) {
       },
     });
     if (!details.open) details.showModal();
-    else (back || close).focus();
+    else (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
@@ -1729,13 +1734,14 @@ function view(container, input, options = {}) {
     return OCTICONS[name] ? octicon(name, hex(T[tone] || T.idle)) : swatch(hex(T.idle));
   }
   function renderPick() {
-    const items = VITALS[pickKey].items(), q = pickFilter.value.trim().toLowerCase();
+    const picker = VITALS[pickKey], items = picker.items(), q = pickFilter.value.trim().toLowerCase();
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
     pickFilter.hidden = items.length <= 8;
-    const shown = q && !pickFilter.hidden ? items.filter(e => `${pickText(e)} ${describe(e)}`.toLowerCase().includes(q)) : items;
+    const secondary = e => picker.secondary ? e[picker.secondary] : "";
+    const shown = q && !pickFilter.hidden ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : e.state)]));
+        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
@@ -2066,9 +2072,14 @@ function view(container, input, options = {}) {
       delete VITALS[key];
       commands.delete(`pick.${key}`);
     }
-    for (const [key, { heading, filter }] of next) {
-      const terms = Object.entries(filter);
-      VITALS[key] = { heading, items: () => model.entities.filter(e => terms.every(([field, value]) => e[field] === value)) };
+    for (const [key, { heading, filter, secondary }] of next) {
+      const { kind, state, review, checks, ...stack } = filter;
+      const states = state === undefined ? null : [state].flat();
+      const facts = Object.entries(stack);
+      VITALS[key] = { heading, secondary, items: () => model.entities.filter(e =>
+        e.kind === kind && (!states || states.includes(e.state)) &&
+        (review === undefined || e.review === review) && (checks === undefined || e.checks === checks) &&
+        facts.every(([field, value]) => e.stack[field] === value)) };
       registerPicker(key);
     }
   }

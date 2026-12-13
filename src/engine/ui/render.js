@@ -81,13 +81,14 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         item ??= h("div", {}, h("dt"), h("dd"));
         item.title = title;
         item.firstChild.textContent = label;
-        if (widget.relation === "closes") {
+        if (widget.relation) {
           if (!el) {
-            el = h("button", { type: "button", class: "ccity-relation" });
+            el = h("button", { type: "button", class: "ccity-relation", "data-relation": widget.relation });
             item.lastChild.append(el);
           }
           el.textContent = value;
-          el.setAttribute("aria-label", `Inspect issue: ${value}`);
+          const action = { closes: "Inspect issue", feature: "View feature", blockingPR: "View blocking PR" }[widget.relation];
+          el.setAttribute("aria-label", `${action}: ${value}`);
         } else item.lastChild.textContent = value;
       } else if (type === "section") {
         item ??= h("section");

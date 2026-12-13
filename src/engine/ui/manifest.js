@@ -24,6 +24,7 @@ function error(rule, value, path) {
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
   if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid string`;
   if (rule.items) {
+    if (rule.uniqueItems && new Set(value).size !== value.length) return `${path}: duplicate items`;
     if (value.length < rule.minItems || value.length > rule.maxItems) return `${path}: expected ${rule.minItems}-${rule.maxItems} items`;
     for (const [i, item] of value.entries()) {
       const issue = error(rule.items, item, `${path}[${i}]`);
@@ -50,9 +51,13 @@ function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
-function checkPickerFilter({ kind, state, review, checks }, path) {
+function checkPickerFilter(filter, path) {
+  const { kind, state, review, checks } = filter;
   const states = kind === "hall" ? BRANCH_STATES : STATES[kind];
-  if (state !== undefined) check(states.includes(state), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+  if (state !== undefined) check([state].flat().every(s => states.includes(s)), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+  for (const field of ["blocked", "conflict", "ready"]) {
+    if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
+  }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
     check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
@@ -92,6 +97,10 @@ export function validate(input, picks) {
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
       checkPickerFilter(view.filter, `extension.contributes[${index}].view.filter`);
+      if (view.secondary) {
+        const kind = view.secondary === "severity" ? "dependency" : "pull";
+        check(view.filter.kind === kind, `picker ${id}: ${view.secondary} requires kind ${kind}`);
+      }
       views.set(id, view);
       pickerCommands.add(`pick.${id}`);
       nodes++;
@@ -129,8 +138,9 @@ export function validate(input, picks) {
     }
     if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
     if (w.relation) {
-      check(w.type === "field" && w.value?.field === "itemCloses" && Object.keys(w.value).length === 1,
-        "closes requires an itemCloses field");
+      const field = { closes: "itemCloses", feature: "itemFeature", blockingPR: "itemBlockingPR" }[w.relation];
+      check(w.type === "field" && w.value?.field === field && Object.keys(w.value).length === 1,
+        `${w.relation} requires a direct ${field} field`);
     }
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
