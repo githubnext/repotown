@@ -252,6 +252,64 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
+cityTest("minimap highlights follow picker membership across updates, reload and removal", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui, canvas = v.el.querySelector(".ccity-minimap canvas");
+    const layer = (id, picker) => ({ id, point: "minimap.layers", layer: { name: "PRs", picker, empty: "Clear" } });
+    const manifest = checks => ({ version: 1, id: "reviews", contributes: [
+      layer("checks", "matching"), layer("draft-prs", "drafts"),
+      { id: "matching", point: "picker.views", view: { heading: "Matches", filter: { kind: "pull", state: "open", checks } } }
+    ] });
+    const update = checks => v.update({ name: "sample/test", pulls: [
+      { id: "first", title: "First", state: "open", checks },
+      { id: "second", title: "Second", state: "open", checks: "success" },
+      { id: "draft", title: "Draft", state: "draft", checks: "failure" }
+    ] });
+    const read = async () => {
+      await ui.ready; await frames2();
+      const { picker } = v.minimapLayers().find(l => l.id === v.minimapLayer());
+      const ids = v.pickVital(picker) ? [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id) : [];
+      v.closeVital();
+      const caption = () => v.el.querySelector(".ccity-minimap-caption").textContent;
+      const summary = caption(), r = canvas.getBoundingClientRect();
+      const labels = ids.map(id => {
+        const p = v.minimapLocate(id);
+        canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: r.x + p.x, clientY: r.y + p.y }));
+        return caption();
+      });
+      canvas.dispatchEvent(new PointerEvent("pointerleave"));
+      return [summary, ids, labels];
+    };
+    update("failure");
+    const ext = ui.install(manifest("failure"));
+    const out = {};
+    try { ui.install({ version: 1, id: "other", contributes: [layer("other-map", "matching")] }); }
+    catch (err) { out.foreign = err.message; }
+    v.minimap(true); v.minimapLayer("draft-prs");
+    out.builtin = await read();
+    v.minimapLayer("checks");
+    out.local = await read();
+    update("success");
+    out.updated = await read();
+    ext.reload(manifest("success"));
+    try { ext.reload({ ...manifest("success"), contributes: [layer("checks", "matching")] }); }
+    catch (err) { out.error = err.message; }
+    out.reloaded = await read();
+    ext.dispose();
+    out.disposed = [v.minimapLayer(), v.minimapLayers().some(l => l.id === "checks" || l.id === "draft-prs")];
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    foreign: "unknown picker matching",
+    builtin: ["PRs: 1 building", ["draft"], ["Draft · fail"]],
+    local: ["PRs: 1 building", ["first"], ["First · fail"]],
+    updated: ["PRs: Clear", [], []],
+    error: "unknown picker matching",
+    reloaded: ["PRs: 2 buildings", ["first", "second"], ["First · ok", "Second · ok"]],
+    disposed: ["status", false],
+  });
+});
+
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui, panel = v.el.querySelector(".ccity-minimap"), canvas = panel.querySelector("canvas");

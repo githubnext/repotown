@@ -250,6 +250,9 @@ cityTest("Clover completes just the first search word without submitting or load
     Worker.prototype.postMessage = () => { posts++; };
     document.querySelector(".clover-toggle").click();
     const initial = words();
+    const wand = console.querySelector(".ccity-cleanup");
+    tab(false);
+    if (!input.value || wand.disabled) throw Error("Tab completion should enable cleanup");
     type("Fi");
     console.querySelector(".clover-suggestions button").click();
     const clicked = [input.value, document.activeElement === input, words()];
@@ -324,6 +327,10 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("t", "KeyT", 84, "t");
   assert.equal(await evaluate("document.activeElement.value"), "");
   assert.equal(await evaluate(`document.querySelectorAll(".clover-suggestions button").length`), 0);
+  await key("ArrowUp", "ArrowUp", 38);
+  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), false);
+  await key("ArrowDown", "ArrowDown", 40);
+  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), true);
   await send("Input.insertText", { text: "draft" });
   await key("ArrowUp", "ArrowUp", 38);
   assert.equal(await evaluate("document.activeElement.value"), "/controls");

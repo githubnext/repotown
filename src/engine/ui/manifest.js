@@ -101,6 +101,9 @@ export function validate(input, picks) {
     brands.set(id, brand);
     nodes++;
   }
+  function checkPicker(key) {
+    check(views.has(key) || picks.has(`pick.${key}`), `unknown picker ${key}`);
+  }
   function node(w, inspector, nested = false) {
     nodes++;
     if (w.type === "legend") {
@@ -111,7 +114,7 @@ export function validate(input, picks) {
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
       check(!inspector && w.type === "counter", "picker requires a HUD counter");
-      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+      checkPicker(w.picker);
     }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
@@ -147,7 +150,7 @@ export function validate(input, picks) {
     if (point === "brands" || point === "picker.views") continue;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
+      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`, checkPicker)); }
       catch (err) { throw new TypeError(err.message); }
       nodes++;
       continue;

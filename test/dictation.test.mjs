@@ -143,7 +143,7 @@ cityTest("the cleanup wand stays visible across empty and populated issue fields
         for (const value of ["", "git hub", "  "]) {
           field.value = value;
           field.dispatchEvent(new Event("input", { bubbles: true }));
-          const wand = viewer.el.querySelector(".ccity-cleanup");
+          const wand = field.parentElement.querySelector(".ccity-cleanup");
           if (!wand?.getBoundingClientRect().width || wand.disabled !== !value.trim()) throw Error(field.className);
           if (!!viewer.el.querySelector('[aria-keyshortcuts="Control+Shift+Space"]') !== recording) throw Error("Unexpected microphone state");
         }
@@ -158,7 +158,7 @@ cityTest("the cleanup wand stays visible across empty and populated issue fields
   })()`);
 });
 
-cityTest("the cleanup wand requests only Qwen, then edits just the selection or the full field without recording", async ({ evaluate, send }) => {
+cityTest("issue wands stay visible and clean the selected text or whole field without recording", async ({ evaluate, send }) => {
   const point = await evaluate(`(() => {
     window.commands = [];
     window.microphones = 0;
@@ -173,18 +173,29 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
       reply(data) { this.onmessage({ data }); }
       terminate() {}
     };
-    town.viewer.newIssue();
-    window.field = document.activeElement;
+    const v = town.viewer;
+    v.editIssue(v.model.entities.find(e => e.kind === "issue").id);
+    const dialog = v.el.querySelector(".ccity-is");
+    window.field = dialog.querySelector(".ccity-is-name");
+    window.body = dialog.querySelector(".ccity-is-body");
+    window.titleWand = dialog.querySelector(".ccity-is-name + .ccity-cleanup");
+    window.bodyWand = dialog.querySelector(".ccity-is-body + .ccity-cleanup");
     field.value = "Fix git hub in repo town";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.setSelectionRange(4, 11);
-    const rect = document.querySelector(".ccity-cleanup").getBoundingClientRect();
     field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
-    if (!document.activeElement.matches(".ccity-cleanup") || commands.length || document.querySelector(".ccity-download[open]")) {
+    if (document.activeElement !== titleWand || commands.length || document.querySelector(".ccity-download[open]")) {
       throw Error("Focusing the wand must not start cleanup setup");
     }
     document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     if (document.activeElement !== field) throw Error("Escape must return to the field");
+    body.value = "";
+    bodyWand.click();
+    if (document.activeElement !== body || commands.length) throw Error("Empty cleanup should only focus the description");
+    const rect = titleWand.getBoundingClientRect();
+    const mic = document.querySelector(".ccity-mic button").getBoundingClientRect();
+    if (!rect.width || !bodyWand.offsetWidth || !dialog.querySelector(".ccity-is-comment + .ccity-cleanup").offsetWidth ||
+        mic.right > bodyWand.getBoundingClientRect().left) throw Error("Expected three wands and a separate microphone");
     return { x: rect.x + 14, y: rect.y + 14 };
   })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
@@ -196,20 +207,42 @@ cityTest("the cleanup wand requests only Qwen, then edits just the selection or 
     await frames2();
     worker.reply({ text: "GitHub" });
     const selected = field.value;
-    document.querySelector(".ccity-cleanup").click();
+    titleWand.click();
     worker.reply({ text: "Fix GitHub in RepoTown" });
     const whole = field.value;
-    document.querySelector(".ccity-cleanup").click();
+    titleWand.click();
     field.setSelectionRange(0, 3);
     worker.reply({ text: "Stale result" });
-    return { selected, whole, current: field.value, microphones, commands };
+    body.value = "First line\\nrepo town";
+    bodyWand.click();
+    worker.reply({ text: "First line\\nRepoTown" });
+    return { selected, whole, current: field.value, description: body.value, microphones, commands };
   })()`), {
-    selected: "Fix GitHub in repo town", whole: "Fix GitHub in RepoTown", current: "Fix GitHub in RepoTown", microphones: 0,
+    selected: "Fix GitHub in repo town", whole: "Fix GitHub in RepoTown", current: "Fix GitHub in RepoTown", description: "First line\nRepoTown", microphones: 0,
     commands: [
       { action: "check", model: "cleanup" }, { action: "download", model: "cleanup" },
-      ...["git hub", "Fix GitHub in repo town", "Fix GitHub in RepoTown"].map(text => ({ action: "run", model: "cleanup", text })),
+      ...["git hub", "Fix GitHub in repo town", "Fix GitHub in RepoTown", "First line\nrepo town"].map(text => ({ action: "run", model: "cleanup", text })),
     ],
   });
+});
+
+cityTest("cleanup stays available without recording support, but not on locked fields", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    window.MediaRecorder = undefined;
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { issues: [{ id: "i", title: "Cache misses on CI" }] }, { renderer: "none" });
+    try {
+      v.editIssue("i");
+      const title = box.querySelector(".ccity-is-name"), body = box.querySelector(".ccity-is-body");
+      const visible = () => [...box.querySelectorAll(".ccity-is .ccity-cleanup")].filter(w => w.offsetWidth).length;
+      const before = visible();
+      const mic = !!box.querySelector("[aria-keyshortcuts='Control+Shift+Space']");
+      body.readOnly = true;
+      title.disabled = true;
+      return [before, mic, visible()];
+    } finally { v.destroy(); box.remove(); }
+  })()`), [3, false, 1]);
 });
 
 cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match and change requests as no-ops", async ({ evaluate }) => {

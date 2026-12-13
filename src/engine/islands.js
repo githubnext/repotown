@@ -1,4 +1,5 @@
 import { roadAt } from "./layout.js";
+import { textBox } from "./dictation/control.js";
 import { parseRepo, publicRepo } from "./github.js";
 import { emptyCity } from "./picker.js";
 import { GITHUB_LOGIN } from "./refs.js";
@@ -113,7 +114,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   const input = h("input", { placeholder: "owner/name or repository URL", required: true, autocomplete: "off", "aria-label": "Public GitHub repository" });
   const status = h("p", { role: "status" });
   const submit = h("button", { type: "submit" }, "Add repository");
-  const form = h("form", {}, input, submit);
+  const form = h("form", {}, textBox(input), submit);
   const sample = button("Add simulated town", "Add a simulated town", () => add(null));
   const dialog = h("dialog", { class: "ccity-details ccity-island-form", "aria-label": "Add repository" },
     h("div", { class: "ccity-details-bar" }, h("h2", {}, "Add repository"), button("Cancel", "Cancel", () => dialog.close())),
