@@ -2,13 +2,110 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
-import { economy, entities, polling, repository } from "../src/engine/ui/state.js";
+import { economy, entities, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
 const counter = { type: "counter", value: { field: "running" } };
 /** @param {unknown} [spec] */
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
+
+test("picker counters resolve forward references without accepting arbitrary commands or conflicting counts", () => {
+  const view = { heading: "Pending", filter: { kind: "pull", review: "pending" } };
+  const entry = { point: "picker.views", id: "pending", view };
+  const chip = { type: "counter", picker: "pending", label: "Pending" };
+  const check = (...items) => validate(manifest(...items), new Set(["pick.issues"]));
+  check(widget(chip), entry);
+  for (const items of [
+    [widget(chip)], [entry, widget({ ...chip, value: 3 })], [entry, widget({ ...chip, command: "pick.issues" })],
+    [{ ...entry, id: "issues" }], [{ ...entry, view: { ...view, heading: " " } }],
+    [{ ...entry, view: { ...view, filter: { kind: "pull", script: "run" } } }],
+    ...["panels", "entity.decorations"].map(point => [{ ...widget(), point }]),
+  ]) assert.throws(() => check(...items), TypeError);
+});
+
+test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
+  const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
+  const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));
+  const badge = { type: "badge", value: { pickerCount: "pending", format: "number" }, visible: { pickerCount: "issues" } };
+  check(badge);
+  const member = { itemInPicker: "pending" };
+  check({ ...badge, visible: member }, "inspector.sections");
+  for (const spec of [
+    { ...badge, visible: member }, { ...badge, value: { when: member, then: "yes", else: "no" } },
+    { ...badge, value: { pickerCount: "other" } }, { ...badge, visible: { pickerCount: "issues", field: "running" } },
+    { ...badge, highlight: { when: { pickerCount: "other" }, tone: "warn" } },
+  ]) assert.throws(() => check(spec), TypeError);
+  for (const visible of [{ itemInPicker: "missing" }, { ...member, above: 0 }, { ...member, equals: 1 }, { ...member, pickerCount: "issues", equals: true }]) {
+    assert.throws(() => check({ ...badge, visible }, "inspector.sections"), TypeError);
+  }
+});
+
+test("only alert badges and legend rows can add a picker to descriptive text", () => {
+  const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
+  const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
+  const view = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull" } } };
+  const check = (...entries) => validate(manifest(...entries), new Set(["pick.issues"]));
+  check(alert, row, view);
+  assert.throws(() => check(alert), /unknown picker pending/);
+  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /unknown picker other/);
+  assert.throws(() => check(widget(alert.widget), view), TypeError);
+  assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
+});
+
+test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+  const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
+  check(field);
+  for (const patch of [
+    { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
+    { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
+  ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
+  assert.throws(() => validate(manifest(widget(field)), new Set()), TypeError);
+  assert.throws(() => validate(manifest({ ...widget(field), point: "session.context" }), new Set()), TypeError);
+});
+
+test("saved searches accept only bounded, nonblank Clover phrases", () => {
+  const check = phrases => validate(manifest({
+    id: "search", point: "picker.views", view: { heading: "Review", filter: { kind: "pull" }, phrases },
+  }), new Set());
+  check(["review queue"]);
+  for (const phrases of [[], [" "], ["x".repeat(121)], Array(17).fill("review queue")]) {
+    assert.throws(() => check(phrases), TypeError);
+  }
+});
+
+test("saved searches validate terms against the selected building kind, not current matches", () => {
+  const check = filter => validate(manifest(widget(), {
+    id: "search", point: "picker.views", view: { heading: "Search", filter },
+  }), new Set());
+  check({ kind: "hall", state: "pending" });
+  check({ kind: "feature", state: "building" });
+  check({ kind: "pull", state: "draft", review: "", checks: "" });
+  for (const [filter, message] of [
+    [{ kind: "pull", review: "typo" }, "review: expected one of approved, changes, pending, \"\""],
+    [{ kind: "pull", checks: "queued" }, "checks: expected one of success, failure, running, pending, \"\""],
+    [{ kind: "issue", state: "merged" }, "state: expected one of open, closed for issue"],
+    [{ kind: "hall", state: "open" }, "state: expected one of success, failure, running, pending for hall"],
+    [{ kind: "issue", review: "pending" }, "review: requires kind pull; issue allows only kind and state"],
+    [{ kind: "run", checks: "" }, "checks: requires kind pull; run allows only kind and state"],
+  ]) assert.throws(() => check(filter), { name: "TypeError", message: `extension.contributes[1].view.filter.${message}` });
+});
+
+test("session context only permits display rows bound to the source item", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set(["pick.issues"]));
+  const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
+  check(field);
+  check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });
+  for (const spec of [
+    { type: "button", command: "session.create" }, { ...field, command: "selection.open" },
+    { ...field, prompt: "Override" }, { ...field, href: "https://example.org" },
+    { ...field, label: { template: "{openPulls}" } }, { ...field, value: { aggregate: "count" } },
+    { ...field, value: { pickerCount: "issues" } }, { ...field, visible: { itemInPicker: "issues" } },
+    { ...field, value: { when: { pickerCount: "issues" }, then: "{itemLabel}", else: "" } },
+    { type: "row", children: [field] },
+  ]) assert.throws(() => check(spec), TypeError);
+});
 
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
@@ -31,6 +128,7 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
     { ...manifest(widget()), version: 2 }, manifest(widget(), widget()), manifest({ ...widget(), point: "minimap.layers" }),
     manifest(widget({ ...counter, onclick: "alert()" })), manifest(widget({ ...counter, value: () => 1 })),
     manifest(widget({ type: "button", command: "eval" })), manifest(widget({ type: "button", command: "github.run", label: "Help" })),
+    manifest(widget({ type: "row", children: [{ type: "legend", label: "Nested" }] })),
     manifest(widget({ ...counter, icon: "constructor" })), manifest(widget({ ...counter, value: { template: "{unknown}" } })),
     manifest(widget({ ...counter, value: { field: "running", when: { field: "live" } } })),
     manifest(widget({ ...counter, value: { aggregate: "count", filter: { js: "true" } } })),
@@ -42,23 +140,54 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
   assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
 });
 
+test("minimap layers accept exactly one SQL query or in-scope picker", () => {
+  const layer = source => ({ id: "builds", point: "minimap.layers", layer: { name: "Builds", ...source } });
+  const view = { id: "failedRuns", point: "picker.views", view: { heading: "Failures", filter: { kind: "run", state: "failure" } } };
+  const check = (...items) => validate(manifest(...items), new Set(["pick.failing"]));
+  check(layer({ picker: "failing" }));
+  check(layer({ picker: "failedRuns" }), view);
+  for (const source of [{}, { picker: "failedRuns" }, { picker: "" }, { picker: "pick.failing" },
+    { picker: "failing", query: "SELECT state AS status FROM runs" }]) {
+    assert.throws(() => check(layer(source)), TypeError);
+  }
+});
+
+test("SQL minimap layers require a bounded, read-only query with a status per select", () => {
+  const layer = { name: "Reviews", query: "SELECT state AS status FROM pulls", tones: { draft: "warn" } };
+  const item = { id: "reviews", point: "minimap.layers", layer };
+  const check = contribution => validate(manifest(contribution), new Set());
+  assert.match(check(item).layers.get("reviews").compiled.ghql, /pulls \{ status: state id \}/);
+  for (const invalid of [
+    { ...item, point: "hud.widgets" }, { ...item, widget: counter }, { ...item, id: "not.local" },
+    ...[{ name: " " }, { name: "x".repeat(25) }, { hint: "x".repeat(121) }, { onclick: "run" },
+      { tones: { draft: "pink" } }, { query: "SELECT state AS status FROM unknown" },
+      { query: `${layer.query} UNION SELECT title FROM issues` },
+    ].map(fields => ({ ...item, layer: { ...layer, ...fields } })),
+    widget({ type: "minimap", label: "Map", title: "Map", command: "camera.fit" }),
+  ]) assert.throws(() => check(invalid), TypeError);
+});
+
+test("legend items require bounded, named markers and share widget binding validation", () => {
+  const item = { markers: [{ icon: "zap", tone: "fail" }], value: { template: "{hallName}: {failing}" }, visible: { field: "runsEnabled" } };
+  const row = { id: "checks", point: "legend.items", item };
+  const check = entry => validate(manifest(entry), new Set());
+  assert.equal(check(row).subscriptions, 2);
+  for (const invalid of [
+    { ...row, point: "hud.widgets" }, { ...row, widget: counter }, { ...widget(), point: row.point },
+    ...[{ markers: [] }, { markers: Array(5).fill({ tone: "ok" }) }, { markers: [{}] },
+      { markers: [{ icon: "constructor" }] }, { markers: [{ tone: "red" }] }, { markers: [{ icon: "zap", url: "x" }] },
+      { command: "github.run" }, { value: { template: "{secret}" } }, { value: { field: "itemLabel" } },
+      { visible: { field: "runsEnabled", equals: true, above: 0 } }]
+      .map(change => ({ ...row, item: { ...item, ...change } })),
+  ]) assert.throws(() => check(invalid), TypeError);
+});
+
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
   const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
-  const facts = { ...repository(model), ...economy(null), ...polling(null, {}, false, false) };
+  const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null) };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
   assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
-});
-
-test("Clover contributions accept only bounded phrases for registered read-only pickers", () => {
-  const search = { id: "review", point: "clover.searches", target: "pick.pulls", phrases: ["review queue"] };
-  const check = item => validate(manifest(item), new Set(["pick.pulls"]));
-  assert.equal(check(search).nodes, 0);
-  for (const item of [
-    { ...search, target: "github.merge" }, { ...search, target: "pick.unknown" },
-    { ...search, phrases: [" "] }, { ...search, phrases: ["x".repeat(121)] },
-    { ...search, widget: counter }, { ...search, point: "hud.widgets" },
-  ]) assert.throws(() => check(item), TypeError);
 });
 
 test("bindings evaluate only affected inputs, suppress unchanged outputs and recover from missing data", () => {

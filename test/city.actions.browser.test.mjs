@@ -1,8 +1,53 @@
 import assert from "node:assert/strict";
-import { DECLARATIVE_ENGINES, ENGINES } from "../src/engine/catalog.js";
-import { icons } from "../src/engine/render/brands.js";
+import { DECLARATIVE_ENGINES, ENGINES, NETWORK } from "../src/engine/catalog.js";
+import { OCTICONS } from "../src/engine/octicons.js";
+import { icons as nativeIcons } from "../src/engine/render/brands.js";
+import brandPack from "../src/engine/ui/brands.json" with { type: "json" };
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
+
+/** @type {Record<string, string[]>} */
+const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
+
+cityTest("network ecosystem marks follow blocks from the inventory to the grid and search", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot", workflow: { network: ["defaults"] } }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("a");
+      const dialog = box.querySelector('[data-table="agent"]');
+      const tab = id => dialog.querySelector('[data-tab="' + id + '"]').click();
+      const path = el => el.querySelector("svg path").getAttribute("d");
+      tab("network");
+      const inventory = Object.fromEntries([...dialog.querySelectorAll('[data-key^="inv:net:"]')]
+        .map(el => [el.dataset.inv.slice(4), path(el)]));
+      const node = dialog.querySelector('[data-key="inv:net:node"]');
+      const svg = node.querySelector("svg");
+      const decorative = svg.getAttribute("aria-hidden") === "true" && svg.getAttribute("fill") === "currentColor";
+      const label = node.getAttribute("aria-label");
+      node.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      const placed = path(dialog.querySelector('[data-station="network"] [data-block="net:node"]'));
+      tab("search");
+      const search = dialog.querySelector('[type="search"]');
+      search.value = "network: allowed";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      const found = Object.fromEntries([...dialog.querySelectorAll('[data-key^="find:net:"]')]
+        .map(el => [el.dataset.inv.slice(4), path(el)]));
+      return { inventory, placed, found, label, decorative };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+
+  assert.deepEqual(Object.keys(result.inventory).sort(), Object.keys(NETWORK).sort());
+  assert.equal(result.inventory.defaults, OCTICONS.globe[0]);
+  const paths = Object.values(result.inventory);
+  assert.equal(new Set(paths).size, paths.length);
+  assert.ok(paths.every(path => path !== OCTICONS.package[0]));
+  assert.equal(result.placed, result.inventory.node);
+  assert.deepEqual(result.found, result.inventory);
+  assert.equal(result.label, "network: allowed: node \u00B7 Node.js");
+  assert.equal(result.decorative, true);
+});
 
 cityTest("the Engine table crafts engine and model blocks in separate slots in both themes", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
@@ -399,7 +444,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   const session = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
     const data = { name: "octo/live", agents: ${JSON.stringify(workflows)}, issues: [{ id: "i", number: 7, title: "Fix it" }],
-      pulls: [{ id: "p", number: 9, title: "Review it" }],
+      pulls: [{ id: "p", number: 9, title: "Review it", checks: "failure", review: "pending" }],
       dependencies: [{ id: "lodash", name: "lodash", number: 12, ecosystem: "npm", version: "4.17.20", latest: "4.17.21", severity: "high" }] };
     let refresh;
     const starts = [];
@@ -417,8 +462,11 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       } };
     const v = RepoTown.view(box, null, { live, sound: false });
     const chat = box.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "hint", point: "session.context", widget: { type: "section", value: { template: "Display only: {itemLabel}" } } }
+    ] });
     v.createSession("Investigate the failing checks");
-    const proposed = { open: chat.open, draft: prompt.value, started: starts.length };
+    const proposed = { open: chat.open, draft: prompt.value, started: starts.length, hidden: chat.querySelector(".ccity-task-context").hidden };
     chat.close();
     box.querySelector('.ccity-sr [data-id="lodash"]').click();
     const dependency = { open: chat.open, prompt: prompt.value, context: chat.querySelector(".ccity-task-context").textContent,
@@ -436,6 +484,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     const issue = open("i");
     chat.close();
     const pull = open("p"), before = starts.length;
+    const pullRows = Array.from(chat.querySelector(".ccity-task-context").children, row => row.textContent);
     prompt.value += " Check CI.";
     chat.querySelector("button[type=submit]").click();
     await frames2();
@@ -455,16 +504,18 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, pullRows, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0 });
+  assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0, hidden: true });
   assert.equal(session.dependency.open, true);
   assert.match(session.dependency.prompt, /Fix the Dependabot security alert for lodash in octo\/live\./);
   assert.match(session.dependency.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
   assert.match(session.dependency.prompt, /Package ecosystem: npm\nCurrent version: 4\.17\.20\nLatest reported version: 4\.17\.21\nSeverity: high/);
   assert.match(session.dependency.context, /Dependabot alert: lodash/);
   assert.match(session.dependency.context, /Current version: 4\.17\.20/);
+  assert.match(session.dependency.context, /Alert #12.*Ecosystem: npm.*Latest reported version: 4\.17\.21.*Severity: high.*Display only: lodash/);
+  assert.doesNotMatch(session.dependencyStart.prompt, /Display only/);
   assert.equal(session.dependency.alertLink, "https://github.com/octo/live/security/dependabot/12");
   assert.equal(session.dependencyStart.type, "start");
   assert.match(session.dependencyStart.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
@@ -472,6 +523,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.equal(session.dependencyCourier, false, "dependency tasks do not try to deliver a session courier from a dependency");
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
+  assert.deepEqual(session.pullRows, ["Checks: failure", "Review: pending", "Display only: Review it"]);
   assert.equal(session.before, 1);
   assert.equal(session.starts.length, 3);
   assert.equal(session.starts[1].type, "start");
@@ -485,7 +537,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.ok(Number.isInteger(session.starts[2].lot.slot));
 
   // For real: a live city opens both crafting tables read only, as the city's view of each workflow with a link to the real one.
-  const readOnly = await evaluate(`(() => {
+  const readOnly = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);
     const gh = "https://github.com/octo/live/actions/runs/";
     const data = { name: "octo/live", host: "https://github.com", branch: { name: "main", status: "success" },
@@ -517,6 +569,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       out.unchanged = JSON.stringify(v.model.byId.get(id).workflow) === before;
       return out;
     };
+    await v.ui.ready;
     const out = { agent: v.editWorkflow("agent-1") && look("agent-1", "agent"), run: v.editActions("run-2") && look("run-2", "run"),
       legend: v.el.querySelector(".ccity-legend")?.textContent.includes("click to view its workflow"), errors: [...window.errors] };
     v.destroy(); box.remove();

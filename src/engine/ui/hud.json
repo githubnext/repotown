@@ -3,63 +3,111 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "drafts", "point": "picker.views", "view": {
+      "heading": "Draft pull requests", "phrases": ["draft PRs"], "filter": { "kind": "pull", "state": "draft" }
+    }},
+    { "id": "awaitingReview", "point": "picker.views", "view": {
+      "heading": "Pull requests awaiting review", "phrases": ["PRs awaiting review"], "filter": { "kind": "pull", "state": "open", "review": "pending" }
+    }},
+    { "id": "issues", "point": "picker.views", "view": {
+      "heading": "Open issues", "filter": { "kind": "issue", "state": "open" }
+    }},
+    { "id": "merged", "point": "picker.views", "view": {
+      "heading": "Merged pull requests", "phrases": ["merged PRs"], "filter": { "kind": "pull", "state": "merged" }
+    }},
+    { "id": "features", "point": "picker.views", "view": {
+      "heading": "Features", "filter": { "kind": "feature" }
+    }},
+    { "id": "running", "point": "picker.views", "view": {
+      "heading": "Builds running", "phrases": ["running builds"], "filter": { "kind": "run", "state": "running" }
+    }},
+    { "id": "failing", "point": "picker.views", "view": {
+      "heading": "Failing builds", "filter": { "kind": "run", "state": "failure" }
+    }},
+    { "id": "deployments", "point": "picker.views", "view": {
+      "heading": "Deployments", "filter": { "kind": "deployment" }
+    }},
+    { "id": "releases", "point": "picker.views", "view": {
+      "heading": "Shipyard releases", "phrases": ["releases"], "filter": { "kind": "release" }
+    }},
+    { "id": "dependencies", "point": "picker.views", "view": {
+      "heading": "Dependencies", "filter": { "kind": "dependency" }
+    }},
+    { "id": "memories", "point": "picker.views", "view": {
+      "heading": "Repo memory", "filter": { "kind": "memory" }
+    }},
+    { "id": "queues", "point": "picker.views", "view": {
+      "heading": "Work queues", "filter": { "kind": "queue" }
+    }},
+    { "id": "alerts", "point": "picker.views", "view": {
+      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }
+    }},
+    { "id": "agentsRunning", "point": "picker.views", "view": {
+      "heading": "Running agentic workflows", "filter": { "kind": "agent", "state": "running" }
+    }},
+    { "id": "agentsFailing", "point": "picker.views", "view": {
+      "heading": "Failing agentic workflows", "filter": { "kind": "agent", "state": "failure" }
+    }},
+    { "id": "outdated", "point": "picker.views", "view": {
+      "heading": "Outdated dependencies", "filter": { "kind": "dependency", "state": "outdated" }
+    }},
     { "id": "live", "point": "hud.widgets", "widget": {
       "type": "badge", "visible": { "field": "live" }, "tone": "ok", "highlight": { "when": { "field": "liveError" }, "tone": "fail" },
       "value": { "when": { "field": "liveError" }, "then": "! Live · {liveMode}{liveTime}", "else": "● Live · {liveMode}{liveTime}" },
       "title": { "field": "liveHint" }
     }},
-    { "id": "issues", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "issue-opened", "tone": "open", "value": { "field": "openIssues" }, "label": "open issues", "command": "pick.issues"
+    { "id": "counter.issues", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
     }},
     { "id": "pulls", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-pull-request", "tone": "open", "value": { "field": "pulls" },
       "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }, "command": "pick.pulls"
     }},
-    { "id": "merged", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "git-merge", "tone": "done", "value": { "field": "merged" }, "label": "merged", "command": "pick.merged"
+    { "id": "counter.merged", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
     }},
-    { "id": "features", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "stack", "tone": "info", "value": { "field": "features" }, "visible": { "field": "features" }, "label": "features", "command": "pick.features"
+    { "id": "counter.features", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
     { "id": "blocked", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "circle-slash", "tone": "warn", "value": { "field": "blocked" }, "visible": { "field": "blocked" },
       "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge", "command": "pick.blocked"
     }},
-    { "id": "running", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "sync", "tone": "run", "value": { "field": "running" }, "label": "builds running", "command": "pick.running"
+    { "id": "counter.running", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "label": "builds running"
     }},
-    { "id": "failing", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "x-circle", "tone": "fail", "value": { "field": "failing" },
-      "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }, "command": "pick.failing"
+    { "id": "counter.failing", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "x-circle", "tone": "fail", "picker": "failing",
+      "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }
     }},
-    { "id": "deployments", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "rocket", "tone": "info", "value": { "field": "deployments" }, "visible": { "field": "deployments" },
-      "label": "deployments", "title": "Stadiums: deployment environments", "command": "pick.deployments"
+    { "id": "counter.deployments", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "rocket", "tone": "info", "picker": "deployments", "visible": { "field": "deployments" },
+      "label": "deployments", "title": "Stadiums: deployment environments"
     }},
-    { "id": "releases", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "tag", "tone": "ok", "value": { "field": "releases" }, "visible": { "field": "releases" },
-      "label": "releases", "title": "Shipyard: GitHub releases", "command": "pick.releases"
+    { "id": "counter.releases", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "tag", "tone": "ok", "picker": "releases", "visible": { "field": "releases" },
+      "label": "releases", "title": "Shipyard: GitHub releases"
     }},
     { "id": "agents", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
     }},
-    { "id": "queues", "point": "hud.widgets", "widget": {
+    { "id": "counter.queues", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "warn", "value": { "field": "waiting" }, "visible": { "field": "queues" },
       "label": "waiting", "title": "Work queues", "command": "pick.queues"
     }},
-    { "id": "dependencies", "point": "hud.widgets", "widget": {
+    { "id": "counter.dependencies", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "package", "tone": "ok", "highlight": { "when": { "field": "outdated" }, "tone": "warn" },
-      "value": { "field": "dependencies" }, "visible": { "field": "dependencies" },
+      "picker": "dependencies", "visible": { "field": "dependencies" },
       "label": { "when": { "field": "outdated" }, "then": "dependencies ({outdated} outdated)", "else": "dependencies" },
-      "title": "Docked boats: the repository's dependencies", "command": "pick.dependencies"
+      "title": "Docked boats: the repository's dependencies"
     }},
-    { "id": "memories", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "database", "tone": "info", "value": { "field": "memories" }, "visible": { "field": "memories" },
-      "label": "repo memory", "title": "Data centers: the branches agentic workflows keep repo memory on", "command": "pick.memories"
+    { "id": "counter.memories", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "database", "tone": "info", "picker": "memories", "visible": { "field": "memories" },
+      "label": "repo memory", "title": "Data centers: the branches agentic workflows keep repo memory on"
     }},
-    { "id": "alerts", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "zap", "tone": "fail", "value": { "field": "alerts" }, "visible": { "field": "alerts" },
-      "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert", "command": "pick.alerts"
+    { "id": "counter.alerts", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "zap", "tone": "fail", "picker": "alerts", "visible": { "field": "alerts" },
+      "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert"
     }},
     { "id": "people", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
@@ -88,6 +136,89 @@
     }},
     { "id": "budget", "point": "alerts", "widget": { "type": "badge", "tone": "fail", "visible": { "field": "live" }, "value": { "field": "warning" } }},
 
+    { "id": "legend", "point": "hud.widgets", "widget": { "type": "legend", "label": "Legend" }},
+    { "id": "legend.hall", "point": "legend.items", "item": {
+      "markers": [{ "icon": "clock", "tone": "idle" }, { "icon": "sync", "tone": "run" }, { "icon": "check-circle", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": { "template": "{hallName}: default-branch CI (click for repository stars and details)" }
+    }},
+    { "id": "legend.issues", "point": "legend.items", "item": {
+      "visible": { "field": "issuesEnabled" },
+      "markers": [{ "icon": "issue-opened", "tone": "open" }, { "icon": "issue-closed", "tone": "done" }, { "icon": "circle-slash", "tone": "idle" }],
+      "value": { "when": { "field": "canEditIssues" }, "then": "Issue plot: open, completed or not planned (click to edit)", "else": "Issue plot: open, completed or not planned" }
+    }},
+    { "id": "legend.features", "point": "legend.items", "item": {
+      "visible": { "field": "featuresEnabled" },
+      "markers": [{ "icon": "stack", "tone": "idle" }, { "icon": "tools", "tone": "run" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "package", "tone": "done" }],
+      "value": "Feature: architectural constructions stacked on supporting platforms in dependency order"
+    }},
+    { "id": "legend.pulls", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" },
+      "markers": [{ "icon": "git-pull-request-draft", "tone": "idle" }, { "icon": "git-pull-request", "tone": "open" }, { "icon": "git-merge", "tone": "done" }, { "icon": "git-pull-request-closed", "tone": "fail" }],
+      "value": "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"
+    }},
+    { "id": "legend.approval", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "circle-slash", "tone": "warn" }],
+      "value": "Barrier tape: an open pull request awaiting a developer's approval blocks its building"
+    }},
+    { "id": "legend.conflict", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "x-circle", "tone": "fail" }],
+      "value": "Red cross: merge conflict; merge the constructions below first"
+    }},
+    { "id": "legend.health", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "tone": "ok" }, { "tone": "warn" }, { "tone": "fail" }],
+      "value": "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"
+    }},
+    { "id": "legend.runs", "point": "legend.items", "item": {
+      "visible": { "field": "runsEnabled" },
+      "markers": [{ "icon": "clock", "tone": "idle" }, { "icon": "sync", "tone": "run" }, { "icon": "check-circle", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": { "template": "Factory: Actions run (smoke = in progress){actionsHint}" }
+    }},
+    { "id": "legend.deployments", "point": "legend.items", "item": {
+      "visible": { "field": "deploymentsEnabled" },
+      "markers": [{ "icon": "sync", "tone": "run" }, { "icon": "rocket", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": "Stadium: deployment environment (running, deployed or failed)"
+    }},
+    { "id": "legend.releases", "point": "legend.items", "item": {
+      "visible": { "field": "releasesEnabled" }, "markers": [{ "icon": "tag", "tone": "ok" }, { "icon": "hourglass", "tone": "run" }],
+      "value": "Shipyard: release or prerelease, one crate per asset up to four"
+    }},
+    { "id": "legend.agents", "point": "legend.items", "item": {
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "agent", "tone": "agent" }],
+      "value": { "template": "Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs{agentHint}" }
+    }},
+    { "id": "legend.farm", "point": "legend.items", "item": {
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "clock", "tone": "run" }, { "icon": "agent", "tone": "agent" }],
+      "value": "Farm: a daily agentic workflow that creates issues or pull requests"
+    }},
+    { "id": "legend.dependencies", "point": "legend.items", "item": {
+      "visible": { "field": "dependenciesEnabled" }, "markers": [{ "icon": "package", "tone": "ok" }, { "icon": "hourglass", "tone": "warn" }, { "icon": "zap", "tone": "fail" }],
+      "value": "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back."
+    }},
+    { "id": "legend.memories", "point": "legend.items", "item": {
+      "visible": { "field": "memoriesEnabled" }, "markers": [{ "icon": "database", "tone": "info" }],
+      "value": "Data center: repo memory stored on a workflow's memory branch"
+    }},
+    { "id": "legend.queues", "point": "legend.items", "item": {
+      "visible": { "field": "queuesEnabled" }, "markers": [{ "icon": "stack", "tone": "warn" }],
+      "value": "Crate stack: work queue, one crate per waiting item up to six"
+    }},
+    { "id": "legend.build", "point": "legend.items", "item": {
+      "visible": { "field": "canBuild" }, "markers": [{ "tone": "accent" }],
+      "value": "Empty lot: hover to highlight it, click (or B) to open the build menu"
+    }},
+    { "id": "legend.lab", "point": "legend.items", "item": {
+      "visible": { "field": "simulatedSessions" }, "markers": [{ "icon": "copilot", "tone": "agent" }],
+      "value": "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat."
+    }},
+    { "id": "legend.cloud", "point": "legend.items", "item": {
+      "visible": { "field": "cloudSessions" }, "markers": [{ "tone": "agent" }],
+      "value": "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat."
+    }},
+    { "id": "legend.people", "point": "legend.items", "item": {
+      "visible": { "field": "peopleEnabled" }, "markers": [{ "icon": "people" }],
+      "value": "Mona and Ducky: people (mascots, not real users)"
+    }},
+
     { "id": "item.mascot", "point": "inspector.sections", "widget": { "type": "field", "label": "Mascot", "value": { "field": "itemMascot" } }},
     { "id": "item.coder", "point": "inspector.sections", "widget": { "type": "field", "label": "Coding agent", "value": { "field": "itemCoder" } }},
     { "id": "item.visits", "point": "inspector.sections", "widget": { "type": "field", "label": "Visits", "value": { "field": "itemVisits" } }},
@@ -115,7 +246,7 @@
     { "id": "item.ready", "point": "inspector.sections", "widget": { "type": "field", "label": "Ready", "value": { "field": "itemReady" } }},
     { "id": "item.size", "point": "inspector.sections", "widget": { "type": "field", "label": "Size", "value": { "field": "itemSize" } }},
     { "id": "item.author", "point": "inspector.sections", "widget": { "type": "field", "label": "Author", "value": { "field": "itemAuthor" } }},
-    { "id": "item.closes", "point": "inspector.sections", "widget": { "type": "field", "label": "Closes", "value": { "field": "itemCloses" } }},
+    { "id": "item.closes", "point": "inspector.sections", "widget": { "type": "field", "label": "Closes", "relation": "closes", "value": { "field": "itemCloses" } }},
     { "id": "item.facility", "point": "inspector.sections", "widget": { "type": "field", "label": "Facility", "value": { "field": "itemFacility" } }},
     { "id": "item.engine", "point": "inspector.sections", "widget": { "type": "field", "label": "Engine", "value": { "field": "itemEngine" } }},
     { "id": "item.trigger", "point": "inspector.sections", "widget": { "type": "field", "label": "Trigger", "value": { "field": "itemTrigger" } }},
@@ -146,6 +277,22 @@
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create" }},
 
+    { "id": "session.package", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "dependency" },
+      "label": { "when": { "field": "itemState", "equals": "alert" }, "then": "Dependabot alert", "else": "Dependency" },
+      "value": { "field": "itemLabel" }
+    }},
+    { "id": "session.alert", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "itemNumber" }, "then": "Alert #{itemNumber}", "else": "" }
+    }},
+    { "id": "session.ecosystem", "point": "session.context", "widget": { "type": "field", "label": "Ecosystem", "value": { "field": "itemEcosystem" } }},
+    { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
+    { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
+    { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "session.checks", "point": "session.context", "widget": { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } }},
+    { "id": "session.review", "point": "session.context", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
+
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
     { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},
@@ -161,6 +308,21 @@
     { "id": "settings", "point": "hud.widgets", "widget": { "type": "button", "icon": "gear", "title": "Settings", "command": "settings" }},
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
-    { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }}
+    { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
+    { "id": "minimap", "point": "hud.widgets", "widget": {
+      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap (N)"
+    }},
+    { "id": "status", "point": "minimap.layers", "layer": {
+      "name": "Status", "hint": "Every building in its state colour",
+      "query": "SELECT title, url, tone AS status FROM entities", "empty": "No buildings"
+    }},
+    { "id": "activity", "point": "minimap.layers", "layer": {
+      "name": "Activity", "hint": "Running builds, busy agents and people",
+      "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
+    }},
+    { "id": "attention", "point": "minimap.layers", "layer": {
+      "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
+      "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
+    }}
   ]
 }

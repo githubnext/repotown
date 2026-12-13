@@ -52,7 +52,7 @@ station clock playtest repository. For a custom scenario, encode an object like:
 ```
 
 `data` replaces the sample [repository data](#data). `extensions` adds
-[declarative HUD widgets](#ui-extensions). `game` accepts a built-in
+[declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
@@ -107,22 +107,23 @@ She is in every town that has the `clover` feature. Press **T** or click her
 avatar, then type `/clover` and a request, for example
 `/clover show me the PR with failing checks`. This on-device skill searches
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
-Keyword matching picks the best search, item or island from the town's
-current list, or reports no match. It cannot change the town or GitHub, and
-an unmatched request does nothing. Requests to change something, such as
-`merge PR 12` or `rerun the failing checks`, are rejected. Follow-up messages
-stay in `/clover` until you type another command. Typing `/clover` alone
-shows a search example; no model download is needed.
+Exact phrases and keyword ranking pick one search, item or island from the
+town's current list, or report no match. The skill cannot change the town or GitHub, and an
+unmatched request does nothing. Requests to change something, such as
+`merge PR 12` or `rerun the failing checks`, are rejected:
+Clover replies that she can only find things. Follow-up messages stay in `/clover` until
+you type another command. Typing `/clover` alone shows help.
 
-After `/clover ` or at the start of a follow-up, click a suggested first
-word such as `find`, `list` or `failing`, or cycle with **Tab** and
-**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
-request is free text. Without the Copilot SDK, choosing a starter in a
+After `/clover ` or at the start of a follow-up, click a starter such as
+`find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
+Type the beginning of a heading to narrow the suggestions, or cycle with
+**Tab** and **Shift+Tab**. You can still edit the request before sending.
+Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
-Searches use the town's current data and run locally without a model or
-download. Hold the dictation shortcut in Clover's input to speak a request.
-Add search phrases without editing code through the [`clover.searches` contribution](#ui-extensions).
+`/clover` needs no model download. Requests and town data stay on your device.
+To speak a request, use the [dictation shortcut](#push-to-talk-dictation)
+in Clover's input; dictation requires a separate model.
 
 To chat about GitHub with Copilot, run `npm ci` in a source checkout, then
 `npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
@@ -246,21 +247,24 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated `octo/poem-generator` town. Use the
-level button for the next action or interact with the relevant lot or building.
-Nothing is sent to GitHub.
+Each level uses a small, simulated `octo/poem-generator` town. Mona walks
+out of Town Hall and gives you a challenge. Follow her checklist in order:
+choose an outlined tile (or press **B** for the nearest one), select
+**Assign to Copilot**, then wait for Mona to review and merge Copilot's
+pull request. The level button brings the tiles back into view or reopens
+a canceled task. Nothing is sent to GitHub.
 
-1. **Build a poem generator** (`?level=poem-generator`). Choose an empty
-   issue lot, press **B** or select **Create agent task**. Assign the page
-   to Copilot. When its pull request is ready, select the construction or
-   **Review pull request**, then **Approve and merge**.
-2. **Add an Action for Pages** (`?level=pages-action`). Assign and merge
-   the publishing task. The Action appears when its pull request merges.
-3. **Add an Agentic Workflow** (`?level=poem-workflow`). Assign and merge
-   the workflow that looks for repeated lines.
+1. **Build a poem generator** (`?level=poem-generator`). Build a page that
+   generates four-line poems from a theme.
+2. **Add an Action for Pages** (`?level=pages-action`). Publish the site.
+   The Action appears when its pull request merges.
+3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
+   that looks for repeated lines.
 
-Select the completed level button to choose the next level. Only the
-current level's task counts. Creative mode, custom scenarios,
+When Mona merges the pull request, the issue closes and the town celebrates
+with confetti (a static message with reduced motion). Follow **Next** or
+select the completed level button to choose a level. Only the current
+level's task counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
 The standalone catalog in `public/levels.js` lists levels in display order.
@@ -275,6 +279,14 @@ a single repository without an economy or extra parkland beyond the minimum
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
 for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
 or `town(grid, "capital")`.
+
+Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
+The optional first `tile` step requires an empty issue tile (`i` on the
+map). `task` creates the level's issue and assigns it to Copilot. Finish
+with `mona-merge` for Mona's automatic review, or `review` for the player
+to select **Review pull request** and **Approve and merge**. Omitting
+`events` defaults to `["task", "review"]`. Only the matching merge counts;
+replaying a completed level starts a fresh sequence.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
@@ -294,17 +306,22 @@ or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
 the field or typing cancels the take. Dictation inserts the raw transcript
 without cleaning it up or submitting the form.
 
-To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
-microphone. With a keyboard, **Ctrl + Shift + Period** (Control on Mac) only
+Every editable text box has a **Clean up** wand, including issue titles,
+descriptions and comments, even when the microphone is unavailable.
+Clicking the wand on an empty box focuses the field. Enter text to enable
+cleanup, then click the wand to correct GitHub and RepoTown terms.
+**Ctrl + Shift + Period** (Control on Mac) only
 focuses the wand. Press **Enter** to activate it or **Esc** to return to the
 field. Cleanup edits the selection or, if nothing is selected, the whole field.
 It works on typed text too and never starts the microphone.
 
-Dictation and optional cleanup share one worker and download dialog. Dictation
-uses Whisper Base (about 80 to 210 MB); cleanup uses Qwen2.5-0.5B Instruct
-(about 490 to 800 MB). Models download from Hugging Face only after you use
-the tool and confirm **Download**. **Cancel** leaves the text unchanged. Hold
-again after speech setup and allow microphone access.
+Each tool checks IndexedDB and asks before downloading its model from Hugging
+Face, with one shared worker and dialog. Dictation uses Whisper Base (about
+80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
+800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
+which cleanup uses on devices without 16-bit WebGPU shaders. Qwen downloads only after you
+use the wand and confirm **Download**. **Cancel** leaves the text
+unchanged. Hold again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
 from jsDelivr. Audio and text are processed in a browser worker using
@@ -1068,6 +1085,10 @@ Real workflow drafts retain top-level `model:` or an existing nested
 `engine.model`, including surrounding comments. Ambiguous or unsupported
 model settings stay locked and are kept as written.
 
+The **Network** inventory, grid and search results show a distinct mark for
+each named ecosystem in the current theme's colors. **Defaults** keeps its
+globe, and each block retains its label and `network: allowed:` key.
+
 Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
 the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it
@@ -1408,7 +1429,7 @@ call `attach(world)` and then `active(true)`.
     lists nothing). Searches without a chip also open: `"checksFailing"`,
     `"checksRunning"`, `"changesRequested"`, `"awaitingReview"`, `"drafts"`,
     `"conflicts"`, `"agentsRunning"`, `"agentsFailing"`, `"outdated"` and
-    `"closedIssues"`. `closeVital()` closes it and `pickingVital()` returns the
+    `"closedIssues"`, plus installed `picker.views` ids. `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
   - `guideActions()` lists the searches and places that
     [`/clover`](#clover-console) can choose now, as `{ id, label, keywords? }`.
@@ -1422,7 +1443,8 @@ call `attach(world)` and then `active(true)`.
     returns the current one (omit `layer` to read it).
     `minimapLayers(defs)` adds, replaces or (with `false`) removes
     [layers](#minimap-layers) by id and returns every layer as
-    `{ id, name, hint, query, ghql }` (omit `defs` to read them).
+    `{ id, name, hint, query, ghql }` or `{ id, name, hint, picker }`
+    (omit `defs` to read them).
     `minimapQuery(sql)` runs a query on the city's database and returns its
     rows. `minimapLocate(ref)` returns where
     an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
@@ -1483,7 +1505,7 @@ Keyboard, once the map has focus:
 | `I` | File an issue about the selection |
 | `B` | Open the build menu on the free lot nearest the view's centre |
 | `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
-| `Escape` | Close a vital sign's picker, the build menu or the permit, else drop the held block, else close the crafting table, else leave full screen |
+| `Escape` | Dismiss one layer at a time, even if focus moved: close the top dialog or menu first (drop a held block before closing the crafting table), then return from the islands map, hide the tooltip, clear the selection or leave full screen |
 
 Clicking a building or a person selects it and centres the view on it, zooming
 in if needed. When the click opens a crafting table or the issue permit, the
@@ -1508,10 +1530,10 @@ On compact screens, the standalone page lets the vital signs scroll horizontally
 
 ### UI extensions
 
-Generate JSON, not a script. The v1 JSON Schema is at
-`src/engine/ui/extension.schema.json` and the built-in HUD is at
-`src/engine/ui/hud.json`. They are served beside the engine at
+Generate JSON, not a script. For a [first extension](design.md#design-a-hud-extension),
+use the v1 JSON Schema and built-in HUD served by your game at
 `engine/modules/ui/extension.schema.json` and `engine/modules/ui/hud.json`.
+In a source checkout, the originals are under `src/engine/ui/`.
 Serve `.json` as `application/json` and allow same-origin module workers.
 Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 `?config=` scenario. For example, put this object in that array:
@@ -1548,45 +1570,140 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 }
 ```
 
-**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, or toolbar
-for a top-level `button`), `alerts` (a `badge` below the vital signs),
-`clover.searches` (read-only search phrases),
-`inspector.sections` (item details), `minimap.layers`, `entity.decorations` and `panels`.
-The last three names are reserved; v1 reports unsupported targets rather than
-silently ignoring them. Contributions append in registration and array order.
+**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
+buttons and the built-in `legend` and `minimap` in the footer), `alerts`
+(a `badge` below the vital signs), `legend.items` (rows in the bottom-left
+Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
+`layer` instead of `widget`), `inspector.sections` (item details),
+`session.context` (new session details), `brands`
+(SVG marks) and `picker.views` (saved searches). Reserved names
+`entity.decorations` and `panels` are not listed or accepted.
+Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension. Duplicates never overwrite anything.
+local to the extension except for [layer ids](#minimap-layers), picker ids and brand ids,
+which are unique per viewer. Duplicates never overwrite anything.
 
-**Clover searches.** Add a contribution like the one below to the same
-`contributes` array. Pick a `target` from the built-in search catalog
-(`src/engine/ui/clover.json`). Each
-contribution takes 1–32 non-blank phrases, each up to 120 characters.
+**Brands.** A `brands` contribution registers a decorative mark by id. Reference
+that id as an `icon` in a widget or legend item in the same manifest.
 
 ```json
 {
-  "id": "needs-attention",
-  "point": "clover.searches",
-  "target": "pick.checksFailing",
-  "phrases": ["CI triage", "find PRs that need a green build"]
+  "id": "example-mark",
+  "point": "brands",
+  "brand": { "paths": ["M4 4h16v16H4z"] }
 }
 ```
 
-Whole-phrase matches ignore case, extra whitespace and trailing sentence
-punctuation, and take priority over ordinary keyword ranking. If multiple
-available searches use the same phrase, the first registered target wins.
-Phrases do not create new filters, bypass write-request checks, or run
-arbitrary commands. A picker is eligible only when it has results.
-Reloading or disposing the extension also updates its phrases.
+Use 1–8 SVG path data strings on a `0 0 24 24` grid, up to 8,192 characters
+each. No SVG markup, URLs, or scripts are accepted. The surrounding UI
+supplies the mark's color and accessible label. The optional `bg` and `fg`
+hex colors (and `ring` with both present) style the badge when the id
+corresponds to a city atlas slot; a brand cannot add an engine or change game
+rules. Reload and disposal affect only the current viewer. The bundled
+`repotown.brands` manifest supplies the third-party engine and ecosystem marks;
+credits follow.
+
+**External brand credits.** Engine outlines: Claude, OpenAI/Codex, Cursor, DeepSeek, LangGraph, OpenCode
+and Pydantic from [Simple Icons](https://simpleicons.org/) (CC0 collection);
+Pi from [pi.dev](https://pi.dev/) and Antigravity from
+[antigravity.google](https://antigravity.google/), normalized to a 24-unit grid.
+Ecosystem outlines: [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0/icons),
+except [Java (6.23.0)](https://github.com/simple-icons/simple-icons/blob/6.23.0/icons/java.svg).
+The [Ruby logo](https://www.ruby-lang.org/en/about/logo/) is copyright 2006
+Yukihiro Matsumoto, [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
+The [Rust logo](https://rustfoundation.org/policy/rust-trademark-policy/) is
+from the Rust Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Individual marks belong to their respective owners.
+
+**Saved searches.** Add these entries to `contributes` to find open pull
+requests with failing checks. The counter, picker and map use the same matches.
+
+```json
+[
+  { "id": "failed-prs", "point": "picker.views", "view": {
+    "heading": "Pull requests with failing checks",
+    "filter": { "kind": "pull", "state": "open", "checks": "failure" }
+  }},
+  { "id": "failed-count", "point": "hud.widgets", "widget": {
+    "type": "counter", "picker": "failed-prs", "label": "PRs with failing checks"
+  }},
+  { "id": "failed-map", "point": "minimap.layers", "layer": {
+    "name": "Failing PRs", "picker": "failed-prs", "empty": "No failing PRs"
+  }}
+]
+```
+
+Use a nonblank heading of up to 80 characters. Filters match `kind` and
+any supplied `state`, `checks` and `review` exactly, on buildings only.
+Use a state valid for that kind (`hall` uses the default branch status).
+Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
+and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
+check or review, or omit the field to match any value. Invalid filters reject
+installation or reload; a valid filter can match no buildings.
+Picker ids also allow uppercase letters after the first character.
+Nonempty searches automatically appear in Clover's suggestions by heading
+even without a counter. To accept other exact wording, set `view.phrases`
+to up to 16 nonblank strings of up to 120 characters each.
+`viewer.ui.searchHeadings` lists the current unique
+headings. Open a search by id with
+`viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
+picker (including `drafts` and `awaitingReview`) or one in its own manifest,
+in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
+Empty searches display zero without a button.
+
+An `alerts` badge or `legend.items` row can also open a built-in or
+same-manifest picker. Keep `value` for the message and add `picker` beside
+it, for example `"widget": { "type": "badge", "value": "Review failed checks", "picker": "checksFailing" }`.
+The alert announces the message separately from its **View** button.
+For a legend item the whole row becomes a button. Both stay disabled
+while there are no matches. Choose a building to centre it or press Escape
+to return to the button. Omit `picker` for a read-only message or row.
+
+**Legend.** The built-in HUD supplies the single `legend` widget. To explain
+a symbol, append a `legend.items` contribution to `contributes` rather than
+adding another widget. For example:
+
+```json
+{
+  "id": "checks-key",
+  "point": "legend.items",
+  "item": {
+    "markers": [{ "icon": "x-circle", "tone": "fail" }],
+    "value": { "template": "Failed checks: {failing}. Select a factory to see its workflow." },
+    "visible": { "field": "runsEnabled" }
+  }
+}
+```
+
+Use one to four markers: a named Octicon with an optional semantic `tone`,
+a `tone` alone for a swatch, `copilot` for the engine mark or `people` for
+Mona and Ducky. Explain the markers in `value` (plain text or a binding);
+items cannot run commands. Use an `Enabled` field such as `pullsEnabled`
+to match the level's features even when the town has no matching buildings.
+`hallName`, `canEditIssues`, `actionsHint`, `agentHint`, `canBuild`,
+`simulatedSessions` and `cloudSessions` reflect the current viewer.
+Wait for `viewer.ui.ready` before reading bound rows. Updating the town or
+reloading an extension keeps the disclosure open if the player opened it.
 
 **Bindings.** `viewer.ui.state` is a frozen snapshot of the current scalar
 facts. Use the schema's `field` enum for exact names: repository summary,
-queue counts, simulation credits and calendar, live mode and API budgets.
+queue counts, simulation credits and calendar, live mode, API budgets,
+`minimapOpen` (expanded, independent of viewer size) and `minimapLayer`
+(active layer id). A disabled map reports `false` and `null` respectively.
 Bindings follow changes automatically. `value`, `label`, `title`, `max` and
 chart samples take a literal number/string or a binding:
 
 - `{"field":"waiting","format":"compact"}` reads one field. Numeric formats
   are `number`, `compact`, `floor` and `percent` (a fraction).
+- `{"pickerCount":"failed-prs"}` reads the full result count, including
+  zero, without opening a picker. Use a built-in or same-manifest picker id.
+  Numeric formats work here too. For example, set `visible` to
+  `{"pickerCount":"failed-prs","above":0}` and `highlight.when` to
+  `{"pickerCount":"failed-prs","above":5}`. In `inspector.sections`,
+  use `visible: {"itemInPicker":"failed-prs"}` to explain failing checks
+  only for matching items. Membership also works in `when` and
+  `highlight.when`, with optional boolean `equals`.
 - `{"template":"{merged} merged"}` substitutes field names, not expressions.
   `{"when":{"field":"drafts"},"then":"PRs ({drafts} draft)","else":"PRs"}`
   chooses between templates. Predicates on `when`, `visible` and `highlight.when`
@@ -1606,6 +1723,8 @@ For example `{"type":"button","icon":"focus-center","title":"Fit","command":"cam
 calls the host without arguments. See the schema's `command` enum. Host
 availability, selection, disabled/pressed state, links and write confirmation
 remain authoritative; GitHub write button labels are not customizable.
+The one `minimap` widget is already installed. Its summary, **N** and any
+`button` with `"command": "minimap.toggle"` share the same host action.
 
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.
@@ -1634,12 +1753,45 @@ Use the schema's `inspectorField` names, such as `itemKind`, `itemLabel`,
 `itemRef`, `itemState`, `itemVersion` and `itemSeverity`. These bindings
 follow the **inspected** item, not the selection. They're evaluated locally,
 never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
-bound directly to an absent item fact is omitted; zero is displayed. The
-dialog also accepts the regular world bindings. Its only command is the
+bound directly to an absent item fact is omitted; zero is displayed.
+
+For a linked issue, use `{ "type": "field", "label": "Closes", "value": { "field": "itemCloses" }, "relation": "closes" }`.
+The built-in **Closes** row already uses this relation. The host resolves
+the inspected PR's issue by model ID and offers **Back to PR** in the same
+dialog without changing selection. Missing links are omitted. Without
+`relation`, the field remains plain text. No other relation, command or
+URL is accepted on this row.
+
+The dialog also accepts the regular world bindings. Its only command is the
 built-in `session.create` button. The host supplies its label, icon,
 availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
+
+**Session context.** Add a `field` or `section` above the editable prompt
+when a player starts a simulated or cloud session from a town item. For
+example, add this entry to `contributes`:
+
+```json
+{
+  "id": "pull.author",
+  "point": "session.context",
+  "widget": {
+    "type": "field", "label": "Author",
+    "visible": { "field": "itemKind", "equals": "pull" },
+    "value": { "field": "itemAuthor" }
+  }
+}
+```
+
+Bindings use only the source item's `inspectorField` facts captured at
+open, not world fields, aggregates or the current selection. Missing or
+empty values are omitted. The built-in rows show dependency details or
+pull request checks and review status when available. Blank sessions and
+follow-ups have no context. Rows render as plain text, never as links,
+actions or prompt instructions. The host controls the Dependabot link,
+the initial draft and submission. Only the editable message is sent to
+Copilot; changing or removing a row never changes the message.
 
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:
@@ -1656,9 +1808,11 @@ Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
 entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the built-in extensions**: 64 extensions, 2,048 widget
-nodes and 4,096 binding references. Each manifest allows 1,024 contributions,
-24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
+only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
+2,048 nodes (widgets, legend items, up to 32 picker views, 32 minimap layers
+and 64 brand ids) and 4,096 binding references.
+Each manifest allows 1,024 contributions,
+24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
 
 **HUD inventory.** The reference manifest defines open issues, open/draft
@@ -1672,8 +1826,10 @@ island map, rotation, zoom, fit, fullscreen, sound, Merge, Run workflow,
 the selection link, Settings, level objective, players/invite and story
 advance when available. Existing theme, campaign, compact and overview
 styles apply to the same slots. The same manifest supplies the inspector
-rows, notes and session action. The legend, ticker, minimap and editors are
-outside the top HUD.
+rows, notes and session action, plus the footer Legend and Map with its Status, Activity
+and Attention layers. The trusted canvas handles projection, drawing and
+pointer navigation; repository rows stay in the viewer. The ticker
+and editors are separate.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
 and `node --test test/ui.bench.mjs` with Chrome available. The opt-in
@@ -1712,13 +1868,30 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
-Every layer, built in or custom, is declarative: a query in RepoTown's tiny
-SQL dialect whose rows project to `(title, url, status)` tuples. The minimap
+A contributed layer requires `name` and exactly one of `picker` or `query`.
+For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
+highlights the buildings in the built-in Failing builds picker. Use a built-in
+picker id or a `picker.views` id from the same manifest. The layer follows the
+full search as the town changes, not text typed into the picker. Each match
+uses its label and its city tone as `status` (for example `fail`).
+
+For richer queries, use RepoTown's tiny SQL dialect. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
-A game designer adds layers with the viewer option
-`minimap: { layers: { id: layer } }` or with `viewer.minimapLayers(...)`:
+
+For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls"}}`
+to a manifest's `contributes` array. See the [playable example](design.md#design-a-hud-extension).
+Use a unique id per viewer (a lowercase letter, then lowercase letters,
+digits or dashes, 24 characters total at most). `hint` and `empty` allow
+120 characters each. Manifest queries
+share the 512-character string limit. `minimap: { layer: "reviews" }` in
+`RepoTown.view` can select a startup extension's layer. Reloading keeps the
+active id if present; removing it falls back to the first remaining layer.
+
+Change extension-owned layers through their extension's `reload` or `dispose`
+handle. Hosts can still customize the defaults with SQL layers via
+`minimap: { layers: { id: layer } }` or `viewer.minimapLayers(...)`:
 
 ```js
 viewer.minimapLayers({
@@ -2050,6 +2223,9 @@ The built-in scripts, available in every game, are:
   floors whose health is below 50; merge ready floors; mark drafts ready; and
   build new draft floors on features.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
+- `guide`: leave Town Hall on `level:start`, announce the goal and emit
+  `level:briefed`. Walk to, approve and merge the matching open Copilot
+  pull request on `level:review` (`id` and `issue`).
 - `coder`: the [coding agent](#coding-agents) the simulation summons when an
   issue is assigned to an engine.
 - `agent`: a coding agent supplied by the data, such as a

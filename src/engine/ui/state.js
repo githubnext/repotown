@@ -3,8 +3,29 @@ import { summarize } from "../model.js";
 // Project only scalar facts and, on demand, anonymous rows. Never clone a world,
 // repository text, a live client, or command arguments into the worker.
 /** @typedef {Readonly<{kind: string, state: string, count: number}>} EntityRow */
-/** @typedef {Readonly<ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling>>} WorldState */
+/** @typedef {Readonly<ReturnType<typeof town> & ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling> & ReturnType<typeof minimapState>>} WorldState */
 /** @typedef {Partial<WorldState> & {readonly entities?: readonly EntityRow[] | null}} Patch */
+
+/**
+ * @param {string} hallName
+ * @param {Record<string, boolean>} features
+ * @param {{live?: boolean, drafts?: boolean, actions?: boolean, agents?: boolean, editIssues?: boolean,
+ *   build?: boolean, simulatedSessions?: boolean, cloudSessions?: boolean}} capabilities
+ */
+export function town(hallName, features, capabilities) {
+  const { live, drafts, actions, agents, editIssues, build, simulatedSessions, cloudSessions } = capabilities;
+  const workflowHint = drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : "";
+  return {
+    hallName, issuesEnabled: features.issues !== false, pullsEnabled: features.pulls !== false,
+    featuresEnabled: features.features !== false, runsEnabled: features.runs !== false, agentsEnabled: features.agents !== false,
+    dependenciesEnabled: features.dependencies !== false, queuesEnabled: features.queues !== false,
+    deploymentsEnabled: features.deployments !== false, releasesEnabled: features.releases !== false,
+    memoriesEnabled: features.memories !== false, peopleEnabled: features.people !== false,
+    canEditIssues: !!editIssues, canBuild: !!build, simulatedSessions: !!simulatedSessions, cloudSessions: !!cloudSessions,
+    actionsHint: actions ? workflowHint || " (click to craft and dispatch its workflow)" : "",
+    agentHint: agents ? workflowHint || " (click to edit)" : "",
+  };
+}
 
 /** @param {{entities: {kind: string, count?: number}[], people: unknown[]}} model */
 export function repository(model) {
@@ -17,6 +38,11 @@ export function repository(model) {
 export function entities(model) {
   if (model.entities.length > 4096) return null;
   return model.entities.map(e => ({ kind: e.kind, state: e.state, count: e.kind === "queue" ? e.count : 0 }));
+}
+
+/** @param {{open: boolean, layer: string} | null} map */
+export function minimapState(map) {
+  return { minimapOpen: !!map?.open, minimapLayer: map?.layer ?? null };
 }
 
 /** @param {{wallet:number, budget:number, broken:boolean, factories:Record<string,{stalled:boolean}>, day:number, days:number, dayLength:number, month:number, value:number} | null} e */

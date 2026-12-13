@@ -26,7 +26,7 @@ const phraseKey = text => text.trim().toLowerCase().replace(/\s+/g, " ").replace
 const same = (a, b) => a === b || (!/^\d+$/.test(a + b) && Math.min(a.length, b.length) >= 3 &&
   (a.startsWith(b) || b.startsWith(a) || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4))));
 
-/** Ranks actions ({ id, label, keywords }) for a request by shared words. Returns matches, best first. */
+/** Ranks actions by exact phrases first, then shared words. Returns matches, best first. */
 export function rankCommands(request, actions, limit = 8) {
   const words = [...new Set(tokens(request).filter(t => !STOP.has(t)))];
   const phrase = phraseKey(request);
@@ -67,7 +67,7 @@ export function asksForChange(request) {
     });
 }
 
-/** Reject unsupported operations and constrain explicit targets before asking the model to choose. */
+/** Reject unsupported operations and constrain explicit targets before ranking candidates. */
 export function commandCandidates(request, actions, limit = COMMAND_LIMIT) {
   const query = request.trim().toLowerCase();
   if (asksForChange(query) || /^(?:explain|why)\b/.test(query.replace(POLITE, ""))) return [];

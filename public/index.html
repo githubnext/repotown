@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RepoTown</title>
-<link rel="icon" href="favicon.ico">
+<link rel="icon" href="engine/assets/avatars/clover.jpg">
 <style>
   body { margin:0; background:var(--ui-bg,#0d1117); color:var(--ui-hi,#f0f6fc); font:14px system-ui,sans-serif }
   main { position:fixed; inset:0 }
@@ -24,7 +24,7 @@
   .clover-log { max-height:30dvh; width:min(100%,78ch); overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap }
   .clover-console:has(form:not([hidden])) .clover-log { max-height:none; overflow:auto; pointer-events:auto; overscroll-behavior:contain }
   .clover-log>div,.clover-line,.clover-suggestions:not(:empty) { background:color-mix(in srgb,var(--_cc-bg) 84%,transparent); padding:3px 9px }
-  .clover-log strong,.clover-log li::marker,.clover-line span { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
+  .clover-log strong,.clover-log li::marker,.clover-line span[aria-hidden] { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
   .clover-log a { color:inherit }
   .clover-log :is(ul,ol) { margin:0; padding-inline-start:3ch }
   .clover-log .ccity-oct { margin:0 }
@@ -44,7 +44,8 @@
   .clover-suggestions:not(:empty) { display:flex; gap:4px; overflow:auto; width:fit-content; max-width:100%; margin:4px 0 }
   main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
   .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
-  .clover-line input { flex:1; min-width:0; padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
+  .clover-line .ccity-textbox,.clover-line input { flex:1; min-width:0 }
+  .clover-line input { padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
   .clover-line input:focus-visible { outline:none }
   .clover-line input::placeholder { color:color-mix(in srgb,var(--_cc-muted) 60%,var(--_cc-fg)); opacity:1 }
   .clover-line button:disabled { opacity:.6 }
@@ -120,6 +121,40 @@
   #mission h2 { margin:4px 0; font:700 20px var(--display,system-ui,sans-serif) }
   #mission form { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px }
   #mission button[type=submit] { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 16%,var(--ui-bg)) }
+  #challenge {
+    position:fixed; z-index:1; top:58px; left:16px; width:min(320px,calc(100% - 32px)); box-sizing:border-box;
+    border:1px solid var(--ui-line); border-radius:14px; background:var(--ui-bg); padding:16px;
+    font:14px/1.45 var(--sans,system-ui,sans-serif); font-variant-ligatures:none; pointer-events:none;
+  }
+  #challenge header { display:flex; align-items:center; gap:10px }
+  #challenge img { border-radius:50%; border:2px solid var(--ui-accent) }
+  #challenge small { font:12px var(--mono,monospace); color:var(--ui-fg) }
+  #challenge h2 { margin:2px 0 0; font:700 18px/1.2 var(--display,system-ui,sans-serif) }
+  #challenge p { margin:12px 0 0 }
+  #challenge ol { margin:12px 0 0; padding:10px 0 0; border-top:1px solid var(--ui-line); list-style:none; counter-reset:step }
+  #challenge li { display:flex; align-items:center; gap:8px; padding:3px 0; counter-increment:step }
+  #challenge li::before { content:counter(step); border:1px solid var(--ui-line); border-radius:50%; text-align:center; flex:none; width:20px; font:12px/20px var(--mono,monospace) }
+  #challenge li[aria-current] { font-weight:700 }
+  #challenge li[aria-current]::before, #challenge li.done::before { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 15%,var(--ui-bg)) }
+  #challenge li.done::before { content:"✓" }
+  #challenge.complete { border-color:var(--ui-accent) }
+  #challenge.complete ol { display:none }
+  #challenge a { display:inline-block; pointer-events:auto; margin-top:12px; color:inherit; font-weight:600; text-underline-offset:3px }
+  #challenge a:not([href]) { display:none }
+  .confetti { position:fixed; left:50%; top:50%; width:8px; height:14px; background:var(--ui-accent); pointer-events:none }
+  .confetti:nth-child(even) { background:var(--ui-hi); border-radius:50%; height:8px }
+  @media (max-width:720px), (max-height:520px) {
+    #challenge { top:54px; left:10px; width:calc(100% - 20px); padding:10px; font-size:13px }
+    #challenge img { width:32px; height:32px }
+    #challenge h2 { font-size:16px }
+    #challenge p, #challenge ol { margin-top:6px }
+    #challenge ol { padding-top:4px }
+    #challenge li:not([aria-current]) { display:none }
+  }
+  @media (min-width:540px) and (max-height:520px) {
+    #challenge { width:min(38vw,270px) }
+    main.campaign .ccity-map { margin-left:min(38vw,270px) }
+  }
   main.campaign :is(.ccity-stats,.ccity-legend) { display:none }
   main.campaign .ccity-bar { max-width:100% }
   /* Settings: a Copilot app style dialog with a divided settings list, a toggle switch and volume rows. */
@@ -184,6 +219,15 @@
 </head>
 <body>
 <main aria-label="RepoTown"></main>
+<aside id="challenge" role="status" aria-atomic="true" hidden>
+  <header>
+    <img src="engine/assets/avatars/mona.jpg" alt="" width="42" height="42">
+    <div><small></small><h2></h2></div>
+  </header>
+  <p></p>
+  <ol></ol>
+  <a></a>
+</aside>
 <section id="startup-error" aria-labelledby="error-title" hidden>
   <div class="error-map" aria-hidden="true"><img src="engine/assets/avatars/clover.jpg" alt=""> <span>404</span></div>
   <div class="error-code"></div>

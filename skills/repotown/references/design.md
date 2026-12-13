@@ -21,7 +21,72 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Design a HUD extension
+
+Start with what a player needs to do. Use `hud.widgets` for a count, trend,
+instruction or toolbar command, `alerts` for an actionable warning badge,
+and `minimap.layers` to show **where** work is. Add a layer to the existing
+Map, not a second map. None of these needs an engine edit.
+
+For example, teach players to find open issue plots. URL-encode this whole
+scenario as the value of [`?config=`](city.md#standalone-play). For an embed,
+pass just its `extensions` array in the options to `RepoTown.view` or
+`RepoTown.mount`. Keep it beside `game`, not inside it.
+
+```json
+{
+  "data": { "name": "sample/clock", "issues": [{ "id": "clock", "title": "Repair the clock" }] },
+  "extensions": [{
+    "version": 1,
+    "id": "lesson.triage",
+    "contributes": [
+      {
+        "id": "plots", "point": "minimap.layers",
+        "layer": {
+          "name": "Plots", "hint": "Open issue plots",
+          "picker": "issues",
+          "tones": { "open": "info" }, "empty": "No open issues"
+        }
+      },
+      {
+        "id": "guide", "point": "hud.widgets",
+        "widget": {
+          "type": "text", "visible": { "field": "minimapOpen" },
+          "value": { "when": { "field": "minimapLayer", "equals": "plots" },
+                     "then": "Open issues: {openIssues}", "else": "Select Plots on the map" }
+        }
+      }
+    ]
+  }]
+}
+```
+
+Press **N**, choose **Plots**, then click the highlighted plot. Expect
+**Open issues: 1** and the camera to centre on **Repair the clock**.
+Try an empty `issues` array too: the caption should say **No open issues**.
+Use a viewer at least 560 × 420 px with the `minimap` feature enabled.
+
+- Use [bindings and commands](city.md#ui-extensions), not JavaScript. Bind
+  counts to facts or filtered aggregates; use `pick.issues` on a counter to
+  open the issue picker, or `minimap.toggle` on a button to show or hide Map.
+- Use `picker` to highlight the same results as a counter. For richer
+  layers, select `status` in every branch of a
+  [layer query](city.md#minimap-layers); `id` is automatic. Use semantic
+  tones and pair colour with a clear name, hint and empty state.
+- Check the target runtime's `engine/modules/ui/extension.schema.json` and
+  `hud.json` in that directory. Older versions may list a point without
+  implementing it. In an embed, await `viewer.ui.ready`, inspect
+  `viewer.ui.diagnostics` for rejected manifests and `viewer.minimapLayers()`
+  for installed ids. [Reload the extension](city.md#ui-extensions) to try
+  edits without restarting the town.
+
 ### Level features and town hall
+
+To explain a scenario-specific symbol, add a
+[`legend.items` contribution](city.md#ui-extensions) to a scenario's
+`extensions` array. Pair each icon or swatch with plain language. Gate the
+row on the corresponding feature, not a count, so players can learn the
+symbol before the first building appears.
 
 For a [catalog lesson](city.md#levels), `features` is an allowlist.
 Start with `["task", "merge"]` for a first pull request. Add tools only
@@ -59,7 +124,10 @@ Filter by `itemKind` or `itemState`, not the map selection. Inspect both a
 matching and a nonmatching item. For example, open a dependency with an
 alert, then a healthy one. **Create agent session** already drafts the
 appropriate task when available; don't duplicate the button or embed a
-prompt. In playtests, review the draft in a simulation and cancel it.
+prompt. To show a read-only reminder alongside that draft, contribute a
+`field` or `section` to [`session.context`](city.md#ui-extensions) using
+the source item's facts. In playtests, review the draft in a simulation
+and confirm the reminder stays outside the message.
 
 ## Modify the engine
 
@@ -83,6 +151,10 @@ games, NPC behavior and simulation. Theme and rendering live in
 Edit source, not the generated `public/engine/city.js` or
 `public/engine/modules/`. Rebuild after engine changes; never commit
 the generated output.
+
+The build, `--check` and runtime packager validate each engine JSON module
+against both the server source and the browser copy in the release file list.
+Keep new HUD manifests under `src/engine/` and rebuild after editing them.
 
 - Keep zero runtime dependencies: use browser APIs and Node built-ins.
   Use native ES modules with relative `.js` imports. Keep game logic
@@ -123,15 +195,17 @@ verify it. If you have feedback rather than a patch, use
 ### Evaluate local Clover searches
 
 Run `node scripts/eval-clover.mjs --download --compare` in a source checkout
-with Chrome or Chromium. `--download` authorizes a model download in a
-temporary browser profile; each run downloads about 800 MB. The evaluator
-then takes the page offline and runs synthetic typed and spoken-style searches
-through Qwen, without the Copilot SDK, microphone or GitHub access. Production
-[`/clover`](city.md#clover-console) uses keyword ranking and does not load a model.
+with Chrome or Chromium. `--download` authorizes the shared model dialog in
+a temporary browser profile. Each run downloads about 800 MB. The evaluator
+then takes the page offline and compares experimental Qwen classification with
+keyword ranking on synthetic typed and spoken-style searches, without the
+Copilot SDK, microphone or GitHub access. The in-game [`/clover`](city.md#clover-console)
+uses keyword ranking without a model.
 
-Compare the candidate prompts against the first ranked result. Review missed
-queries and adjust prompt variants in the evaluator, then repeat on the
-development set. Malformed replies count as errors, not successful rejections.
-Counts include requests filtered before inference. Only consider restoring
-model inference if it outperforms keyword ranking on the held-out examples.
-Neither command edits the production prompt or performs a town action.
+Compare the baseline prompt against the generated variants and the first
+ranked result. Review the missed queries, adjust the rules in the evaluator,
+and repeat on the development set. Malformed replies count as errors, not
+successful rejections. Counts include requests filtered before inference.
+After choosing a prompt in `src/engine/commands.js`, run
+`node scripts/eval-clover.mjs --download --holdout` on the separate examples.
+Neither command edits the source or performs a town action.

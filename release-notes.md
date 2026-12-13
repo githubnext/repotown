@@ -8,12 +8,32 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+`picker.views` now rejects impossible filters instead of silently matching
+nothing. Use a `state` valid for the selected `kind` and specify `review`
+and `checks` only for `pull`. See `viewer.ui.diagnostics` for the offending
+field and allowed values.
+
+The built-in HUD now uses 16 of the 32 `picker.views` slots, leaving 16
+for extensions. If your town exceeds that limit, reuse built-in picker ids
+for equivalent searches or remove unused views. Existing `pick.*` commands
+and `viewer.pickVital()` keys are unchanged.
+
+`minimap.layers` contributions can now use `picker` instead of `query` to
+highlight a built-in or same-manifest search. For these layers,
+`viewer.minimapLayers()` returns `picker` instead of `query` and `ghql`.
+Existing SQL layers need no changes.
+
+`viewer.ui.points` now lists supported contribution points only. Use
+`points.includes("picker.views")` to detect saved searches. Reserved names
+`entity.decorations` and `panels` are no longer listed; neither accepted
+contributions previously.
+
 Clover's console now appears in every town with the `clover` feature, without
-`--copilot-sdk`. **T** and **/** open it. Its on-device `/clover` skill searches
-the town with local keyword matching and needs no model download. Add phrases
-for existing read-only pickers with `clover.searches` UI contributions. It only finds
-things: requests to merge, close, rerun or otherwise change GitHub get a
-no-match reply. Copilot chat still
+`--copilot-sdk`. **T** and **/** open it. Its on-device `/clover` skill ranks
+town searches by exact phrases and keywords, without a model download.
+It only finds things: requests to merge, close, rerun or otherwise change
+GitHub do nothing. Extensions can add search phrases to `picker.views`.
+Copilot chat still
 requires `--copilot-sdk` and the private `clover:` link. Set
 `game.features.clover` to `false` to remove Clover and free those keys.
 

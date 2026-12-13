@@ -259,7 +259,7 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       v.editIssue("other");
       const unrelated = timeline.textContent;
       v.newIssue();
-      const filingUnchanged = timeline.hidden && body.parentElement.hidden && action.parentElement.hidden && !save.hidden;
+      const filingUnchanged = timeline.hidden && !body.getClientRects().length && action.parentElement.hidden && !save.hidden;
       return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filingUnchanged };
     } finally { v.destroy(); box.remove(); }
   })()`);
@@ -329,7 +329,7 @@ cityTest("posting an issue comment preserves unsaved edits and isolates drafts b
       type("Another draft"); v.editIssue("j");
       const clean = !comment.value && post.disabled && !timeline.querySelector("li");
       v.newIssue();
-      return { blank, guarded, posted, draft, original, saved, clean, hidden: comment.parentElement.hidden };
+      return { blank, guarded, posted, draft, original, saved, clean, hidden: !comment.getClientRects().length };
     } finally { v.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result, { blank: true, guarded: true, posted: true, draft: "Pending edit", original: "Original",
@@ -404,6 +404,23 @@ cityTest("a live description edit only submits the changed field", async ({ eval
   })()`);
   assert.deepEqual(result, { loading: true, loaded: "Original", sent: [{ type: "issue.edit", id: "issue-1", body: "Changed" }],
     edits: [["body"]], closed: true });
+});
+
+cityTest("Escape dismisses the picker before the held block and crafting table regardless of focus", async ({ send, evaluate }) => {
+  await evaluate(`(() => {
+    const v = town.viewer;
+    v.editWorkflow("aw-docs");
+    v.el.querySelector('[data-inv="on:issues"]').click();
+    const slot = document.activeElement;
+    v.pickVital("issues");
+    slot.focus();
+  })()`);
+  const state = () => evaluate(`[town.viewer.pickingVital(), !!town.viewer.el.querySelector(".ccity-wf-holding"), town.viewer.editing()]`);
+  assert.deepEqual(await state(), ["issues", true, "aw-docs"]);
+  for (const expected of [[null, true, "aw-docs"], [null, false, "aw-docs"], [null, false, null]]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    assert.deepEqual(await state(), expected);
+  }
 });
 
 cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {

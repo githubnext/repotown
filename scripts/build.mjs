@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineFiles, engineRoot } from "../src/engine-files.mjs";
 import { isMain } from "../src/is-main.mjs";
+import { checkRuntimeJSON } from "./runtime-files.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const OUT = join(ROOT, "public", "engine");
@@ -47,6 +48,7 @@ RepoTown.commit = ${JSON.stringify(buildCommit())};
 RepoTown.release = RELEASE && Object.freeze(RELEASE);
 export default RepoTown;
 `);
+  checkRuntimeJSON();
 }
 
 if (isMain(import.meta.url)) {

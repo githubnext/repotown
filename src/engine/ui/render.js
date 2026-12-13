@@ -6,7 +6,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
-export function renderer({ doc, h, face, octicon, color, commands }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -23,29 +23,72 @@ export function renderer({ doc, h, face, octicon, color, commands }) {
   return function mount(parent, widget, alert, nested, before) {
     const { type, command } = widget;
     const anchor = doc.createComment(type);
-    parent.insertBefore(anchor, before);
+    parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
     let item, el, count, caption, mark, previousInk;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
       const action = commands.get(command);
       if (action && !action.disabled) {
-        if (type === "counter") action.run(el);
+        if (type === "counter" || widget.picker) action.run(el);
         else action.run();
       }
     };
+    function pickerButton(action, value) {
+      if (!el) {
+        el = h("button", { type: "button", "data-pick": widget.picker, "aria-haspopup": "dialog" });
+        el.addEventListener("click", run);
+        item.append(el);
+      }
+      el.disabled = !action.enabled;
+      el.setAttribute("aria-expanded", String(action.expanded()));
+      el.setAttribute("aria-label", `View ${value}`);
+      el.title = action.enabled ? "Choose one to centre the view on it" : "No matches";
+      return el;
+    }
     const layout = type === "row" || type === "column";
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
+    if (type === "minimap") {
+      item = minimap.el;
+      el = h("summary", { "aria-keyshortcuts": "N" });
+      el.addEventListener("click", event => { event.preventDefault(); run(); });
+      item.prepend(el);
+    }
 
     function draw({ value, label = "", title = "", visible = true, highlight, max, series }) {
       const action = commands.get(command);
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { item?.remove(); return; }
-      if (type === "field") {
+      if (type === "minimap") {
+        el.title = title;
+        el.textContent = label;
+      } else if (type === "legend") {
+        if (!item) {
+          caption = h("summary");
+          item = h("details", { class: "ccity-legend" }, caption, legendItems);
+        }
+        if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "legend-item") {
+        item ??= h("li");
+        const markers = widget.markers.map(({ icon, tone }) => {
+          if (icon === "people") return [face("mona"), face("ducky")];
+          if (!icon) return swatch(color(tone));
+          return octicon(icon, tone ? color(tone) : "currentColor");
+        });
+        const row = widget.picker ? pickerButton(action, value) : item;
+        row.replaceChildren(h("span", { class: "ccity-icons" }, ...markers), String(value));
+      } else if (type === "field") {
         item ??= h("div", {}, h("dt"), h("dd"));
         item.title = title;
         item.firstChild.textContent = label;
-        item.lastChild.textContent = value;
+        if (widget.relation === "closes") {
+          if (!el) {
+            el = h("button", { type: "button", class: "ccity-relation" });
+            item.lastChild.append(el);
+          }
+          el.textContent = value;
+          el.setAttribute("aria-label", `Inspect issue: ${value}`);
+        } else item.lastChild.textContent = value;
       } else if (type === "section") {
         item ??= h("section");
         item.title = title;
@@ -97,11 +140,15 @@ export function renderer({ doc, h, face, octicon, color, commands }) {
         if (caption.textContent !== String(label)) caption.textContent = label;
         if (!widget.icon) el.style.borderColor = tone ? ink : "";
       } else if (type === "badge") {
-        item ??= h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
+        if (!item) {
+          caption = h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
+          item = widget.picker ? h("span", { class: "ccity-alert-action" }, caption) : caption;
+        }
+        if (widget.picker) pickerButton(action, value).textContent = "View";
         item.title = title;
-        item.style.color = ink;
+        caption.style.color = ink;
         item.classList.toggle("ccity-live-error", !alert && tone === "fail");
-        if (item.textContent !== String(value)) item.textContent = value;
+        if (caption.textContent !== String(value)) caption.textContent = value;
       } else {
         item ??= h("span", { class: "ccity-chip", ...role });
         item.title = title;

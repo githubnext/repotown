@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
-import { repository, economy, polling, entities } from "./ui/state.js";
+import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -25,8 +25,8 @@ import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
-import { dictation } from "./dictation/control.js";
-import { brands, icons } from "./render/brands.js";
+import { dictation, textBox } from "./dictation/control.js";
+import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
 import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js";
@@ -85,7 +85,6 @@ function view(container, input, options = {}) {
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
   const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
-  const legend = h("details", { class: "ccity-legend" });
   const ticker = h("div", { class: "ccity-ticker", hidden: true });
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
@@ -93,10 +92,11 @@ function view(container, input, options = {}) {
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
-  // Inline Octicons and engine marks are decorative; the label carries the meaning.
+  const brands = new Map(Object.entries(nativeIcons).map(([id, paths]) => [id, { paths, ...nativeColors[id] }]));
+  // Inline Octicons and brand marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
-    const mark = icons[name];
-    const svg = octiconSvg(doc, mark ?? OCTICONS[name], color);
+    const mark = brands.get(name);
+    const svg = octiconSvg(doc, mark?.paths ?? OCTICONS[name] ?? [], color);
     if (mark) svg.setAttribute("fill-rule", "evenodd");
     return svg;
   };
@@ -267,8 +267,8 @@ function view(container, input, options = {}) {
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
-  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
-  const foot = h("div", { class: "ccity-foot" }, legend, ticker);
+  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
+  const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
@@ -291,6 +291,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -302,9 +303,16 @@ function view(container, input, options = {}) {
     },
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
-    zoom: f => zoom(f), changed: () => schedule(),
+    zoom: f => zoom(f), changed: refreshMinimap,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
-  if (minimap) foot.append(minimap.el);
+  function refreshMinimap() {
+    hud.update(minimapState(minimap));
+    if (minimap && toggleMap.pressed !== minimap.open) {
+      toggleMap.pressed = minimap.open;
+      hud.command("minimap.toggle", toggleMap);
+    }
+    schedule();
+  }
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
@@ -440,16 +448,16 @@ function view(container, input, options = {}) {
           ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2);
         } else {
           ctx.translate(cx - r * 0.6, cy - r * 0.6); ctx.scale(r * 1.2 / 24, r * 1.2 / 24); ctx.fillStyle = hex(theme.fg);
-          for (const d of icons.person) ctx.fill(new root.Path2D(d));
+          for (const d of nativeIcons.person) ctx.fill(new root.Path2D(d));
         }
         ctx.restore(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = hex(ring); ctx.stroke();
       } else {
-        const brand = brands[slot] || { bg: "#8957e5", fg: "#ffffff" };
-        ctx.fillStyle = brand.bg; ctx.fill();
-        if (brand.ring) { ctx.lineWidth = 5; ctx.strokeStyle = brand.ring; ctx.stroke(); }
-        if (icons[slot]) {
-          const s = r * 1.15 / 24; ctx.translate(cx - r * 0.575, cy - r * 0.575); ctx.scale(s, s); ctx.fillStyle = brand.fg;
-          for (const d of icons[slot]) ctx.fill(new root.Path2D(d), "evenodd");
+        const brand = brands.get(slot);
+        ctx.fillStyle = brand?.bg ?? "#8957e5"; ctx.fill();
+        if (brand?.ring) { ctx.lineWidth = 5; ctx.strokeStyle = brand.ring; ctx.stroke(); }
+        if (brand) {
+          const s = r * 1.15 / 24; ctx.translate(cx - r * 0.575, cy - r * 0.575); ctx.scale(s, s); ctx.fillStyle = brand.fg ?? "#ffffff";
+          for (const d of brand.paths) ctx.fill(new root.Path2D(d), "evenodd");
         }
         ctx.restore();
       }
@@ -515,7 +523,8 @@ function view(container, input, options = {}) {
   function fitCamera(yaw = camera.yaw) {
     // Frame the built-up lots (plus a street of margin), not the parkland around them.
     let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-    for (const lot of plan.lots.values()) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
+    const lots = lotAction ? [...plan.lots.values(), ...actionLots.filter(lotAction)] : plan.lots.values();
+    for (const lot of lots) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
     if (!Number.isFinite(e.x0)) e = extent();
     if (plan.river) e.z0 = Math.min(e.z0, plan.river.z0);
     const saved = { ...camera };
@@ -563,7 +572,9 @@ function view(container, input, options = {}) {
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   const hallName = () => plan.lots.get(HALL).hall.name;
+  let actionLots = [];
   function rebuildDistricts() {
+    if (lotAction) actionLots = [...vacantLots()];
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
@@ -682,7 +693,9 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x - rx + w, lot.z + rz, y, col, ALWAYS);
       flat(dynSolid, lot.x + rx - w, lot.z - rz, lot.x + rx, lot.z + rz, y, col, ALWAYS);
     }
-    for (const [lot, strength] of [[hoverLot, 0.45], [menuLot, 0.8]]) {
+    const highlights = [[hoverLot, 0.45], [menuLot, 0.8]];
+    for (const lot of actionLots) if (lotAction(lot)) highlights.push([lot, 0.65]);
+    for (const [lot, strength] of highlights) {
       if (!lot) continue;
       const r = 0.48, w = 0.05, y = 0.03, glow = still ? 1 : 0.75 + 0.25 * Math.sin(time * 5);
       flat(dynAlpha, lot.x - r, lot.z - r, lot.x + r, lot.z + r, 0.02, c(T.accent, 0.3 * strength * glow, 1), ALWAYS);
@@ -1074,32 +1087,18 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    issues: { heading: "Open issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state === "open") },
-    pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    merged: { heading: "Merged pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "merged") },
-    features: { heading: "Features", items: () => model.entities.filter(e => e.kind === "feature") },
-    blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
-    running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
-    failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
-    deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
-    releases: { heading: "Shipyard releases", items: () => model.entities.filter(e => e.kind === "release") },
-    agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
+    pulls: { heading: "Open pull requests", phrases: ["open PRs"], items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
+    blocked: { heading: "Blocked pull requests", phrases: ["blocked PRs"], items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
+    agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; }, phrases: ["agentic workflows"],
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
-    memories: { heading: "Repo memory", items: () => model.entities.filter(e => e.kind === "memory") },
-    queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
-    alerts: { heading: "Dependabot alerts", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "alert") },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
     // Operational searches without a chip, for Clover's /clover skill.
-    checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
-    checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
-    changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
-    awaitingReview: { heading: "Pull requests awaiting review", items: () => openPulls().filter(e => e.state === "open" && e.review === "pending") },
-    drafts: { heading: "Draft pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "draft") },
-    conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
-    agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
-    outdated: { heading: "Outdated dependencies", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "outdated") },
+    checksFailing: { heading: "Pull requests with failing checks", phrases: ["PRs with failing checks", "show me the PR with failing checks"],
+      items: () => openPulls().filter(e => e.checks === "failure") },
+    checksRunning: { heading: "Pull requests with checks in progress", phrases: ["PRs with checks in progress"],
+      items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
+    changesRequested: { heading: "Pull requests with changes requested", phrases: ["PRs with changes requested"], items: () => openPulls().filter(e => e.review === "changes") },
+    conflicts: { heading: "Pull requests with merge conflicts", phrases: ["merge conflicts"], items: () => openPulls().filter(e => e.stack?.conflict) },
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
@@ -1139,39 +1138,27 @@ function view(container, input, options = {}) {
     } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
-    const T = theme || readTheme();
     refreshStars();
     if (details.open) refreshDetails?.();
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
+    hud.update(town(hallName(), plan.features ?? {}, {
+      live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
+      build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+    }));
     hud.rows();
     refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
-      const name = `pick.${key}`, action = commands.get(name), enabled = vital.items().length > 0;
-      if (action.enabled !== enabled) hud.command(name, { ...action, enabled });
+      const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
+      if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
     }
-    if (pickKey && !renderPick()) closePick(false);
-    const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
-    legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `${hallName()}: default-branch CI (click for repository stars and details)`),
-      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`, "issues"),
-      row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order", "features"),
-      row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model", "pulls"),
-      row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building", "pulls"),
-      row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first", "pulls"),
-      row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks", "pulls"),
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`, "runs"),
-      row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)", "deployments"),
-      row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four", "releases"),
-      row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`, "agents"),
-      row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests", "agents"),
-      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back.", "dependencies"),
-      row([["database", T.info]], "Data center: repo memory stored on a workflow's memory branch", "memories"),
-      row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six", "queues"),
-      ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
-      ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
-      ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      ...(features.people === false ? [] : [h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)") ])));
+    if (pickKey) {
+      const focused = pickMenu.contains(doc.activeElement);
+      if (!renderPick()) {
+        closePick(false);
+        if (focused) canvas.focus({ preventScroll: true });
+      }
+    }
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1247,7 +1234,8 @@ function view(container, input, options = {}) {
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
-      if (e.closes) facts.itemCloses = model.byId.get(e.closes).label;
+      const issue = closingIssue(e);
+      if (issue) facts.itemCloses = issue.label;
     }
     if (e.kind === "feature") {
       const st = e.stack;
@@ -1332,12 +1320,38 @@ function view(container, input, options = {}) {
     const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
-  function showDetails(e) {
+  function closingIssue(pull) {
+    const issue = pull?.kind === "pull" && pull.closes && model.byId.get(pull.closes);
+    return issue?.kind === "issue" ? issue : null;
+  }
+  let inspectedPull = null;
+  on(detailFields, "click", event => {
+    const button = event.target.closest("button.ccity-relation");
+    if (!button || !details.open) return;
+    const issue = closingIssue(model.byId.get(inspectedPull));
+    if (issue) showDetails(issue, { id: inspectedPull, button });
+  });
+  function showDetails(e, origin = null) {
     hideTooltip();
+    inspectedPull = e.kind === "pull" ? e.id : null;
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
+    const source = () => {
+      const pull = model.byId.get(origin.id);
+      return closingIssue(pull)?.id === e.id ? pull : null;
+    };
+    if (back) {
+      bar.insertBefore(back, title.status);
+      back.addEventListener("click", () => {
+        const pull = source();
+        if (!pull || !details.open || !back.isConnected) return;
+        showDetails(pull);
+        if (origin.button.isConnected) origin.button.focus();
+      });
+    }
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
@@ -1346,7 +1360,10 @@ function view(container, input, options = {}) {
       icon?.remove();
       icon = pickIcon(item);
       bar.prepend(icon);
+      const focused = doc.activeElement;
+      if (back) back.hidden = !source();
       hud.inspect(itemFacts(item));
+      if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
       bar, title.heading, detailFields, sections,
@@ -1362,12 +1379,14 @@ function view(container, input, options = {}) {
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
       },
     });
-    details.showModal();
+    if (!details.open) details.showModal();
+    else (back || close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
     if (details.open) return;
     refreshDetails = null;
+    inspectedPull = null;
     hud.inspect(null);
     hud.command("session.create", null);
   });
@@ -1624,17 +1643,21 @@ function view(container, input, options = {}) {
     if (sameLot(lot, hoverLot)) return;
     hoverLot = lot; schedule();
   }
-  /** Build near the source item, or the centre of the view for keyboard building. */
-  function nearestLot(origin = camera) {
-    let best = null;
+  function* vacantLots() {
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) for (let slot = 0; slot < 4; slot++) {
-      const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5, d = Math.hypot(x - origin.x, z - origin.z);
-      if (best && d >= best.d) continue;
-      const lot = lotAt(plan, x, z);
-      if (buildable(lot)) best = { d, lot };
+      const lot = lotAt(plan, PITCH * bx + (slot % 2) - 0.5, PITCH * bz + (slot >> 1) - 0.5);
+      if (lot) yield lot;
     }
-    return best?.lot || null;
+  }
+  /** Build near the source item, or the centre of the view for keyboard building. */
+  function nearestLot(origin = camera) {
+    let best = null, distance = Infinity;
+    for (const lot of vacantLots()) {
+      const d = Math.hypot(lot.x - origin.x, lot.z - origin.z);
+      if (d < distance && buildable(lot)) { best = lot; distance = d; }
+    }
+    return best;
   }
   function editWithAgent(e, status = info) {
     const lot = nearestLot(plan.lots.get(e.id));
@@ -1642,7 +1665,8 @@ function view(container, input, options = {}) {
     details.close();
     closePick(false);
     editor?.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
+    const item = { ...e, repo: e.repo || live?.repo || model.name };
+    (chat || simChat).open(lot, null, { item, facts: itemFacts(item) });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -1717,12 +1741,15 @@ function view(container, input, options = {}) {
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
-    if (focused) [...pickItems.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
+    if (items.length && (focused || pickFilter.hidden && doc.activeElement === pickFilter)) {
+      const buttons = [...pickItems.querySelectorAll("button")];
+      (buttons.find(b => b.dataset.id === focused) ?? buttons[0] ?? pickFilter).focus({ preventScroll: true });
+    }
     return items.length;
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
   function openPick(key, source = null) {
-    if (!VITALS[key]) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
+    if (!Object.hasOwn(VITALS, key)) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!VITALS[key].items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
     if (pickKey !== key) pickFilter.value = "";
@@ -1730,13 +1757,15 @@ function view(container, input, options = {}) {
     pickHead.textContent = VITALS[key].heading;
     renderPick();
     pickMenu.hidden = false;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
-    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, bottom: rect.top + 50 };
+    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
     const x = (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
-    pickMenu.style.maxHeight = `${Math.max(120, map.clientHeight - y - 10)}px`;
+    const top = (r.top - rect.top) * sy - 6;
+    const above = top > map.clientHeight - y;
+    pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;
     pickMenu.style.left = `${clamp(x, 10, Math.max(10, map.clientWidth - pickMenu.offsetWidth - 10))}px`;
-    pickMenu.style.top = `${clamp(y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
+    pickMenu.style.top = `${clamp(above ? top - pickMenu.offsetHeight : y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
     (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
     sound?.ui("select", { id: "" });
     schedule(); return true;
@@ -1745,11 +1774,11 @@ function view(container, input, options = {}) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
   }
-  // Clover lists only searches and places that are available in the current town.
+  // Clover's /clover skill can only use searches and places valid right now.
   function guideActions() {
     const actions = [];
     if (islands) {
@@ -1758,9 +1787,9 @@ function view(container, input, options = {}) {
         if (t.viewer && t.slot !== islands.current) actions.push({ id: `island:${t.slot}`, label: `Visit ${t.viewer.model.name} (repository island)` });
       }
     }
-    for (const [key, phrases] of hud.searches()) {
-      const vital = VITALS[key];
-      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}`, phrases });
+    for (const [key, vital] of Object.entries(VITALS)) {
+      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}`,
+        phrases: [vital.heading, ...(vital.phrases ?? [])] });
     }
     for (const e of [...model.entities, ...model.people.filter(p => model.byId.has(p.id))]) {
       actions.push({ id: `entity:${e.id}`, label: describe(e), keywords: `${BUILDINGS[e.kind] || ""} ${e.ref || ""}` });
@@ -1904,11 +1933,17 @@ function view(container, input, options = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
+    // Dismiss the top layer even when focus has moved back to the table or map.
+    if (e.key === "Escape" && (!pickMenu.hidden || !buildMenu.hidden || permit?.isOpen || editor?.id)) {
+      e.preventDefault();
+      if (!pickMenu.hidden) closePick();
+      else if (!buildMenu.hidden) closeBuild();
+      else if (permit?.isOpen) permit.close();
+      else if (!editor.cancel()) editor.close();
+      return;
+    }
     if (editor && editor.id && editor.el.contains(e.target)) {
-      // Inside the editor only Escape and Tab are handled here, so typing a prompt never drives the camera.
-      // Escape first drops a block held on the cursor, then closes the dialog.
-      if (e.key === "Escape") { e.preventDefault(); if (!editor.cancel()) editor.close(); }
-      else if (e.key === "Tab") {
+      if (e.key === "Tab") {
         const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1919,8 +1954,7 @@ function view(container, input, options = {}) {
     if (!buildMenu.hidden && buildMenu.contains(e.target)) {
       // The build menu: arrows move between its items, Escape closes it and Tab leaves it.
       const all = [...buildMenu.querySelectorAll("button")], i = all.indexOf(doc.activeElement);
-      if (e.key === "Escape") { e.preventDefault(); closeBuild(); }
-      else if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if (e.key === "Home" || e.key === "End") { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
       else if (e.key === "Tab") closeBuild(false);
@@ -1930,8 +1964,7 @@ function view(container, input, options = {}) {
       // The vital sign picker: arrows move between the filter and its items, Escape closes it, Enter in the filter
       // chooses the first match and Tab stays in the dialog.
       const all = [pickFilter, ...pickItems.querySelectorAll("button")].filter(el => !el.hidden), i = all.indexOf(doc.activeElement);
-      if (e.key === "Escape") { e.preventDefault(); closePick(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
+      if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if ((e.key === "Home" || e.key === "End") && e.target !== pickFilter) { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
       else if (e.key === "Enter" && e.target === pickFilter) { e.preventDefault(); const first = pickItems.querySelector("button"); if (first) choosePick(first.dataset.id); }
@@ -1940,8 +1973,7 @@ function view(container, input, options = {}) {
     }
     if (permit?.isOpen && permit.el.contains(e.target)) {
       // Inside the permit, keys type into the form; Escape cancels and Tab stays in the dialog.
-      if (e.key === "Escape") { e.preventDefault(); permit.close(); }
-      else if (e.key === "Tab") {
+      if (e.key === "Tab") {
         const all = [...permit.el.querySelectorAll("a[href],button,input,textarea,[tabindex]")].filter(el => el.offsetParent !== null && el.tabIndex >= 0 && !el.disabled);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1955,7 +1987,7 @@ function view(container, input, options = {}) {
       const key = e.key === "Escape" ? e.key : e.key.toLowerCase();
       if (!e.repeat && islands.key(key)) { e.preventDefault(); hideTooltip(); return; }
     }
-    if (e.key === "Escape") { e.preventDefault(); if (!pickMenu.hidden) closePick(); else if (!buildMenu.hidden) closeBuild(); else if (permit?.isOpen) permit.close(); else if (editor?.id) editor.close(); else if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
     if (overlay && e.key === "Tab") {
       const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex]")].filter(el => el.offsetParent !== null || el === canvas);
       const first = all[0], last = all[all.length - 1];
@@ -1979,7 +2011,7 @@ function view(container, input, options = {}) {
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
-    else if (e.key.toLowerCase() === "n" && minimap) { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); }
+    else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
     else handled = false;
     if (handled) { hideTooltip(); e.preventDefault(); }
@@ -2019,11 +2051,29 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  for (const key of Object.keys(VITALS)) {
+  function registerPicker(key) {
+    const count = VITALS[key].items().length;
     commands.set(`pick.${key}`, {
+      count, enabled: count > 0,
       expanded: () => pickKey === key,
       run: source => pickKey === key ? closePick() : openPick(key, source),
     });
+  }
+  for (const key of Object.keys(VITALS)) registerPicker(key);
+  function replaceViews(previous, next) {
+    if (previous?.has(pickKey)) {
+      closePick(false);
+      canvas.focus({ preventScroll: true });
+    }
+    for (const key of previous?.keys() ?? []) {
+      delete VITALS[key];
+      commands.delete(`pick.${key}`);
+    }
+    for (const [key, { heading, filter, phrases }] of next) {
+      const terms = Object.entries(filter);
+      VITALS[key] = { heading, phrases, items: () => model.entities.filter(e => terms.every(([field, value]) => e[field] === value)) };
+      registerPicker(key);
+    }
   }
   commands.set("camera.left", { run: () => rotate(-1) });
   commands.set("camera.right", { run: () => rotate(1) });
@@ -2031,7 +2081,15 @@ function view(container, input, options = {}) {
   commands.set("camera.in", { run: () => zoom(1.4) });
   commands.set("camera.fit", { run: fit });
   commands.set("fullscreen", fullCommand);
-  const hud = createUI({ doc, h, stats, head, bar, fields: detailFields, sections, actions, face, octicon, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const toggleMap = {
+    pressed: !!minimap?.open,
+    run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
+  };
+  if (minimap) commands.set("minimap.toggle", toggleMap);
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+    inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
+    brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
+  hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
@@ -2046,7 +2104,8 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud();
+  announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`);
   resize(); Object.assign(camera, fitCamera());
 
   function update(state) {
@@ -2162,7 +2221,7 @@ function view(container, input, options = {}) {
     createSession: simChat || chat ? prompt => {
       const lot = nearestLot();
       if (!lot) fail("No empty lot available.");
-      if (chat) chat.open(lot, null, null, prompt);
+      if (chat) chat.open(lot, null, { draft: prompt });
       else sessionStarted(world.startSession(prompt, lot));
     } : null,
     /**
@@ -2181,10 +2240,10 @@ function view(container, input, options = {}) {
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
     minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
     /** Reads or switches the minimap's data layer by id ("status", "activity", "attention" or a custom one); null with options.minimap false. */
-    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
+    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
-     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
+     * then lists every layer as { id, name, hint, query, ghql } or { id, name, hint, picker }; [] with options.minimap false.
      */
     minimapLayers: defs => minimap?.layers(defs) ?? [],
     /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */
@@ -2263,6 +2322,7 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
+    minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {
       syncPlayers();

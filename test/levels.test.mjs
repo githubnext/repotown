@@ -48,11 +48,85 @@ test("levels unlock only after their prerequisites and restore partial progress 
   assert.equal(c.count, 0);
 });
 
-test("only the assigned task's ready pull is offered for review, and only its merge unlocks the next level", () => {
-  const [first, second] = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+test("Mona briefs the player, then merges only the Copilot task on the chosen tile", () => {
+  const saved = new Map();
+  const [first, second] = createLevels(levels, { localStorage: { getItem: () => null, setItem: (key, value) => saved.set(key, value) } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
-  mission.action().run(null);
+  const mona = world.npc("mona"), hall = world.plan.lots.get(RepoTown.HALL);
+  const tile = { x: 2.5, z: -0.5 };
+  assert.equal(mona.x, hall.x);
+  assert.equal(mission.choose(tile), false);
+  world.step();
+  assert.ok(mona.walking && mona.x > hall.x);
+  for (let i = 0; i < 30; i++) world.step();
+  assert.match(mona.speech.text, /poem generator/);
+  assert.equal(mission.choose(hall), false);
+  assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
+  assert.equal(mission.action().run, undefined);
+  assert.ok(mission.choose(tile));
+  const assign = mission.action().run;
+  assign();
+  assert.throws(assign, /already been assigned/);
+  const issue = world.model.entities.find(e => e.kind === "issue");
+  const lot = world.plan.lots.get(issue.id);
+  assert.deepEqual([lot.x, lot.z, issue.assignee], [tile.x, tile.z, "copilot"]);
+  assert.equal(mission.choose({ x: 3.5, z: 0.5 }), false);
+  const other = world.code(world.fileIssue({ title: "Unrelated" }));
+  world.markReady(other);
+  world.approve(other, "Mona");
+  world.merge(other, "Mona");
+  const merges = [];
+  world.on("pull:merged", ({ id, by }) => merges.push([id, by]));
+  for (let i = 0; i < 600 && !world.model.entities.some(e => e.kind === "pull" && e.review === "approved" && e.state === "open"); i++) world.step();
+  const pr = world.model.entities.find(e => e.closes === issue.id);
+  assert.equal(mona.lot, pr.id);
+  assert.equal(mission.busy, true);
+  assert.equal(mission.action().run, undefined);
+  assert.equal(second.blockedBy, first);
+  assert.equal(saved.size, 0);
+  for (let i = 0; i < 60; i++) world.step();
+  assert.deepEqual(merges, [[other, "Mona"], [pr.id, "Mona"]]);
+  assert.equal(world.model.byId.get(issue.id).state, "closed");
+  assert.equal(mission.action(), null);
+  assert.equal(second.blockedBy, undefined);
+  assert.equal(saved.get(`repotown-level:${first.id}`), "1");
+  assert.deepEqual(world.errors, []);
+
+  const replay = RepoTown.createWorld(first.config.data, first.config.game);
+  const again = playLevel(first, replay, () => {});
+  for (let i = 0; i < 30; i++) replay.step();
+  assert.equal(again.action().run, undefined);
+  assert.ok(again.choose(tile));
+  again.action().run();
+  for (let i = 0; i < 600; i++) replay.step();
+  assert.equal(again.action(), null);
+  assert.equal(first.count, 1);
+});
+
+test("a player merge cannot substitute for Mona's review and merge", () => {
+  const [first] = createLevels([{ ...levels[0], events: ["task", "mona-merge"] }], { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  const mission = playLevel(first, world, () => {});
+  for (let i = 0; i < 30; i++) world.step();
+  mission.action().run();
+  world.on("pull:ready", ({ id }) => {
+    world.approve(id, "You");
+    world.merge(id, "You");
+  });
+  for (let i = 0; i < 600; i++) world.step();
+  assert.equal(world.model.entities.find(e => e.kind === "pull").state, "merged");
+  assert.equal(world.model.entities.find(e => e.kind === "issue").state, "open");
+  assert.equal(first.complete, false);
+  assert.deepEqual(world.errors, []);
+});
+
+test("levels without a sequence still offer manual review only for the assigned task", () => {
+  const [first, second] = createLevels([{ ...levels[0], events: undefined }, levels[1]], { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  const mission = playLevel(first, world, () => {});
+  for (let i = 0; i < 30; i++) world.step();
+  mission.action().run();
   const other = world.code(world.fileIssue({ title: "Unrelated" }));
   world.markReady(other);
   world.approve(other);
@@ -65,7 +139,8 @@ test("only the assigned task's ready pull is offered for review, and only its me
   assert.equal(mission.selects(other), false);
   const pull = world.model.entities.find(e => e.kind === "pull" && e.state === "open");
   assert.ok(mission.selects(pull.id));
-  mission.action().run(null);
+  mission.action().run();
+  world.step();
   assert.equal(world.model.byId.get(pull.id).state, "merged");
   assert.equal(world.model.byId.get(pull.closes).state, "closed");
   assert.equal(second.blockedBy, undefined);
@@ -91,4 +166,5 @@ test("misconfigured levels cannot silently share progress or lock themselves", (
   assert.throws(() => createLevels([{ ...first, requires: [first.id] }], host), /earlier level/);
   assert.throws(() => createLevels([{ ...first, metric: { ...first.metric, target: 0 } }], host), /Invalid target/);
   assert.throws(() => createLevels([{ ...first, features: ["task"] }], host), /requires task and merge/);
+  assert.throws(() => createLevels([{ ...first, events: ["task", "tile", "mona-merge"] }], host), /Invalid event sequence/);
 });

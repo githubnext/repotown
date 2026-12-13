@@ -12,28 +12,85 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
-          "id": { "$ref": "#/definitions/id" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "clover.searches"] },
+          "id": { "$ref": "#/definitions/pickerId" },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"] },
+          "view": { "$ref": "#/definitions/pickerView" },
           "widget": { "$ref": "#/definitions/widget" },
-          "target": { "type": "string", "pattern": "^pick\\.[A-Za-z]+$" },
-          "phrases": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "type": "string" } }
+          "item": { "$ref": "#/definitions/legendItem" },
+          "layer": { "$ref": "#/definitions/layer" },
+          "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
-          { "properties": { "point": { "const": "clover.searches" } }, "required": ["target", "phrases"], "not": { "required": ["widget"] } },
-          { "required": ["widget"], "not": { "anyOf": [{ "properties": { "point": { "const": "clover.searches" } } }, { "required": ["target"] }, { "required": ["phrases"] }] } }
+          { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.context" }, "widget": {
+            "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
+          }, "layer": false, "item": false, "view": false, "brand": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false } },
+          { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false } },
+          { "required": ["layer"], "properties": {
+            "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false, "brand": false
+          } },
+          { "required": ["brand"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "widget": false, "item": false, "layer": false, "view": false } }
         ]
       }
     }
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "brand": {
+      "type": "object", "additionalProperties": false, "required": ["paths"],
+      "dependencies": { "fg": ["bg"], "bg": ["fg"], "ring": ["fg", "bg"] },
+      "properties": {
+        "paths": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/definitions/brandPath" } },
+        "bg": { "$ref": "#/definitions/brandColor" },
+        "fg": { "$ref": "#/definitions/brandColor" },
+        "ring": { "$ref": "#/definitions/brandColor" }
+      }
+    },
+    "brandPath": { "type": "string", "maxLength": 8192, "pattern": "^[Mm][MmZzLlHhVvCcSsQqTtAaEe0-9.,+\\-\\t\\r\\n ]+$" },
+    "brandColor": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
+    "pickerId": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9.-]{0,63}$" },
+    "pickerView": {
+      "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
+      "properties": {
+        "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "phrases": {
+          "type": "array", "minItems": 1, "maxItems": 16,
+          "items": { "type": "string", "pattern": "\\S", "maxLength": 120 }
+        },
+        "filter": {
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "memory", "queue"] },
+            "state": { "type": "string" }, "review": { "type": "string" }, "checks": { "type": "string" }
+          }
+        }
+      }
+    },
+    "layer": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "oneOf": [{ "required": ["query"] }, { "required": ["picker"] }],
+      "properties": {
+        "name": { "type": "string", "pattern": "\\S", "maxLength": 24 },
+        "hint": { "type": "string", "maxLength": 120 },
+        "empty": { "type": "string", "maxLength": 120 },
+        "query": { "type": "string", "maxLength": 512 },
+        "picker": { "$ref": "#/definitions/pickerId" },
+        "tones": { "type": "object", "additionalProperties": {
+          "enum": ["open", "ok", "warn", "fail", "info", "done", "agent", "run", "idle"]
+        } }
+      }
+    },
     "field": {
       "enum": [
+        "hallName", "issuesEnabled", "pullsEnabled", "featuresEnabled", "runsEnabled", "agentsEnabled",
+        "dependenciesEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
+        "peopleEnabled", "canEditIssues", "actionsHint", "agentHint", "canBuild", "simulatedSessions", "cloudSessions",
         "openIssues", "closedIssues", "openPulls", "drafts", "pulls", "merged", "blocked", "features",
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
         "outdated", "alerts", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
-        "liveTime", "liveHint", "liveError", "warning", "rest", "restRemaining", "restLimit", "restReset",
+        "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
         "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow"
       ]
     },
@@ -54,7 +111,7 @@
     "tone": { "enum": ["open", "ok", "warn", "fail", "info", "accent", "done", "agent", "run", "idle"] },
     "command": {
       "enum": [
-        "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound",
+        "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound", "minimap.toggle",
         "github.merge", "github.run", "selection.open", "repository.switch", "islands.toggle", "settings",
         "level", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
         "pick.blocked", "pick.running", "pick.failing", "pick.deployments", "pick.releases", "pick.agents",
@@ -62,9 +119,16 @@
       ]
     },
     "test": {
-      "type": "object", "additionalProperties": false, "required": ["field"],
+      "type": "object", "additionalProperties": false,
+      "oneOf": [
+        { "required": ["field"], "properties": { "pickerCount": false, "itemInPicker": false } },
+        { "required": ["pickerCount"], "properties": { "field": false, "itemInPicker": false, "equals": { "type": "number" } } },
+        { "required": ["itemInPicker"], "properties": { "field": false, "pickerCount": false, "equals": { "type": "boolean" }, "above": false } }
+      ],
       "properties": {
         "field": { "$ref": "#/definitions/source" },
+        "pickerCount": { "$ref": "#/definitions/pickerId" },
+        "itemInPicker": { "$ref": "#/definitions/pickerId" },
         "equals": { "type": ["number", "boolean", "string"] },
         "above": { "type": "number" }
       }
@@ -72,12 +136,13 @@
     "binding": {
       "type": "object", "additionalProperties": false,
       "oneOf": [
-        { "required": ["field"] }, { "required": ["template"] },
+        { "required": ["field"] }, { "required": ["pickerCount"] }, { "required": ["template"] },
         { "required": ["when"] }, { "required": ["aggregate"] }
       ],
       "dependencies": { "when": ["then", "else"], "then": ["when"], "else": ["when"], "filter": ["aggregate"] },
       "properties": {
         "field": { "$ref": "#/definitions/source" },
+        "pickerCount": { "$ref": "#/definitions/pickerId" },
         "format": { "enum": ["number", "percent", "compact", "floor"] },
         "template": { "type": "string" },
         "when": { "$ref": "#/definitions/test" },
@@ -90,10 +155,26 @@
       }
     },
     "value": { "anyOf": [{ "type": ["string", "number"] }, { "$ref": "#/definitions/binding" }] },
+    "legendItem": {
+      "type": "object", "additionalProperties": false, "required": ["value", "markers"],
+      "properties": {
+        "picker": { "$ref": "#/definitions/pickerId" },
+        "value": { "$ref": "#/definitions/value" },
+        "visible": { "$ref": "#/definitions/test" },
+        "markers": {
+          "type": "array", "minItems": 1, "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "anyOf": [{ "required": ["icon"] }, { "required": ["tone"] }],
+            "properties": { "icon": { "type": "string" }, "tone": { "$ref": "#/definitions/tone" } }
+          }
+        }
+      }
+    },
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "field", "section"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "legend"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -105,16 +186,23 @@
           "properties": { "when": { "$ref": "#/definitions/test" }, "tone": { "$ref": "#/definitions/tone" } }
         },
         "command": { "$ref": "#/definitions/command" },
+        "relation": { "const": "closes" },
+        "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },
         "series": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/value" } },
         "children": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/widget" } }
       },
+      "anyOf": [{ "properties": { "picker": false } }, { "properties": { "type": { "enum": ["counter", "badge"] } } }],
       "oneOf": [
-        { "properties": { "type": { "enum": ["text", "badge", "counter"] } }, "required": ["value"] },
+        { "properties": { "type": { "enum": ["text", "counter"] }, "picker": false }, "required": ["value"] },
+        { "properties": { "type": { "const": "badge" }, "command": false }, "required": ["value"] },
+        { "properties": { "type": { "const": "counter" }, "value": false, "command": false }, "required": ["picker", "label"] },
         { "properties": { "type": { "const": "field" } }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
         { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
+        { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
+        { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }

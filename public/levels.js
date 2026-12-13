@@ -1,4 +1,5 @@
 import RepoTown from "./engine/city.js";
+import { lotAt } from "./engine/modules/layout.js";
 
 const pages = {
   id: "pages", name: "Publish poems to Pages", status: "success",
@@ -27,30 +28,34 @@ function town(grid, townHall) {
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "minimap" | "clover"} Feature
+ * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
- *   requires?: string[], features: Feature[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
+ *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
  *   metric: {name: "pullsMerged", target: number}, config: ReturnType<typeof town>}} Level
  */
+/** @type {LevelEvent[]} */
+const guided = ["tile", "task", "mona-merge"];
+const mona = { id: "mona", avatar: "mona", label: "Mona", script: "guide" };
 /** @type {Level[]} */
 export const levels = [
   {
     id: "poem-generator", icon: "browser", goal: "Build a poem generator", features: ["task", "merge"],
     brief: "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
     changes: "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
-    metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
+    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
   },
   {
     id: "pages-action", icon: "workflow", goal: "Add an Action for Pages", requires: ["poem-generator"], features: ["task", "merge"],
     brief: "Add an Action that publishes the poem generator to Pages on push or manual dispatch.",
     changes: "The Action builds the site, uploads it as an artifact and deploys it after the build succeeds.",
     adds: { runs: [pages] },
-    metric: { name: "pullsMerged", target: 1 }, config: town("Hir"),
+    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hir"),
   },
   {
     id: "poem-workflow", icon: "agent", goal: "Add an Agentic Workflow", requires: ["pages-action"], features: ["task", "merge"],
     brief: "Add an Agentic Workflow that samples poems and proposes a pull request to improve repetitive lines.",
-    changes: poet.workflow.prompt, adds: { agents: [poet] },
-    metric: { name: "pullsMerged", target: 1 }, config: town("aHi"),
+    changes: "The new workflow compares poems and proposes fresh lines when it spots repetition.", adds: { agents: [poet] },
+    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("aHi"),
   },
 ];
 
@@ -58,39 +63,68 @@ export const levels = [
  * @param {ReturnType<typeof createLevels>[number]} level
  */
 export function playLevel(level, world, refresh) {
-  let issue, pull, done = false;
+  let index = -1, lot, issue, pull;
+  const step = () => level.events[index];
+  const canBuild = tile => (step() === "tile" || step() === "task") && tile?.district === "issue";
+  world.on("level:briefed", ({ from }) => {
+    if (from !== mona.id || index !== -1) return;
+    index = 0;
+    refresh();
+  });
+  world.emit("level:start", { goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?` });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);
     if (!issue || pull || pr?.closes !== issue || pr.author !== "copilot" || pr.state !== "open") return;
     pull = id;
+    if (step() === "mona-merge") world.emit("level:review", { id, issue });
+    refresh();
+  });
+  world.on("pull:merged", ({ id, by }) => {
+    if (!pull || id !== pull || by !== (step() === "mona-merge" ? mona.label : "You")) return;
+    const pr = world.model.byId.get(id);
+    if (pr?.state !== "merged" || pr.closes !== issue || pr.author !== "copilot") return;
+    world.editIssue(issue, { state: "closed", closeReason: "completed" }, by);
+    if (level.adds) world.update({ ...RepoTown.toState(world.model), ...level.adds });
+    level.record("pullsMerged");
+    index = level.complete ? level.events.length : 0;
+    lot = issue = pull = null;
     refresh();
   });
   function action() {
-    if (done) return null;
-    if (!issue) return {
+    if (index < 0) return { label: "Meet Mona" };
+    if (!step()) return null;
+    if (step() === "tile") return { label: "Choose a tile" };
+    if (step() === "task") return {
       label: "Create agent task", title: level.goal, text: level.brief, submit: "Assign to Copilot",
-      run(lot) {
+      run() {
+        if (step() !== "task") throw new Error("This task has already been assigned.");
+        if (lot && !canBuild(lotAt(world.plan, lot.x, lot.z))) throw new Error("Choose another empty issue tile.");
         issue = world.fileIssue({ title: level.goal, body: level.brief, assignee: "copilot" }, "You", { lot });
+        index++;
       },
     };
     if (!pull) return { label: "Copilot is working…" };
+    if (step() === "mona-merge") return { label: "Mona is reviewing…" };
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes, submit: "Approve and merge",
       run() {
         if (!world.approve(pull, "You") || !world.merge(pull, "You")) throw new Error("This pull request is not ready to merge.");
-        world.editIssue(issue, { state: "closed", closeReason: "completed" }, "You");
-        if (level.adds) world.update({ ...RepoTown.toState(world.model), ...level.adds });
-        level.record("pullsMerged");
-        done = level.complete;
-        issue = pull = null;
       },
     };
   }
   return {
-    action,
-    get busy() { return !!issue && !pull; },
-    canBuild(lot) { return !done && !issue && lot.district === "issue"; },
-    selects(id) { return !!pull && id === pull; },
+    action, canBuild,
+    get index() { return index; },
+    get busy() { return index < 0 || !!issue && (!pull || step() === "mona-merge"); },
+    choose(tile) {
+      const free = lotAt(world.plan, tile.x, tile.z);
+      if (!canBuild(free)) return false;
+      lot = free;
+      if (step() === "tile") index++;
+      refresh();
+      return true;
+    },
+    selects(id) { return step() === "review" && !!pull && id === pull; },
   };
 }
 
@@ -101,9 +135,13 @@ export function playLevel(level, world, refresh) {
 export function createLevels(definitions, host = window) {
   const byId = new Map();
   return definitions.map((definition, index) => {
-    const { id, requires = [], metric } = definition;
+    const { id, requires = [], metric, events = ["task", "review"] } = definition;
     if (!id || byId.has(id)) throw new Error(`Missing or duplicate level id: ${id}`);
     if (!Number.isSafeInteger(metric.target) || metric.target < 1) throw new Error(`Invalid target for level ${id}`);
+    const task = events?.[0] === "tile" ? 1 : 0;
+    if (!Array.isArray(events) || events.length !== task + 2 || events[task] !== "task" || !["review", "mona-merge"].includes(events[task + 1])) {
+      throw new Error(`Invalid event sequence for level ${id}`);
+    }
     // Only earlier levels can be prerequisites, so a chain can never lock itself.
     const prerequisites = requires.map(required => {
       if (!byId.has(required)) throw new Error(`Level ${id} requires an earlier level: ${required}`);
@@ -123,12 +161,15 @@ export function createLevels(definitions, host = window) {
       throw new Error(`Level ${id} requires task and merge features`);
     }
     const { map } = definition.config.game;
+    const { data } = definition.config;
+    const people = "people" in data && Array.isArray(data.people) ? data.people.filter(person => person.id !== mona.id) : [];
     const featureCount = new Set(definition.features).size;
     const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
     const level = {
-      ...definition, number: index + 1, enabled,
+      ...definition, events, number: index + 1, enabled,
       config: {
         ...definition.config, issues: enabled("issues"), editor: enabled("editor"),
+        data: { ...data, people: [mona, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
         game: {
           ...definition.config.game,
