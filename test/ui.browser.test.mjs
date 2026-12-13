@@ -90,6 +90,43 @@ cityTest("standalone JSON adds widgets and isolates invalid extensions", async (
   ])`), ["Waiting: 0", ["bad"], true]);
 });
 
+cityTest("legend items bind to the town and reload in place without replacing the disclosure", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "position:fixed;inset:0;width:760px;height:350px";
+    const data = { name: "sample/test", host: false };
+    const v = RepoTown.view(box, data, { sound: false, game: { features: { pulls: false } } });
+    const manifest = (id, item) => ({ version: 1, id, contributes: [{ id: "key", point: "legend.items", item }] });
+    const markers = [{ icon: "issue-opened", tone: "open" }, { tone: "warn" }];
+    try {
+      const ui = v.ui, legend = v.el.querySelector(".ccity-legend"), summary = legend.querySelector("summary");
+      await ui.ready;
+      const first = legend.querySelector("li"), rows = () => [...legend.querySelectorAll("li")];
+      const base = rows().length, subscriptions = ui.metrics.subscriptions;
+      summary.focus(); summary.click();
+      const out = { enabled: legend.textContent.includes("Issue plot:") && !/PR:|Barrier tape:|Red cross:|Health:/.test(legend.textContent),
+        people: legend.querySelectorAll(".ccity-face").length, scrollable: legend.scrollHeight > legend.clientHeight && legend.getBoundingClientRect().top >= 0 };
+      const a = ui.install(manifest("a", { markers, value: { template: "<b>{openIssues}</b>" }, visible: { field: "openIssues" } }));
+      const b = ui.install(manifest("b", { markers, value: "Last" }));
+      await ui.ready;
+      out.hidden = rows().length === base + 1 && rows().at(-1).textContent === "Last";
+      v.update({ ...data, issues: [{ id: "one" }] }); await ui.ready;
+      const row = rows().at(-2);
+      out.bound = [row.textContent, !row.querySelector("b"), !!row.querySelector("svg"), !!row.querySelector(".ccity-dot")];
+      try { a.reload(manifest("a", { markers: [{ icon: "missing" }], value: "Invalid" })); }
+      catch (e) { out.retained = e instanceof TypeError && row.isConnected && ui.diagnostics.at(-1).id === "a"; }
+      a.reload(manifest("a", { markers, value: "Revised" })); await ui.ready;
+      out.order = rows().slice(-2).map(li => li.textContent);
+      a.dispose(); b.dispose(); await ui.ready;
+      out.clean = rows().length === base && ui.metrics.subscriptions === subscriptions && rows()[0] === first;
+      out.focus = legend.open && document.activeElement === summary;
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { enabled: true, people: 2, scrollable: true, hidden: true, bound: ["<b>1</b>", true, true, true],
+    retained: true, order: ["Revised", "Last"], clean: true, focus: true });
+});
+
 cityTest("user widgets share subscriptions, stay isolated and hot-reload without disturbing the HUD", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui, stats = v.el.querySelector(".ccity-stats");
@@ -108,6 +145,7 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     out.restored = document.activeElement === chip;
     for (const invalid of [
       () => ui.install(manifest(counter)), () => ext.reload(manifest({ type: "text", value: { field: "unknown" } })),
+      () => ext.reload(manifest({ type: "legend", label: "Second legend" })),
       () => ui.install({ ...manifest(counter), id: "repotown.hud" })
     ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
     out.diagnostics = ui.diagnostics.map(e => e.id);
@@ -131,7 +169,7 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     return out;
   })()`);
   assert.deepEqual(result, { dedup: true, safe: true, frozen: true, count: true, pick: "issues", restored: true,
-    diagnostics: ["user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
+    diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {

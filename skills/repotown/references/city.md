@@ -52,7 +52,7 @@ station clock playtest repository. For a custom scenario, encode an object like:
 ```
 
 `data` replaces the sample [repository data](#data). `extensions` adds
-[declarative HUD widgets and minimap layers](#ui-extensions). `game` accepts a built-in
+[declarative HUD widgets, legend items and minimap layers](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
@@ -1520,8 +1520,9 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 ```
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
-buttons and the built-in `minimap` in the footer), `alerts` (a `badge` below
-the vital signs), `minimap.layers` (a [named query](#minimap-layers) under
+buttons and the built-in `legend` and `minimap` in the footer), `alerts`
+(a `badge` below the vital signs), `legend.items` (rows in the bottom-left
+Legend), `minimap.layers` (a [named query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `entity.decorations` and `panels`. The last two names are reserved;
 v1 reports unsupported targets rather than
@@ -1530,6 +1531,32 @@ Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
 local to the extension except for [layer ids](#minimap-layers), which are
 also used by the viewer API. Duplicates never overwrite anything.
+
+**Legend.** The built-in HUD supplies the single `legend` widget. To explain
+a symbol, append a `legend.items` contribution to `contributes` rather than
+adding another widget. For example:
+
+```json
+{
+  "id": "checks-key",
+  "point": "legend.items",
+  "item": {
+    "markers": [{ "icon": "x-circle", "tone": "fail" }],
+    "value": { "template": "Failed checks: {failing}. Select a factory to see its workflow." },
+    "visible": { "field": "runsEnabled" }
+  }
+}
+```
+
+Use one to four markers: a named Octicon with an optional semantic `tone`,
+a `tone` alone for a swatch, `copilot` for the engine mark or `people` for
+Mona and Ducky. Explain the markers in `value` (plain text or a binding);
+items cannot run commands. Use an `Enabled` field such as `pullsEnabled`
+to match the level's features even when the town has no matching buildings.
+`hallName`, `canEditIssues`, `actionsHint`, `agentHint`, `canBuild`,
+`simulatedSessions` and `cloudSessions` reflect the current viewer.
+Wait for `viewer.ui.ready` before reading bound rows. Updating the town or
+reloading an extension keeps the disclosure open if the player opened it.
 
 **Bindings.** `viewer.ui.state` is a frozen snapshot of the current scalar
 facts. Use the schema's `field` enum for exact names: repository summary,
@@ -1612,8 +1639,8 @@ Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
 entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 widget
-nodes (including up to 32 minimap layers) and 4,096 binding references.
+only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 nodes
+(widgets, legend items and up to 32 minimap layers) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
@@ -1629,9 +1656,9 @@ island map, rotation, zoom, fit, fullscreen, sound, Merge, Run workflow,
 the selection link, Settings, level objective, players/invite and story
 advance when available. Existing theme, campaign, compact and overview
 styles apply to the same slots. The same manifest supplies the inspector
-rows, notes and session action, plus the footer Map and its Status, Activity
+rows, notes and session action, plus the footer Legend and Map with its Status, Activity
 and Attention layers. The trusted canvas handles projection, drawing and
-pointer navigation; repository rows stay in the viewer. The legend, ticker
+pointer navigation; repository rows stay in the viewer. The ticker
 and editors are separate.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`

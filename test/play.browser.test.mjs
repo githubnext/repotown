@@ -66,7 +66,8 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   await automatic;
   assert.equal(await evaluate(`town.viewer.layout.lots.get("branch").hall.name`), "Capital");
   await navigate("?level=poem-generator");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(`(async () => {
+    await town.viewer.ui.ready;
     const legend = document.querySelector(".ccity-legend").textContent;
     document.querySelector("button.settings").click();
     const b = town.viewer.layout.bounds;
@@ -81,7 +82,8 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), [true, true, null, true, true, true, false]);
   const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
   await navigate(`?creative&config=${config}`);
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(`(async () => {
+    await town.viewer.ui.ready;
     town.viewer.minimap(true);
     document.querySelector("button.settings").click();
     return [

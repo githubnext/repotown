@@ -180,12 +180,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.ok(night.done > 500, `merged towers and signs are Primer purple (${night.done})`);
   assert.ok(night.open > 200, `open signs are Primer green (${night.open})`);
 
-  const flows = await evaluate(`(() => {
+  const flows = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:0;width:600px;height:400px"; document.body.append(box);
     const data = { name: "octo/roads", issues: [{ id: "i", title: "Fix clock" }], pulls: [{ id: "p", title: "Repair" }] };
     const v = RepoTown.view(box, data, { motion: false, sound: false });
     const before = v.snapshot();
     v.update({ ...data, flows: [{ from: "i", to: "p" }, { from: "p", to: "branch", active: false }] });
+    await v.ui.ready;
     const out = { count: v.stats().flows, unchanged: v.snapshot() === before, legend: v.el.querySelector(".ccity-legend").textContent };
     v.destroy(); box.remove();
     return out;
