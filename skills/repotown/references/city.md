@@ -686,7 +686,7 @@ If there are no matching runs or all were cancelled, CI shows pending.
 #### Deployment airports
 
 The [experimental on-call playbook](contributes.md#on-call-coverage)
-drives one synthetic airport. See the [decision record](../../../spec/production-decision.md)
+drives one synthetic airport. See the [decision record](https://github.com/githubnext/repotown/blob/main/spec/production-decision.md)
 for how deployment jobs differ from production traffic.
 
 Each deployment environment gets a 6×2 airport. The front row is one 6×1

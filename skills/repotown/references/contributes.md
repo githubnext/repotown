@@ -38,9 +38,9 @@ const world = RepoTown.createWorld({
 `RepoTown.defineProduction(production)` validates without starting work.
 The returned policy can also be passed directly. `order` is both an
 eligibility list and a weekly cycle; omit it for sorted resident IDs.
-See the [model and parameter bounds](../../../spec/production-model.md),
-[executable checks](../../../spec/Production.md) and
-[experiment scenarios](../../../scripts/production-study.mjs) in a source checkout.
+See the [model and parameter bounds](https://github.com/githubnext/repotown/blob/main/spec/production-model.md),
+[executable checks](https://github.com/githubnext/repotown/blob/main/spec/Production.md) and
+[experiment scenarios](https://github.com/githubnext/repotown/blob/main/scripts/production-study.mjs) in the source repository.
 
 ### UI extension authoring
 

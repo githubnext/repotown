@@ -85,7 +85,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   assert.equal(await evaluate("document.cookie.includes('repotown-session')"), false);
   assert.equal(await evaluate("document.querySelector('[role=alert]')?.textContent || ''"), "");
   ready = loaded();
-  await evaluate("document.querySelector('aside button').click()");
+  await evaluate(`document.querySelector('form[action="${AUTH_PREFIX}logout"] button').click()`);
   await ready;
   assert.match(await evaluate("document.body.textContent"), /Sign in with GitHub/);
   assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
