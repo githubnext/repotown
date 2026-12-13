@@ -15,7 +15,7 @@ cityTest("GitHub notifications quietly seed, alert on new revisions and clear on
         data: { name: "octo/repo", issues: [issue] } });
     } });
     await client.refresh();
-    const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    const v = RepoTown.view(box, null, { live: client, active: false, renderer: "none", sound: false });
     await v.ui.ready;
     const find = s => box.querySelector(s), bell = find(".ccity-bell"), panel = find(".ccity-notifications");
     const out = [bell.textContent, panel.hidden];
@@ -54,7 +54,8 @@ cityTest("notification recipes preview locally and filter future alerts only aft
       mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo" }, notifications: inbox,
     }) });
     await live.refresh();
-    window.mountInbox = () => RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    // Drive refreshes explicitly so a mount-time poll cannot coalesce with a fixture update.
+    window.mountInbox = () => RepoTown.view(box, null, { live, active: false, renderer: "none", sound: false });
     window.v = mountInbox();
     await v.ui.ready;
     window.q = selector => box.querySelector(selector);
