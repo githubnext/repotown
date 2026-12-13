@@ -104,7 +104,7 @@
       "when": { "field": "itemBlockingPR" }
     }},
     { "id": "investigate-checks", "point": "actions", "action": {
-      "title": "Investigate failing checks", "command": "session.create", "placements": ["clover"],
+      "title": "Investigate failing checks", "aliases": ["debug"], "command": "session.create", "placements": ["clover"],
       "when": { "field": "itemChecks", "equals": "failure" }
     }},
     { "id": "checks.scope", "point": "session.context", "widget": {
@@ -430,6 +430,34 @@
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create", "label": "Create agent session", "icon": "copilot" }},
 
+    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "title": "Crafting", "tab": "Craft", "icon": "workflow", "empty": "Nothing to add" } },
+    { "id": "agent.engine", "point": "crafting.tabs", "view": { "target": "agent", "station": "engine", "title": "Engine", "icon": "cpu", "hint": "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults.", "empty": "Nothing to add" } },
+    { "id": "agent.network", "point": "crafting.tabs", "view": { "target": "agent", "station": "network", "title": "Network", "icon": "globe", "empty": "Nothing to add" } },
+    { "id": "agent.permissions", "point": "crafting.tabs", "view": { "target": "agent", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "agent.settings", "point": "crafting.tabs", "view": { "target": "agent", "station": "settings", "title": "Settings", "icon": "gear" } },
+    { "id": "agent.recipes", "point": "crafting.tabs", "view": { "target": "agent", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run." } },
+    { "id": "agent.search", "point": "crafting.tabs", "view": { "target": "agent", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: trigger, tool, output, engine, network, permission…", "empty": "No block matches" } },
+    { "id": "agent.md", "point": "crafting.tabs", "view": { "target": "agent", "station": "md", "title": "gh-aw", "icon": "file-code" } },
+    { "id": "run.jobs", "point": "crafting.tabs", "view": { "target": "run", "station": "jobs", "title": "Jobs", "icon": "stack", "empty": "Nothing to add" } },
+    { "id": "run.steps", "point": "crafting.tabs", "view": { "target": "run", "station": "steps", "title": "Steps", "icon": "terminal", "empty": "Nothing to add" } },
+    { "id": "run.needs", "point": "crafting.tabs", "view": { "target": "run", "station": "needs", "title": "Needs", "icon": "git-merge", "empty": "Add another job on the Jobs tab first" } },
+    { "id": "run.triggers", "point": "crafting.tabs", "view": { "target": "run", "station": "triggers", "title": "Triggers", "tab": "on", "icon": "zap", "empty": "Nothing to add" } },
+    { "id": "run.runner", "point": "crafting.tabs", "view": { "target": "run", "station": "runner", "title": "Runner", "icon": "cpu", "empty": "Nothing to add" } },
+    { "id": "run.permissions", "point": "crafting.tabs", "view": { "target": "run", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "run.settings", "point": "crafting.tabs", "view": { "target": "run", "station": "settings", "title": "Settings", "icon": "gear" } },
+    { "id": "run.recipes", "point": "crafting.tabs", "view": { "target": "run", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Applying it does not start a run." } },
+    { "id": "run.search", "point": "crafting.tabs", "view": { "target": "run", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: job, step, need, trigger, runner, permission…", "empty": "No block matches" } },
+    { "id": "run.yaml", "point": "crafting.tabs", "view": { "target": "run", "station": "yaml", "title": "YAML", "icon": "file-code" } },
+
+    { "id": "crate.target", "point": "queue.review", "widget": {
+      "type": "section", "value": { "when": { "field": "crateTarget" }, "then": "Target: {crateTarget}", "else": "No target" }
+    }},
+    { "id": "crate.workflow", "point": "queue.review", "widget": {
+      "type": "field", "label": "Workflow", "value": { "field": "crateWorkflow" }
+    }},
+    { "id": "crate.scope", "point": "queue.review", "widget": {
+      "type": "section", "visible": { "field": "crateWorkflow" }, "value": "Check that the target and workflow match the requested work."
+    }},
     { "id": "session.package", "point": "session.context", "widget": {
       "type": "field", "visible": { "field": "itemKind", "equals": "dependency" },
       "label": { "when": { "field": "itemState", "equals": "alert" }, "then": "Dependabot alert", "else": "Dependency" },
@@ -443,6 +471,38 @@
     { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
     { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
     { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "alert.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "alert" },
+      "value": "Check the affected range and patched versions. Specify whether to update the dependency and lockfile and which tests to run."
+    }},
+    { "id": "alert.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "alert" },
+      "value": "Verify the resolved version is outside the affected range, the lockfile matches and relevant tests pass."
+    }},
+    { "id": "outdated.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "outdated" },
+      "value": "Choose a suitable reported version and specify which compatibility tests to run."
+    }},
+    { "id": "outdated.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "outdated" },
+      "value": "Confirm the chosen version is compatible and review the test results."
+    }},
+    { "id": "healthy.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "itemState", "equals": "healthy" }, "then": "Ask whether an update is needed before changing a current dependency.", "else": "" }
+    }},
+    { "id": "healthy.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "initialState", "equals": "healthy" }, "then": "Check that any version change has a clear justification.", "else": "" }
+    }},
+    { "id": "failure.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "failure" },
+      "value": "Specify whether you want a diagnosis or a fix, and which tests to run."
+    }},
+    { "id": "failure.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "failure" },
+      "value": "Compare the root cause with the failure logs and check the rerun or test evidence for any fix."
+    }},
     { "id": "session.labels", "point": "session.context", "widget": { "type": "field", "label": "Labels", "value": { "field": "itemLabels" } }},
     { "id": "session.assignee", "point": "session.context", "widget": { "type": "field", "label": "Assignee", "value": { "field": "itemAssignee" } }},
     { "id": "session.branch", "point": "session.context", "widget": { "type": "field", "label": "Branch", "value": { "field": "itemBranch" }, "visible": { "field": "itemKind", "equals": "pull" } }},
@@ -477,6 +537,18 @@
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
     }},
+    { "id": "attention.rules", "point": "minimap.attention", "view": { "rules": [
+      { "when": "failing", "kind": "pull", "tone": "fail", "reason": "Checks failed" },
+      { "when": "failing", "tone": "fail", "reason": "Failed" },
+      { "when": "blocker", "tone": "fail", "reason": "Blocked by {blocker}" },
+      { "when": "conflict", "tone": "fail", "reason": "Merge conflict" },
+      { "when": "alert", "tone": "fail", "reason": "Dependency alert" },
+      { "when": "poorHealth", "tone": "fail", "reason": "Health {health}/100" },
+      { "when": "blocked", "kind": "pull", "tone": "warn", "reason": "Needs approval" },
+      { "when": "blocked", "tone": "warn", "reason": "{blocked} blocked" },
+      { "when": "outdated", "tone": "warn", "reason": "Outdated" },
+      { "when": "lowHealth", "tone": "warn", "reason": "Health {health}/100" }
+    ] }},
     { "id": "attention", "point": "minimap.layers", "layer": {
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"

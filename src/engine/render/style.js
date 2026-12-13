@@ -44,8 +44,8 @@ const CSS = `
 .ccity-island-form .ccity-textbox,.ccity-island-form input{flex:1;min-width:0}.ccity-island-form input{background:var(--_cc-bg);color:var(--_cc-fg);border:1px solid var(--_cc-line);border-radius:8px;font:inherit;padding:6px 10px}
 .ccity .ccity-island-form button:is([type=submit],.ccity-island-form>button){padding:6px 10px;border:1px solid var(--_cc-line);color:var(--_cc-fg)}
 .ccity .ccity-island-form button[type=submit]{border-color:var(--_cc-accent)}
-.ccity-island-form .ccity-details-bar{justify-content:space-between;color:var(--_cc-fg)}
-.ccity .ccity-island-form h2{letter-spacing:normal;font-weight:700}
+.ccity-island-form .ccity-details-bar{justify-content:space-between;padding:8px 0 16px;color:var(--_cc-fg)}
+.ccity .ccity-island-form h2{margin:0;letter-spacing:normal;font-weight:700}
 .ccity-bar .ccity-bar-icon{padding:5px}.ccity-bar-icon svg{display:block;margin:auto;width:20px;height:20px}
 .ccity-bar-icon svg:not(.ccity-oct){fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ccity-foot{position:absolute;inset:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none}.ccity-foot>*{pointer-events:auto}

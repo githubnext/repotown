@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("failure and dependency guidance stays outside the player's session and follow-up", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const click = id => v.el.querySelector('.ccity-sr [data-id="' + id + '"]').click();
+    v.update({ name: "octo/test", dependencies: [{ id: "pkg", state: "outdated" }], runs: [{ id: "build", status: "failure" }] });
+    const start = id => {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+      v.el.querySelector("dialog[open] .ccity-session").click();
+      return chat.querySelector(".ccity-task-context").textContent;
+    };
+    const dependency = start("pkg"); chat.close();
+    const failure = start("build"), draft = prompt.value;
+    prompt.value = "Explain only"; chat.querySelector("form").requestSubmit();
+    const lab = v.model.entities.find(e => e.sessionPrompt);
+    click(lab.id);
+    for (let i = 0; i < 150; i++) v.world.step();
+    await frames2();
+    return [dependency, failure, draft, lab.sessionPrompt, chat.querySelector(".ccity-task-review").textContent, prompt.value];
+  })()`);
+  assert.match(result[0], /compatibility tests/);
+  assert.match(result[1], /diagnosis or a fix/);
+  assert.doesNotMatch(result[2], /diagnosis|tests/);
+  assert.equal(result[3], "Explain only");
+  assert.match(result[4], /root cause.*failure logs/);
+  assert.equal(result[5], "");
+});
+
 cityTest("completed labs review their source, not the selection, without changing prompts", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");

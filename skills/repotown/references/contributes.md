@@ -27,7 +27,42 @@ payload. Combine entries only when the player needs both behaviors.
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
+| Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
+| Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
+| Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Review work and customize crafting tabs
+
+`queue.review` appends plain-text rows below the selected crate's title.
+Use `crateId`, `crateTitle`, `crateTarget` (reference and label) and
+`crateWorkflow` (factory label). A missing target or workflow has no value.
+The host owns warnings, eligibility, dispatch and cancellation.
+
+`crafting.tabs` changes presentation only. Set `target` to `agent` or `run`
+and use a `station` from that profile in `hud.json`. Set a full `title`,
+short `tab` label, Octicon `icon`, `hint` (search placeholder on Search)
+or `empty` message for inventory or search. Later extensions override only
+the fields they supply. Slots, editing rules and which tabs are available
+in live and read-only modes stay with the host.
+
+```json
+{
+  "version": 1, "id": "team.work",
+  "contributes": [
+    { "id": "confirm", "point": "queue.review", "widget": {
+      "type": "section", "visible": { "field": "crateWorkflow" },
+      "value": { "template": "Check the inputs for {crateWorkflow} before dispatch." }
+    } },
+    { "id": "access", "point": "crafting.tabs", "view": {
+      "target": "agent", "station": "network", "title": "Access", "icon": "globe"
+    } },
+    { "id": "jobs", "point": "crafting.tabs", "view": {
+      "target": "run", "station": "needs", "empty": "Add a second job first."
+    } }
+  ]
+}
+```
 
 ## Add a crafting recipe
 
@@ -62,6 +97,20 @@ Selecting a card previews its source, permissions and proposed workflow.
 **Apply recipe** replaces every station except agent credit budgets. The
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
+
+## Prioritize Attention
+
+One `minimap.attention` entry replaces the ordered rule list for the SQL
+`attention` field and the built-in map list. The first matching rule wins;
+unmatched buildings get `null`. For example, to show only failing checks and
+runs, use `"view":{"rules":[{"when":"failing","kind":"pull","tone":"fail","reason":"Checks failed"},{"when":"failing","kind":"run","tone":"warn","reason":"Review logs"}]}`.
+
+Each of 1–32 rules requires a `when`, semantic `tone` and plain-text `reason`;
+`kind` is optional. Conditions are `failing`, `blocker` (conflict with a
+known PR reference), `conflict`, `alert`, `poorHealth` (below 50), `blocked`,
+`outdated` and `lowHealth` (below 75). Use `{blocker}`, `{blocked}` or
+`{health}` in the corresponding reason. The host computes these facts.
+The last installed list wins; disposing it restores the previous list.
 
 ## Theme lots
 
@@ -247,6 +296,13 @@ draft, never starts work on selection, and does not append contributed text.
 Review rows appear in the source session when ready, not in a new prompt.
 For issues, `itemRelatedPRs` lists PR references that close the issue; it
 does not imply the agent authored them.
+Use `initialState` in a review row to retain the original criteria even
+when `itemState` has changed since the player started the session.
+
+For a `clover` placement, `action.aliases` adds up to eight distinct nonblank
+search terms (64 characters each) without changing the button or message.
+In **Actions and saved searches**, `debug` finds **Investigate failing checks**
+on a failing PR. Visible button text still matches by substring.
 
 To test locally, open `?demo&cityTime&diagnose`, choose **Extension preview**,
 paste the manifest and **Install preview**. Use synthetic PRs with failing,

@@ -51,20 +51,20 @@ const keys = (prefix, ids) => ids.map(id => `${prefix}:${id}`);
 const ids = (prefix, list) => list.filter(k => k.startsWith(`${prefix}:`)).map(k => k.slice(prefix.length + 1));
 // Grid stations read their blocks from the workflow and write them back, in the grid's reading order.
 const STATIONS = [
-  { id: "craft", title: "Crafting", tab: "Craft", icon: "workflow", size: GRID, cols: 3, groups: ["on", "in", "do", "out"], one: ["on", "in"], need: ["on", "in"],
+  { id: "craft", size: GRID, cols: 3, groups: ["on", "in", "do", "out"], one: ["on", "in"], need: ["on", "in"],
     read: wf => [`on:${wf.on}`, "in:prompt", ...keys("do", wf.tools), ...keys("out", wf.outputs)],
     write: (list, wf) => ({ on: ids("on", list)[0] || wf.on, tools: ids("do", list), outputs: ids("out", list) }) },
-  { id: "engine", title: "Engine", icon: "cpu", size: 2, cols: 2, groups: ["engine", "model"], slots: ["engine", "model"], one: ["engine", "model"],
+  { id: "engine", size: 2, cols: 2, groups: ["engine", "model"], slots: ["engine", "model"], one: ["engine", "model"],
     read: wf => [...(wf.engine ? [`engine:${wf.engine}`] : []), ...(wf.model ? [`model:${wf.model}`] : [])],
     write: list => ({ engine: ids("engine", list)[0] || null, model: ids("model", list)[0] || "" }) },
-  { id: "network", title: "Network", icon: "globe", size: 12, cols: 4, groups: ["net"], one: [],
+  { id: "network", size: 12, cols: 4, groups: ["net"], one: [],
     read: wf => keys("net", wf.network), write: list => ({ network: ids("net", list) }) },
-  { id: "permissions", title: "Permissions", tab: "Perms", icon: "lock", size: GRID, cols: 3, groups: ["perm"], one: [],
+  { id: "permissions", size: GRID, cols: 3, groups: ["perm"], one: [],
     read: wf => keys("perm", wf.permissions), write: list => ({ permissions: ids("perm", list) }) },
-  { id: "settings", title: "Settings", icon: "gear" },
-  { id: "recipes", title: "Recipe book", tab: "Recipes", icon: "book" },
-  { id: "search", title: "Search", icon: "search" },
-  { id: "md", title: "gh-aw", icon: "file-code", export: true },
+  { id: "settings" },
+  { id: "recipes" },
+  { id: "search" },
+  { id: "md", export: true },
 ];
 const DRAG = "application/x-repotown-block";
 let editors = 0;
@@ -111,7 +111,6 @@ const AGENT = {
       : s.running ? "Running" : s.queued ? `${s.queued} queued` : a.state === "success" ? "Last run succeeded" : a.state === "failure" ? "Last run failed" : "Idle") + spend;
   },
   recipe: {
-    hint: "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run.",
     patch: (spec, wf) => ({ ...spec, maxAic: wf.maxAic, maxDailyAic: wf.maxDailyAic }),
     tag: spec => `on: ${spec.on}`,
     ingredients: spec => [...keys("do", spec.tools), ...keys("out", spec.outputs)],
@@ -125,7 +124,6 @@ const AGENT = {
     ],
   },
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
-  searchPlaceholder: "Search blocks: trigger, tool, output, engine, network, permission\u2026",
   // The prompt book under the Craft grid and the Settings anvil: the frontmatter keys that are values rather than blocks.
   panels({ h, octicon, field, settle, edit, fail, n, models, addModels, readOnly }) {
     const inventory = h("p", { class: "ccity-wf-hint", role: "status" });
@@ -142,9 +140,6 @@ const AGENT = {
         discoveryStarted = false;
       }
     }
-    const engine = h("div", {},
-      h("p", { class: "ccity-wf-hint" }, "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults."),
-      ...(!readOnly && models ? [inventory] : []));
     const prompt = h("textarea", { class: "ccity-wf-prompt", id: `ccity-wf-prompt-${n}`, rows: 3, placeholder: "Write the agent's instructions (the workflow markdown body)" });
     const book = h("div", { class: "ccity-wf-book" }, h("label", { for: prompt.id }, octicon("book", "currentColor"), "Prompt \u00B7 markdown body"), textBox(prompt));
     const reaction = h("select", { "data-key": "set:reaction", "aria-label": "on: reaction: the emoji added to the triggering item" },
@@ -177,7 +172,7 @@ const AGENT = {
       settle({ [key]: value });
     });
     return {
-      settings, extras: { craft: [book], engine: [engine] },
+      settings, extras: { craft: [book], engine: !readOnly && models ? [inventory] : [] },
       fill(wf, s, tab, doc) {
         if (tab === "engine" && previousTab !== tab && !discoveryStarted && models && !readOnly) discoverModels();
         previousTab = tab;
@@ -206,7 +201,7 @@ const AGENT = {
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
-  const { stations: STATIONS } = profile;
+  const STATIONS = profile.stations.map(st => ({ ...st }));
   let recipes = [], reviewing = null;
   const GROUPS = Object.fromEntries(Object.entries(profile.groups).map(([prefix, [section, about, blocks, oct]]) =>
     [prefix, [section, about, Object.assign(Object.create(null), blocks), oct]]));
@@ -255,14 +250,13 @@ function createEditor(env, profile = AGENT) {
   }
 
   // Grid stations pair their grid with a result slot, followed by their inventory. Per-job stations pick a job first.
-  const grids = {}, invs = {}, lines = {}, results = {}, pickers = {};
+  const grids = {}, invs = {}, lines = {}, results = {}, pickers = {}, hints = {};
   function gridPanel(st) {
-    grids[st.id] = h("div", { class: "ccity-wf-grid", role: "group", style: `--_wf-cols:${st.cols}`, "data-station": st.id,
-      "aria-label": readOnly ? `${st.title} grid, read only` : `${st.title} grid: pick a block up, then choose a slot` });
+    grids[st.id] = h("div", { class: "ccity-wf-grid", role: "group", style: `--_wf-cols:${st.cols}`, "data-station": st.id });
     results[st.id] = h("button", { type: "button", class: "ccity-wf-slot ccity-wf-result", "data-act": "run", "data-key": `result:${st.id}`, ...(readOnly ? { "aria-disabled": "true" } : {}) });
     lines[st.id] = h("p", { class: "ccity-wf-recipe" });
     invs[st.id] = h("div", { class: "ccity-wf-chest", role: "group", "data-zone": "inv", "aria-label": "Inventory: pick up a block, or put the held block back" });
-    if (st.perJob) pickers[st.id] = h("div", { class: "ccity-wf-jobs", role: "group", "aria-label": `Job whose ${st.title.toLowerCase()} you craft` });
+    if (st.perJob) pickers[st.id] = h("div", { class: "ccity-wf-jobs", role: "group" });
     return [
       ...(st.perJob ? [pickers[st.id]] : []),
       h("div", { class: "ccity-wf-table" },
@@ -271,12 +265,13 @@ function createEditor(env, profile = AGENT) {
       ...(st.id === "engine" ? [] : custom.extras?.[st.id] || []),
       ...(readOnly ? [] : [h("div", { class: "ccity-wf-table ccity-wf-inv", "data-zone": "inv" },
         ...(st.id === "engine" ? [] : [h("h3", {}, octicon("package", "currentColor"), "Inventory")]), invs[st.id])]),
+      hints[st.id],
       ...(st.id === "engine" ? custom.extras?.[st.id] || [] : []),
     ];
   }
 
   const recipeList = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Recipes" });
-  const search = h("input", { type: "search", class: "ccity-wf-search", "data-key": "search", placeholder: profile.searchPlaceholder, "aria-label": "Search every block" });
+  const search = h("input", { type: "search", class: "ccity-wf-search", "data-key": "search", "aria-label": "Search every block" });
   const found = h("div", { class: "ccity-wf-row", role: "group", "aria-label": "Search results: click to add or remove, drag into a grid" });
   const markdown = h("pre", { class: "ccity-wf-md" });
   const copy = h("button", { type: "button", "data-act": "copy", title: profile.exporter.title, "aria-label": profile.exporter.title }, octicon("copy", "currentColor"), profile.exporter.copy);
@@ -284,10 +279,12 @@ function createEditor(env, profile = AGENT) {
   const saveButton = profile.save ? h("button", { type: "button", class: "ccity-wf-save", "data-act": "save", "data-key": "save", title: profile.save.title }, octicon("git-pull-request", "currentColor"), profile.save.label) : null;
   let saving = false;
 
+  for (const st of SHOWN) hints[st.id] = h("p", { class: "ccity-wf-hint", hidden: true });
   const panels = Object.fromEntries(SHOWN.map(st => [st.id, h("div", { class: "ccity-wf-panel", role: "tabpanel", id: `ccity-wf-panel-${n}-${st.id}`, "aria-labelledby": `ccity-wf-tab-${n}-${st.id}`, hidden: true },
+    ...(!st.groups && st.id !== "search" ? [hints[st.id]] : []),
     ...(st.groups ? gridPanel(st)
       : st.id === "settings" ? custom.settings
-      : st.id === "recipes" ? [h("p", { class: "ccity-wf-hint" }, profile.recipe.hint), recipeList]
+      : st.id === "recipes" ? [recipeList]
       : st.id === "search" ? [textBox(search), h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
   const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
@@ -502,7 +499,7 @@ function createEditor(env, profile = AGENT) {
       }
       return [
         h("h4", {}, octicon(oct, "currentColor"), ...(prefix === "in" ? [about] : prefix === "engine" ? ["Engine"] : [keyed(`${section}:`), ` \u00B7 ${about}`])),
-        choices.length ? row(choices) : h("p", { class: "ccity-wf-hint" }, st.empty || "Nothing to add"),
+        choices.length ? row(choices) : h("p", { class: "ccity-wf-hint" }, st.empty),
       ];
     }));
     if (st.perJob) pickers[st.id].replaceChildren(h("span", { class: "ccity-wf-key" }, "jobs:"), ...profile.jobs(spec).map(j =>
@@ -542,7 +539,7 @@ function createEditor(env, profile = AGENT) {
           return offered(STATION_OF[prefix], key, spec) && (!q || `${label(key)} ${GROUPS[prefix][1]} ${block[3] || ""}`.toLowerCase().includes(q));
         });
       found.replaceChildren(...(hits.length ? hits.map(key => slotButton(key, { "data-inv": key, "data-block": key, "data-key": `find:${key}`, "aria-pressed": String(crafted.has(key)),
-        "aria-label": `${label(key)}: ${crafted.has(key) ? "remove" : "add"}` })) : [h("p", { class: "ccity-wf-hint" }, "No block matches")]));
+        "aria-label": `${label(key)}: ${crafted.has(key) ? "remove" : "add"}` })) : [h("p", { class: "ccity-wf-hint" }, st.empty)]));
     }
     if (st.export) {
       markdown.textContent = profile.exporter.text(e, env.branch?.() || "main");
@@ -705,6 +702,20 @@ function createEditor(env, profile = AGENT) {
       el.hidden = true; id = null; held = null; hideTip();
       if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
       returnFocus = null; env.onClose?.();
+    },
+    setTabs(views) {
+      for (const st of SHOWN) {
+        const view = views.get(`${profile.kind}.${st.id}`);
+        if (!view) continue;
+        const { title, tab, icon, hint, empty } = view;
+        Object.assign(st, { title, tab, icon, empty });
+        if (st.id === "search") search.placeholder = hint;
+        hints[st.id].textContent = hint ?? "";
+        hints[st.id].hidden = !hint;
+        grids[st.id]?.setAttribute("aria-label", readOnly ? `${title} grid, read only` : `${title} grid: pick a block up, then choose a slot`);
+        pickers[st.id]?.setAttribute("aria-label", `Job whose ${title.toLowerCase()} you craft`);
+      }
+      api.refresh();
     },
     refresh() { if (el.hidden) return; if (!entity()) api.close(); else render(); },
   };
