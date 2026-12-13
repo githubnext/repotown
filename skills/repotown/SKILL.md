@@ -1,6 +1,6 @@
 ---
 name: repotown
-description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes declarative HUD widgets and minimap layers, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
+description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes authoring JSON contributes extensions for the HUD, searches, minimap and inspector, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
 license: MIT
 ---
 
@@ -10,9 +10,8 @@ Use Node.js 24+. Choose the path that matches the work:
 
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.
-- **Customize the HUD or minimap:** start with the [playable extension example](references/design.md#design-a-hud-extension)
-  and [v1 manifest reference](references/city.md#ui-extensions). Prefer additive
-  JSON contributions to editing the renderer or copying the built-in HUD.
+- **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
+  to choose a `contributes` point, write a JSON manifest and check it in the game.
 - **Design a scenario or modify the engine:** start with the
   [design guide](references/design.md) and [engine manual](references/city.md).
   When creating a level, [choose its features and town hall size](references/design.md#level-features-and-town-hall).

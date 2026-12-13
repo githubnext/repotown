@@ -1,0 +1,93 @@
+# Author a RepoTown `contributes` extension
+
+Start with a player action and an observable result. Extend the existing UI
+with JSON rather than copying the built-in HUD or editing the renderer.
+
+## Choose a point
+
+Each entry in `contributes` needs an `id`, a `point` and exactly one matching
+payload. Combine entries only when the player needs both behaviors.
+
+| Player goal | `point` | Payload |
+| --- | --- | --- |
+| Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
+| Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
+| See where work is on the existing Map | `minimap.layers` | `layer` with a [map query](city.md#minimap-layers) |
+| Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
+| Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
+| Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+To show **how many results will open**, bind a counter to the picker. For a
+different measure, use a `value` binding instead. For example, counting queue
+buildings tells you how many queues there are; summing their waiting items
+tells you how many jobs are queued.
+
+## Try a search and its counter
+
+Put this manifest in the top-level `extensions` array of a scenario or the
+options for `RepoTown.view` or `RepoTown.mount`, not inside `game`. See the
+[playable scenario](design.md#design-a-hud-extension) for the outer JSON and
+how to load it with `?config=`.
+
+```json
+{
+  "version": 1,
+  "id": "lesson.checks",
+  "contributes": [
+    {
+      "id": "lesson-passing", "point": "picker.views",
+      "view": {
+        "heading": "Open PRs with passing checks",
+        "filter": { "kind": "pull", "state": "open", "checks": "success" }
+      }
+    },
+    {
+      "id": "passing-count", "point": "hud.widgets",
+      "widget": { "type": "counter", "label": "Passing PRs", "picker": "lesson-passing" }
+    }
+  ]
+}
+```
+
+Try two open pull requests in synthetic `data.pulls`, one with `checks` set
+to `success` and one to `failure`. Click **Passing PRs**: expect a count of
+one and only the passing PR in the list. Change both to `failure`: expect
+zero and no button.
+
+## Keep IDs and references consistent
+
+- Give the extension a stable ID unique to the viewer. Within it, use distinct
+  contribution IDs even across different points. Picker, layer and brand IDs
+  must also be unique across the viewer within their respective registries.
+- Start with a lowercase letter. Use lowercase letters, digits, dots and
+  hyphens, up to 64 characters total. Picker IDs also allow uppercase letters
+  after the first. Layer IDs allow no dots and at most 24 characters.
+- Reuse a built-in picker or declare one in the same manifest, in either
+  order. Set `picker` to its exact ID, not `pick.<id>`; supply `label` but
+  neither `value` nor `command`. Likewise, keep a custom `brand` and its
+  `icon` references together. Don't rely on another extension's load order.
+
+## Check support and diagnose failures
+
+1. **Before authoring**, check `viewer.ui.points` and the target game's
+   `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
+   Inspect `hud.json` and `brands.json` in the same directory for built-ins
+   that consume shared limits or reserve IDs. In source, use `src/engine/ui/`.
+   Prefer the target version's [v1 manual](city.md#ui-extensions); a point
+   name alone doesn't prove an older build implements it.
+2. **If rejected**, check the startup console or `viewer.ui.diagnostics`
+   for the extension ID and message. For a variant error, match the point
+   to its payload and remove conflicting properties. For unknown references,
+   check spelling, scope and the schema's allowed names. In an embed,
+   `viewer.ui.install(manifest)` throws on rejection; use the returned
+   handle's `reload(editedManifest)` with the same ID after a successful
+   install. A rejected reload leaves the previous UI in place.
+3. **If accepted but missing or wrong**, await `viewer.ui.ready` and compare
+   `viewer.ui.state` with any `visible` predicate. Inspect item facts in the
+   item dialog, not the global snapshot. Check the level's enabled features
+   and try both matching and empty data. Verify the player action, not just
+   the displayed label.
+
+If the required fact or action isn't supported, report the gap rather than
+inventing a field, injecting script or bypassing host confirmations.
