@@ -80,6 +80,7 @@ function bright(c) {
 function createMinimap(h, on, host, { layer: wanted = "status", open = false, layers: custom } = {}) {
   const groups = new Map();
   let layers = new Map(), layer = wanted;
+  let attention;
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
@@ -126,6 +127,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   // Validate before replacing anything. Map insertion order keeps a reloaded extension in its slot.
   function contribute(owner, next) {
     const initial = !groups.size;
+    if (initial) attention = next.get("attention");
     if (initial && custom != null) next = define(next, custom, "options.minimap.layers");
     const previous = groups.get(owner);
     if (!initial && next) {
@@ -171,6 +173,16 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
     return result;
   }
+
+  // Keep the list local to the original layer, not host replacements with the same id.
+  const attentionList = {
+    key: "map:attention",
+    get heading() { return attention.name; },
+    items() {
+      const { model, rows } = current();
+      return rows.map(row => model.byId.get(row.id));
+    },
+  };
 
   // World (x, z) to minimap pixels: a flat, north-up 2D plan (the river along the top), scaled to fit the canvas.
   const toMap = (f, x, z) => ({ x: f.ox + (x - f.cx) * f.k, y: f.oy + (z - f.cz) * f.k });
@@ -332,6 +344,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   return {
     el, canvas, draw, contribute, listButton,
     get picker() { return layers.get(layer)?.picker; },
+    get queryList() { return attention && layers.get(layer) === attention ? attentionList : null; },
     start() { setLayer(wanted); },
     get layer() { return layer; },
     setLayer,

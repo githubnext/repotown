@@ -1903,7 +1903,10 @@ full search as the town changes, not text typed into the picker. Each match
 uses its label and its city tone as `status` (for example `fail`).
 Choose **View list** to open that same saved search beside the map. Escape
 returns focus to the button without changing the layer. The button is disabled
-when there are no matches and is not shown for SQL layers.
+when there are no matches. The built-in **Attention** layer also offers
+**View list**, using the same SQL result IDs as the map. When it reads
+**All clear**, the button is disabled. Other SQL layers, including host
+replacements for Attention, do not show the button.
 
 For richer queries, use RepoTown's tiny SQL dialect. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row

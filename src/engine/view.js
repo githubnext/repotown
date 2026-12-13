@@ -306,26 +306,33 @@ function view(container, input, options = {}) {
     zoom: f => zoom(f), changed: refreshMinimap,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
   if (minimap) on(minimap.listButton, "click", () => {
-    if (minimap.picker) commands.get(`pick.${minimap.picker}`).run(minimap.listButton);
+    const { picker, queryList, listButton } = minimap;
+    if (picker) commands.get(`pick.${picker}`).run(listButton);
+    else if (queryList) {
+      if (pickKey === queryList.key) closePick();
+      else openPick(queryList.key, listButton);
+    }
   });
   function refreshMapList() {
     if (!minimap) return;
-    const { listButton, picker } = minimap;
-    const action = picker && commands.get(`pick.${picker}`);
-    if (!action && listButton.hidden) return;
+    const { listButton, picker, queryList } = minimap;
+    const key = queryList?.key ?? picker;
+    const list = queryList ?? (picker && VITALS[picker]);
+    if (!list && listButton.hidden) return;
+    const enabled = queryList ? queryList.items().length > 0 : picker && commands.get(`pick.${picker}`)?.enabled;
     const focused = doc.activeElement === listButton || pickAnchor === listButton && pickMenu.contains(doc.activeElement);
-    if (pickAnchor === listButton && (picker !== pickKey || !minimap.open || !action?.enabled)) closePick(false);
-    listButton.hidden = !action;
-    if (action) {
-      listButton.dataset.pick = picker;
-      listButton.disabled = !action.enabled;
-      listButton.setAttribute("aria-expanded", String(action.expanded()));
-      listButton.setAttribute("aria-label", `View list: ${VITALS[picker].heading}`);
-      listButton.title = action.enabled ? VITALS[picker].heading : "No matches";
+    if (pickAnchor === listButton && (key !== pickKey || !minimap.open || !enabled)) closePick(false);
+    listButton.hidden = !list;
+    if (list) {
+      listButton.dataset.pick = key;
+      listButton.disabled = !enabled;
+      listButton.setAttribute("aria-expanded", String(pickKey === key));
+      listButton.setAttribute("aria-label", `View list: ${list.heading}`);
+      listButton.title = enabled ? list.heading : "No matches";
     } else delete listButton.dataset.pick;
     if (focused && pickAnchor !== listButton) {
       const target = !minimap.open ? minimap.el.querySelector("summary") :
-        action?.enabled ? listButton : minimap.el.querySelector("[aria-pressed=true]");
+        enabled ? listButton : minimap.el.querySelector("[aria-pressed=true]");
       target?.focus({ preventScroll: true });
     }
   }
@@ -1178,6 +1185,7 @@ function view(container, input, options = {}) {
         if (key === minimap?.picker) refreshMapList();
       }
     }
+    if (minimap?.queryList) refreshMapList();
     if (pickKey) {
       const focused = pickMenu.contains(doc.activeElement);
       if (!renderPick()) {
@@ -1762,8 +1770,12 @@ function view(container, input, options = {}) {
     const [name, tone] = SIGNS[signOf(e)] || SIGNS[`${e.kind}:${e.state}`] || [];
     return OCTICONS[name] ? octicon(name, hex(T[tone] || T.idle)) : swatch(hex(T.idle));
   }
+  function pickerFor(key, source) {
+    if (minimap && source === minimap.listButton && minimap.queryList?.key === key) return minimap.queryList;
+    return Object.hasOwn(VITALS, key) && VITALS[key];
+  }
   function renderPick(switching = false) {
-    const picker = VITALS[pickKey], items = picker.items(), q = pickFilter.value.trim().toLowerCase();
+    const picker = pickerFor(pickKey, pickAnchor), items = picker.items(), q = pickFilter.value.trim().toLowerCase();
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const secondary = e => picker.secondary ? e[picker.secondary] : "";
@@ -1780,15 +1792,16 @@ function view(container, input, options = {}) {
     }
     return items.length;
   }
-  /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
+  /** Opens a vital sign or map list; returns false with nothing to list. */
   function openPick(key, source = null) {
-    if (!Object.hasOwn(VITALS, key)) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
-    if (!VITALS[key].items().length) return false;
+    const picker = pickerFor(key, source);
+    if (!picker) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
+    if (!picker.items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
     const switching = pickKey !== key;
     if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
-    pickHead.textContent = VITALS[key].heading;
+    pickHead.textContent = picker.heading;
     renderPick(switching);
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
@@ -1800,10 +1813,11 @@ function view(container, input, options = {}) {
   function positionPick() {
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
-    const beside = minimap && anchor === minimap.listButton && !minimap.el.hidden;
-    const edge = beside ? (minimap.el.getBoundingClientRect().left - rect.left) * sx - 8 : 0;
-    pickMenu.style.maxWidth = beside ? `${edge - 10}px` : "";
-    const x = beside ? edge - pickMenu.offsetWidth : (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
+    const panel = minimap && anchor === minimap.listButton && !minimap.el.hidden ? minimap.el.getBoundingClientRect() : null;
+    const left = panel ? (panel.left - rect.left) * sx : 0, right = panel ? (rect.right - panel.right) * sx : 0;
+    pickMenu.style.maxWidth = panel ? `${Math.max(left, right) - 18}px` : "";
+    const x = !panel ? (r.left - rect.left) * sx : left >= right ? left - 8 - pickMenu.offsetWidth : map.clientWidth - right + 8;
+    const y = (r.bottom - rect.top) * sy + 6;
     const top = (r.top - rect.top) * sy - 6;
     const above = top > map.clientHeight - y;
     pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;

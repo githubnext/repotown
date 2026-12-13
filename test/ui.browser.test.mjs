@@ -679,6 +679,45 @@ cityTest("minimap highlights follow picker membership across updates, reload and
   });
 });
 
+cityTest("Attention lists the current SQL matches and leaves other SQL layers alone", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", runs: [{ id: "failed", status: "failure" }],
+      dependencies: [{ id: "old", state: "outdated" }, { id: "healthy", state: "healthy" }] });
+    v.minimap(true); v.minimapLayer("attention"); await frames2();
+    window.panel = v.el.querySelector(".ccity-minimap");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.button = panel.querySelector(".ccity-minimap-footer button");
+    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    button.focus();
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+  const expected = await evaluate(`town.viewer.minimapQuery(town.viewer.minimapLayers().find(l => l.id === "attention").query).map(r => r.id)`);
+  assert.deepEqual(expected.slice().sort(), ["failed", "old"]);
+  assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
+    menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
+  [expected, "View list: Attention", "true", true, true]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    button.click();
+    v.update({ name: "sample/test", dependencies: [{ id: "alert", state: "alert" }] });
+    const out = [ids(), document.activeElement.dataset.id];
+    v.update({ name: "sample/test" }); await frames2();
+    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer, panel.querySelector(".ccity-minimap-caption").textContent);
+    v.update({ name: "sample/test", dependencies: [{ id: "new", state: "outdated" }] });
+    button.click();
+    out.push(ids(), menu.hidden);
+    v.minimapLayer("activity");
+    out.push(button.hidden, menu.hidden);
+    v.minimapLayer("attention");
+    v.minimapLayers({ attention: { name: "Custom", query: "SELECT tone AS status FROM entities" } });
+    return [...out, button.hidden];
+  })()`), [["alert"], "alert", true, true, "attention", "Attention: All clear", ["new"], false, true, true, true]);
+});
+
 cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
   await evaluate(`(async () => {
