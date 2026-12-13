@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+`viewer.ui.points` now lists supported contribution points only. Use
+`points.includes("picker.views")` to detect saved searches. Reserved names
+`entity.decorations` and `panels` are no longer listed; neither accepted
+contributions previously.
+
 Clover's console now appears in every town with the `clover` feature, without
 `--copilot-sdk`. **T** and **/** open it. Its on-device `/clover` skill searches
 the town with a local model after you confirm the download. It only finds

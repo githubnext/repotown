@@ -201,6 +201,7 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
+            inset: () => ({ top: challenge.offsetWidth > innerWidth / 2 ? challenge.offsetTop + challenge.offsetHeight : 48, bottom: 42 }),
             lotAction: lot => mission?.canBuild(lot) ? openMission : null,
             onSelect: item => { if (mission?.selects(item?.id)) openMission(); },
           };
@@ -269,6 +270,57 @@ window.citySim = citySim;
       themes.append(label);
     }
     let levelViewer;
+    const challenge = document.getElementById("challenge");
+    const instructions = {
+      tile: "Choose an outlined tile or press B.",
+      task: "Assign the task to Copilot.",
+      review: "Review and merge the pull request.",
+      "mona-merge": "Wait for me to merge the pull request.",
+    };
+    function levelUrl(level) {
+      const query = new URLSearchParams({ level: level.id });
+      if (theme !== "night") query.set("theme", theme);
+      return `?${query}`;
+    }
+    function celebrate() {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      for (let i = 0; i < 32; i++) {
+        const piece = document.createElement("span");
+        piece.className = "confetti";
+        document.body.append(piece);
+        const angle = i * Math.PI / 16, radius = 22 + i % 5 * 5;
+        const burst = `translate(${Math.cos(angle) * radius}vmin, ${Math.sin(angle) * radius}vmin)`;
+        piece.animate([
+          { transform: "scale(0)" },
+          { transform: `${burst} rotate(180deg)`, opacity: 1, offset: 0.55 },
+          { transform: `translateY(18vmin) ${burst} rotate(420deg)`, opacity: 0 },
+        ], { duration: 1300 + i % 4 * 120, easing: "ease-out" }).onfinish = () => piece.remove();
+      }
+    }
+    function showChallenge() {
+      const { index } = mission;
+      if (index < 0) return;
+      const done = index === active.events.length;
+      challenge.hidden = false;
+      challenge.querySelector("small").textContent = `Mona · Level ${active.number}`;
+      challenge.querySelector("h2").textContent = done ? `Level ${active.number} complete!` : active.goal;
+      challenge.querySelector("p").textContent = done ? `We did it! ${active.changes}` : active.brief;
+      challenge.querySelector("ol").replaceChildren(...active.events.map((event, i) => {
+        const row = document.createElement("li");
+        row.textContent = instructions[event];
+        if (i === index) row.setAttribute("aria-current", "step");
+        row.classList.toggle("done", i < index);
+        return row;
+      }));
+      if (done) {
+        const link = challenge.querySelector("a");
+        const next = campaign.slice(active.number).find(level => !level.blockedBy);
+        link.href = next ? levelUrl(next) : document.getElementById("creative").getAttribute("href");
+        link.textContent = next ? `Next: ${next.goal} →` : "Explore Creative mode →";
+        if (!challenge.classList.contains("complete")) celebrate();
+        challenge.classList.add("complete");
+      }
+    }
     function showLevels() {
       document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
       const list = document.getElementById("levels");
@@ -277,11 +329,7 @@ window.citySim = citySim;
         const row = document.createElement(blockedBy || current ? "div" : "a");
         if (current) row.setAttribute("aria-current", "step");
         else if (blockedBy) row.setAttribute("aria-disabled", "true");
-        else {
-          const query = new URLSearchParams({ level: level.id });
-          if (theme !== "night") query.set("theme", theme);
-          row.setAttribute("href", `?${query}`);
-        }
+        else row.setAttribute("href", levelUrl(level));
         const progress = `${level.count}/${level.metric.target}`;
         const status = document.createElement("small");
         if (blockedBy) status.textContent = `Locked · Finish Level ${blockedBy.number}`;
@@ -308,12 +356,15 @@ window.citySim = citySim;
         }
         return row;
       }));
+      if (active) showChallenge();
     }
     const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
     dialog.querySelector("button").onclick = () => dialog.close();
     function openMission(lot = null) {
+      if (lot && !mission.choose(lot)) return false;
       const action = mission.action();
       if (!action) { if (!lot) menu.showModal(); return false; }
+      if (active.events[mission.index] === "tile") { levelViewer.fit(); return false; }
       if (!action.run) return false;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;
@@ -324,7 +375,7 @@ window.citySim = citySim;
       dialog.querySelector("form").onsubmit = event => {
         event.preventDefault();
         try {
-          action.run(lot);
+          action.run();
         } catch (err) {
           error.textContent = err.message;
           return;
@@ -356,6 +407,7 @@ window.citySim = citySim;
         menu.querySelector("p").textContent = active.brief;
         mission = playLevel(active, viewer.world, showLevels);
         levelViewer = viewer;
+        viewer.world.on("level:briefed", () => viewer.fit());
       }
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");

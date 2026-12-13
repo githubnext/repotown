@@ -55,6 +55,31 @@ const reviewer = {
   },
 };
 
+// Stay at the hall until the lesson starts, then review only the pull the lesson hands us.
+function* guide(_npc, api) {
+  api.place(api.lot(HALL));
+  const { goal } = yield api.waitFor("level:start");
+  yield api.walkTo(HALL);
+  api.say(goal, 5);
+  api.emit("level:briefed");
+  for (;;) {
+    const { id, issue } = yield api.waitFor("level:review");
+    const ready = () => {
+      const pr = api.get(id);
+      return pr?.kind === "pull" && pr.closes === issue && pr.author === "copilot" &&
+        pr.state === "open" && pr.checks !== "failure" && api.get(issue)?.state === "open";
+    };
+    if (!ready()) continue;
+    api.say("I'll review this one!");
+    yield api.walkTo(id);
+    yield 1;
+    if (!ready() || !api.approve(id)) continue;
+    api.say("Looks good to me!");
+    yield 1;
+    if (ready() && api.merge(id)) api.say("Merged! Great work!");
+  }
+}
+
 // A developer keeps the features' buildings rising. In order of urgency: approve a blocked floor (reworking it first
 // when its health is below SHODDY), merge a floor that is ready, mark a draft ready for review, and now and then
 // start a new draft floor on a feature. Otherwise rest at the central plaza.
@@ -140,4 +165,4 @@ const greeter = {
   on: { wave(_npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
 };
 
-export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent });
+export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide });

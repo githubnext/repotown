@@ -406,6 +406,23 @@ cityTest("a live description edit only submits the changed field", async ({ eval
     edits: [["body"]], closed: true });
 });
 
+cityTest("Escape dismisses the picker before the held block and crafting table regardless of focus", async ({ send, evaluate }) => {
+  await evaluate(`(() => {
+    const v = town.viewer;
+    v.editWorkflow("aw-docs");
+    v.el.querySelector('[data-inv="on:issues"]').click();
+    const slot = document.activeElement;
+    v.pickVital("issues");
+    slot.focus();
+  })()`);
+  const state = () => evaluate(`[town.viewer.pickingVital(), !!town.viewer.el.querySelector(".ccity-wf-holding"), town.viewer.editing()]`);
+  assert.deepEqual(await state(), ["issues", true, "aw-docs"]);
+  for (const expected of [[null, true, "aw-docs"], [null, false, "aw-docs"], [null, false, null]]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    assert.deepEqual(await state(), expected);
+  }
+});
+
 cityTest("build on empty lots, edit issues and switch between saved repositories", async ({ send, evaluate }) => {
   // Building on empty lots (the demo has no host, so no GitHub link): with a run selected, hovering a free issues lot
   // highlights it, clicking it opens the build menu, Issue opens the permit about the run, and filing stakes the plot on that lot.

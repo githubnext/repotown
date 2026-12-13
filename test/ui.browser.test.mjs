@@ -1,6 +1,79 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const { viewer } = town;
+    const { ui } = viewer;
+    const manifest = (path, id = "sample-mark", owner = "example.brands") => ({ version: 1, id: owner, contributes: [
+      { id: "sample-widget", point: "hud.widgets", widget: { type: "icon", icon: id, label: "Sample brand" } },
+      { id, point: "brands", brand: { paths: [path] } }
+    ] });
+    const a = "M2 2h20v20H2z", b = "M4 4h16v16H4z";
+    const path = () => [...viewer.el.querySelectorAll(".ccity-chip")].find(el => el.textContent === "Sample brand")
+      ?.querySelector("svg[aria-hidden=true] path")?.getAttribute("d") ?? null;
+    const box = document.createElement("div");
+    document.body.append(box);
+    const other = RepoTown.view(box, { name: "Other" }, { renderer: "none" });
+    const ext = ui.install(manifest(a));
+    const rejects = fn => { try { fn(); return false; } catch (e) { return e instanceof TypeError; } };
+    try {
+      const installed = path();
+      const collision = rejects(() => ui.install(manifest(b, "sample-mark", "example.other")));
+      const reserved = rejects(() => ui.install(manifest(b, "net-node", "example.other")));
+      const malformed = rejects(() => ext.reload(manifest("<svg/>")));
+      const unchanged = path();
+      ext.reload(manifest(b));
+      const reloaded = path();
+      other.ui.install(manifest(a, "sample-mark", "example.other"));
+      await other.ui.ready;
+      const independent = box.textContent.includes("Sample brand") && path() === b;
+      ext.dispose();
+      return { point: ui.points.includes("brands"), installed, collision, reserved, malformed, unchanged, reloaded, independent, disposed: path() };
+    } finally { ext.dispose(); other.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { point: true, installed: "M2 2h20v20H2z", collision: true, reserved: true, malformed: true,
+    unchanged: "M2 2h20v20H2z", reloaded: "M4 4h16v16H4z", independent: true, disposed: null });
+});
+
+cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    const update = n => v.update({ name: "sample/test", pulls: [
+      { id: "draft", state: "draft", review: "pending" },
+      ...Array.from({ length: n }, (_, i) => ({ id: "open" + i, state: "open", review: "pending", checks: "failure" }))
+    ] });
+    const items = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const pick = key => { v.pickVital(key); const rows = items(); v.closeVital(); return rows; };
+    update(1);
+    const out = { points: ui.points, drafts: pick("drafts"), reviews: pick("awaitingReview") };
+    const manifest = state => ({ version: 1, id: "example", contributes: [
+      { id: "failed", point: "picker.views", view: { heading: "Failed PRs", filter: { kind: "pull", state, checks: "failure" } } },
+      { id: "chip", point: "hud.widgets", widget: { type: "counter", picker: "failed", label: "Failed PRs" } }
+    ] });
+    const ext = ui.install(manifest("open"));
+    const chip = v.el.querySelector('[data-pick="failed"]');
+    chip.click();
+    update(2); await ui.ready;
+    out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
+    try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }
+    chip.click();
+    out.focus = document.activeElement === chip;
+    ext.reload(manifest("draft"));
+    out.empty = !v.pickVital("failed") && !v.guide("list:failed");
+    ext.reload(manifest("open"));
+    out.guide = [v.guide("list:failed").label, items()];
+    ext.dispose();
+    out.removed = !v.pickingVital() && !v.guide("list:failed") && !v.el.querySelector('[data-pick="failed"]');
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"],
+    drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
+    duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
+  });
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
