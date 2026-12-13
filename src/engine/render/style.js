@@ -111,6 +111,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-town-layer{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:4px 6px;border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);font-size:12px;cursor:pointer}.ccity-town-layer input{margin:0;accent-color:var(--_cc-accent)}
 .ccity-map canvas.ccity-minimap-view{position:static;display:block;width:272px;height:170px;max-height:220px;border-radius:8px;cursor:crosshair;touch-action:none}
 .ccity-minimap-footer{display:flex;align-items:center;gap:6px;margin-top:6px;width:272px}
+.ccity-minimap-legend:not([hidden]){display:block;width:272px;margin-top:6px;overflow-wrap:anywhere;color:var(--_cc-fg)}
 .ccity-minimap-footer button{flex:none}.ccity-minimap-footer button:disabled{cursor:default;color:var(--_cc-muted)}
 .ccity-minimap-caption{margin:0;flex:1;font-size:11px;color:var(--_cc-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccity-info{padding:8px 12px;min-height:34px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--_cc-line);font-size:12px;color:var(--_cc-muted)}

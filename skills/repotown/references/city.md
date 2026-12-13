@@ -2287,7 +2287,10 @@ All values range from 0 to 1. `tint` blends the original colour toward
 the row's theme tone; `dim` darkens the grayscale background (both default
 to 0.35). `levels` maps exact status values to strengths between that
 background (0) and full tint (1). Matches default to 1, other lots to 0.
-The first matching row wins. These settings do not change the map dots.
+The first matching row wins. On a layer with a `legend` (up to 120 characters),
+levels also lighten matching building dots toward white; otherwise they
+do not change the map dots. The [debt layers](contributes.md#show-simulated-debt)
+use this sequential palette with numerical list readings.
 
 A contributed layer requires `name` and exactly one of `picker` or `query`.
 For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
@@ -2698,6 +2701,7 @@ is either an id or an object of data options:
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
+| `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
 | `features` | Boolean feature switches (all default to `true`); see below |
@@ -3508,6 +3512,7 @@ fails when a required output is missing or stale.
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
+| `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |

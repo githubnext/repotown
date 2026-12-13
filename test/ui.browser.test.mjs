@@ -1770,6 +1770,46 @@ cityTest("minimap highlights follow picker membership across updates, reload and
   });
 });
 
+cityTest("simulated debt readings agree across the HUD, feature and PR inspectors, and ranked map lists", async ({ evaluate }) => {
+  const out = await evaluate(`(async () => {
+    const v = town.viewer, work = { regions: ["cart"] };
+    const base = { id: "base", title: "Ship", feature: "shop", state: "merged", health: 100, work: { ...work, strategy: "rapid" } };
+    v.update({ name: "sample/debt", features: [{ id: "shop", title: "Shop" }], pulls: [base,
+      { id: "fix", title: "Simplify", feature: "shop", work: { ...work, strategy: "refactor" } }] });
+    await v.ui.ready;
+    const inspect = id => {
+      v.inspect(id);
+      const dialog = v.el.querySelector(".ccity-details");
+      const text = dialog.textContent;
+      dialog.close();
+      return text;
+    };
+    const feature = inspect("shop"), pull = inspect("fix");
+    v.minimap(true);
+    const layers = [];
+    for (const id of ["debt", "interest"]) {
+      v.minimapLayer(id);
+      await frames2();
+      const query = v.minimapLayers().find(l => l.id === id).query;
+      const button = v.el.querySelector(".ccity-minimap-footer button");
+      button.click();
+      layers.push([v.minimapQuery(query), v.el.querySelector(".ccity-pick-items button small")?.textContent]);
+      button.click();
+    }
+    return { feature, pull, layers, debt: v.ui.state.debt, interest: v.ui.state.debtInterest,
+      legend: v.el.querySelector(".ccity-minimap-legend").innerText };
+  })()`);
+  assert.equal(out.debt, 30);
+  assert.equal(out.interest, 6);
+  assert.match(out.feature, /Simulated debt30 min/);
+  assert.match(out.pull, /Simulated debt change-30 min/);
+  assert.match(out.legend, /Low.*Medium.*High/);
+  assert.deepEqual(out.layers, [
+    [[{ id: "shop", title: "Shop", status: "High", value: 30 }], "High · 30"],
+    [[{ id: "shop", title: "Shop", status: "Low", value: 6 }], "Low · 6"],
+  ]);
+});
+
 cityTest("Attention explains map matches and refreshes reasons for the same IDs", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer;
@@ -1986,7 +2026,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     other.dispose();
     return out;
   })()`);
-  const base = ["status", "activity", "attention"];
+  const base = ["status", "activity", "attention", "debt", "interest"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
     retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
@@ -2035,9 +2075,9 @@ cityTest("minimap layers fit the map and respect the shared limit on reload", as
     const manifest = n => ({ version: 1, id: "many", contributes: Array.from({ length: n }, (_, i) => ({
       point: "minimap.layers", id: "reviews-" + i, layer: { name: "Waiting for review " + i, query: "SELECT state AS status FROM pulls" }
     })) });
-    const ext = v.ui.install(manifest(29));
+    const ext = v.ui.install(manifest(27));
     try {
-      ext.reload(manifest(30));
+      ext.reload(manifest(28));
       throw new Error("accepted too many layers");
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -2060,7 +2100,7 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  })()`), [["Custom", "Attention", "Issues"], "issues", true, false, [], null, false]);
+  })()`), [["Custom", "Attention", "Debt", "Interest", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {

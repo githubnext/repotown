@@ -761,7 +761,7 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
     return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
   assert.equal(panel.open, true);
-  assert.deepEqual(panel.layers, ["status", "activity", "attention"]);
+  assert.deepEqual(panel.layers, ["status", "activity", "attention", "debt", "interest"]);
   assert.ok(panel.width > 0 && panel.rect.w > 0, "the minimap canvas is drawn");
 
   const layer = await evaluate(`(() => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; })()`);
@@ -786,21 +786,23 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
     return out;
   })()`);
   assert.ok(custom.pulls > 0 && custom.open > 0, "the city has pull requests to query");
-  assert.deepEqual(custom.ids, ["status", "activity", "attention", "reviews"]);
+  assert.deepEqual(custom.ids, ["status", "activity", "attention", "debt", "interest", "reviews"]);
   assert.match(custom.ghql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
   assert.equal(custom.caption, `Reviews: ${custom.open} building${custom.open === 1 ? "" : "s"}`);
   assert.equal(custom.pressed, "reviews");
   assert.match(custom.missing, /select a status column from pulls/);
   assert.match(custom.object, /status \(workflow\) is an object/);
-  assert.deepEqual(custom.after, ["status", "activity"]);
+  assert.deepEqual(custom.after, ["status", "activity", "debt", "interest"]);
   assert.equal(custom.fallback, "status", "removing the active layer falls back to the first one");
 
   const click = async (x, y) => {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   };
-  const target = await evaluate(`(() => { const e = town.viewer.model.entities.find(e => town.viewer.minimapLocate(e.id)); return { id: e.id, at: town.viewer.minimapLocate(e.id) }; })()`);
+  const target = await evaluate(`(() => { const e = town.viewer.model.entities.find(e => town.viewer.minimapLocate(e.id));
+    const rect = town.viewer.el.querySelector(".ccity-minimap canvas").getBoundingClientRect();
+    return { id: e.id, at: town.viewer.minimapLocate(e.id), x: rect.left, y: rect.top }; })()`);
   assert.ok(target.at, "a building has a minimap dot");
-  await click(panel.rect.x + target.at.x, panel.rect.y + target.at.y);
+  await click(target.x + target.at.x, target.y + target.at.y);
   await evaluate(`frames2()`);
   assert.equal(await evaluate(`RepoTown.diagnostics().cities.find(c => c.selected)?.selected ?? null`), target.id, "clicking a dot selects its building");
 

@@ -1,5 +1,6 @@
 import { clamp } from "../util.js";
-import { HOUR, DAY, WEEK, STEERING, developer, regionsOf } from "./settings.js";
+import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
+import { quoteDebt } from "../debt.js";
 import { draw, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended } from "./board.js";
 
@@ -75,6 +76,14 @@ function footprint(ctx, job) {
   return selected;
 }
 
+function plan(ctx, job) {
+  job.regions = footprint(ctx, job);
+  const e = ctx.model.byId.get(job.target), person = developer(ctx.config, job.owner);
+  job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
+  job.effort += (job.debtPlan?.extra ?? 0) * 60;
+  job.units = job.effort * 100;
+}
+
 export function assignment(ctx, offer) {
   const { owner, action, target, model, rule, key, size } = offer;
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
@@ -84,7 +93,7 @@ export function assignment(ctx, offer) {
   const agent = action === "delegate", cognitive = action !== "investigate";
   const steering = STEERING[person.proficiency];
   const job = {
-    owner, target, action, rule, key, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
+    owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: agent ? "brief" : "preparing", ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
@@ -98,7 +107,7 @@ export function assignment(ctx, offer) {
   if (agent) {
     interrupt(ctx, assigned(ctx, owner), true);
     job.clarify = draw(100, ...samples, "clarify") < steering.clarify;
-  } else if (action === "code") job.regions = footprint(ctx, job);
+  } else if (action === "code") plan(ctx, job);
   return job;
 }
 
@@ -131,7 +140,7 @@ function charge(ctx, elapsed) {
 function agentPhase(ctx, job) {
   const profile = STEERING[developer(ctx.config, job.owner).proficiency];
   if (job.phase === "brief" || job.phase === "redirect") {
-    if (job.phase === "brief") job.regions = footprint(ctx, job);
+    if (job.phase === "brief") plan(ctx, job);
     job.left = job.phase === "brief" ? job.effort : 30 * 60;
     job.phase = "autonomous";
   } else if (job.phase === "autonomous" && job.clarify) {

@@ -4,6 +4,8 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
+import { quoteDebt } from "./debt.js";
+import { regionsOf } from "./playbooks/settings.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
@@ -146,10 +148,14 @@ function toMarkdown(agent, branch = "main") {
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
 
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
-function toState(model) {
+function toState(model, includeDebt = true) {
   const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files"]) },
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
+  if (includeDebt && (model.debt || model.savedDebt)) {
+    const { config, seed, entries } = model.debt ?? model.savedDebt;
+    out.debt = structuredClone({ config, seed, entries });
+  }
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory", "work"]);
     if (e.explicitRelated?.length) base.related = e.explicitRelated.map(link => ({ ...link }));
@@ -235,7 +241,7 @@ function createRunner(host) {
 
   // Edits a copy of the repository state, then pushes it through the world's update so viewers and events follow.
   function edit(fn) {
-    const state = toState(host.model);
+    const state = toState(host.model, false);
     fn(state);
     state.events = state.events.slice(-MAX_EVENTS);
     for (const [id, o] of owned) {
@@ -260,7 +266,7 @@ function createRunner(host) {
         saved.pulls.length > MAX_CREATED || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
     serial = saved.serial;
     created = saved.created;
-    const state = toState(host.model);
+    const state = toState(host.model, false);
     for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
     economy.restoreAdoptions(saved.adoptions);
   }
@@ -346,9 +352,9 @@ function createRunner(host) {
   const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, emit: host.emit, random: host.actionsRandom });
 
   function issueScope(issue) {
-    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority"]) } : {};
+    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy"]) } : {};
   }
-  function prepare(state, agent, target, guidance) {
+  function prepare(state, agent, target, guidance, debtPlan) {
     const a = state.agents.find(o => o.id === agent.id);
     const issue = state.issues.find(o => o.id === (target || a.for));
     const pull = state.pulls.find(o => o.id === (target || a.for));
@@ -365,8 +371,10 @@ function createRunner(host) {
         created++;
       } else if (out === "create-pull-request" && enabled("pulls") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-pr`);
-        item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng),
-          ...(issue?.state === "open" ? { closes: issue.id, ...issueScope(issue) } : {}), ...(feature ? { feature } : {}) };
+        const scope = issueScope(issue);
+        if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
+        item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+          ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         created++;
       } else if (out === "enqueue" && created < MAX_CREATED) {
@@ -557,7 +565,7 @@ function createRunner(host) {
           const o = state.agents.find(x => x.id === a.id);
           if (o) o.status = failed ? "failure" : "success";
           if (failed) say(state, `${a.label}: failed${run.cost.capped ? ` at its max-ai-credits (${aic} AIC)` : economy.on ? ` (${aic} AIC)` : ""}`);
-          else results = prepare(state, a, run.target, run.guidance);
+          else results = prepare(state, a, run.target, run.guidance, run.debtPlan);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
         results.forEach((r, i) => host.ship(a, r, i, building => deliver(a, r, run.depth, building)));
@@ -572,7 +580,12 @@ function createRunner(host) {
         // A stalled factory still takes manual runs: they skip the event runs waiting for tomorrow.
         if (gate === "stalled") { next = s.queue.findIndex(j => j.manual); if (next < 0) continue; }
         const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
-        s.run = { ...job, until: now + 2 + 1.2 * a.workflow.tools.length, cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on) };
+        const { debt } = host.model, source = target ?? host.model.byId.get(a.for) ?? a;
+        const debtPlan = debt && a.workflow.outputs.includes("create-pull-request") ?
+          quoteDebt(debt, source, regionsOf(debt.seed, source), 60) : null;
+        const factor = 1 + (debtPlan?.extra ?? 0) / 60;
+        s.run = { ...job, debtPlan, until: now + (2 + 1.2 * a.workflow.tools.length) * factor,
+          cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on, factor) };
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
           if (!o) return;

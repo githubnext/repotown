@@ -31,7 +31,8 @@ export function town(hallName, features, capabilities) {
 export function repository(model) {
   const s = summarize(model);
   const queues = model.entities.filter(e => e.kind === "queue");
-  return { ...s, pulls: s.openPulls + s.drafts, queues: queues.length, waiting: queues.reduce((n, q) => n + q.count, 0) };
+  return { debt: null, debtBorrowed: null, debtRepaid: null, debtInterest: null,
+    ...s, pulls: s.openPulls + s.drafts, queues: queues.length, waiting: queues.reduce((n, q) => n + q.count, 0) };
 }
 
 /** @returns {readonly EntityRow[] | null} */

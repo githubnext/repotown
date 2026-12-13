@@ -12,12 +12,13 @@ import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
 import { defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
+import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
 import { HOUR, settings } from "./playbooks/settings.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "features", "simulation"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "debt", "features", "simulation"];
 const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -61,7 +62,7 @@ function defineGame(def = {}) {
   const quality = defineQuality(def.quality);
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
-    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, features, simulation: settings(def.simulation),
+    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -85,6 +86,8 @@ const messageOf = err => String(err?.message || err).slice(0, 200);
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
+  const simulateDebt = !options.live && !options.history && game.features.pulls && game.debt;
+  if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
   let plan = layout(model, null, game.map || undefined, saved, game.features);
   const rng = random(game.seed ?? model.name);
@@ -425,6 +428,7 @@ function createWorld(state, gameInput, options = {}) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
+    if (simulateDebt) next = withDebt(next, game, model);
     for (const p of next.people) { const name = scriptName(p); if (!game.scripts.has(name)) fail(`person ${p.id} script "${name}" is not defined`); }
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
@@ -602,7 +606,8 @@ function createWorld(state, gameInput, options = {}) {
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, tested) => workflows.code(id, producer, by, {
+      submit: (id, producer, by, work, tested, debtPlan) => workflows.code(id, producer, by, {
+        debtPlan,
         work, checks: tested ? "success" : "pending", size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
       }),
       merge: id => workflows.merge(id, "Developers"),

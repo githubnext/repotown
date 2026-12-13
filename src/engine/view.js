@@ -74,7 +74,7 @@ function view(container, input, options = {}) {
   let greeting = null;
   if (live && (options.world != null || typeof live.act !== "function" || typeof live.on !== "function" || !live.data)) fail("options.live must be a connected for-real client with data (await client.ready) and no options.world");
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
-    live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
+    live: !!live, history: !!options.playlist, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
     playbooks, playbookState: options.playbookState,
   });
@@ -1414,6 +1414,14 @@ function view(container, input, options = {}) {
       facts.itemCI = stateText(e);
     } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = e.sessionPrompt ? sessionStatus(e) : stateText(e);
     else facts.itemCondition = stateText(e);
+    if (e.debtDelta != null) {
+      const effect = e.state === "merged" ? "merged" : e.state === "closed" ? "not applied" : "on merge";
+      facts.itemDebtDelta = `${e.debtDelta > 0 ? "+" : ""}${e.debtDelta} min (${effect})`;
+    }
+    if (e.debt != null) {
+      facts.itemDebt = `${e.debt} min`;
+      facts.itemInterest = `${e.interest} min`;
+    }
     if (e.kind === "deployment") {
       facts.itemEnvironment = e.environment;
       if (links && e.url) facts.itemSite = new URL(e.url).host;
