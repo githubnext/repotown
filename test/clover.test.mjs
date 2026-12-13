@@ -99,7 +99,7 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await fetch(endpoint)).status, 401);
   const catalog = await (await fetch(endpoint, { headers: { authorization } })).json();
   assert.equal(catalog.repo, "octo/demo");
-  assert.deepEqual(catalog.commands, ["research", "review", "plan"]);
+  assert.deepEqual(catalog.commands, ["review", "plan"]);
   const post = (body, headers = {}) => fetch(endpoint, {
     method: "POST", headers: { origin: new URL(url).origin, "content-type": "application/json", authorization, ...headers },
     body: JSON.stringify(body),
@@ -129,6 +129,41 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await (await post(continuation)).json()).answer, "fixture");
   assert.equal((await post(continuation)).status, 409);
   assert.equal(sessions, 2);
+});
+
+test("Clover only accepts the SDK research command with the preview flag", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-research-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  assert.throws(() => parseCLI(["--copilot-sdk-research"]), /requires --copilot-sdk/);
+  await assert.rejects(startPreview({ cwd, copilotSdkResearch: true }), /requires --copilot-sdk/);
+  const prompt = "/research Trace the clock drift";
+  let sessionResearch;
+  for (const flags of [[], ["--copilot-sdk-research"]]) {
+    const options = parseCLI(["--copilot-sdk", ...flags]);
+    const preview = await startPreview({ ...options, cwd, port: 0, env: { REPO: "octo/demo" },
+      copilotSdk: async ({ research }) => {
+        sessionResearch = research;
+        return { send: async prompt => ({ answer: prompt }), close: async () => {} };
+      },
+    });
+    t.after(() => preview.server.close());
+    const endpoint = new URL("/.repotown/clover", preview.url);
+    const key = new URLSearchParams(new URL(preview.cloverUrl).hash.slice(1)).get("clover");
+    const headers = { authorization: `Bearer ${key}`, origin: endpoint.origin, "content-type": "application/json" };
+    const catalog = await (await fetch(endpoint, { headers })).json();
+    const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ prompt }) });
+    if (flags.length) {
+      assert.deepEqual(catalog.commands, ["research", "review", "plan"]);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).answer, prompt);
+      assert.equal(sessionResearch, true);
+    } else {
+      assert.deepEqual(catalog.commands, ["review", "plan"]);
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /Unknown command/);
+      assert.equal(sessionResearch, undefined);
+    }
+  }
 });
 
 test("Clover distinguishes missing gh from a signed-out preview and keeps CLI output private", { skip: process.platform === "win32" }, async t => {
@@ -337,6 +372,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   t.mock.method(client, "createSession", options => create({ ...options, capi: undefined,
     model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } }));
   const session = await client.createSession(config);
+  const invokeCommand = t.mock.method(session.rpc.commands, "invoke");
+  const researchInvocations = () => invokeCommand.mock.calls.map(call => call.arguments[0]).filter(args => args.name === "research");
   const execute = async (name, args) => {
     const result = await session.rpc.tools.execute({ name, arguments: args });
     assert.ok(typeof result === "object");
@@ -351,6 +388,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   for (const name of ["write", "unknown"]) assert.equal((await execute(`docs-${name}`, {})).resultType, "rejected");
   assert.deepEqual(sourceCalls, ["lookup"]);
   assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
+  assert.deepEqual(researchInvocations(), []);
   assert.match(JSON.stringify(prompts[1].messages), /fixture.clock/);
   assert.match(JSON.stringify(prompts[2].messages), /No session has started/);
   const proposal = await askClover(session, skills, "/dev", turn);
@@ -377,6 +415,13 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.match(JSON.stringify(prompts[0].messages), /You are Clover/);
   assert.match(JSON.stringify(prompts[0].messages), /only formatting allowed.*HTTPS URLs.*flat lists.*GitHub Octicons.*:smile:/);
   assert.doesNotMatch(JSON.stringify(prompts[0].messages), /RESEARCH ORCHESTRATOR/);
+  assert.doesNotMatch(JSON.stringify(prompts[0].messages), /Research this topic using only the configured repository and town/);
+  await askClover(session, skills, "/research Trace the release", turn, true);
+  assert.deepEqual(researchInvocations(), [{ name: "research", input: "Trace the release" }]);
+  const research = JSON.stringify(prompts.at(-1).messages.at(-1));
+  assert.match(research, /Research this topic using only the configured repository and town.*Trace the release/);
+  assert.match(research, /Enter research mode as Clover/);
+  assert.doesNotMatch(research, /RESEARCH ORCHESTRATOR/);
   await askClover(session, skills, "/review PR #7", turn);
   const review = JSON.stringify(prompts.at(-1).messages.at(-1));
   assert.match(review, /Review.*PR #7/);

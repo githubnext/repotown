@@ -4,13 +4,15 @@ This reference covers 18 built-ins and three aliases reported by
 `@github/copilot-sdk` 1.0.34 in RepoTown's isolated session configuration.
 It excludes configuration, memory, workspace and permission commands.
 
-**Only `/research`, `/review` and `/plan` are enabled in the
-[Clover console](city.md#clover-console).** Clover adapts these commands to her
-read-only tools. Research uses repository evidence rather than the open web.
-Clover reviews changes herself instead of starting a subagent. Plans appear
-in the console for approval instead of being written to disk. Local console
-commands and skills are separate. Unknown commands are rejected before
-starting a Copilot session.
+**Only `/review` and `/plan` are enabled by default in the
+[Clover console](city.md#clover-console).** Pass `--copilot-sdk-research`
+with `--copilot-sdk` to enable the built-in `/research` command. Clover
+adapts these commands to her read-only tools. Research uses repository
+evidence rather than the open web. Clover reviews changes herself instead
+of starting a subagent. Plans appear in the console for approval instead of
+being written to disk. Local console commands and skills, including the
+bundled `/research` skill, are separate. Unknown commands are rejected
+before starting a Copilot session.
 
 The tables describe the SDK's default behavior, not Clover's adaptations.
 **While busy** means the SDK allows the command during an active agent
