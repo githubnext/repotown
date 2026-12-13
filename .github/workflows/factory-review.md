@@ -1,6 +1,8 @@
 ---
 name: Factory Design and Test Review
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  bots: [github-actions]
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 20
