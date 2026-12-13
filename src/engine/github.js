@@ -5,6 +5,7 @@
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
 import { validReleaseTag } from "./refs.js";
+import { bodyLinks, pullLinks } from "./related.js";
 import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
 import { MAX_FLOWS, SCAN_SEVERITIES } from "./catalog.js";
 import { readDispatch } from "./source.js";
@@ -167,7 +168,6 @@ export function dispatchReader(read, now, ttl, log) {
   };
 }
 // Closing keywords in a pull request body: GitHub's list, for this repository's issues only.
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
 
 // Both readers use the same REST list. Never forward unpublished drafts, asset URLs or author data.
 function cityReleases(releases) {
@@ -219,20 +219,22 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     const labels = (i.labels || []).map(l => clip(l?.name ?? l, 40)).filter(Boolean).slice(0, 8);
     timeline.push({ time: i.updated_at || i.created_at, text: `Issue #${i.number} ${issueActivity(state, closeReason, i.created_at, i.updated_at)}: ${clip(i.title, 100)}` });
     if (state === "open") visit(id, assignee || mascot(i.user?.login, i.author_association) || "ducky", i.updated_at);
-    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.html_url };
+    const related = bodyLinks(i.body, host);
+    return { id, number: i.number, title: clip(i.title, 120) || `Issue #${i.number}`, state, labels, ...(related.length && { related }), ...(closeReason ? { closeReason } : {}), ...(assignee ? { assignee } : {}), url: i.html_url };
   });
   const cityPulls = pulls.map(p => {
     const id = `pull-${p.number}`;
     const state = p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open";
     const author = mascot(p.user?.login, p.author_association);
-    let closes = "";
-    for (const m of String(p.body || "").matchAll(CLOSES)) if (issueIds.has(`issue-${m[1]}`)) { closes = `issue-${m[1]}`; break; }
+    const related = bodyLinks(p.body, host, !p.base?.ref || p.base.ref === branch);
+    const reviewers = (p.requested_reviewers || []).map(r => mascot(r.login, r.login === raw.repo.owner?.login ? "OWNER" : "")).filter(Boolean);
+    if (p.requested_teams?.length) reviewers.push("team");
     timeline.push({ time: p.merged_at || p.updated_at, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
       ...(p.head?.ref ? { branch: clip(p.head.ref, 255) } : {}),
       ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
-      ...(author ? { author } : {}), ...(closes ? { closes } : {}), url: p.html_url };
+      ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.html_url };
   });
 
   // Each workflow's newest run (the API lists newest first): active gh-aw workflows (.lock.yml) are agent factories

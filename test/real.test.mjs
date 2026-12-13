@@ -72,6 +72,27 @@ function fakeGh(raw = fixture()) {
   return { run, calls, writes: () => calls.filter(c => !((c[0] === "api" && !c[1].startsWith("--method=")) || c[0] === "repo" || c[1] === "list" || c[1] === "view")) };
 }
 
+test("live town batches issue relationships and keeps cross-repo closures distinct from local flags", async () => {
+  const raw = fixture(), gh = fakeGh(raw);
+  Object.assign(raw.issues[0], { id: "node1" });
+  Object.assign(raw.pulls[0], { closingIssuesReferences: [{ number: 1, repository: { owner: { login: "other" }, name: "city" } }, { number: 3 }],
+    body: "Closes #3, see #2", reviewRequests: [{ login: raw.login }, { slug: "team-name" }] });
+  const city = createRealCity({ repo: REPO, run: async args => {
+    if (args[1] !== "graphql") return gh.run(args);
+    assert.ok(args.includes("ids[]=node1"));
+    return JSON.stringify({ data: { nodes: [{ id: "node1", parent: { number: 2 }, blockedBy: { nodes: [{ number: 3 }] },
+      closedByPullRequestsReferences: { nodes: [{ number: 88 }] } }] } });
+  } });
+  await city.poll();
+  const { byId } = C.normalize(city.state().data);
+  assert.deepEqual(byId.get("issue-1").related.map(r => r.id || r.url), ["issue-2", "issue-3", "https://github.com/octo/city/pull/88"]);
+  assert.ok(byId.get("issue-2").related.some(r => r.relation === "subIssue"));
+  const pull = byId.get("pull-4");
+  assert.equal(pull.closes, "issue-3");
+  assert.deepEqual(pull.related.map(r => [r.relation, r.ref]), [["closes", "#3"], ["closes", "other/city#1"], ["mentions", "#2"]]);
+  assert.deepEqual(pull.reviewers, ["mona", "team"]);
+});
+
 test("either low API budget throttles polls; exhaustion preserves the snapshot until reset", async () => {
   let t = 0;
   const raw = fixture(), gh = fakeGh(raw);

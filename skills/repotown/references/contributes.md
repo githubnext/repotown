@@ -18,6 +18,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
+| Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -296,6 +297,42 @@ Selecting a card previews its source, permissions and proposed workflow.
 **Apply recipe** replaces every station except agent credit budgets. The
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
+
+## Connect buildings with city layers
+
+Each `city.layers` contribution adds an independent checkbox to **Layers**
+in the camera toolbar, even without a minimap. For example, connect the
+release checklist to its build, plus all flows labelled `publishes`:
+
+```json
+{
+  "version": 1, "id": "team.delivery",
+  "contributes": [{
+    "id": "publishing", "point": "city.layers",
+    "layer": {
+      "name": "Publishing", "tone": "info", "enabled": true,
+      "connections": [{ "from": "#12", "to": "build" }],
+      "flow": "publishes"
+    }
+  }]
+}
+```
+
+Set `name` (1–48 characters) and at least one source. Sources combine:
+
+- `connections`: 1–100 directed pairs of building ids or [GitHub references](city.md#github-references).
+- `flow`: exact label of a town `flows` edge, including idle routes.
+- `relations`: one or more of `closes` (PR to issue), `blocks` (prerequisite
+  to dependent), `parent` (child to parent), `mentions`, or `for` (run or
+  agent to target). Inverse links don't draw a second wire.
+
+`tone` uses a theme tone (default `accent`). `enabled` defaults to false.
+Players can toggle layers independently; choices stay local to the viewer
+and survive a reload of the same extension and layer id. Removing the
+extension removes its layers. Up to 32 layers including built-ins can be
+installed. Each draws up to 400 distinct directed pairs (`400+` indicates
+more). Missing endpoints are skipped until both buildings are in town.
+These overlays do not modify the repository, simulation or minimap.
 
 ## Query city bars
 

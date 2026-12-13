@@ -33,6 +33,13 @@ const CSS = `
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
+.ccity-layers{margin:56px 12px auto auto;width:min(300px,92vw);max-height:calc(100dvh - 72px);overflow:auto;border-radius:12px;border:1px solid var(--_cc-line);background:var(--_cc-bg);color:var(--_cc-fg);padding:12px;box-shadow:0 8px 24px #0004;font:14px var(--sans,system-ui,sans-serif)}
+.ccity-layers::backdrop{background:transparent}
+.ccity-layers form,.ccity-layers label{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ccity-layers form{padding-bottom:8px;border-bottom:1px solid var(--_cc-line)}
+.ccity-layers label{min-height:40px;cursor:pointer;overflow-wrap:anywhere}
+.ccity-layers input{accent-color:var(--_cc-accent);width:16px;height:16px;flex:none}
+.ccity-layers label span:last-child{margin-left:auto;border-left:5px solid var(--wire);padding-left:8px;font:12px var(--mono,monospace)}
 .ccity[hidden],.ccity-overview .ccity-head,.ccity-overview .ccity-foot{display:none}
 .ccity-overview .ccity-hud{justify-content:flex-end}
 .ccity-overview .ccity-bar{max-width:100%}
@@ -278,6 +285,12 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-work-card>div{padding:16px;font-size:15px}
 .ccity-work-card :is(p,ul){margin:0}.ccity-work-card ul{padding-left:24px}
 .ccity-work-card :is(p,ul)+:is(p,ul){margin-top:12px}
+.ccity-related ul{list-style:none;padding:0}
+.ccity-related li{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:9px 16px;overflow-wrap:anywhere}
+.ccity-related li+li{border-top:1px solid var(--_cc-line)}
+.ccity-related strong{flex:0 0 135px;font-size:13px}
+.ccity-related li :is(button,a,span){flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.ccity-details .ccity-related a{color:var(--_cc-fg);text-decoration:underline;text-underline-offset:3px}
 .ccity-work dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:14px 20px;padding:0;border:0}
 .ccity-work dl:empty{display:none}.ccity-work dl>div{display:block;min-width:0}.ccity-work dt{font-size:12px;margin-bottom:2px}
 .ccity-work dd button.ccity-relation{color:var(--_work-info);min-height:0}

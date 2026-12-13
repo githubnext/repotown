@@ -812,6 +812,50 @@ As with other repository data, `update` replaces the pools; external feeds
 must reflect removals. Live GitHub views and client replicas are read only
 for queues; run simulation commands on the server world.
 
+### Related work
+
+Inspect an issue or pull request and follow **Related work** in either
+direction. For example, follow **Blocked by** to a prerequisite, then
+**Closing PR** to see the change and its requested reviewers. **Back**
+retraces the path without changing the town selection. Numbered items outside
+the loaded town open on the configured GitHub host, or appear as text when
+links are off. The graph is read-only; links do not close issues or gate merges.
+
+```js
+{
+  name: "octo/town",
+  issues: [
+    { id: "launch", number: 1, related: [{ relation: "blockedBy", ref: "#2" }] },
+    { id: "setup", number: 2 }
+  ],
+  pulls: [{ id: "patch", number: 3, closes: "setup", reviewers: ["mona"],
+    related: [{ relation: "closes", ref: "octo/tools#7" }] }]
+}
+```
+
+Each issue or pull can supply up to 512 `related` links. Use an item id,
+`#number` relative to the source item's repository, `owner/repo#number`, or
+an issue or PR URL. Supply one direction: `blocks` / `blockedBy`, `parent` /
+`subIssue`, `closes` / `closedBy`, or `mentions` / `mentionedBy`. The model
+adds inverse links for loaded items, including the primary `closes` issue
+and PR stack blockers. `reviewers` uses town avatars, engines or `team`.
+
+Public towns infer closing keywords from PR descriptions targeting the default
+branch. Other references are mentions. Live towns use GitHub's closing links
+and one additional batched GraphQL read per poll for parent issues and up to
+100 sub-issues, blockers, blocked issues and closing PRs each. If the host
+doesn't expose these fields, the other links remain available. Description
+scanning stops at 100 distinct references per item.
+
+Choose **Layers** in the camera toolbar to trace these connections along
+town streets. Turn on any combination of closing PRs, blockers, parent
+issues, mentions, and runs and agents. Wires sit on the road surface, so
+rotate the camera to see connections behind buildings. Select a building to
+dim unrelated lines. Small dots travel from source to destination along
+streets and between floors. Reduced motion leaves the arrows in place
+without moving dots. See
+[city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
+
 ## GitHub references
 
 `number` is the real issue, pull request or Actions run number (the run id
@@ -1679,6 +1723,7 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 [`session.prompts`](contributes.md#suggest-an-initial-session-message) (editable initial messages),
 `session.review` (completed work), [`queue.cards`, `queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
+[`city.layers`](contributes.md#connect-buildings-with-city-layers) (town connections),
 [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
@@ -1693,7 +1738,7 @@ Issue templates use the first match, newest extension first. Timeline, comment a
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension except for [layer ids](#minimap-layers), picker ids and brand ids,
+local to the extension except for [minimap layer ids](#minimap-layers), picker ids and brand ids,
 which are unique per viewer. Duplicates never overwrite anything.
 
 **Brands.** A `brands` contribution registers a decorative mark by id. Reference
@@ -2040,7 +2085,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
-2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 minimap layers
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -2872,8 +2917,8 @@ The mapping follows the [data](#data) model, and logins never reach the page:
 - You (the `gh` account) are Mona and Copilot is the Copilot coding agent.
   Everyone else is Ducky ("Contributors").
 - Issues and pull requests keep their numbers, states, labels and assignees.
-  Pull requests also keep their checks, review decision and the issue they
-  close. Each workflow's newest run is an Actions factory, and its workflow's
+  Pull requests also keep their checks, review decision and [related work](#related-work).
+  Each workflow's newest run is an Actions factory, and its workflow's
   real triggers become the run's `workflow.on` (see
   [Actions crafting table](#actions-crafting-table)). Events the catalog has no
   name for map to the nearest one, for example `pull_request_target` to

@@ -42,6 +42,7 @@ for (const [command, { description }] of Object.entries(shortcuts)) {
 // Only enumerate presentation strings, never commands, prompts, predicates or data fields.
 const fields = new Map([
   ["hud.widgets", ["label", "title", "value"]],
+  ["city.layers", ["name"]],
   ["legend.items", ["value"]],
   ["inspector.sections", ["label"]],
   ["picker.views", ["heading", "headingWithLab"]],
@@ -51,8 +52,8 @@ const fields = new Map([
 ]);
 
 function visit(manifest, apply) {
-  for (const { id, point, widget, item, view } of manifest.contributes) {
-    const target = widget ?? item ?? view;
+  for (const { id, point, widget, item, view, layer } of manifest.contributes) {
+    const target = widget ?? item ?? view ?? layer;
     for (const field of fields.get(point) ?? []) {
       const value = target[field];
       if (typeof value === "string") apply(`${id}.${field}`, target, field);

@@ -60,6 +60,7 @@ test("githubEvents turns pull requests and issues into a lifecycle; compile repl
   assert.equal(end.branch.name, "trunk");
   assert.deepEqual(end.pulls.map(p => [p.id, p.state]), [["pull-10", "merged"], ["pull-11", "closed"], ["pull-12", "draft"]]);
   assert.equal(end.pulls[0].closes, "issue-7");
+  assert.deepEqual(C.normalize(end).byId.get("pull-10").related.map(link => link.ref), ["#7", "octo/other#9"]);
   assert.deepEqual(end.issues.map(i => [i.id, i.state]), [["issue-7", "closed"], ["issue-8", "open"]]);
   assert.equal(end.events.at(-1).text, "#12 opened: Still open");
   assert.equal(list.frames[0].text, "Issue #7 opened: Parser crashes");
