@@ -183,6 +183,43 @@ test("Only the local presenter link carries the new Clover key, not the room or 
   assert.equal((await catalog(key)).status, 200);
 });
 
+test("Clover snapshots only single-player MCP sources, never commands, links or reserved servers", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-sources-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, ".repotown"));
+  const file = join(cwd, ".repotown", "mcp.json");
+  const source = { type: "http", url: "https://docs.example.com/mcp", tools: ["lookup"] };
+  const options = { cwd, port: 0, copilotSdk: true, env: { REPO: "octo/demo" } };
+  for (const mcpServers of [{ docs: { command: "node" } }, { clover: source }, { docs: { ...source, tools: ["*"] } },
+    { github: { ...source, tools: ["agentic-workflows-health"] } }]) {
+    await writeFile(file, JSON.stringify({ mcpServers }));
+    await assert.rejects(startPreview(options), /Invalid .repotown\/mcp.json/);
+  }
+  const host = { host: "127.0.0.1", port: 0 };
+  for (const mode of [{ room: host }, { multiplayer: host }, { env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1" } }]) {
+    const preview = await startPreview({ ...options, ...mode });
+    preview.server.close();
+  }
+  await rm(file);
+  await symlink(join(cwd, "missing"), file);
+  await assert.rejects(startPreview(options), /Invalid .repotown\/mcp.json/);
+  await rm(file);
+  await writeFile(file, JSON.stringify({ mcpServers: { docs: source } }));
+  let received;
+  const preview = await startPreview({ ...options, copilotSdk: async ({ sources }) => {
+    received = sources;
+    return { send: async () => ({ answer: "ok" }), close: async () => {} };
+  } });
+  t.after(() => preview.server.close());
+  await rm(file);
+  const key = new URLSearchParams(new URL(preview.cloverUrl).hash.slice(1)).get("clover");
+  const response = await fetch(`${preview.url}.repotown/clover`, { method: "POST",
+    headers: { authorization: `Bearer ${key}`, origin: new URL(preview.url).origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "Hello" }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(received, { docs: source });
+});
+
 test("Clover reads repository and deployment data only from fixed GitHub endpoints", async t => {
   const paths = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -220,7 +257,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     throw error;
   }
   const { CopilotClient } = await import("@github/copilot-sdk");
-  const calls = [], workflowCalls = [], prompts = [];
+  const calls = [], workflowCalls = [], prompts = [], sourceCalls = [];
   const plan = "Fix the station clock\n1. Reproduce the time drift.\n2. Fix it and test the clock.";
   const contributes = [{ id: "clock", point: "picker.views", view: { heading: "Open issues", filter: { kind: "issue" } } }];
   const server = createServer(async (req, res) => {
@@ -249,13 +286,15 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     const { method, id, params } = JSON.parse(body);
     if (id == null) return res.writeHead(202).end();
     const workflows = req.url === "/aw";
-    const names = workflows ? ["health", "checks", "work-queue", "audit", "compile", "fix", "logs"]
+    const names = req.url === "/docs" ? ["lookup", "write", "unknown", "hidden"]
+      : workflows ? ["health", "checks", "work-queue", "audit", "compile", "fix", "logs"]
       : ["search_issues", "issue_read", "actions_get", "create_issue"];
     const tools = names.map(name => ({
       name, description: name, inputSchema: { type: "object", properties: { query: { type: "string" } } },
-      annotations: { readOnlyHint: name !== "create_issue" },
+      annotations: name === "unknown" ? undefined : { readOnlyHint: !["create_issue", "write"].includes(name) },
     }));
-    if (method === "tools/call") (workflows ? workflowCalls : calls).push(params.arguments);
+    if (method === "tools/call" && req.url === "/docs") sourceCalls.push(params.name);
+    else if (method === "tools/call") (workflows ? workflowCalls : calls).push(params.arguments);
     const result = method === "initialize" ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }
       : method === "tools/list" ? { tools } : { content: [{ type: "text", text: "sample" }] };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
@@ -281,7 +320,9 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
     queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
       approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
-  const config = cloverConfig("octo/demo", "fixture", root, skills, turn);
+  const config = cloverConfig("octo/demo", "fixture", root, skills, turn, {}, {
+    docs: { type: "http", url: `${baseUrl}/docs`, tools: ["lookup", "write", "unknown"] },
+  });
   assert.equal(config.model, "fusion");
   assert.equal(config.mcpServers.clover.type, "http");
   assert.equal(config.mcpServers.clover.headers["X-MCP-Readonly"], "true");
@@ -291,7 +332,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.deepEqual([aw.command, ...aw.args], ["gh", "aw", "mcp-server"]);
   assert.equal(aw.env.GH_REPO, "octo/demo");
   config.mcpServers["github-agentic-workflows"] = { type: "http", url: `${baseUrl}/aw`, tools: aw.tools };
-  config.managedSettings.permissions.limitTo = ["Domain(127.0.0.1)"];
+  assert.ok(config.managedSettings.permissions.limitTo.includes("Domain(127.0.0.1)"));
   const create = client.createSession.bind(client);
   t.mock.method(client, "createSession", options => create({ ...options, capi: undefined,
     model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } }));
@@ -306,6 +347,9 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     if (Object.keys(config.mcpServers).every(name => servers.some(s => s.name === name && s.status === "connected"))) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
+  assert.equal((await execute("docs-lookup", {})).resultType, "success");
+  for (const name of ["write", "unknown"]) assert.equal((await execute(`docs-${name}`, {})).resultType, "rejected");
+  assert.deepEqual(sourceCalls, ["lookup"]);
   assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
   assert.match(JSON.stringify(prompts[1].messages), /fixture.clock/);
   assert.match(JSON.stringify(prompts[2].messages), /No session has started/);
@@ -344,6 +388,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   await askClover(session, skills, "/extension Show my issue inbox", turn);
   assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /smallest live binding.*Show my issue inbox/);
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
+    "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
     "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-propose_extension", "skill", "town_read"].sort());
   const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
