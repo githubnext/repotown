@@ -150,6 +150,11 @@ SDK with `npm install --no-save @github/copilot-sdk@1.0.34` and run
 using an account with Copilot Fusion access. The server also accepts
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
 trying `gh`. Only sending a message starts a session and may use credits.
+To select another model available to your account, set `REPOTOWN_CLOVER_MODEL`
+before starting the server. Both authoring and independent review use it;
+only the default `fusion` uses the standard Fusion tier. Set
+`REPOTOWN_CLOVER_EXTENSIONS_ONLY=1` to omit GitHub reads, workflow tools
+and agent session proposals while authoring extensions.
 
 Signing in to the Copilot app does not necessarily sign in the terminal
 running the preview. If Clover asks for a GitHub sign-in, run

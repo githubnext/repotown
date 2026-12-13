@@ -5,8 +5,8 @@ import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 
 const chrome = findChrome();
-export function cityTest(name, run, previewOptions = null) {
-  test(name, { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 60000 }, async t => {
+export function cityTest(name, run, previewOptions = null, timeout = 60000) {
+  test(name, { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout }, async t => {
     const preview = previewOptions && await startPreview({ ...await previewOptions(t), port: 0 });
     const server = preview?.server ?? await serve(fileURLToPath(new URL("../public/", import.meta.url)));
     t.after(() => new Promise(resolve => server.close(resolve)));

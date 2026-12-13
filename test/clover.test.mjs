@@ -8,6 +8,27 @@ import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
+import { labTasks } from "./clover-lab.mjs";
+
+test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {
+  const next = [
+    { subject: "running builds", format: "trend", label: "Activity" },
+    { subject: "draft PRs", format: "search", label: "Drafts" },
+    { subject: "merged PRs", format: "text", label: "Shipped" },
+  ];
+  const [seed, ...fresh] = labTasks({ history: [], next });
+  assert.deepEqual(fresh, next.slice(0, 2));
+  const failed = { subject: "closed issues", format: "text", label: "Done" };
+  const history = [{ ...seed, result: "passed" }, { ...failed, result: "wrong HUD at 3" }];
+  assert.deepEqual(labTasks({ history, next }), [failed, ...fresh]);
+  history.push({ ...failed, result: "passed" });
+  assert.deepEqual(labTasks({ history, next }), [seed, ...fresh]);
+  assert.throws(() => labTasks({ history, next: [...fresh, failed] }), /fresh/);
+  assert.throws(() => labTasks({ history, next: fresh }), /three/);
+  const trend = { subject: "merged PRs", format: "trend", label: "Shipping" };
+  history.push({ ...trend, result: "wrong trend at 2" });
+  assert.deepEqual(labTasks({ history, next }), [trend, next[1], next[2]]);
+});
 
 test("only the operator can persist a reviewed proposal, once, in the matching checkout", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "clover-operator-"));
@@ -180,6 +201,18 @@ test("Clover reads repository and deployment data only from fixed GitHub endpoin
     .map(path => `https://api.github.com/repos/octo/demo${path}`));
 });
 
+test("extension-only Clover omits GitHub credentials, external tools and session plans", () => {
+  const config = cloverConfig("octo/demo", "private-token", "", new Map([["extension", ""]]), {}, {
+    REPOTOWN_CLOVER_MODEL: " test-model ", REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1",
+  });
+  assert.equal(config.model, "test-model");
+  assert.equal(config.capi, undefined);
+  assert.doesNotMatch(JSON.stringify(config), /private-token|create_agent_session/);
+  assert.deepEqual(Object.keys(config.mcpServers), ["repotown"]);
+  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
+  assert.deepEqual(config.tools.map(tool => tool.name), ["town_read"]);
+});
+
 test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP reads", { timeout: 30000 }, async t => {
   // The dependency-free test shards run without npm ci. The checks job runs this with the pinned SDK.
   try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
@@ -237,14 +270,14 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     await rm(dir, { recursive: true, force: true });
   });
   const root = join(dir, ".repotown", "skills");
-  for (const name of ["aw", "dev", "research"]) {
+  for (const name of ["aw", "dev", "extension", "research"]) {
     await mkdir(join(root, name), { recursive: true });
     await copyFile(new URL(`../.repotown/skills/${name}/SKILL.md`, import.meta.url), join(root, name, "SKILL.md"));
   }
   await mkdir(join(dir, "other"));
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
-  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "research"]);
+  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "extension", "research"]);
   const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
     queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
       approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
@@ -308,6 +341,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   const planning = JSON.stringify(prompts.at(-1).messages.at(-1));
   assert.match(planning, /repotown-create_agent_session.*Fix the station clock/);
   assert.doesNotMatch(planning, /save it to the plan file/);
+  await askClover(session, skills, "/extension Show my issue inbox", turn);
+  assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /smallest live binding.*Show my issue inbox/);
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
     "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-propose_extension", "skill", "town_read"].sort());
