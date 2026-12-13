@@ -740,6 +740,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     update(9);
     type("Report 2");
     key("ArrowDown");
+    const filtered = RepoTown.query("town", "navigation");
+    out.filtered = [filtered.focused.id, filtered.controls.map(c => c.id), filtered.controlCount];
     update(8);
     out.shrunk = [filter.hidden, rows(), document.activeElement.dataset.id];
     key("ArrowUp");
@@ -752,7 +754,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     return out;
   })()`);
   assert.deepEqual(result, {
-    focused: true, shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
+    focused: true, filtered: ["issue2", ["picker.filter", "issue2"], 2],
+    shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
     grown: ["Report 8", ["issue8"]], switched: [true, "", "pr"],
   });
 });
@@ -1292,8 +1295,17 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
   assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
     menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
   [expected, "View list: Attention", "true", true, true]);
+  const opened = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.deepEqual(opened.controls.map(c => c.id), expected);
+  assert.equal(opened.focused.id, expected[0]);
+  assert.partialDeepStrictEqual(opened, { picker: "map:attention", minimap: { open: true, layer: "attention", listCount: 2 } });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
   assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
+  const map = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.equal(map.focused.id, "minimap.list");
+  assert.deepEqual(map.items.map(e => [e.type, e.id]), [
+    ["closePicker", "map:attention"], ["picker", "map:attention"], ["mapLayer", "attention"], ["openMap", "status"],
+  ]);
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;
     button.click();

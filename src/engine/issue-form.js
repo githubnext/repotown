@@ -15,7 +15,7 @@ let forms = 0;
 
 /**
  * Creates the permit form. env: { h, octicon, world, tableHeader, links (false hides the GitHub link), onFile(id, issue),
- * onEdit(id, issue, changed), onOpen(), onClose(), assignees, labels, submit }. Returns { el, open(target, lot),
+ * onEdit(id, issue, changed), onOpen(target), onClose(editing), assignees, labels, submit }. Returns { el, open(target, lot),
  * edit(id), close(), refresh(), isOpen, editing }. Editing needs world.editIssue or submit. assignees ([[id, name]])
  * replaces the assignee chips. labels() returns the label stickers to offer instead of the default ones, as
  * [{ name, color }], such as a real repository's labels; a new permit drops suggested labels that are not among them. submit(kind, id, issue) ("file" or "edit") saves somewhere else than the world, such as GitHub
@@ -34,7 +34,7 @@ function createIssueForm(env) {
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
   const about = h("p", { class: "ccity-is-about" });
-  const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
+  const close = h("button", { type: "button", "data-control": "issue.dismiss", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
   const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
   const { fields, captions, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
@@ -43,9 +43,9 @@ function createIssueForm(env) {
   const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
-  const cancel = h("button", { type: "button" }, "Cancel");
-  const submit = h("button", { type: "submit", class: "ccity-is-file" });
-  const changeState = h("button", { type: "button", class: "ccity-is-state" });
+  const cancel = h("button", { type: "button", "data-control": "issue.cancel" }, "Cancel");
+  const submit = h("button", { type: "submit", "data-control": "issue.submit", class: "ccity-is-file" });
+  const changeState = h("button", { type: "button", "data-control": "issue.state", class: "ccity-is-state" });
   const reasons = CLOSE_REASONS.map(reason => h("button", { type: "button", role: "menuitemradio", tabindex: "-1" },
     octicon(reason === "completed" ? "issue-closed" : "circle-slash", "currentColor"), `Close as ${reason}`));
   const menu = h("div", { class: "ccity-is-reasons", id: `ccity-is-reasons-${n}`, role: "menu", "aria-label": "Close reason", hidden: true }, ...reasons);
@@ -235,7 +235,7 @@ function createIssueForm(env) {
       if (el.hidden) return;
       el.hidden = true; opening++;
       if (restore && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-      returnFocus = null; env.onClose?.();
+      returnFocus = null; env.onClose?.(editing);
     },
     refresh() {
       if (el.hidden) return;

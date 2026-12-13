@@ -53,7 +53,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
     if (type === "minimap") {
       item = minimap.el;
-      el = h("summary", { "aria-keyshortcuts": shortcuts[command].key });
+      el = h("summary", { "data-control": command, "aria-keyshortcuts": shortcuts[command].key });
       el.addEventListener("click", event => { event.preventDefault(); run(); });
       item.prepend(el);
     }

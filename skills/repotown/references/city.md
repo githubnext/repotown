@@ -61,7 +61,7 @@ Both pages offer **Capture City trace** even when no city could mount; in
 that case the trace has `state: null` and a startup error under `errors.items`.
 With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
-state, recent events, errors and entities (up to 12 per list) with the
+state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
 ### Repository islands
@@ -814,7 +814,8 @@ with where the item leads on GitHub. The toolbar links to the selected item on
 GitHub, or to the repository when nothing is selected, and `O` opens the
 selection in a new tab. **Ctrl-click** an item on Windows or Linux
 (**⌘-click** on macOS) to open its link in a new tab without changing the
-selection or camera. **Alt-click** to read its details directly, even when the
+selection or camera. **Alt-click** (or **Alt+Enter** on a Buildings button)
+to read its details directly, even when the
 item has an editor. The ID shares the dialog title's baseline and opens
 GitHub; the adjacent copy icon copies the link, or the ID when there is no link.
 Issue and pull request details show the state and description above the
@@ -1473,6 +1474,9 @@ call `attach(world)` and then `active(true)`.
     `guide(id)` performs one (opens a search, selects and centres an item,
     visits an island or toggles the repository map) and returns it, or `null`
     for an id that is not currently listed.
+  - `inspect(ref)` opens details by ID or reference without changing selection,
+    entering an editor or following a link. It returns `false` for an unknown
+    target. `closeInspector()` dismisses details.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
@@ -2119,16 +2123,19 @@ code.
 - `RepoTown.diagnostics({ within })` returns
   `{ version, cities, queries }`. Each city summary has `id`, `repo`,
   `game`, `seed`, `replica`, `live`, `time`, `frame`, `version`, `active`,
-  `selected`, `editing`, `entities`, `npcs`, `errors` (NPCs whose
+  `selected`, `editing`, `picker`, `inspected`, `filingIssue`, `editingIssue`,
+  `navigationStep`, `entities`, `npcs`, `errors` (NPCs whose
   script threw), `vitals` and `camera`. `within` limits the results to viewers
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset }`:
+  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset, after }`:
 
   | `what` | Result |
   |---|---|
   | `state` | The city summary. |
+  | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
+  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
@@ -2140,7 +2147,8 @@ code.
   | `economy` | The AI Credits ledger, when the game has one. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
-  maximum 500); lists report `total` and `more`.
+  maximum 500); lists report `total` and `more`. Use `offset` to skip matches
+  in any paged query.
 
   For `ui` only, `customOnly: true` excludes built-in extensions, their
   contributions and runtime errors, and pickers without a custom owner.
@@ -2200,6 +2208,45 @@ node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pul
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
+
+#### Paired playtests
+
+Connect both agents to **the same tab** in an isolated, synthetic local
+preview (`?config=%7B%7D`). Separate tabs and fresh CLI invocations run
+independent simulations. The player can use the Buildings group or the
+standalone page's viewer. For example, on the station clock fixture:
+
+```js
+RepoTown.query("town", { what: "actions", match: "pull" });
+town.viewer.guide("entity:fix"); // Select and centre the pull.
+town.viewer.inspect("#2");      // Inspect, then use Close or closeInspector().
+```
+
+The observer uses only `repotown_city_query` or `RepoTown.query`:
+
+```js
+const before = RepoTown.query("town", "navigation");
+// After the player acts:
+const changes = RepoTown.query("town", {
+  what: "navigation", after: before.navigationStep, limit: 100
+});
+```
+
+`inspected` can differ from `selected` when following a related issue.
+`controls` lists buttons in the inspector, issue form, picker or open map,
+in that order of precedence. Picker choices separate `label` and `status`
+and include the search field when visible, never its value. `controlCount`
+counts controls before `offset` and `limit`, which page controls and steps
+independently. `after` filters only steps. `minimap` gives the same snapshot
+as `ui` without loading the contribution lists. Watch for `openMap`,
+`mapLayer` and `closeMap` steps, whose IDs name the layer.
+
+Steps include `seq`, simulation time `t`, `frame`, `type` and target `id`.
+Use `changes.navigationStep` for the next poll. If `oldest` exceeds the
+previous cursor by more than one, some steps have expired. Reset the cursor
+after reload or remount. This history is local to the viewer, not shared
+through a room. Use `events` for simulation activity and `errors` for script
+failures. The observer never needs to read form values or click controls.
 
 #### Time travel
 

@@ -871,6 +871,8 @@ test("standalone City traces the configured game and reports invalid games", {
   const sample = JSON.parse(await play({}));
   assert.equal(sample.state.live, false);
   assert.ok(sample.state.npcs > 0);
+  assert.equal(sample.navigation.navigationStep, sample.state.navigationStep);
+  assert.equal(sample.navigation.minimap.layer, "status");
   const trace = JSON.parse(await play({ game: { game: "stroll", seed: "custom" }, data: { name: "example/custom" } }));
   assert.equal(trace.state.repo, "example/custom");
   assert.equal(trace.state.game, "stroll");
