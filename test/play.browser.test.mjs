@@ -520,12 +520,15 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
         v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
     })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
     assert.deepEqual(await evaluate(`(() => {
-      const v = town.viewer, card = document.querySelector("#challenge");
-      const before = [card.hidden, v.buildMenu()];
+      const v = town.viewer, card = v.el.querySelector(".ccity-goal");
+      const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
       RepoTown.advanceTime("town", { wall: 2 });
       document.querySelector(".level").click();
-      return [...before, card.hidden, card.querySelector("h2").textContent, card.querySelectorAll("li").length, document.querySelector("#mission").open];
-    })()`), [true, false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1], 3, false]);
+      const action = card.querySelector("button");
+      return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
+        action.checkVisibility(), action.innerText, document.querySelector("#mission").open];
+    })()`), [true, "Mona is on her way…", false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+      `Level ${n} · 0/3 steps done`, true, "Choose nearest tile (B)", false]);
     if (n === 1) {
       const point = await evaluate(`(() => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
@@ -535,18 +538,23 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       })()`);
       assert.ok(point, "Mona's issue tiles are in view");
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-    } else await evaluate("town.viewer.buildMenu()");
+    } else await evaluate(`document.querySelector(".ccity-goal button").click()`);
     const result = await evaluate(`(() => {
-      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = document.querySelector("#challenge");
+      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = v.el.querySelector(".ccity-goal");
       if (!d.open) throw new Error("Missing mission");
-      if (card.querySelectorAll(".done").length !== 1) throw new Error("Tile selection did not advance the challenge");
+      const progress = card.querySelector("small"), action = card.querySelector("button");
+      if (!progress.innerText.includes("1/3")) throw new Error("Tile selection did not advance the challenge");
+      d.close();
+      action.click();
+      if (!d.open) throw new Error("Goal did not reopen the canceled task");
       const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
-      if (card.querySelectorAll(".done").length !== 2) throw new Error("Task did not advance the challenge");
+      if (!progress.innerText.includes("2/3") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
       RepoTown.advanceTime("town", { wall: 30 });
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
+      if (!progress.innerText.includes("3/3") || card.querySelector("button")) throw new Error("Goal did not finish");
       goal.click();
       return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").search,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,
@@ -563,7 +571,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
     v.buildMenu();
-    return [!!document.querySelector(".level"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
+    return [!!document.querySelector(".level, .ccity-goal"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
   })()`), [false, true, true, ["issue", "agent", "task"]]);
 });

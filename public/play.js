@@ -202,7 +202,14 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
-            inset: () => ({ top: challenge.offsetWidth > innerWidth / 2 ? challenge.offsetTop + challenge.offsetHeight : 48, bottom: 42 }),
+            extensions: [{ version: 1, id: "campaign", contributes: [{
+              id: "challenge", point: "hud.widgets",
+              widget: { type: "goal", avatar: "mona", label: level.goal, command: "goal" },
+            }] }],
+            inset: () => {
+              const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
+              return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
+            },
             lotAction: lot => mission?.canBuild(lot) ? openMission : null,
             onSelect: item => { if (mission?.selects(item?.id)) openMission(); },
           };
@@ -271,13 +278,7 @@ window.citySim = citySim;
       themes.append(label);
     }
     let levelViewer;
-    const challenge = document.getElementById("challenge");
-    const instructions = {
-      tile: "Choose an outlined tile or press B.",
-      task: "Assign the task to Copilot.",
-      review: "Review and merge the pull request.",
-      "mona-merge": "Wait for me to merge the pull request.",
-    };
+    let celebrated = false;
     function levelUrl(level) {
       const query = new URLSearchParams({ level: level.id });
       if (theme !== "night") query.set("theme", theme);
@@ -298,28 +299,26 @@ window.citySim = citySim;
         ], { duration: 1300 + i % 4 * 120, easing: "ease-out" }).onfinish = () => piece.remove();
       }
     }
-    function showChallenge() {
+    function showChallenge(action) {
       const { index } = mission;
-      if (index < 0) return;
-      const done = index === active.events.length;
-      challenge.hidden = false;
-      challenge.querySelector("small").textContent = `Mona · Level ${active.number}`;
-      challenge.querySelector("h2").textContent = done ? `Level ${active.number} complete!` : active.goal;
-      challenge.querySelector("p").textContent = done ? `We did it! ${active.changes}` : active.brief;
-      challenge.querySelector("ol").replaceChildren(...active.events.map((event, i) => {
-        const row = document.createElement("li");
-        row.textContent = instructions[event];
-        if (i === index) row.setAttribute("aria-current", "step");
-        row.classList.toggle("done", i < index);
-        return row;
-      }));
-      if (done) {
-        const link = challenge.querySelector("a");
+      const progress = `Level ${active.number} · ${Math.max(0, index)}/${active.events.length} steps done`;
+      if (!action) {
         const next = campaign.slice(active.number).find(level => !level.blockedBy);
-        link.href = next ? levelUrl(next) : document.getElementById("creative").getAttribute("href");
-        link.textContent = next ? `Next: ${next.goal} →` : "Explore Creative mode →";
-        if (!challenge.classList.contains("complete")) celebrate();
-        challenge.classList.add("complete");
+        levelViewer.setCommand("goal", {
+          progress, complete: true, heading: `Level ${active.number} complete!`, status: `We did it! ${active.changes}`,
+          href: next ? levelUrl(next) : document.getElementById("creative").getAttribute("href"),
+          label: next ? `Next: ${next.goal} →` : "Explore Creative mode →",
+        });
+        if (!celebrated) celebrate();
+        celebrated = true;
+      } else if (mission.busy) {
+        levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
+      } else {
+        const tile = active.events[index] === "tile";
+        levelViewer.setCommand("goal", {
+          progress, label: tile ? "Choose nearest tile (B)" : action.label,
+          run: () => tile ? levelViewer.buildMenu() : openMission(),
+        });
       }
     }
     function showLevels() {
@@ -350,6 +349,7 @@ window.citySim = citySim;
         } else row.append(`${level.number}. ${level.goal}`, status);
         if (current) {
           const action = mission.action();
+          showChallenge(action);
           levelViewer.setCommand("level", {
             icon: level.icon, disabled: mission.busy, run: () => openMission(),
             label: action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`,
@@ -357,7 +357,6 @@ window.citySim = citySim;
         }
         return row;
       }));
-      if (active) showChallenge();
     }
     const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
     dialog.querySelector("button").onclick = () => dialog.close();

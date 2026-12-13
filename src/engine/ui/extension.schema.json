@@ -343,7 +343,7 @@
       "enum": [
         "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound", "minimap.toggle",
         "github.merge", "github.run", "github.notifications", "selection.open", "repository.switch", "islands.toggle", "settings",
-        "level", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
+        "level", "goal", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
         "pick.blocked", "pick.running", "pick.failing", "pick.deployments", "pick.releases", "pick.agents",
         "pick.queues", "pick.dependencies", "pick.memories", "pick.alerts", "pick.people"
       ]
@@ -404,7 +404,8 @@
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker", "goal"] },
+        "avatar": { "enum": ["mona", "ducky"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -440,6 +441,7 @@
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
         { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["label", "value"] },
+        { "properties": { "type": { "const": "goal" }, "command": { "const": "goal" }, "icon": false }, "required": ["label"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }

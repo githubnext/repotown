@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("goal widgets bind outside campaigns and follow host command and extension lifetimes", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const manifest = { version: 1, id: "lesson.queue", contributes: [{
+      id: "review", point: "hud.widgets", widget: {
+        type: "goal", label: "Review <b>work</b>", value: { template: "{running} running" },
+        title: "Check the queue", avatar: "ducky", command: "goal"
+      }
+    }] };
+    const ext = v.ui.install(manifest);
+    await v.ui.ready;
+    const card = v.el.querySelector(".ccity-goal");
+    const before = [card.querySelector("h2").innerText, card.querySelector("p").innerText,
+      /^\\d+ running$/.test(card.querySelector("small").innerText), !!card.querySelector("button")];
+    let clicks = 0;
+    v.setCommand("goal", { label: "Review", run: () => clicks++ });
+    card.querySelector("button").click();
+    v.setCommand("goal", null);
+    const removed = !card.querySelector("button");
+    ext.reload(manifest);
+    await v.ui.ready;
+    const count = v.el.querySelectorAll(".ccity-goal").length;
+    ext.dispose();
+    return [...before, clicks, removed, count, !!v.el.querySelector(".ccity-goal")];
+  })()`), ["Review <b>work</b>", "Check the queue", true, false, 1, true, 1, false]);
+});
+
 cityTest("GitHub notifications quietly seed, alert on new revisions and clear only locally", async ({ evaluate }) => {
   assert.equal(await evaluate(`!!document.querySelector(".ccity-bell")`), false);
   const result = await evaluate(`(async () => {

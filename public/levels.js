@@ -72,7 +72,10 @@ export function playLevel(level, world, refresh) {
     index = 0;
     refresh();
   });
-  world.emit("level:start", { goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?` });
+  world.emit("level:start", {
+    goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
+    hint: level.events[0] === "tile" ? "You can build on any outlined tile." : "Check the task details before assigning it.",
+  });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);
     if (!issue || pull || pr?.closes !== issue || pr.author !== "copilot" || pr.state !== "open") return;

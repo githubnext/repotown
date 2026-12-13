@@ -12,6 +12,7 @@ payload. Combine entries only when the player needs both behaviors.
 | --- | --- | --- |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
@@ -34,6 +35,43 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Show a goal card
+
+Use a top-level `goal` widget in any viewer. This example needs no campaign
+or host code. It disappears when there are no open issues:
+
+```json
+{
+  "version": 1, "id": "team.triage",
+  "contributes": [{
+    "id": "backlog", "point": "hud.widgets", "widget": {
+      "type": "goal", "avatar": "ducky", "label": "Triage the backlog",
+      "value": { "template": "{openIssues} issues left" },
+      "title": "Select an issue plot to inspect it.",
+      "visible": { "field": "openIssues", "above": 0 }
+    }
+  }]
+}
+```
+
+`label` is the required heading. `value` is the progress line and `title`
+is visible guidance. All three accept HUD bindings. Omit `avatar` or
+choose `mona` or `ducky`.
+
+To add a next action, include `"command": "goal"` in the widget. As in
+the campaign, only the host supplies behavior. For example:
+
+```js
+viewer.setCommand("goal", { label: "Show town", run: () => viewer.fit() });
+```
+
+This command is shared by opted-in cards in that viewer. The host can
+override `heading`, `progress` and `status`, set `disabled: true` to show
+only the text while work is underway, or mark the card `complete: true`.
+For navigation, supply a trusted `href` instead of `run`. Calling
+`viewer.setCommand("goal", null)` restores the manifest text and removes
+the action. Manifests cannot supply URLs or callbacks.
 
 ## Add a trend counter
 

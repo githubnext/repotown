@@ -430,7 +430,7 @@ export function createUI(host) {
           continue;
         }
         const alert = point === "alerts";
-        attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
+        attach(current, id, widget, alert || widget.type === "goal" ? head : widget.type === "button" ? bar : stats, alert);
       }
       rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();

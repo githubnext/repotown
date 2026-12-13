@@ -260,8 +260,9 @@ with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
 Each level uses a small, simulated `octo/poem-generator` town. Mona walks
-out of Town Hall and gives you a challenge. Follow her checklist in order:
-choose an outlined tile (or press **B** for the nearest one), select
+out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
+attempt's completed steps and the next action, or who is working.
+Choose an outlined tile (or use **Choose nearest tile** or **B**), select
 **Assign to Copilot**, then wait for Mona to review and merge Copilot's
 pull request. The level button brings the tiles back into view or reopens
 a canceled task. Nothing is sent to GitHub.
@@ -1647,7 +1648,7 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 }
 ```
 
-**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
+**Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, goal cards, toolbar
 buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
@@ -2529,7 +2530,7 @@ The built-in scripts, available in every game, are:
   floors whose health is below 50; merge ready floors; mark drafts ready; and
   build new draft floors on features.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
-- `guide`: leave Town Hall on `level:start`, announce the goal and emit
+- `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot
   pull request on `level:review` (`id` and `issue`).
 - `coder`: the [coding agent](#coding-agents) the simulation summons when an

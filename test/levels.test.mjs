@@ -71,7 +71,8 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   world.step();
   assert.ok(mona.walking && mona.x > hall.x);
   for (let i = 0; i < 30; i++) world.step();
-  assert.match(mona.speech.text, /poem generator/);
+  assert.match(mona.speech.text, /outlined tile/);
+  assert.doesNotMatch(mona.speech.text, /poem generator/i);
   assert.equal(mission.choose(hall), false);
   assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
   assert.equal(mission.action().run, undefined);
