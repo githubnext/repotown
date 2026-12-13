@@ -209,6 +209,33 @@ const CSS = `
 .ccity button.ccity-full{font-size:17px;line-height:1;padding:0 6px}
 .ccity-is{width:min(440px,calc(100% - 20px))}.ccity-is-about{margin:2px 0 0;color:var(--_cc-muted);overflow-wrap:anywhere}
 .ccity-is .ccity-item-ref{color:var(--_cc-muted)}.ccity-is .ccity-item-ref a{color:inherit;text-decoration:underline}
+.ccity-work{--_work-subtle:color-mix(in srgb,var(--_cc-fg) 5%,var(--_cc-bg));--_work-info:var(--city-info,#79c0ff)}
+.ccity-light .ccity-work{--_work-info:color-mix(in srgb,var(--city-info,#0969da) 78%,var(--_cc-fg))}
+.ccity-details.ccity-work{width:min(760px,94vw);padding:clamp(16px,3vw,28px)}
+.ccity-is.ccity-work{width:min(560px,calc(100% - 20px));padding:20px}
+.ccity-work-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ccity-work-head .ccity-details-bar{flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:40%}
+.ccity-work h2{font:500 clamp(20px,3vw,26px)/1.35 var(--sans,system-ui,sans-serif);letter-spacing:normal;margin:0;min-width:0}
+.ccity-work .ccity-item-ref,.ccity-work .ccity-item-ref a{color:var(--_cc-muted);font-weight:400;vertical-align:bottom}
+.ccity-work-meta,.ccity-work .ccity-is-about{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 0;color:var(--_cc-muted)}
+.ccity-work-state{display:inline-flex;align-items:center;gap:5px;border-radius:9px;padding:4px 10px;font:500 13px/20px var(--sans,system-ui,sans-serif);background:var(--_cc-muted);color:var(--_cc-bg)}
+.ccity-work-state[data-tone=open]{background:var(--city-open,#1a7f37);color:#fff}
+.ccity-work-state[data-tone=done]{background:var(--city-done,#8250df);color:#fff}
+.ccity-work-state[data-tone=fail]{background:var(--city-fail,#d1242f);color:#fff}
+.ccity-work-state .ccity-oct{margin:0;width:16px;height:16px}
+.ccity-work code{font:13px/1.5 var(--mono,monospace);background:var(--_work-subtle);padding:2px 5px;border-radius:6px}
+.ccity-work-meta code{color:var(--_work-info);background:color-mix(in srgb,currentColor 10%,var(--_cc-bg));padding:4px 8px;min-width:0}
+.ccity-work-card{margin:18px 0;border:1px solid var(--_cc-line);border-radius:12px;overflow:hidden}
+.ccity-work-card header{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--_work-subtle);border-bottom:1px solid var(--_cc-line);font-size:13px;font-weight:600}
+.ccity-work-card .ccity-face{width:22px;height:22px}
+.ccity-work-card time,.ccity-work-card em{font-weight:400;color:var(--_cc-muted)}
+.ccity-work-card time::before{content:"· ";margin-right:4px}
+.ccity-work-card>div{padding:16px;font-size:15px}
+.ccity-work-card :is(p,ul){margin:0}.ccity-work-card ul{padding-left:24px}
+.ccity-work-card :is(p,ul)+:is(p,ul){margin-top:12px}
+.ccity-work dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:14px 20px;padding:0;border:0}
+.ccity-work dl:empty{display:none}.ccity-work dl>div{display:block;min-width:0}.ccity-work dt{font-size:12px;margin-bottom:2px}
+.ccity-work dd button.ccity-relation{color:var(--_work-info);min-height:0}
 .ccity-is-form,.ccity-is-fields{display:flex;flex-direction:column;gap:8px}.ccity-is-form label,.ccity-is-form h3{margin:4px 0 0;font-weight:600}.ccity-wf input.ccity-is-name,.ccity-is-fields textarea{font-size:14px;min-height:36px}
 .ccity-is-fields[hidden]{display:none}.ccity-is-fields textarea::placeholder{color:var(--_cc-muted);opacity:1}
 .ccity-is-comment-actions{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.ccity-is-post{margin-left:auto}

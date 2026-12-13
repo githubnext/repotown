@@ -9,6 +9,7 @@
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
 //   GET  issue?id=<issue id> -> { body, timeline }: description and recent activity for the single-player issue editor
+//   GET  description?id=<issue or pull id> -> bounded, read-only inspector content
 //   POST action  -> { ok, id, url, state } (write mode only): repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, pull.merge,
 //        workflow.edit (commits an edited workflow file to a new city/ branch, with its gh aw compiled lock file for an
 //        agentic workflow, and opens a pull request)
@@ -30,7 +31,7 @@ import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
-import { branchStatus, browseContents, cityReleases, RELEASES_PATH, runState } from "../engine/github.js";
+import { branchStatus, browseContents, cityReleases, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -809,6 +810,16 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       if (path === "workflow" && req.method === "GET") {
         return send(res, 200, await source(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
+      if (path === "description" && req.method === "GET") {
+        const id = new URLSearchParams(req.url.split("?")[1]).get("id");
+        const kind = id?.startsWith("pull-") ? "pull" : "issue";
+        const n = numberOf({ id }, kind);
+        if (!snapshot) await poll();
+        if (!snapshot) throw fail(503, error || "the city has not loaded GitHub yet");
+        if (!snapshot[`${kind}s`].has(n)) throw fail(404, `${kind} #${n} is not in the city`);
+        const item = await json(["api", `repos/${repo}/${kind}s/${n}`]);
+        return send(res, 200, workDescription(item, who([item.user?.login].filter(Boolean), login)));
+      }
       if (path === "issue" && req.method === "GET") {
         return send(res, 200, await issueDetails(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
@@ -816,7 +827,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         const action = await readBody(req);
         return send(res, 200, await (path === "task" ? task(action) : act(action)));
       }
-      const known = ["state", "action", "workflow", "contents", "issue"].includes(path);
+      const known = ["state", "action", "workflow", "contents", "issue", "description"].includes(path);
       throw fail(known ? 405 : 404, known ? "Method not allowed" : "Not found");
     } catch (e) {
       const status = e.status || 500;

@@ -546,7 +546,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
-            branch,                       // optional PR head branch
+            branch, base, body,           // optional head branch, base branch and description (up to 4,000 characters)
             checks: "success" | "failure" | "running" | "pending",
             review: "approved" | "changes" | "pending", author, closes, url, commentMemory,
             feature,                      // optional feature id: stack in pulls[] dependency order
@@ -817,6 +817,10 @@ selection in a new tab. **Ctrl-click** an item on Windows or Linux
 selection or camera. **Alt-click** to read its details directly, even when the
 item has an editor. The ID in the dialog title opens GitHub
 and the copy icon copies the link. Without a link, it copies the ID instead.
+Issue and pull request details show the state and description above the
+other fields. Pull requests show branches as `base ← head` when available.
+The description supports bullet lists and inline code. Live descriptions
+are previewed locally (up to 4,000 characters), not added to shared snapshots.
 When sessions are available, choose **Create agent session** to draft a task
 about the inspected item, even if a different item is selected. For example,
 click a centred sinking boat to draft a Dependabot fix with the alert number or link,
@@ -1237,7 +1241,7 @@ A lot that is taken by the time it is built is ignored, and the building goes
 to its district as usual.
 
 Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
-to open its **Edit issue** crafting table. Edit the title, Markdown description
+to open its crafting table, headed by the issue title and state. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
 The timeline below the description shows recent edits and comments. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select

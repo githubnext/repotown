@@ -1379,6 +1379,8 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   await client.ready;
   await client.refresh();
   assert.equal(client.data.name, "octo/pub");
+  assert.equal((await client.description("pull-4")).body, "Fixes #1");
+  assert.equal(client.data.pulls[0].body, undefined);
   assert.equal(calls.length, 7, "a poll without deployments costs seven requests, and a refresh during it joins it");
   assert.deepEqual(client.data.releases, [{ id: "release-88", tag: "v1", name: "v1", state: "published", notes: "Changes", assets: 1, publishedAt: "2026-01-02T00:00:00Z" }]);
   client.stop();

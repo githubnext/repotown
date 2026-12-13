@@ -493,7 +493,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   })()`);
   const issueUrl = "https://github.com/octo-org/linked/issues/12";
   const branchUrl = "https://github.com/octo-org/linked/tree/memory/notes";
-  assert.deepEqual(titles, { heading: "Edit issue #12", ref: "#12", href: issueUrl, target: "_blank", rel: "noopener noreferrer",
+  assert.deepEqual(titles, { heading: "Fix it #12", ref: "#12", href: issueUrl, target: "_blank", rel: "noopener noreferrer",
     follows: true, muted: true, underlined: true, icon: true, copied: issueUrl, status: "Copied!", editing: "i", links: 1, filing: true,
     memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 

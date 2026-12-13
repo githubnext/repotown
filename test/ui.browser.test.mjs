@@ -708,6 +708,24 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
   })()`), ["second", "second", [null, true, true, "Open: 0"], true, true]);
 });
 
+cityTest("work dialogs show state, branch direction and safe descriptions across navigation", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, d = v.el.querySelector(".ccity-details");
+    const branch = "fix/" + "a".repeat(120);
+    v.update({ name: "sample/test", issues: [{ id: "bug", state: "closed", closeReason: "not planned", body: "Original" }],
+      pulls: [{ id: "fix", title: "Fix", number: 12, branch, base: "release", state: "draft", author: "mona",
+        closes: "bug", body: "Try \\x60run\\x60\\n\\n- <img src=x>\\n- Done" }] });
+    v.el.querySelector(".ccity-sr [data-id=fix]").dispatchEvent(new MouseEvent("click", { altKey: true }));
+    const state = () => d.querySelector(".ccity-work-state").textContent;
+    const out = [state(), d.querySelector(".ccity-work-meta").textContent === "Draftrelease\\u2190" + branch,
+      d.querySelector("article header").textContent, d.querySelector("article code").textContent,
+      d.querySelector("li").textContent, !d.querySelector("li img"), d.scrollWidth === d.clientWidth];
+    d.querySelector("[data-relation=closes]").click();
+    return [...out, state(), !d.querySelector(".ccity-work-meta code"), d.querySelector("article p").textContent];
+  })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
+});
+
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });

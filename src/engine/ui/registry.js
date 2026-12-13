@@ -233,6 +233,9 @@ export function createUI(host) {
       w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
     const title = read(w.title), label = read(w.label), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
+    // The work header supplies these built-in rows, but tooltips still need them.
+    const inHeader = ext.manifest.id === hud.id && ["itemCondition", "itemAuthor"].includes(w.value?.field);
+    const kind = inHeader && read({ field: "itemKind" });
     const matches = read(w.target && { field: "itemKind", equals: w.target, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
     const series = w.series?.map(numeric);
@@ -240,7 +243,7 @@ export function createUI(host) {
       inputs, bindings: [], command: w.command, remove: view.remove,
       render() {
         if (node.bindings.some(b => b.value === undefined)) return;
-        const show = matches() === false || (optional && value() == null) ? false : visible();
+        const show = matches() === false || (optional && value() == null) || (kind && ["issue", "pull"].includes(kind())) ? false : visible();
         view.draw({ value: value(), title: title(), label: label(), max: max(), visible: show, highlight: highlight(), series: series?.map(get => get()) });
       },
     };
