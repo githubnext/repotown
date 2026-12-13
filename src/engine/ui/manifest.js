@@ -22,7 +22,10 @@ function error(rule, value, path) {
   if (rule === false) return `${path}: not allowed`;
   if (rule.$ref) return error(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
   const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
-  if (rule.type && ![rule.type].flat().includes(type)) return `${path}: expected ${rule.type}`;
+  const types = [rule.type].flat();
+  if (rule.type && !types.includes(type) && !(types.includes("integer") && typeof value === "number" && Number.isInteger(value))) {
+    return `${path}: expected ${rule.type}`;
+  }
   if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
   if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
@@ -241,6 +244,10 @@ export function validate(input, picks) {
     check(!w.children || layout, `${path}.children: only layouts can contain children`);
     check(!w.series || w.type === "chart", `${path}.series: series requires a chart`);
     check(w.max == null || w.type === "progress", `${path}.max: max requires progress`);
+    if (w.trend) check(w.type === "counter" && point === "hud.widgets" && !nested,
+      `${path}.trend: requires a top-level HUD counter`);
+    if (w.trend?.samples != null) check(Number.isInteger(w.trend.samples) && w.trend.samples >= 2 && w.trend.samples <= 32,
+      `${path}.trend.samples: expected an integer from 2 through 32`);
     if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || w.icon === "copilot" || camera.includes(w.icon), `${path}.icon: unknown icon`);
     for (const [i, { icon }] of (w.markers ?? []).entries()) {
       if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `${path}.markers[${i}].icon: unknown legend icon`);

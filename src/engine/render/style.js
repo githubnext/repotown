@@ -12,6 +12,10 @@ const CSS = `
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}
 .ccity-ui-column{flex-direction:column}.ccity-ui-chart{display:flex;align-items:end;gap:1px;height:16px}.ccity-ui-chart i{width:3px}
+.ccity-trend{position:relative;display:inline-flex}.ccity-trend-tip{display:none;position:absolute;z-index:8;top:calc(100% + 6px);left:0;width:min(220px,70vw);padding:8px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 8px 28px #0005;font:12px/1.45 var(--sans,system-ui,sans-serif);white-space:normal;text-transform:none;letter-spacing:normal}
+.ccity-trend:is(:hover,:focus-within)>.ccity-trend-tip{display:block}.ccity-trend-tip strong{display:block;font-size:13px}.ccity-trend-note{display:block;margin-top:3px;color:var(--_cc-muted);font-size:11px}
+.ccity-trend-tip .ccity-ui-history{width:100%;height:42px;justify-content:space-between;gap:2px;margin-top:5px}.ccity-trend-tip .ccity-ui-history i{flex:1;width:auto;max-width:7px;border-radius:2px 2px 0 0}
+.ccity-ui-spark{width:36px;height:12px;gap:1px}.ccity-ui-spark i{width:2px}
 .ccity .ccity-chip,.ccity-pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .ccity-pill{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
 .ccity button.ccity-stars[aria-disabled=true]{cursor:default;box-shadow:none;background:var(--_cc-panel)}.ccity button.ccity-stars[aria-pressed=true]{border-color:var(--city-attention,var(--city-run,#d29922))}
@@ -294,7 +298,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-build{position:absolute;z-index:5;display:flex;flex-direction:column;gap:4px;min-width:190px;padding:8px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(16px);box-shadow:0 10px 40px #0004}.ccity-build[hidden]{display:none}
 .ccity-build-head{margin:2px 4px 4px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity .ccity-build .ccity-build-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:34px;padding:6px 10px}.ccity .ccity-build .ccity-build-item:hover,.ccity .ccity-build .ccity-build-item:focus-visible{border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
-.ccity-chip-item{display:contents}.ccity .ccity-stats button.ccity-chip[aria-expanded=true]{border-color:var(--_cc-accent)}
+.ccity-chip-item{display:contents}.ccity-trend.ccity-chip-item{display:inline-flex}.ccity .ccity-stats button.ccity-chip[aria-expanded=true]{border-color:var(--_cc-accent)}
 .ccity-pick{width:min(340px,calc(100% - 20px));overflow:hidden}.ccity-pick-items{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:auto}
 .ccity-context-actions:not(:empty){display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
 .ccity-pick-row-actions .ccity-context-actions{margin:4px 0 6px 12px}

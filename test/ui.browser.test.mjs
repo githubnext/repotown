@@ -139,6 +139,44 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
   });
 });
 
+cityTest("trend counters record distinct values and reveal an accessible chart on focus", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = async count => {
+      v.update({ name: "sample/trend", issues: Array.from({ length: count }, (_, i) => ({ id: "issue-" + i, title: "Issue " + i })) });
+      await v.ui.ready;
+    };
+    await update(0);
+    const ext = v.ui.install({ version: 1, id: "sample.trends", contributes: [{
+      id: "issue-trend", point: "hud.widgets", widget: {
+        type: "counter", label: "Trend issues", value: { field: "openIssues" }, trend: { samples: 4 }
+      }
+    }] });
+    await v.ui.ready;
+    await update(1);
+    await update(3);
+    await update(2);
+    const root = [...v.el.querySelectorAll(".ccity-trend")].find(el => el.textContent.includes("Trend issues"));
+    const control = root.querySelector(".ccity-chip"), tip = root.querySelector('[role="tooltip"]');
+    const id = control.getAttribute("aria-describedby");
+    const chart = tip.querySelector(".ccity-ui-history");
+    const chartHeight = getComputedStyle(chart).height;
+    const accessibleChart = tip.querySelector('[role="img"]').getAttribute("aria-label");
+    control.focus();
+    const focusedVisible = getComputedStyle(tip).display !== "none";
+    control.blur();
+    const blurredHidden = getComputedStyle(tip).display === "none";
+    ext.dispose();
+    return { value: control.querySelector("b").textContent, samples: chart.children.length,
+      chartHeight, chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
+  })()`);
+  assert.deepEqual(result, {
+    value: "2", samples: 4, chartLabel: "Trend issues trend: 0, 1, 3, 2",
+    chartHeight: "42px",
+    described: true, focusedVisible: true, blurredHidden: true,
+  });
+});
+
 cityTest("Advisor keeps its event rotation and reduced-motion behavior after configuration", async ({ evaluate, navigate, send }) => {
   const config = encodeURIComponent(JSON.stringify({
     data: { name: "sample/clock", host: false, events: [{ text: "First" }, { text: "Latest", time: "12:10" }] },

@@ -35,6 +35,28 @@ payload. Combine entries only when the player needs both behaviors.
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
+## Add a trend counter
+
+Opt a top-level HUD counter into a bounded history of its numeric value:
+
+```json
+{
+  "version": 1, "id": "team.trends",
+  "contributes": [{
+    "id": "open-issues", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "issue-opened", "label": "open issues",
+      "value": { "field": "openIssues" }, "trend": { "samples": 12 }
+    }
+  }]
+}
+```
+
+The counter keeps up to 12 distinct readings by default (configure 2–32 with
+`trend.samples`), shows a compact sparkline, and reveals a labeled chart when
+hovered or focused. A reading is recorded when the bound numeric value changes;
+non-numeric values are ignored. The chart and sample list are local to the
+viewer and reset when the contribution is reinstalled.
+
 ## Suggest a notification filter
 
 Install this manifest with `viewer.ui.install` or pass it in the `extensions`
