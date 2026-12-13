@@ -62,6 +62,10 @@ cityTest("dashboard contributions activate atomically after worker validation", 
         { what: "dashboardPanel", ref: "dashboard.demo:community", panel: "pulls" });
       const snapshot = await RepoTown.query(town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
+      const inspectedAgain = await RepoTown.query(town.viewer.debugId,
+        { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
+      const concurrent = await Promise.all(Array.from({ length: 40 }, () => RepoTown.query(town.viewer.debugId,
+        { what: "dashboardSnapshot", ref: "dashboard.demo:community" })));
       const expected = town.viewer.world.model.entities.filter(entity => entity.kind === "pull").length;
       const time = town.viewer.world.time;
       RepoTown.advanceTime(town.viewer.debugId, { wall: 1 });
@@ -74,7 +78,12 @@ cityTest("dashboard contributions activate atomically after worker validation", 
       const retained = town.viewer.el.textContent.includes("Community") && !town.viewer.el.textContent.includes("Invalid dashboard");
       const afterFailure = await RepoTown.query(town.viewer.debugId, { what: "dashboard", ref: "dashboard.demo:community" });
       definition.spec.display.name = "Repaired dashboard";
-      await handle.reload(manifest(definition)); await ui.ready;
+      const reloading = handle.reload(manifest(definition));
+      const duringReload = await RepoTown.query(town.viewer.debugId,
+        { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
+      const atomic = town.viewer.el.textContent.includes("Repaired dashboard") &&
+        duringReload.definitionRevision > snapshot.definitionRevision;
+      await reloading; await ui.ready;
       const repaired = town.viewer.el.textContent.includes("Repaired dashboard");
       for (let i = 0; i < 60 && dialog.querySelector("h2")?.textContent !== "Repaired dashboard"; i++) await frames2();
       const refreshed = dialog.querySelector("h2")?.textContent;
@@ -90,8 +99,10 @@ cityTest("dashboard contributions activate atomically after worker validation", 
       const pendingError = await completion;
       const afterPending = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
       return { before, error, retained, repaired, removed: !town.viewer.el.querySelector(".ccity-stats").textContent.includes("Repaired dashboard"),
-        listed: listed.dashboards.some(d => d.id === "dashboard.demo:community"), sql: inspected.queries[0].sql, opened, addressable, focus, preserved, refreshed,
+        listed: listed.dashboards.some(d => d.id === "dashboard.demo:community"), sql: inspected.queries[0].sql, opened, addressable, focus, preserved, refreshed, atomic,
         value: snapshot.results[0].rows[0].value, expected, time, laterTime: later.time,
+        stateRevision: snapshot.simulationStateRevision, repeatedRevision: inspectedAgain.simulationStateRevision,
+        concurrentRevisions: [...new Set(concurrent.map(item => item.revision))].length,
         retainedName: afterFailure.definition.spec.display.name,
         pendingError, pendingRemoved: !afterPending.dashboards.some(d => d.id === "dashboard.pending:community"),
         unlisted: !afterRemoval.dashboards.some(d => d.id === "dashboard.demo:community") };
@@ -105,11 +116,14 @@ cityTest("dashboard contributions activate atomically after worker validation", 
   assert.equal(result.listed, true);
   assert.equal(result.sql, "SELECT COUNT(*) AS value FROM pulls");
   assert.equal(result.value, result.expected);
+  assert.deepEqual(result.repeatedRevision, result.stateRevision);
+  assert.ok(result.concurrentRevisions <= 2);
   assert.equal(result.opened, String(result.expected));
   assert.equal(result.addressable, "dashboard.demo:community");
   assert.equal(result.focus, true);
   assert.equal(result.preserved, true);
   assert.equal(result.refreshed, "Repaired dashboard");
+  assert.equal(result.atomic, true);
   assert.ok(result.laterTime > result.time);
   assert.equal(result.retainedName, "Community");
   assert.equal(result.unlisted, true);
@@ -117,8 +131,8 @@ cityTest("dashboard contributions activate atomically after worker validation", 
   assert.equal(result.pendingRemoved, true);
 });
 
-cityTest("community dashboard supports filters, history and URL restoration", async ({ evaluate, navigate, send }) => {
-  const config = await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8");
+cityTest("community dashboard supports filters and renders accessible, responsive Primer charts", async ({ evaluate, navigate, send }) => {
+  const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   const search = `?cityTime&config=${encodeURIComponent(config)}`;
   await navigate(search);
   await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -132,6 +146,42 @@ cityTest("community dashboard supports filters, history and URL restoration", as
     button.focus(); button.click();
     const dialog = viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && !dialog.querySelector(".ccity-dashboard-chart svg"); i++) await frames2();
+    const chart = dialog.querySelector(".ccity-dashboard-chart");
+    const svg = chart.querySelector(".ccity-dashboard-plot svg");
+    const visual = {
+      label: svg.getAttribute("aria-label"),
+      gridlines: svg.querySelectorAll(".ccity-dashboard-gridline").length,
+      lineStyles: [...svg.querySelectorAll(".ccity-dashboard-line")].map(line => line.getAttribute("stroke-dasharray")),
+      markers: [...chart.querySelectorAll(".ccity-dashboard-marker")].map(marker => {
+        const mark = marker.querySelector(".ccity-dashboard-point"), box = mark.getBoundingClientRect(),
+          markerBox = marker.getBoundingClientRect(), plotBox = svg.getBoundingClientRect();
+        return { series: Number(marker.dataset.series), shape: mark.tagName, width: box.width, height: box.height,
+          dx: Math.abs(markerBox.x + markerBox.width / 2 - (plotBox.x + plotBox.width * parseFloat(marker.style.left) / 100)),
+          dy: Math.abs(markerBox.y + markerBox.height / 2 - (plotBox.y + plotBox.height * parseFloat(marker.style.top) / 100)),
+          tooltip: mark.querySelector("title")?.textContent };
+      }),
+      legend: [...chart.querySelectorAll(".ccity-dashboard-legend li")].map(item => ({
+        name: item.textContent.trim(),
+        dash: item.querySelector(".ccity-dashboard-line").getAttribute("stroke-dasharray"),
+        marker: item.querySelector(".ccity-dashboard-point").tagName,
+      })),
+      axes: [...chart.querySelectorAll(".ccity-dashboard-y-axis span,.ccity-dashboard-axis>div span")].map(label => label.textContent),
+      background: getComputedStyle(dialog).backgroundColor,
+    };
+    viewer.el.style.setProperty("--_cc-bg", "#ffffff");
+    viewer.el.style.setProperty("--_cc-fg", "#1f2328");
+    viewer.el.style.setProperty("--_cc-line", "#d1d9e0");
+    viewer.el.style.setProperty("--_cc-muted", "#424a53");
+    viewer.el.style.setProperty("--_cc-info", "#0969da");
+    visual.localSurface = getComputedStyle(dialog.querySelector(".ccity-dashboard-card")).backgroundColor;
+    visual.light = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
+    viewer.el.style.setProperty("--_cc-bg", "#0d1117");
+    viewer.el.style.setProperty("--_cc-fg", "#f0f6fc");
+    viewer.el.style.setProperty("--_cc-line", "#3d444d");
+    viewer.el.style.setProperty("--_cc-muted", "#9198a1");
+    viewer.el.style.setProperty("--_cc-info", "#79c0ff");
+    visual.dark = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
+    for (const token of ["--_cc-bg", "--_cc-fg", "--_cc-line", "--_cc-muted", "--_cc-info"]) viewer.el.style.removeProperty(token);
     const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
     const initial = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     const input = dialog.querySelector('input[type="text"]');
@@ -145,15 +195,64 @@ cityTest("community dashboard supports filters, history and URL restoration", as
     const range = dialog.querySelector('[aria-label="Simulation time range"]');
     range.value = "300"; range.dispatchEvent(new Event("change"));
     for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
-    return { open: dialog.open, chart: !!dialog.querySelector("svg"), history: history.samples.length,
-      count: initial.results[0].rows[0].value, state: filtered.variables.state,
+    return { open: dialog.open, chart: !!dialog.querySelector("svg"), visual, history: history.samples.length,
+      count: initial.results[0].rows[0].value, attention: initial.results.find(result => result.panel === "attention"),
+      throughput: initial.panelsById.throughput,
+      state: filtered.variables.state,
       url: new URL(location.href).searchParams.get("dashboardVar.state"),
       range: new URL(location.href).searchParams.get("dashboardRange") };
   })()`);
+  await send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-motion", value: "reduce" }, { name: "forced-colors", value: "active" },
+  ] });
+  result.visual.forced = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), line = dialog.querySelector(".ccity-dashboard-line");
+    const sample = document.createElement("span");
+    sample.style.color = "Highlight"; sample.style.backgroundColor = "Canvas"; dialog.append(sample);
+    const result = { stroke: getComputedStyle(line).stroke, highlight: getComputedStyle(sample).color,
+      background: getComputedStyle(dialog).backgroundColor, canvas: getComputedStyle(sample).backgroundColor };
+    sample.remove();
+    return result;
+  })()`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: false });
+  result.visual.narrow = await evaluate(`(() => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    return { grid: getComputedStyle(dialog.querySelector(".ccity-dashboard-grid")).display,
+      plot: dialog.querySelector(".ccity-dashboard-plot").getBoundingClientRect().width,
+      marker: (() => { const box = dialog.querySelector(".ccity-dashboard-marker .ccity-dashboard-point").getBoundingClientRect();
+        return { width: box.width, height: box.height }; })() };
+  })()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
   assert.equal(result.open, true);
   assert.equal(result.chart, true);
+  assert.match(result.visual.label, /Dash and point-marker combinations distinguish up to 64 series/);
+  assert.equal(result.visual.gridlines, 5);
+  assert.ok(result.visual.lineStyles.length > 0);
+  assert.equal(new Set(result.visual.lineStyles).size, result.visual.lineStyles.length);
+  assert.equal(result.visual.legend.length, result.visual.lineStyles.length);
+  assert.deepEqual(result.visual.legend.map(item => item.dash), result.visual.lineStyles);
+  assert.ok(result.visual.legend.every(item => item.name && item.marker));
+  assert.ok(result.visual.markers.length > 0);
+  assert.ok(result.visual.markers.every(mark => mark.shape === result.visual.legend[mark.series].marker && mark.tooltip));
+  assert.ok(result.visual.markers.every(mark => mark.shape !== "circle" || Math.abs(mark.width - mark.height) < 0.1));
+  assert.ok(result.visual.markers.every(mark => mark.dx < 0.1 && mark.dy < 0.1));
+  assert.match(result.visual.background, /\/ 0\.55\)/);
+  assert.equal(result.visual.localSurface, "rgb(255, 255, 255)");
+  assert.ok(result.visual.axes[0] && result.visual.axes[1]);
+  assert.equal(result.visual.light, "rgb(9, 105, 218)");
+  assert.equal(result.visual.dark, "rgb(121, 192, 255)");
+  assert.equal(result.visual.forced.stroke, result.visual.forced.highlight);
+  assert.equal(result.visual.forced.background, result.visual.forced.canvas);
+  assert.equal(result.visual.narrow.grid, "block");
+  assert.ok(result.visual.narrow.plot > 0);
+  assert.ok(Math.abs(result.visual.narrow.marker.width - result.visual.narrow.marker.height) < 0.1);
   assert.ok(result.history >= 2);
   assert.equal(typeof result.count, "number");
+  assert.equal(result.attention.error, null);
+  assert.ok(result.attention.rows.every(row => ["Needs attention", "Healthy"].includes(row.status)));
+  assert.equal(result.throughput.error, null);
+  assert.ok(result.throughput.series[0].points.some(point => typeof point.value === "number"));
   assert.equal(result.state, "draft");
   assert.equal(result.url, "draft");
   assert.equal(result.range, "300");
@@ -168,6 +267,44 @@ cityTest("community dashboard supports filters, history and URL restoration", as
     return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
       dialog.querySelector('[aria-label="Simulation time range"]')?.value];
   })()`), [true, "draft", "300"]);
+});
+
+cityTest("read-only embedded towns allow dashboard filters without protected writes", async ({ evaluate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  const result = await evaluate(`(async () => {
+    const config = ${JSON.stringify(config)}, box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    let writes = 0;
+    const data = { ...config.data, name: "octo/readonly", host: "https://github.com" };
+    const live = { mode: "read", repo: data.name, data, version: 1, labels: [],
+      act: async () => { writes++; throw new Error("read only"); }, on: () => () => {}, start() {}, stop() {} };
+    const viewer = RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    try {
+      const handle = viewer.ui.install(config.extensions[0]);
+      await handle.ready;
+      const before = JSON.stringify(RepoTown.toState(viewer.world.model));
+      const button = box.querySelector('[data-control="dashboards.open"]');
+      for (let i = 0; i < 240 && button.hidden; i++) await frames2();
+      button.click();
+      const dialog = box.querySelector(".ccity-dashboard");
+      for (let i = 0; i < 240 && !dialog.querySelector('input[type="text"]'); i++) await frames2();
+      const input = dialog.querySelector('input[type="text"]');
+      input.value = "draft"; input.dispatchEvent(new Event("change"));
+      let dashboard;
+      for (let i = 0; i < 240; i++) {
+        await frames2();
+        dashboard = await RepoTown.query(viewer.debugId, { what: "dashboard", ref: "community:overview" });
+        if (dashboard.variables.state === "draft") break;
+      }
+      const snapshot = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
+      const save = await viewer.planetariums.save(config.extensions[0], "Not allowed").then(() => "saved", error => error.message);
+      return { readOnly: viewer.world.live, state: snapshot.variables.state, count: snapshot.results[0].rows[0].value,
+        unchanged: before === JSON.stringify(RepoTown.toState(viewer.world.model)), writes, save };
+    } finally { viewer.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { readOnly: true, state: "draft", count: 2, unchanged: true, writes: 0,
+    save: "Cannot save a Planetarium in this town." });
 });
 
 cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {
@@ -1257,7 +1394,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

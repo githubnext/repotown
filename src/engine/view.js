@@ -2639,18 +2639,25 @@ function view(container, input, options = {}) {
     }
     refreshMapList();
   }
-  let analyticsEnabled = false, analyticsRunning = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, dashboardView;
+  let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
   function feedAnalytics(force = false) {
     if (!analyticsEnabled || destroyed) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
     if (!force && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
-    if (analyticsRunning) return force ? analyticsRunning.then(() => feedAnalytics(true)) : analyticsRunning;
-    const time = world.time, previousTime = analyticsTime;
-    analyticsTime = time;
-    analyticsVersion = version;
-    const send = () => hud.analytics({ op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
-      entities: world.model.entities, people: world.model.people, npcs: world.npcs });
-    analyticsRunning = (previousTime >= 0 && time < previousTime ? hud.analytics({ op: "reset" }).then(send) : send())
+    if (analyticsRunning) {
+      if (!force) return analyticsRunning;
+      analyticsQueued ??= analyticsRunning.then(() => feedAnalytics(true)).finally(() => { analyticsQueued = null; });
+      return analyticsQueued;
+    }
+    const time = world.time, previousTime = analyticsLatestTime;
+    analyticsLatestTime = time;
+    if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
+    if (!force) { analyticsTime = time; analyticsVersion = version; }
+    const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
+      frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs, sample: !force };
+    const reset = previousTime >= 0 && time < previousTime;
+    const captured = reset ? structuredClone(state) : state;
+    analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
       .then(result => { dashboardView?.refresh(); return result; })
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;

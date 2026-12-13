@@ -66,6 +66,9 @@ test("dashboard validation reports actionable schema, query and layout errors", 
   const wrongKind = dashboard();
   wrongKind.spec.panels.pulls.spec.plugin.spec["timeField"] = "time";
   assert.throws(() => validate(wrongKind), /timeField: requires TimeSeriesChart/);
+  delete wrongKind.spec.panels.pulls.spec.plugin.spec["timeField"];
+  wrongKind.spec.panels.pulls.spec.plugin.spec["transform"] = "rate";
+  assert.throws(() => validate(wrongKind), /transform: requires TimeSeriesChart/);
   const duplicateColumns = dashboard();
   duplicateColumns.spec.panels.pulls.spec.plugin.kind = "Table";
   duplicateColumns.spec.panels.pulls.spec.plugin.spec["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
@@ -94,6 +97,11 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.deepEqual(initial.results[0].columns, [{ name: "value", type: "number", missing: false }]);
   assert.equal(initial.results[0].unit, "pulls");
   assert.deepEqual(initial.panels[0].values, [{ query: "count", value: 1, text: "1 pulls", missing: false }]);
+  const performance = runtime.dispatch({ op: "diagnostics" });
+  assert.ok("lastSnapshot" in performance);
+  assert.equal(performance.lastSnapshot.resultRows, 1);
+  assert.equal(performance.lastSnapshot.revision, 1);
+  assert.ok(performance.lastSnapshot.durationMs >= performance.lastSnapshot.cloneMs);
   const other = runtime.dispatch({ op: "snapshot", subscriptions: ["other"] });
   assert.ok("results" in other);
   assert.deepEqual(other.results[0].rows, initial.results[0].rows);
@@ -112,6 +120,26 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   const reinstalled = runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   assert.ok("definitionRevision" in reinstalled);
   assert.ok(reinstalled.definitionRevision > second.definitionRevision);
+});
+
+test("dashboard snapshots retain the simulation revision across inspection transfers", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition: dashboard() });
+  const state = (revision, frame, worldVersion) => runtime.dispatch({ op: "worldState", simulation: "town", revision,
+    frame, worldVersion, time: 1, sample: false, entities: [{ id: "p", kind: "pull", label: "Pull", state: "open" }],
+    people: [], npcs: [] });
+  state(1, 10, 2);
+  const first = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  state(2, 10, 2);
+  const second = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("simulationStateRevision" in first && "simulationStateRevision" in second);
+  assert.deepEqual(first.simulationStateRevision, { frame: 10, version: 2 });
+  assert.deepEqual(second.simulationStateRevision, first.simulationStateRevision);
+  state(3, 11, 2);
+  const next = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
+  assert.ok("simulationStateRevision" in next);
+  assert.deepEqual(next.simulationStateRevision, { frame: 11, version: 2 });
+  assert.throws(() => state(4, -1, 2), /non-negative safe integers/);
 });
 
 test("dashboard text variables bind SQL safely and survive compatible reloads", () => {

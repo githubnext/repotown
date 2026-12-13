@@ -75,6 +75,7 @@
                     "valueField": { "$ref": "#/definitions/field" },
                     "timeField": { "$ref": "#/definitions/field" },
                     "seriesField": { "$ref": "#/definitions/field" },
+                    "transform": { "enum": ["rate"] },
                     "columns": {
                       "type": "array", "minItems": 1, "maxItems": 32,
                       "items": {

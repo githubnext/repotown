@@ -38,8 +38,8 @@ function validateState(value) {
 /**
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
- *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]> } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[] } |
+ *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
@@ -62,6 +62,8 @@ function validateState(value) {
 export function createAnalytics() {
   const subscriptions = new Map(), metrics = new Map(), dashboards = new Map(), queries = new Map(), tables = Object.create(null);
   let revision = -1, simulationTime = 0, simulation = null, generation = 0, definitionSerial = 0, contextSerial = 0, hits = 0, misses = 0, invalidations = 0;
+  let simulationStateRevision = null;
+  let totalQueryMs = 0, lastSnapshot = null;
 
   function release(key) {
     if (![...subscriptions.values()].includes(key) && ![...metrics.values()].some(metric => metric.key === key) &&
@@ -105,7 +107,9 @@ export function createAnalytics() {
     const start = performance.now();
     const result = rows(query.compiled, root);
     if (result.length > MAX_ROWS) throw new RangeError(`query result exceeds ${MAX_ROWS} rows`);
-    query.result = { rows: result, durationMs: performance.now() - start, evaluatedRevision: revision, evaluatedTime: simulationTime };
+    const durationMs = performance.now() - start;
+    totalQueryMs += durationMs;
+    query.result = { rows: result, durationMs, evaluatedRevision: revision, evaluatedTime: simulationTime };
     return query.result;
   }
   function checkMetric(metric, sql, interval, capacity) {
@@ -139,7 +143,8 @@ export function createAnalytics() {
         });
         const tables = { entities, people };
         for (const [name, kind] of Object.entries(KIND_TABLES)) tables[name] = entities.filter(entity => entity.kind === kind);
-        return dispatch({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time, tables });
+        return dispatch({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time, tables,
+          sample: message.sample, frame: message.frame, worldVersion: message.worldVersion });
       }
       case "validateDashboard":
         return compileDashboard(message.definition);
@@ -267,6 +272,7 @@ export function createAnalytics() {
         return { dashboard: message.dashboard, contextRevision };
       }
       case "dashboardSnapshot": {
+        const snapshotStart = performance.now();
         if (revision < 0) throw new Error("no simulation state has been supplied");
         let dashboard = dashboards.get(message.dashboard);
         if (!dashboard) throw new Error(`unknown dashboard ${message.dashboard}`);
@@ -306,9 +312,13 @@ export function createAnalytics() {
         const panels = Object.entries(dashboard.definition.spec.panels).map(([id, panel]) =>
           preparePanel(id, panel, results.filter(result => result.panel === id), dashboard.range));
         const panelsById = Object.fromEntries(panels.map(panel => [panel.id, panel]));
-        return structuredClone({ dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
-          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision,
+        const cloneStart = performance.now();
+        const result = structuredClone({ dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
+          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, simulationStateRevision,
           time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById });
+        const finished = performance.now();
+        lastSnapshot = { durationMs: finished - snapshotStart, cloneMs: finished - cloneStart, resultRows: size, revision };
+        return result;
       }
       case "subscribe": {
         const { subscription, sql } = message;
@@ -326,6 +336,11 @@ export function createAnalytics() {
         return { subscription: message.subscription };
       }
       case "state": {
+        if (message.sample !== undefined && typeof message.sample !== "boolean") throw new TypeError("sample must be a boolean");
+        if ((message.frame === undefined) !== (message.worldVersion === undefined) ||
+            message.frame !== undefined && (!Number.isSafeInteger(message.frame) || message.frame < 0 ||
+              !Number.isSafeInteger(message.worldVersion) || message.worldVersion < 0))
+          throw new TypeError("frame and worldVersion must both be non-negative safe integers");
         if (typeof message.simulation !== "string" || !message.simulation.trim() || message.simulation.length > 128) throw new TypeError("simulation must be a nonempty identifier of at most 128 characters");
         if (simulation !== null && simulation !== message.simulation) throw new Error("simulation cannot change without reset");
         if (!Number.isSafeInteger(message.revision) || message.revision <= revision) throw new RangeError("state revision must increase");
@@ -344,10 +359,11 @@ export function createAnalytics() {
         revision = message.revision;
         simulationTime = message.time;
         simulation = message.simulation;
+        simulationStateRevision = message.frame === undefined ? message.revision : { frame: message.frame, version: message.worldVersion };
         invalidate(changes.map(([name]) => name));
         const errors = [];
         let sampled = false;
-        for (const [id, metric] of metrics) {
+        for (const [id, metric] of message.sample === false ? [] : metrics) {
           if (simulationTime < metric.next) continue;
           let value = null, error = null;
           try {
@@ -401,6 +417,8 @@ export function createAnalytics() {
         revision = -1;
         simulationTime = 0;
         simulation = null;
+        simulationStateRevision = null;
+        lastSnapshot = null;
         return { generation: ++generation };
       case "snapshot": {
         if (revision < 0) throw new Error("no simulation state has been supplied");
@@ -414,7 +432,10 @@ export function createAnalytics() {
         return structuredClone({ simulation, generation, revision, time: simulationTime, results });
       }
       case "diagnostics":
-        return { simulation, generation, revision, time: simulationTime, subscriptions: subscriptions.size, queries: queries.size, metrics: metrics.size, dashboards: dashboards.size, hits, misses, invalidations };
+        return { simulation, generation, revision, time: simulationTime, subscriptions: subscriptions.size, queries: queries.size, metrics: metrics.size,
+          dashboards: dashboards.size, hits, misses, invalidations, totalQueryMs, lastSnapshot,
+          history: { samples: [...metrics.values()].reduce((sum, metric) => sum + metric.samples.length, 0),
+            capacity: [...metrics.values()].reduce((sum, metric) => sum + metric.capacity, 0) } };
       default:
         throw new TypeError("unknown analytics operation");
     }

@@ -47,7 +47,7 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
   for (const [id, panel] of Object.entries(definition.spec.panels)) {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new TypeError(`dashboard.spec.panels.${id}: invalid panel id`);
     const plugin = panel.spec.plugin;
-    for (const key of ["timeField", "seriesField"]) if (key in plugin.spec && plugin.kind !== "TimeSeriesChart") {
+    for (const key of ["timeField", "seriesField", "transform"]) if (key in plugin.spec && plugin.kind !== "TimeSeriesChart") {
       throw new TypeError(`dashboard.spec.panels.${id}.spec.plugin.spec.${key}: requires TimeSeriesChart`);
     }
     if ("columns" in plugin.spec && plugin.kind !== "Table") throw new TypeError(`dashboard.spec.panels.${id}.spec.plugin.spec.columns: requires Table`);

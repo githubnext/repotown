@@ -8,6 +8,8 @@
 // case), or a bare field meaning field = TRUE. A field may name a nested one with dots (stack.blocked). Values are
 // 'strings' (quote ' by doubling it), numbers, TRUE, FALSE and NULL; keywords ignore case. Each select becomes one root
 // field with Hasura-style arguments (where: { field: { _eq: value } }, order_by, limit), and every row also selects id.
+// Non-aggregate projections additionally support arithmetic and CASE WHEN condition THEN expression ELSE expression END.
+// Computed columns require AS; ORDER BY must name a selected column, and input is bounded to 10,000 rows.
 import { parse, execute } from "./ghql.js";
 
 const KEYWORDS = new Set(["SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "AS", "ORDER", "BY", "ASC", "DESC", "LIMIT", "UNION", "TRUE", "FALSE"]);
@@ -28,7 +30,7 @@ function tokenize(source) {
     if ((m = /^:([A-Za-z_][A-Za-z0-9_]*)/.exec(rest))) {
       tokens.push({ t: "parameter", v: m[1], at: i }); i += m[0].length; continue;
     }
-    if ((m = /^(<=|>=|<>|!=|[=<>(),.*])/.exec(rest))) { tokens.push({ t: m[1], at: i }); i += m[1].length; continue; }
+    if ((m = /^(<=|>=|<>|!=|[=<>(),.*+/-])/.exec(rest))) { tokens.push({ t: m[1], at: i }); i += m[1].length; continue; }
     if (source[i] === "'") {
       let j = i + 1, v = "";
       for (;;) {
@@ -38,7 +40,7 @@ function tokenize(source) {
       }
       tokens.push({ t: "value", v, at: i }); i = j + 1; continue;
     }
-    if ((m = /^-?\d+(?:\.\d+)?/.exec(rest))) { tokens.push({ t: "value", v: Number(m[0]), at: i }); i += m[0].length; continue; }
+    if ((m = /^\d+(?:\.\d+)?/.exec(rest))) { tokens.push({ t: "value", v: Number(m[0]), at: i }); i += m[0].length; continue; }
     if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))) {
       const upper = m[0].toUpperCase();
       tokens.push(KEYWORDS.has(upper) ? { t: upper, at: i } : { t: "name", v: m[0], at: i });
@@ -79,9 +81,15 @@ function compile(source, { tables, parameters = {} } = {}) {
   const skip = t => (peek(t) ? (p++, true) : false);
   const word = text => peek("name") && String(tokens[p].v).toUpperCase() === text;
   const skipWord = text => word(text) ? (p++, true) : false;
+  const takeWord = text => { if (!skipWord(text)) throw syntax(`expected ${text}`, tokens[p].at); };
   const ident = what => String(take("name", what).v);
   const field = () => { const path = [ident("a field")]; while (skip(".")) path.push(ident("a field")); return path; };
   const value = () => {
+    if (skip("-")) {
+      const tok = take("value", "a number");
+      if (typeof tok.v !== "number") throw syntax("expected a number after -", tok.at);
+      return -tok.v;
+    }
     if (skip("TRUE")) return true;
     if (skip("FALSE")) return false;
     if (skip("NULL")) return null;
@@ -116,15 +124,47 @@ function compile(source, { tables, parameters = {} } = {}) {
   function and() { const list = [not()]; while (skip("AND")) list.push(not()); return list.length > 1 ? { _and: list } : list[0]; }
   function or() { const list = [and()]; while (skip("OR")) list.push(and()); return list.length > 1 ? { _or: list } : list[0]; }
 
-  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string, aggregate?: string, bucket?: number }[], groups?: string[] }[]} */
+  /** @typedef {{ kind: "field", name: string } | { kind: "literal", value: any } | { kind: "binary", op: string, left: Expr, right: Expr } | { kind: "case", condition: any, yes: Expr, no: Expr }} Expr */
+  /** @returns {Expr} */
+  function atom() {
+    if (skip("(")) { const result = expression(); take(")"); return result; }
+    if (word("CASE") && String(tokens[p + 1]?.v).toUpperCase() === "WHEN") {
+      p++;
+      takeWord("WHEN");
+      const condition = or();
+      takeWord("THEN");
+      const yes = expression();
+      takeWord("ELSE");
+      const no = expression();
+      takeWord("END");
+      return { kind: "case", condition, yes, no };
+    }
+    if (peek("value", "parameter", "TRUE", "FALSE", "NULL", "-")) return { kind: "literal", value: value() };
+    return { kind: "field", name: ident("a column") };
+  }
+  /** @returns {Expr} */
+  function product() {
+    let result = atom();
+    while (peek("*", "/")) { const op = tokens[p++].t; result = { kind: "binary", op, left: result, right: atom() }; }
+    return result;
+  }
+  /** @returns {Expr} */
+  function expression() {
+    let result = product();
+    while (peek("+", "-")) { const op = tokens[p++].t; result = { kind: "binary", op, left: result, right: product() }; }
+    return result;
+  }
+
+  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string, aggregate?: string, bucket?: number, expression?: Expr }[], groups?: string[] }[]} */
   const selects = [];
   do {
     take("SELECT");
     const columns = [];
     do {
-      const tok = tokens[p], name = ident("a column");
+      const tok = tokens[p], name = peek("name") ? String(tok.v) : "";
       let aggregate;
-      if (peek("(") && name.toUpperCase() === "TIME_BUCKET") {
+      if (name.toUpperCase() === "TIME_BUCKET" && tokens[p + 1]?.t === "(") {
+        p++;
         take("(");
         const width = value();
         if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || width > 1e9) throw syntax("TIME_BUCKET width must be in (0, 1e9]", tok.at);
@@ -137,8 +177,9 @@ function compile(source, { tables, parameters = {} } = {}) {
         columns.push({ name: source, as, bucket: width });
         continue;
       }
-      if (peek("(") && ["COUNT", "SUM", "AVG", "MIN", "MAX"].includes(name.toUpperCase())) {
+      if (tokens[p + 1]?.t === "(" && ["COUNT", "SUM", "AVG", "MIN", "MAX"].includes(name.toUpperCase())) {
         aggregate = name.toUpperCase();
+        p++;
         take("(");
         const field = skip("*") ? "*" : ident("an aggregate field");
         if (field === "*" && aggregate !== "COUNT") throw syntax(`${aggregate} requires a field`, tok.at);
@@ -149,9 +190,11 @@ function compile(source, { tables, parameters = {} } = {}) {
         columns.push({ name: field, as, aggregate });
         continue;
       }
-      const as = skip("AS") ? ident("a column name") : name;
+      const expr = expression();
+      const as = skip("AS") ? ident("a column name") : expr.kind === "field" ? expr.name : "";
+      if (!as) throw syntax("computed projection requires AS and a column name", tok.at);
       if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
-      columns.push({ name, as });
+      columns.push(expr.kind === "field" ? { name: expr.name, as } : { name: as, as, expression: expr });
     } while (skip(","));
     take("FROM");
     const tableTok = tokens[p], table = ident("a table");
@@ -169,11 +212,14 @@ function compile(source, { tables, parameters = {} } = {}) {
       do { const path = field(); args.order_by.push(nest(path, skip("DESC") ? "desc" : (skip("ASC"), "asc"))); } while (skip(","));
     }
     if (skip("LIMIT")) {
-      const tok = tokens[p], n = /** @type {number} */ (take("value", "a number").v);
+      const tok = tokens[p], negative = skip("-");
+      const raw = /** @type {number} */ (take("value", "a number").v), n = negative ? -raw : raw;
       if (!Number.isInteger(n) || n < 0 || n > MAX_LIMIT) throw syntax(`LIMIT must be a whole number from 0 to ${MAX_LIMIT}`, tok.at);
       args.limit = n;
     }
     const aggregated = columns.some(c => c.aggregate);
+    const computed = columns.some(c => c.expression);
+    if (aggregated && computed) throw syntax("computed projections cannot be mixed with aggregates", tableTok.at);
     if (!aggregated && columns.some(c => c.bucket !== undefined)) throw syntax("TIME_BUCKET requires an aggregate query", tableTok.at);
     if (groups.length && !aggregated) throw syntax("GROUP BY requires an aggregate", tableTok.at);
     if (aggregated) {
@@ -191,22 +237,70 @@ function compile(source, { tables, parameters = {} } = {}) {
         const key = Object.keys(order)[0];
         if (typeof order[key] !== "string" || !columns.some(c => c.as === key)) throw syntax(`ORDER BY ${key} must name a selected column`, tableTok.at);
       }
-    } else if (!columns.some(c => c.as === "id")) columns.push({ name: "id", as: "id" });
+    } else {
+      if (computed) for (const order of args.order_by ?? []) {
+        const key = Object.keys(order)[0];
+        if (typeof order[key] !== "string" || !columns.some(c => c.as === key)) throw syntax(`ORDER BY ${key} must name a selected column`, tableTok.at);
+      }
+      if (!columns.some(c => c.as === "id")) columns.push({ name: "id", as: "id" });
+    }
     selects.push({ table, args, columns, ...(aggregated && { groups }) });
   } while (skip("UNION"));
   take("end", "the end of the query");
 
+  /** @param {Expr} expr @param {string[][]} paths */
+  function expressionFields(expr, paths) {
+    if (expr.kind === "field") paths.push([expr.name]);
+    else if (expr.kind === "binary") { expressionFields(expr.left, paths); expressionFields(expr.right, paths); }
+    else if (expr.kind === "case") {
+      conditionFields(expr.condition, [], paths);
+      expressionFields(expr.yes, paths);
+      expressionFields(expr.no, paths);
+    }
+  }
+  function conditionFields(condition, prefix, paths) {
+    for (const [key, value] of Object.entries(condition)) {
+      if (key === "_and" || key === "_or") for (const child of value) conditionFields(child, prefix, paths);
+      else if (key === "_not") conditionFields(value, prefix, paths);
+      else if (!key.startsWith("_")) {
+        const path = [...prefix, key];
+        if (Object.keys(value).some(k => !k.startsWith("_"))) conditionFields(value, path, paths);
+        else paths.push(path);
+      }
+    }
+  }
+  function projectionFields(columns) {
+    const paths = [];
+    for (const column of columns) {
+      if (column.expression) expressionFields(column.expression, paths);
+      else paths.push([column.name]);
+    }
+    const tree = new Map();
+    for (const path of paths) {
+      let level = tree;
+      for (const name of path) {
+        if (!level.has(name)) level.set(name, new Map());
+        level = level.get(name);
+      }
+    }
+    const render = level => [...level].map(([name, children]) => children.size ? `${name} { ${render(children)} }` : name).join(" ");
+    return render(tree);
+  }
+
   const used = new Map(selects.map(s => [s.table, selects.filter(o => o.table === s.table).length]));
   const lines = selects.map((s, i) => {
     s.alias = used.get(s.table) > 1 ? `${s.table}_${i}` : s.table;
-    const queryArgs = s.groups ? { ...(s.args.where && { where: s.args.where }), limit: MAX_LIMIT + 1 } : s.args;
+    const computed = s.columns.some(c => c.expression);
+    const queryArgs = s.groups || computed ? { ...(s.args.where && { where: s.args.where }), limit: MAX_LIMIT + 1 } : s.args;
     const args = Object.keys(queryArgs).length ? `(${Object.entries(queryArgs).map(([k, v]) => `${k}: ${literal(v)}`).join(", ")})` : "";
     const cols = s.groups ? [...new Set(s.columns.map(c => c.name).filter(name => name !== "*"))].join(" ") || "id"
+      : computed ? projectionFields(s.columns)
       : s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
     return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
   });
   return { ghql: `{\n${lines.join("\n")}\n}`, ...(usedParameters.size && { parameters: [...usedParameters] }), selects: selects.map(({ alias, table, columns, groups, args }) => ({
     alias, table, columns: columns.map(c => c.as), ...(groups && { aggregate: { columns, groups, order: args.order_by, limit: args.limit } }),
+    ...(!groups && columns.some(c => c.expression) && { projection: { columns, order: args.order_by, limit: args.limit } }),
   })) };
 }
 
@@ -263,7 +357,28 @@ function table(rows, { where, order_by: order, limit } = {}) {
 /** Runs a compiled query's ghql over a database root and returns the rows of all its selects. */
 function rows(compiled, root) {
   const data = execute(parse(compiled.ghql), root);
-  return compiled.selects.flatMap(s => s.aggregate ? aggregateRows(data[s.alias] ?? [], s.aggregate) : data[s.alias] ?? []);
+  return compiled.selects.flatMap(s => s.aggregate ? aggregateRows(data[s.alias] ?? [], s.aggregate)
+    : s.projection ? projectRows(data[s.alias] ?? [], s.projection) : data[s.alias] ?? []);
+}
+
+function projectRows(input, plan) {
+  if (input.length > MAX_LIMIT) throw new Error(`projection input exceeds ${MAX_LIMIT} rows`);
+  function evaluate(expr, row) {
+    if (expr.kind === "field") return row[expr.name] ?? null;
+    if (expr.kind === "literal") return expr.value;
+    if (expr.kind === "case") return evaluate(test(row, expr.condition) ? expr.yes : expr.no, row);
+    const left = evaluate(expr.left, row), right = evaluate(expr.right, row);
+    if (left == null || right == null) return null;
+    if (typeof left !== "number" || !Number.isFinite(left) || typeof right !== "number" || !Number.isFinite(right))
+      throw new TypeError(`${expr.op} requires finite numeric operands`);
+    if (expr.op === "/" && right === 0) throw new RangeError("division by zero");
+    const value = expr.op === "+" ? left + right : expr.op === "-" ? left - right : expr.op === "*" ? left * right : left / right;
+    if (!Number.isFinite(value)) throw new RangeError(`${expr.op} produced a non-finite result`);
+    return value;
+  }
+  const result = input.map(row => Object.fromEntries(plan.columns.map(column =>
+    [column.as, column.expression ? evaluate(column.expression, row) : row[column.name] ?? null])));
+  return table(result, { order_by: [...(plan.order ?? []), { id: "asc" }], limit: plan.limit });
 }
 
 function aggregateRows(input, plan) {

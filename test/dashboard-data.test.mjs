@@ -50,3 +50,15 @@ test("presentation reports invalid data and bounded result violations", () => {
     Array.from({ length: 51 }, (_, index) => `field${index}`))], range).error, /50000 result cells/);
   assert.match(preparePanel("bad", panel("Stat"), [{ ...result("q", [], []), error: "unavailable" }], range).error, /query q: unavailable/);
 });
+
+test("time-series rate uses simulation seconds and leaves gaps for missing or reset counters", () => {
+  const data = preparePanel("rate", panel("TimeSeriesChart", { transform: "rate", unit: "pulls/s" }), [
+    result("merged", [
+      { time: 12, value: 5 }, { time: 5, value: 1 }, { time: 7, value: 3 },
+      { time: 8, value: null }, { time: 10, value: 4 }, { time: 13, value: 1 }, { time: 15, value: 3 },
+    ], ["time", "value"]),
+  ], range);
+  assert.equal(data.error, null);
+  assert.deepEqual(data.series[0].points.map(point => point.value), [null, 1, null, null, 0.5, null, 1]);
+  assert.equal(data.domain.maximum, "1 pulls/s");
+});

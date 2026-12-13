@@ -39,33 +39,79 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
     return node;
   }
+  function chartMarker(index, x, y, size) {
+    const shape = index % 8;
+    if (shape === 1) return element("rect", { x: x - size, y: y - size, width: size * 2, height: size * 2, class: "ccity-dashboard-point" });
+    if (shape === 2) return element("polygon", {
+      points: `${x},${y - size} ${x + size},${y} ${x},${y + size} ${x - size},${y}`, class: "ccity-dashboard-point",
+    });
+    if (shape === 3) return element("polygon", {
+      points: `${x},${y - size} ${x + size},${y + size} ${x - size},${y + size}`, class: "ccity-dashboard-point",
+    });
+    if (shape === 4) return element("polygon", {
+      points: `${x - size},${y - size} ${x + size},${y - size} ${x},${y + size}`, class: "ccity-dashboard-point",
+    });
+    if (shape === 5 || shape === 6) {
+      const d = shape === 5 ?
+        `M${x - size},${y}H${x + size}M${x},${y - size}V${y + size}` :
+        `M${x - size},${y - size}L${x + size},${y + size}M${x + size},${y - size}L${x - size},${y + size}`;
+      return element("path", { d, class: "ccity-dashboard-point ccity-dashboard-point-open" });
+    }
+    if (shape === 7) return element("polygon", {
+      points: `${x - size},${y} ${x - size / 2},${y - size} ${x + size / 2},${y - size} ${x + size},${y} ${x + size / 2},${y + size} ${x - size / 2},${y + size}`,
+      class: "ccity-dashboard-point",
+    });
+    return element("circle", { cx: x, cy: y, r: size, class: "ccity-dashboard-point" });
+  }
   function chart(data) {
     if (!data.series.length) return h("p", {}, "No data in this time range.");
-    const svg = element("svg", { viewBox: "0 0 100 100", role: "img", "aria-label": "Time series; observations are listed below", preserveAspectRatio: "none" });
-    const labels = h("details", {}, h("summary", {}, "Show observations"));
+    const seriesNames = data.series.map(series => series.label);
+    const lineStyles = ["none", "5 2", "1 2", "5 2 1 2", "8 2", "2 2", "8 2 2 2", "3 2 1 2 1 2"];
+    const legend = h("ul", { class: "ccity-dashboard-legend", "aria-label": "Chart series" });
+    const svg = element("svg", { viewBox: "0 0 100 100", role: "img",
+      "aria-label": `Time-series chart with ${seriesNames.length} series, from ${data.domain.start} to ${data.domain.end}, values ${data.domain.minimum} to ${data.domain.maximum}. Series: ${seriesNames.join(", ")}. Dash and point-marker combinations distinguish up to 64 series without color; each is named in the legend and observation list.`,
+      class: "ccity-dashboard-plot-svg", preserveAspectRatio: "none" });
+    const plotArea = h("div", { class: "ccity-dashboard-plot-area" }, svg);
+    const labels = h("details", { class: "ccity-dashboard-observations" },
+      h("summary", {}, `Show observations (${seriesNames.length} series)`));
+    for (const y of [0, 25, 50, 75, 100]) svg.append(element("line", {
+      x1: 0, x2: 100, y1: y, y2: y, class: "ccity-dashboard-gridline", "aria-hidden": "true",
+    }));
     for (const [index, series] of data.series.entries()) {
+      const strokeDasharray = lineStyles[index % lineStyles.length];
+      const markerStyle = Math.floor(index / lineStyles.length);
       let path = "";
-      const list = h("ul", { "aria-label": series.label });
+      const list = h("ul", { "aria-label": `${series.label} observations` });
+      const sample = element("svg", { viewBox: "0 0 32 12", class: "ccity-dashboard-legend-sample", "aria-hidden": "true" });
+      sample.append(element("path", { d: "M1,6 H31", class: "ccity-dashboard-line", "stroke-dasharray": strokeDasharray }));
+      sample.append(chartMarker(markerStyle, 16, 6, 2));
+      legend.append(h("li", {}, sample, h("span", {}, series.label)));
       for (const point of series.points) {
         list.append(h("li", {}, point.text));
         if (point.y === null) { path += " "; continue; }
         const x = point.x * 100, y = 100 - point.y * 100;
-        const circle = element("circle", { cx: x, cy: y, r: 1.2, class: "ccity-dashboard-point" });
+        const marker = element("svg", { viewBox: "0 0 12 12", class: "ccity-dashboard-marker",
+          "aria-hidden": "true", "data-series": index, style: `left:${x}%;top:${y}%` });
+        const mark = chartMarker(markerStyle, 6, 6, 3);
         const tip = element("title");
         tip.textContent = `${series.label}: ${point.text}`;
-        circle.append(tip);
-        svg.append(circle);
+        mark.append(tip);
+        marker.append(mark);
+        plotArea.append(marker);
         path += `${!path || path.endsWith(" ") ? "M" : "L"}${x},${y}`;
       }
       const line = element("path", { d: path, fill: "none", class: "ccity-dashboard-line",
-        "stroke-dasharray": ["none", "5 2", "1 2", "5 2 1 2"][index % 4] });
-      svg.prepend(line);
-      labels.append(h("strong", {}, series.label), list);
+        "stroke-dasharray": strokeDasharray });
+      svg.append(line);
+      labels.append(h("div", { class: "ccity-dashboard-observation-series" }, h("strong", {}, series.label), list));
     }
+    const plot = h("div", { class: "ccity-dashboard-plot" },
+      h("div", { class: "ccity-dashboard-y-axis", "aria-hidden": "true" },
+        h("span", {}, data.domain.maximum), h("span", {}, data.domain.minimum)), plotArea);
     const axis = h("div", { class: "ccity-dashboard-axis" },
-      h("span", {}, data.domain.start), h("span", {}, data.domain.end));
-    const values = h("p", {}, `Values: ${data.domain.minimum} to ${data.domain.maximum}`);
-    return h("div", { class: "ccity-dashboard-chart" }, svg, axis, values, labels);
+      h("span", { "aria-hidden": "true" }),
+      h("div", {}, h("span", {}, data.domain.start), h("span", {}, data.domain.end)));
+    return h("div", { class: "ccity-dashboard-chart" }, plot, axis, legend, labels);
   }
   function renderPanel(data) {
     if (data.error) return h("p", { role: "alert" }, data.error);
@@ -116,6 +162,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     if (!selected || !dialog.open) return;
     const token = ++serial;
     status.textContent = "Loading dashboard…";
+    panels.replaceChildren();
     try {
       const dashboard = await request({ op: "getDashboard", dashboard: selected });
       if (token !== serial || !dialog.open) return;

@@ -1630,6 +1630,31 @@ test("the minimap's SQL dialect compiles to ghql and filters, sorts and limits r
   ])) assert.throws(() => Q.compile(sql, { tables: ["pulls", "people"] }), error, sql);
 });
 
+test("SQL computed projections use bounded arithmetic and CASE over GHQL rows", () => {
+  const data = [
+    { id: "b", health: 4, state: "open", stack: { blocked: true } },
+    { id: "a", health: 4, state: "open", stack: { blocked: false } },
+    { id: "c", health: null, state: "closed", stack: null },
+  ];
+  const root = { pulls: args => Q.table(data, args) };
+  const sql = "SELECT id, (health + :bonus) * 2 AS score, CASE WHEN stack.blocked OR state = 'closed' THEN 0 ELSE health / 2 END AS impact FROM pulls ORDER BY score DESC";
+  const compiled = Q.compile(sql, { parameters: { bonus: 1 } });
+  assert.match(compiled.ghql, /stack \{ blocked \}/);
+  assert.deepEqual(Q.rows(compiled, root), [
+    { id: "a", score: 10, impact: 2 },
+    { id: "b", score: 10, impact: 0 },
+    { id: "c", score: null, impact: 0 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT health - 2 AS delta FROM pulls WHERE health >= -5 LIMIT 1"), root),
+    [{ delta: 2, id: "a" }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT case, end FROM pulls"), { pulls: () => [{ id: "p", case: 1, end: 2 }] }),
+    [{ case: 1, end: 2, id: "p" }]);
+  assert.throws(() => Q.compile("SELECT health + 1 FROM pulls"), /computed projection requires AS/);
+  assert.throws(() => Q.rows(Q.compile("SELECT health / 0 AS bad FROM pulls"), root), /division by zero/);
+  assert.throws(() => Q.rows(Q.compile("SELECT health + 1 AS bad FROM pulls"),
+    { pulls: () => Array(10001).fill({ id: "x", health: 1 }) }), /projection input exceeds 10000/);
+});
+
 test("SQL aggregates group filtered GHQL rows with deterministic ordering and SQL null semantics", () => {
   const pulls = [
     { id: "1", state: "open", health: 20 },

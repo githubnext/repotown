@@ -601,6 +601,105 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
   }) };
 });
 
+cityTest("Clover authors, reloads and repairs a dashboard through player approval", async ({ evaluate, navigate }) => {
+  const config = { data: { name: "octo/demo", host: false,
+    pulls: Array.from({ length: 8 }, (_, i) => ({ id: `pull-${i}`, title: `Pull ${i}`, state: i < 4 ? "open" : "merged" })),
+    people: Array.from({ length: 24 }, (_, i) => ({ id: `npc-${i}`, label: `Contributor ${i}`, avatar: "mona" })),
+  }, game: "build" };
+  await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}&cityTime`);
+  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    (async () => { await town.viewer.planetariums.ready;
+      for (let i = 0; i < 240 && !document.querySelector(".clover-toggle"); i++) await frames2();
+    })()`);
+  const propose = prompt => evaluate(`(async () => {
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = ${JSON.stringify(prompt)};
+    chat.querySelector("form").requestSubmit();
+    for (let i = 0; i < 240 && card.hidden; i++) await frames2();
+    return card.querySelector("button")?.textContent;
+  })()`);
+  const accept = () => evaluate(`(async () => {
+    const button = document.querySelector(".clover-actions button:first-child");
+    button.click();
+    for (let i = 0; i < 240 && button.disabled; i++) await frames2();
+    await frames2();
+    return document.querySelector(".clover-plan [role=alert]")?.textContent ?? "";
+  })()`);
+  const snapshot = () => evaluate(`RepoTown.query("town", { what: "dashboardSnapshot", ref: "clover.planetarium:community" })`);
+
+  assert.equal(await propose("Create dashboard"), "Install extension");
+  assert.equal(await accept(), "");
+  const before = await snapshot();
+  assert.equal(before.results[0].rows[0].value, 4);
+  const opened = await evaluate(`(async () => {
+    const button = document.querySelector('[data-control="dashboards.open"]');
+    for (let i = 0; i < 240 && button.hidden; i++) await frames2();
+    button.click();
+    const dialog = document.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
+    return dialog.querySelector(".ccity-dashboard-stats strong").textContent;
+  })()`);
+  assert.equal(opened, "4");
+  await evaluate(`document.querySelector('[data-control="dashboards.close"]').click()`);
+  const time = before.time;
+  await evaluate(`RepoTown.advanceTime("town", { wall: 1 })`);
+  assert.equal(await propose("Edit dashboard"), "Reload extension");
+  assert.equal(await accept(), "");
+  const edited = await snapshot();
+  assert.equal(edited.results[0].rows[0].value, 8);
+  assert.ok(edited.definitionRevision > before.definitionRevision);
+  assert.ok(edited.time > time);
+  assert.equal(await evaluate(`(async () => {
+    document.querySelector('[data-control="dashboards.open"]').click();
+    const dialog = document.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
+    const text = dialog.querySelector(".ccity-dashboard-stats strong").textContent;
+    dialog.querySelector('[data-control="dashboards.close"]').click();
+    return text;
+  })()`), "8");
+  assert.equal(await propose("Invalid dashboard"), "Reload extension");
+  assert.match(await accept(), /query syntax error/i);
+  const retained = await snapshot();
+  assert.equal(retained.results[0].rows[0].value, 8);
+  assert.equal(retained.definitionRevision, edited.definitionRevision);
+  await evaluate(`document.querySelector(".clover-actions button:last-child").click()`);
+  assert.equal(await propose("Repair dashboard"), "Reload extension");
+  assert.equal(await accept(), "");
+  const repaired = await snapshot();
+  assert.equal(repaired.results[0].rows[0].value, 4);
+  assert.ok(repaired.definitionRevision > edited.definitionRevision);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-clover-dashboard-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/octo/demo.git"], { cwd });
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+    async send(prompt, _town, queryUi) {
+      const discovered = await queryUi({ what: "dashboards" });
+      await queryUi({ what: "dashboardMetrics" });
+      if (prompt === "Create dashboard") assert.equal(discovered.dashboards.length, 0);
+      else {
+        assert.ok(discovered.dashboards.some(item => item.id === "clover.planetarium:community"));
+        const data = await queryUi({ what: "dashboardSnapshot", ref: "clover.planetarium:community" });
+        assert.equal(data.results[0].rows[0].value, prompt === "Edit dashboard" ? 4 : 8);
+      }
+      const query = prompt === "Invalid dashboard" ? "DELETE FROM pulls" :
+        prompt === "Edit dashboard" ? "SELECT COUNT(*) AS value FROM pulls" :
+          "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'";
+      const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },
+        spec: { display: { name: "Community" }, panels: { pulls: { kind: "Panel", spec: {
+          display: { name: "Pull requests" }, plugin: { kind: "Stat", spec: {} },
+          queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: { id: "count", query } } } }],
+        } } }, layouts: [{ kind: "Grid", spec: { items: [
+          { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } },
+        ] } }] } };
+      return { summary: "Shows pull requests.", contributes: [{ id: "community", point: "dashboards", view: definition }] };
+    },
+    async close() {},
+  }) };
+});
+
 const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
 cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });

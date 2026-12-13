@@ -105,6 +105,9 @@ Snapshots are asynchronous; `await RepoTown.query(...)`. Inspect panel SQL,
 dependencies and errors before changing a query. Use labels and units and
 the built-in visualizations rather than custom colors or executable plugins.
 Keep queries selective and within the documented row and history limits.
+Computed SQL projections support arithmetic and `CASE WHEN ... THEN ... ELSE
+... END` with an `AS` alias; they cannot currently be mixed with aggregates
+in the same select.
 
 ## Accessible colors and data
 

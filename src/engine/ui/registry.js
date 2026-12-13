@@ -127,9 +127,9 @@ export function createUI(host) {
   let message = key => messages[key];
   host.localeChanged(message, "en");
   const mount = renderer({ ...host, legendItems, message: key => message(key) });
-  const extensions = new Map(), pendingExtensions = new Set(), errors = [], state = Object.create(null);
+  const extensions = new Map(), pendingExtensions = new Set(), pendingAnalytics = new Set(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
-  let bindings = [], dirty = false, sending = false, closed = false, channel;
+  let bindings = [], dirty = false, sending = false, closed = false, channel, analyticsWaiters = 0;
   let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
@@ -140,6 +140,11 @@ export function createUI(host) {
     errors.push({ id, message, reason, contribution });
     if (errors.length > 32) errors.shift();
   };
+  function trackAnalytics(operation) {
+    const tracked = operation.finally(() => pendingAnalytics.delete(tracked));
+    pendingAnalytics.add(tracked);
+    return tracked;
+  }
   function settle() {
     resolve?.();
     resolve = null;
@@ -469,7 +474,7 @@ export function createUI(host) {
         pendingExtensions.add(id);
         channel ??= connect(receive, fail);
         const previous = { dashboards: current?.dashboards ?? [], metrics: current?.metrics ?? [] };
-        pending = channel.request({ op: "replaceExtension", extension: id, dashboards: checked.dashboards, metrics: checked.metrics })
+        pending = trackAnalytics(channel.request({ op: "replaceExtension", extension: id, dashboards: checked.dashboards, metrics: checked.metrics })
           .then(async () => {
             workerInstalled = !!(checked.dashboards.length || checked.metrics.length);
             if (disposed || closed) throw new Error("extension was disposed during reload");
@@ -484,11 +489,15 @@ export function createUI(host) {
             report(id, error.message, "invalid");
             throw error;
           })
-          .finally(() => { pendingExtensions.delete(id); pending = null; });
+          .finally(() => { pendingExtensions.delete(id); pending = null; }));
         completion = pending;
         return pending;
       }
-      activate(checked);
+      try { activate(checked); }
+      catch (err) {
+        report(checked.manifest.id, err.message, err instanceof RangeError ? "capacity" : "invalid");
+        throw err;
+      }
     }
     function activate(checked) {
       const { manifest } = checked;
@@ -568,7 +577,7 @@ export function createUI(host) {
     function remove() {
         if (closed) return;
         if (!current) {
-          if (workerInstalled) return channel.request({ op: "replaceExtension", extension: extensionId, dashboards: [] });
+          if (workerInstalled) return trackAnalytics(channel.request({ op: "replaceExtension", extension: extensionId, dashboards: [] }));
           return;
         }
         if (extensions.get(current.manifest.id) !== current) return;
@@ -581,8 +590,8 @@ export function createUI(host) {
         current.ends.forEach(end => end.remove());
         rebuild(current.lots.size, current, null);
         if (current.brands.size) host.brandsChanged();
-        if (workerInstalled) return channel.request({ op: "replaceExtension", extension: id, dashboards: [] })
-          .then(() => host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length)));
+        if (workerInstalled) return trackAnalytics(channel.request({ op: "replaceExtension", extension: id, dashboards: [] })
+          .then(() => host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length))));
     }
     const result = load(input);
     if (result) result.catch(() => {});
@@ -636,13 +645,34 @@ export function createUI(host) {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
       listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null;
   }
+  function analytics(message, signal) {
+    if (closed) return Promise.reject(new Error("UI is closed"));
+    if (signal?.aborted) return Promise.reject(new Error("analytics request cancelled"));
+    if (pendingAnalytics.size) {
+      if (analyticsWaiters >= 64) return Promise.reject(new Error("too many pending analytics requests"));
+      const captured = structuredClone(message);
+      analyticsWaiters++;
+      return new Promise((resolve, reject) => {
+        let waiting = true;
+        const finish = () => {
+          if (!waiting) return false;
+          waiting = false;
+          analyticsWaiters--;
+          signal?.removeEventListener("abort", cancel);
+          return true;
+        };
+        const cancel = () => { if (finish()) reject(new Error("analytics request cancelled")); };
+        signal?.addEventListener("abort", cancel, { once: true });
+        Promise.allSettled([...pendingAnalytics]).then(() => {
+          if (finish()) resolve(analytics(captured, signal));
+        });
+      });
+    }
+    channel ??= connect(receive, fail);
+    return channel.request(message, signal);
+  }
   return {
-    ui, update, rows, inspect, cityBars, minimapDiagnostics,
-    analytics(message, signal) {
-      if (closed) return Promise.reject(new Error("UI is closed"));
-      channel ??= connect(receive, fail);
-      return channel.request(message, signal);
-    },
+    ui, update, rows, inspect, cityBars, minimapDiagnostics, analytics,
     promptMatches(item, intent) {
       return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));
     },

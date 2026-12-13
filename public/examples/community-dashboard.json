@@ -39,6 +39,9 @@
       { "id": "open-pulls", "point": "metrics", "view": {
         "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256
       } },
+      { "id": "merged-pulls", "point": "metrics", "view": {
+        "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'merged'", "interval": 5, "capacity": 256
+      } },
       { "id": "overview", "point": "dashboards", "view": {
         "apiVersion": "repotown.dev/v1alpha1",
         "kind": "Dashboard",
@@ -89,6 +92,23 @@
               "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
                 "id": "authors", "query": "SELECT author, COUNT(*) AS count FROM pulls GROUP BY author"
               } } } }]
+            } },
+            "attention": { "kind": "Panel", "spec": {
+              "display": { "name": "Pull request health in selected state", "description": "Health below 75 is marked for attention." },
+              "plugin": { "kind": "Table", "spec": { "columns": [
+                { "name": "title", "label": "Pull request" }, { "name": "health", "label": "Health" },
+                { "name": "status", "label": "Assessment" }
+              ] } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "health", "query": "SELECT title, health, CASE WHEN health < 75 THEN 'Needs attention' ELSE 'Healthy' END AS status FROM pulls WHERE state = :state ORDER BY health"
+              } } } }]
+            } },
+            "throughput": { "kind": "Panel", "spec": {
+              "display": { "name": "Pull request merge throughput", "description": "Change in merged pull requests per simulation second; missing or decreasing counters create gaps." },
+              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls/s", "decimals": 3, "transform": "rate" } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "merged", "query": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
+              } } } }]
             } }
           },
           "layouts": [{ "kind": "Grid", "spec": { "items": [
@@ -97,7 +117,9 @@
             { "x": 8, "y": 0, "width": 4, "height": 2, "content": { "$ref": "#/spec/panels/health" } },
             { "x": 0, "y": 2, "width": 8, "height": 5, "content": { "$ref": "#/spec/panels/trend" } },
             { "x": 8, "y": 2, "width": 4, "height": 5, "content": { "$ref": "#/spec/panels/states" } },
-            { "x": 0, "y": 7, "width": 12, "height": 3, "content": { "$ref": "#/spec/panels/authors" } }
+            { "x": 0, "y": 7, "width": 12, "height": 3, "content": { "$ref": "#/spec/panels/authors" } },
+            { "x": 0, "y": 10, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/attention" } },
+            { "x": 0, "y": 14, "width": 12, "height": 5, "content": { "$ref": "#/spec/panels/throughput" } }
           ] } }]
         }
       } }

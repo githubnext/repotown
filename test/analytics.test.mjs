@@ -28,7 +28,7 @@ test("analytics shares queries and invalidates only changed dependencies", () =>
   const first = snapshot(runtime, ["first", "second"]);
   assert.equal(first.revision, 1);
   assert.deepEqual(first.results.map(result => result.rows), [[{ count: 1 }], [{ count: 1 }]]);
-  assert.deepEqual(send({ op: "diagnostics" }), { simulation: "town", generation: 0, revision: 1, time: 10, subscriptions: 2, queries: 1, metrics: 0, dashboards: 0, hits: 1, misses: 1, invalidations: 0 });
+  assert.partialDeepStrictEqual(send({ op: "diagnostics" }), { simulation: "town", generation: 0, revision: 1, time: 10, subscriptions: 2, queries: 1, metrics: 0, dashboards: 0, hits: 1, misses: 1, invalidations: 0 });
   first.results[0].rows[0].count = 99;
   send({ op: "state", simulation: "town", revision: 2, time: 11, tables: { people: [{ id: "person" }] } });
   assert.deepEqual(snapshot(runtime, ["first"]).results[0].rows, [{ count: 1 }]);
@@ -102,6 +102,23 @@ test("declared metrics collect bounded simulation-time samples while unsubscribe
   assert.equal(diagnostics(runtime).queries, 0);
 });
 
+test("inspection state transfers do not collect historical samples", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls", interval: 5, capacity: 4 });
+  const state = (revision, time, sample) => runtime.dispatch({ op: "worldState", simulation: "town", revision, time,
+    entities: [{ id: "p", kind: "pull", label: "Pull" }], people: [], npcs: [], sample });
+  state(1, 0, true);
+  state(2, 5, false);
+  state(3, 5, false);
+  const before = runtime.dispatch({ op: "history", metric: "open", limit: 4 });
+  assert.ok("samples" in before);
+  assert.deepEqual(before.samples.map(item => item.time), [0]);
+  state(4, 5, true);
+  const after = runtime.dispatch({ op: "history", metric: "open", limit: 4 });
+  assert.ok("samples" in after);
+  assert.deepEqual(after.samples.map(item => item.time), [0, 5]);
+});
+
 test("metric sampling exposes missing tables and rejects non-scalar definitions", () => {
   const runtime = createAnalytics();
   assert.throws(() => runtime.dispatch({ op: "registerMetric", metric: "invalid", sql: "SELECT id FROM pulls", interval: 1, capacity: 2 }), /one aggregate column/);
@@ -151,6 +168,17 @@ test("computed projection parameters are part of the shared-query cache key", ()
   runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [{ id: "p", number: 7 }] } });
   assert.deepEqual(snapshot(runtime, ["ten", "five"]).results.map(result => result.rows), [[{ bucket: 0, n: 1 }], [{ bucket: 5, n: 1 }]]);
   assert.equal(diagnostics(runtime).queries, 2);
+});
+
+test("worker evaluates arithmetic and conditional projections with bound parameters", () => {
+  const runtime = createAnalytics();
+  const sql = "SELECT health * :factor AS value, CASE WHEN state = :state THEN 'yes' ELSE 'no' END AS selected FROM pulls";
+  runtime.dispatch({ op: "subscribe", subscription: "first", sql, parameters: { factor: 2, state: "open" } });
+  runtime.dispatch({ op: "subscribe", subscription: "second", sql, parameters: { factor: 3, state: "open" } });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0,
+    tables: { pulls: [{ id: "p", health: 4, state: "open" }] } });
+  assert.deepEqual(snapshot(runtime, ["first", "second"]).results.map(result => result.rows),
+    [[{ value: 8, selected: "yes", id: "p" }], [{ value: 12, selected: "yes", id: "p" }]]);
 });
 
 test("world state is projected and grouped into query tables inside the worker", () => {

@@ -72,13 +72,26 @@ export function preparePanel(id, panel, results, range) {
     }
     const series = [...byKey.values()].sort((a, b) => a.query < b.query ? -1 : a.query > b.query ? 1 :
       a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+    for (const item of series) {
+      item.points.sort((a, b) => a.time - b.time);
+      if (spec.transform === "rate") {
+        let previous = null;
+        item.points = item.points.map(point => {
+          const current = point.value === null ? null : point;
+          const value = current && previous && current.time > previous.time && current.value >= previous.value ?
+            (current.value - previous.value) / (current.time - previous.time) : null;
+          if (value !== null && !Number.isFinite(value)) throw new RangeError("rate produced a non-finite result");
+          previous = current;
+          return { ...point, value };
+        });
+      }
+    }
     let minTime = Infinity, maxTime = -Infinity, minValue = Infinity, maxValue = -Infinity;
     for (const item of series) for (const point of item.points) {
       minTime = Math.min(minTime, point.time); maxTime = Math.max(maxTime, point.time);
       if (point.value !== null) { minValue = Math.min(minValue, point.value); maxValue = Math.max(maxValue, point.value); }
     }
     for (const item of series) {
-      item.points.sort((a, b) => a.time - b.time);
       item.points = item.points.map(point => ({
         ...point,
         x: maxTime === minTime ? 0.5 : (point.time - minTime) / (maxTime - minTime),

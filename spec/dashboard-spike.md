@@ -2,9 +2,10 @@
 
 Status: experimental and incomplete. Dashboard and metric contributions,
 worker-backed snapshots, a dashboard overlay and Clover proposal validation
-are implemented. Historical sampling is not deterministic under worker
-backpressure, and the complete Clover lifecycle and comparative performance
-requirements have not yet been verified.
+are implemented. A browser scenario exercises Clover proposal, player approval,
+reload, invalid-definition recovery and repair. Historical sampling is not
+deterministic under worker backpressure, and comparative performance
+requirements have not yet been fully verified.
 
 ## Compatibility decision
 
@@ -24,6 +25,21 @@ parameters in simulation seconds. `spec.duration` accepts integer seconds,
 minutes, hours or days (such as `5m`), interpreted against simulation time
 rather than wall time. The schema version is independent of Perses. YAML and
 arbitrary plugin execution are not supported.
+
+`TimeSeriesChart` optionally accepts RepoTown's `transform: "rate"`: the
+worker divides each nonnegative counter increase by elapsed simulation
+seconds. The first point, a missing value, a duplicate timestamp or a
+decreasing counter produces a gap; no interpolation is performed. The
+community example uses the change in the current merged-PR count as an
+approximation of merge throughput, not an event-based merge counter.
+
+SQL supports bounded non-aggregate arithmetic projections (`+`, `-`, `*`,
+`/`) and `CASE WHEN ... THEN ... ELSE ... END`, for example
+`SELECT CASE WHEN state = 'open' THEN health * 2 ELSE 0 END AS score FROM pulls`.
+Computed projections require `AS`; their `ORDER BY` fields must be selected.
+Null arithmetic produces null, division by zero is an error, and computed
+projections cannot yet be combined with aggregation in the same select.
+Existing `WHERE`, aggregate and grouping restrictions still apply.
 
 The schema and the worker's `validateDashboard` operation are experimental.
 The validator additionally requires unique query ids within each panel, valid
@@ -86,6 +102,9 @@ Discovery and panel inspection return the stored definition, original SQL,
 compiled GHQL and table dependencies. Snapshots identify the simulation,
 generation, state revision and simulation time; results include worker-derived
 column types, units, missing/empty indicators, errors and evaluation freshness.
+`simulationStateRevision` identifies the captured world frame and model
+version; `revision` is the worker's strictly increasing transfer sequence and
+may advance on repeated inspection of the same state.
 The same snapshot includes worker-prepared panel data: formatted stat values,
 labeled table cells, and time-sorted chart points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
@@ -95,7 +114,10 @@ compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`
 queries; metric collectors cannot query observation history.
 The existing read-only diagnostics expose these operations, including snapshots
-of dashboards that are not open.
+of dashboards that are not open. Performance diagnostics report cumulative
+query time, cache hits and misses, invalidations, retained sample capacity,
+and the latest snapshot's row count, worker preparation time and in-worker
+clone time. Clone time is not the browser's message serialization time.
 
 An explicitly registered scalar aggregate metric samples on supplied
 simulation-state updates, including when there are no query subscribers.
@@ -111,9 +133,10 @@ The state bridge coalesces updates while the worker is busy. Consequently
 sampling can miss simulation states and depends on message scheduling,
 particularly at accelerated speed or during manual time advances. Historical
 results are therefore **not yet deterministic** across equivalent runs.
-Diagnostic snapshot requests force a state transfer, which can also alter the
-observations collected. Do not rely on this prototype for replay-grade history
-until sampling is tied to deterministic simulation steps.
+Diagnostic snapshot requests force a state transfer without collecting a
+sample, but contention with normal transfers can still affect which states are
+sampled. Do not rely on this prototype for replay-grade history until
+sampling is tied to deterministic simulation steps.
 
 The prototype bounds each viewer to 16 dashboards with at most 32 dashboard
 queries in total, 32 other subscriptions, 16 metrics, 1,024
@@ -165,8 +188,35 @@ architecture decision. During each four-subscriber snapshot, the first query
 evaluation is shared by the remaining three. More representative benchmarks
 must exercise the actual simulation and all requested conditions.
 
+## Running-town exploratory benchmark
+
+`node --test test/dashboard-town.bench.mjs` measures the example dashboard in
+a 64-person synthetic town, the current model maximum. One headless Chrome run
+on Linux using software WebGL produced these medians (eight measured
+iterations after two warm-ups, milliseconds):
+
+| Condition | Median |
+| --- | ---: |
+| No dashboard, 0.2 s simulation advance and one animation frame | 159.1 |
+| Registered, closed, same advance | 141.8 |
+| Open, same advance | 148.8 |
+| Open, 5 s accelerated advance | 363.7 |
+| Open, advance plus four concurrent diagnostic snapshots | 220.1 |
+| Diagnostic snapshot retrieval | 22.8 |
+| Dashboard reload | 11.7 |
+
+Initial extension activation took 17.6 ms. The final snapshot serialized to
+11,650 bytes, with eight retained observations for the open-PR metric and
+cumulative worker cache statistics of 460 hits and 340 misses. These measurements include simulated
+work, browser scheduling and software rendering where indicated; the apparent
+variation between conditions is substantial. They do not
+isolate worker CPU, message serialization, memory, or responsiveness and
+cannot support a scaling or worker-selection decision. The accelerated run
+also reflects the sampling limitation described above. Requested populations
+above 64 remain unsupported by the simulation.
+
 Further work must make historical sampling deterministic and independent of
-inspection, test the full Clover approval/reload/repair path and accessibility
-across themes, support the remaining requested SQL expressions, and run the
+inspection, expand accessibility coverage across themes, support the remaining
+requested SQL expressions, and run the
 requested comparative benchmarks. Query cancellation currently cancels the
 caller wait, not a synchronous query already executing in the worker.
