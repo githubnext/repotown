@@ -16,6 +16,7 @@ export const RUNTIME_FILES = [
   ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
     .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
   `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,
+  ".repotown/awf.json",
   ...["aw", "dev", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
   "package.json",
   "LICENSE", "README.md", "spec/city.proto", "release-notes.md",

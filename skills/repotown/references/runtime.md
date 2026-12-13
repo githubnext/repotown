@@ -25,6 +25,44 @@ local GitHub assistant. Open the private `clover:` link rather than the
 plain preview URL and do not share it. The archive does not bundle the
 Copilot SDK.
 
+## Run the loopback server in AWF
+
+From a trusted checkout or unpacked runtime, review `.repotown/awf.json` and run:
+
+```sh
+node src/runtime/serve.mjs --awf --port 0
+```
+
+**Desktop only.** AWF does not work inside a microVM. Use a Linux desktop
+with local Docker/runc, Compose v2, a system installation of Node.js
+24+, and [Agentic Workflow Firewall](https://github.com/github/gh-aw-firewall)
+(`awf` on `PATH`). AWF must support `--config`, `--home`, `filesystem.allowWrite`
+and [private host directories](https://github.com/github/gh-aw-firewall/blob/main/docs/mount-policy.md#trusted-host-socket-directories).
+The last check requires host root privileges and a supported filesystem.
+Do not run unreviewed code or policies with those privileges. An unsupported
+setup stops the launch; RepoTown never retries outside AWF.
+
+RepoTown passes the current directory's `.repotown/awf.json` directly to
+`awf --config`. AWF alone parses and validates the file. In the shipped
+example, `apiProxy.targets.copilot.host` selects the Copilot gateway
+upstream, `network.allowDomains` controls direct egress, and
+`filesystem.allowWrite` narrows writable mounts (none by default). Use
+AWF's `container.mounts` for additional trusted inputs. Keep credentials out
+of the file. RepoTown marks the host `.repotown` directory private so AWF
+rejects overlapping mounts, even read-only ones.
+
+The guest has a fresh home, a disposable copy of the runtime and,
+with `--copilot-sdk`, installed dependencies and copies of skill declarations.
+It does not get the checkout or host `gh` login. Checkout-based workflow edits
+and Planetarium persistence are unavailable. For live city access set `GH_TOKEN`
+with the permissions needed for the chosen mode. For Clover set
+`COPILOT_GITHUB_TOKEN` for AWF's API proxy and a separate read-only `GH_TOKEN`
+for GitHub tools. Unlike the Copilot credential, `GH_TOKEN` is guest-visible.
+
+Open the printed loopback link as usual. A private Unix socket relays browser
+traffic without opening a host network route for the guest. `--room`,
+`--multiplayer` and `--hosted` need other listeners and cannot use `--awf`.
+
 ## Embed in another project
 
 For releases with `public/`, use that directory as the web root.

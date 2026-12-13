@@ -150,6 +150,8 @@ SDK with `npm install --no-save @github/copilot-sdk@1.0.34` and run
 using an account with Copilot Fusion access. The server also accepts
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, in that order, before
 trying `gh`. Only sending a message starts a session and may use credits.
+With `--awf`, follow the [isolated server setup](runtime.md#run-the-loopback-server-in-awf)
+instead: the Copilot gateway and GitHub tools use separate credentials.
 
 Signing in to the Copilot app does not necessarily sign in the terminal
 running the preview. If Clover asks for a GitHub sign-in, run

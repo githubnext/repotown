@@ -7,15 +7,18 @@ import { fileURLToPath } from "node:url";
 const SLUG = /^[\w.-]+\/[\w.-]+$/;
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
-const runIn = (cwd, cmd, args) => {
+const runIn = (cwd, cmd, args, env = process.env) => {
   try {
-    return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return "";
   }
 };
 const inCwd = (cmd, args) => runIn(process.cwd(), cmd, args);
 const inHere = (cmd, args) => runIn(HERE, cmd, args);
+
+export const checkoutRemote = (cwd, env) => parseRemote(runIn(cwd, "git", ["remote", "get-url", "origin"], env));
+export const checkoutRoot = (cwd, env) => runIn(cwd, "git", ["rev-parse", "--show-toplevel"], env) || null;
 
 // Root of the checkout the scripts read and write: `git rev-parse --show-toplevel` from the working directory, else the
 // working directory itself. Never derived from this file's location.

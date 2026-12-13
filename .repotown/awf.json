@@ -1,0 +1,16 @@
+{
+  "$schema": "https://github.com/github/gh-aw-firewall/releases/latest/download/awf-config.schema.json",
+  "apiProxy": {
+    "targets": {
+      "copilot": { "host": "api.githubcopilot.com" }
+    }
+  },
+  "filesystem": { "allowWrite": [] },
+  "network": {
+    "allowDomains": ["https://api.github.com", "https://api.githubcopilot.com"]
+  },
+  "security": {
+    "enableHostAccess": false,
+    "legacySecurity": false
+  }
+}

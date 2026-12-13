@@ -3,7 +3,6 @@ import { isMain } from "../is-main.mjs";
 import { PUBLIC_FILES } from "../engine-files.mjs";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { access, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +11,7 @@ import { publicLookup } from "../room/github.mjs";
 import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
 import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
-import { parseRemote, repoFromEnv } from "../server/repo.mjs";
+import { checkoutRemote, checkoutRoot, repoFromEnv } from "../server/repo.mjs";
 import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
 import { modelInventory, MODELS_PATH } from "../server/models.mjs";
@@ -26,6 +25,8 @@ export const HELP = `Usage: node src/runtime/serve.mjs [options]
 
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
+  --awf                Run the loopback server in Agentic Workflow Firewall using .repotown/awf.json
+                       Local Linux desktop with Docker/runc only; not supported in microVMs
   --city               Play the local simulation (default; optional ?config= JSON; see skills/repotown/references/city.md)
   --copilot-sdk        Enable Clover via a private loopback link (T to chat, / for skills). Uses Copilot Fusion and read-only GitHub.com search.
 
@@ -79,7 +80,7 @@ export function parseCLI(args) {
   const { values } = parseArgs({
     args,
     options: {
-      port: { type: "string" }, help: { type: "boolean" }, "copilot-sdk": { type: "boolean" },
+      port: { type: "string" }, help: { type: "boolean" }, awf: { type: "boolean" }, "copilot-sdk": { type: "boolean" },
       hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
@@ -90,6 +91,10 @@ export function parseCLI(args) {
   });
   if (values.help) return { help: true };
   const options = { port: values.port === undefined ? 4329 : Number(values.port) };
+  if (values.awf) {
+    if (values.hosted || values.room || values.multiplayer) throw new Error("--awf supports only the loopback preview, not --hosted, --room or --multiplayer");
+    options.awf = true;
+  }
   if (values["copilot-sdk"]) {
     if (values.hosted) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
     options.copilotSdk = true;
@@ -148,13 +153,14 @@ export function parseCLI(args) {
 // also hosts one shared simulation on a second listener; the result then includes `multiplayer` and `play`, the loopback
 // URL carrying the join token. It cannot be combined with `room` or `city`.
 /**
- * @param {{cwd?: string, port?: number, env?: NodeJS.ProcessEnv,
+ * @param {{cwd?: string, port?: number, awf?: boolean, relayPort?: number, env?: NodeJS.ProcessEnv,
  *   copilotSdk?: boolean | Parameters<typeof createClover>[0]["open"],
  *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
  *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, copilotSdk, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, awf, relayPort, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, copilotSdk, env: environment = process.env } = {}) {
+  if (awf) throw new Error("--awf must be launched through the server CLI");
   const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
@@ -183,14 +189,13 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   }
   const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost) : null;
   // Resolve the checkout offline: no gh query before a private client connects.
-  const git = (...args) => { try { return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
-  const here = cityOptions || copilotSdk ? parseRemote(git("remote", "get-url", "origin")) : "";
+  const here = cityOptions || copilotSdk ? checkoutRemote(cwd, env) : "";
   const repo = cityOptions?.repo ?? (repoFromEnv(env) || here);
   if (cityOptions && !repo) throw new Error("Cannot resolve the repository; set --city-repo owner/name or run inside a GitHub checkout");
   if (copilotSdk && cityHost && cityHost !== "https://github.com") throw new Error("--copilot-sdk requires GitHub.com");
   // Local extension files and edited agentic workflows belong only in the target repository's checkout.
-  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
-  const clover = copilotSdk && await createClover({ cwd, env, checkout,
+  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? checkoutRoot(cwd, env) : null;
+  const clover = copilotSdk && await createClover({ cwd, env, checkout, awf: Boolean(relayPort),
     repo: parseRepo(repo || "githubnext/repotown"),
     open: typeof copilotSdk === "function" ? copilotSdk : undefined,
   });
@@ -305,7 +310,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       resolve();
     });
   });
-  const bound = /** @type {import("node:net").AddressInfo} */ (server.address()).port;
+  const bound = relayPort ?? /** @type {import("node:net").AddressInfo} */ (server.address()).port;
   hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
   const url = hosted ? `${hosted.origin}/` : `http://127.0.0.1:${bound}/`;
   // Only private launch links carry local capabilities, never shared invitations.
@@ -382,12 +387,16 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   return { server, url, root, room: live, presenter: localLink(`room=${live.room.hostToken}`) };
 }
 
-if (isMain(import.meta.url)) {
+export async function main(args, relayPort = undefined) {
   try {
-    const options = parseCLI(process.argv.slice(2));
+    const options = parseCLI(args);
     if ("help" in options) console.log(HELP);
-    else {
-      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl } = await startPreview(options);
+    else if (options.awf) {
+      const { runAwf } = await import("./awf.mjs");
+      await runAwf(options, args.filter(arg => arg !== "--awf"));
+    } else {
+      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl } =
+        await startPreview(relayPort ? { ...options, port: 0, relayPort } : options);
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
       if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
       if (cloverUrl) console.log(`clover: ${cloverUrl}`);
@@ -422,9 +431,12 @@ if (isMain(import.meta.url)) {
         process.exitCode = 1;
         server.close();
       });
+      return server;
     }
   } catch (error) {
     console.error(`serve: ${error.message}`);
     process.exitCode = 1;
   }
 }
+
+if (isMain(import.meta.url)) await main(process.argv.slice(2));

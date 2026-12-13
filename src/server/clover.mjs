@@ -318,15 +318,21 @@ async function githubToken(env) {
   throw new CloverSetupError("GitHub sign-in required. Run gh auth login --hostname github.com in another terminal on this machine, then press T, Up and Enter to retry.");
 }
 
-async function openClover({ env, repo, skills }) {
+async function openClover({ env, repo, skills, awf }) {
+  if (awf && (!env.COPILOT_API_URL || !env.COPILOT_GITHUB_TOKEN || !env.GH_TOKEN))
+    throw new CloverSetupError("AWF requires the Copilot gateway. Set COPILOT_GITHUB_TOKEN for AWF and a separate read-only GH_TOKEN for GitHub tools before starting the server.");
   const token = await githubToken(env);
   const { CopilotClient } = await import("@github/copilot-sdk").catch(error => {
     if (error.code === "ERR_MODULE_NOT_FOUND") throw new CloverSetupError("Copilot SDK not found. Install @github/copilot-sdk in the preview project.");
     throw error;
   });
   const dir = await mkdtemp(join(tmpdir(), "repotown-clover-"));
-  const client = new CopilotClient({ mode: "empty", baseDirectory: dir, workingDirectory: dir, gitHubToken: token,
-    env: { PATH: env.PATH, HOME: dir, SystemRoot: env.SystemRoot, TEMP: dir, TMPDIR: dir } });
+  const clientEnv = { PATH: env.PATH, HOME: dir, SystemRoot: env.SystemRoot, TEMP: dir, TMPDIR: dir };
+  if (awf) {
+    for (const key of ["COPILOT_API_URL", "COPILOT_OFFLINE", "COPILOT_PROVIDER_BASE_URL", "COPILOT_PROVIDER_API_KEY", "COPILOT_PROVIDER_WIRE_API"])
+      if (env[key]) clientEnv[key] = env[key];
+  }
+  const client = new CopilotClient({ mode: "empty", baseDirectory: dir, workingDirectory: dir, gitHubToken: token, env: clientEnv });
   async function close() {
     try { await client.stop(); } finally { await rm(dir, { recursive: true, force: true }); }
   }
@@ -338,7 +344,8 @@ async function openClover({ env, repo, skills }) {
       await writeFile(join(root, name, "SKILL.md"), text);
     }
     const turn = { client, town: null, plan: undefined, queryUi: undefined };
-    const session = await client.createSession(cloverConfig(repo, token, root, skills, turn, env));
+    // The gateway's placeholder is not a GitHub API credential.
+    const session = await client.createSession(cloverConfig(repo, awf ? env.GH_TOKEN : token, root, skills, turn, env));
     return {
       async send(prompt, snapshot, queryUi) {
         turn.town = snapshot;
@@ -354,7 +361,7 @@ async function openClover({ env, repo, skills }) {
   }
 }
 
-export async function createClover({ cwd, env, repo, checkout = null, open = openClover }) {
+export async function createClover({ cwd, env, repo, checkout = null, awf = false, open = openClover }) {
   const token = randomUUID();
   const skills = await cloverSkills(cwd);
   const chats = new Map();
@@ -424,7 +431,7 @@ export async function createClover({ cwd, env, repo, checkout = null, open = ope
           if (!idle) return reply(429, { error: "Too many active Clover chats. Try again later." });
           void drop(idle[0]);
         }
-        chat = { session: open({ env, repo, skills }) };
+        chat = { session: open({ env, repo, skills, awf }) };
         chats.set(id, chat);
       }
       if (chat.busy) return reply(409, { error: "Wait for Clover to finish." });
