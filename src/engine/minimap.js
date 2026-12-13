@@ -83,7 +83,9 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
-  const el = h("details", { class: "ccity-minimap", open }, group, canvas, caption);
+  const listButton = h("button", { type: "button", hidden: true, "aria-haspopup": "dialog" }, "View list");
+  const el = h("details", { class: "ccity-minimap", open }, group, canvas,
+    h("div", { class: "ccity-minimap-footer" }, caption, listButton));
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
   // The city's database: each building as a row of its own fields plus title, tone, busy, attention and health, and
@@ -328,7 +330,8 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 
   return {
-    el, canvas, draw, contribute,
+    el, canvas, draw, contribute, listButton,
+    get picker() { return layers.get(layer)?.picker; },
     start() { setLayer(wanted); },
     get layer() { return layer; },
     setLayer,

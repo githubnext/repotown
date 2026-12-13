@@ -475,8 +475,9 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     ] });
     const read = async () => {
       await ui.ready; await frames2();
-      const { picker } = v.minimapLayers().find(l => l.id === v.minimapLayer());
-      const ids = v.pickVital(picker) ? [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id) : [];
+      const button = v.el.querySelector(".ccity-minimap [data-pick]");
+      button.click();
+      const ids = button.disabled ? [] : [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
       v.closeVital();
       const caption = () => v.el.querySelector(".ccity-minimap-caption").textContent;
       const summary = caption(), r = canvas.getBoundingClientRect();
@@ -516,6 +517,53 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     reloaded: ["PRs: 2 buildings", ["first", "second"], ["First · ok", "Second · ok"]],
     disposed: ["status", false],
   });
+});
+
+cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    window.panel = v.el.querySelector(".ccity-minimap");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.layer = picker => ({ version: 1, id: "lesson", contributes: [
+      { point: "minimap.layers", id: "plots", layer: { name: "Plots", picker } },
+      { point: "picker.views", id: "custom", view: { heading: "Open plots", filter: { kind: "issue", state: "open" } } }
+    ] });
+    window.ext = v.ui.install(layer("custom"));
+    v.minimap(true); v.minimapLayer("plots");
+    await v.ui.ready; await frames2();
+    window.openerButton = panel.querySelector("[data-pick]");
+    openerButton.focus();
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+  assert.deepEqual(await evaluate(`(() => {
+    const r = menu.getBoundingClientRect();
+    return [town.viewer.pickingVital(), openerButton.ariaLabel, openerButton.ariaExpanded,
+      menu.contains(document.activeElement), r.left >= 0 && r.right <= panel.getBoundingClientRect().left &&
+      r.top >= 0 && r.bottom <= innerHeight && menu.contains(document.elementFromPoint(r.left + 20, r.top + 20))];
+  })()`), ["custom", "View list: Open plots", "true", true, true]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === openerButton && openerButton.ariaExpanded === "false" &&
+    town.viewer.minimap() && town.viewer.minimapLayer() === "plots"`));
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    openerButton.click();
+    ext.reload(layer("issues"));
+    const out = [menu.hidden, openerButton.dataset.pick];
+    openerButton.click();
+    out.push(v.pickingVital());
+    v.minimapLayer("status");
+    out.push(menu.hidden, openerButton.hidden, document.activeElement.dataset.layer);
+    v.minimapLayer("plots");
+    openerButton.click();
+    v.update({ name: "sample/empty" });
+    out.push(menu.hidden, openerButton.disabled);
+    v.update({ name: "sample/test", issues: [{ id: "one" }] });
+    openerButton.click();
+    out.push(document.activeElement.dataset.id);
+    ext.dispose();
+    return [...out, menu.hidden, openerButton.hidden, v.minimapLayer()];
+  })()`), [true, "issues", "issues", true, true, "status", true, true, "one", true, true, "status"]);
 });
 
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {

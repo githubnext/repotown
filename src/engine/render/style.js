@@ -62,7 +62,9 @@ const CSS = `
 .ccity-minimap-layers{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;width:272px;max-height:80px;overflow:auto}.ccity .ccity-minimap-layers button{flex:1;min-height:24px;min-width:max-content;padding:2px 4px;border-radius:6px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:0;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity .ccity-minimap-layers button[aria-pressed=true]{color:var(--_cc-fg);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg))}
 .ccity-map canvas.ccity-minimap-view{position:static;display:block;width:272px;height:170px;max-height:220px;border-radius:8px;cursor:crosshair;touch-action:none}
-.ccity-minimap-caption{margin:6px 0 0;width:272px;font-size:11px;color:var(--_cc-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccity-minimap-footer{display:flex;align-items:center;gap:6px;margin-top:6px;width:272px}
+.ccity-minimap-footer button{flex:none}.ccity-minimap-footer button:disabled{cursor:default;color:var(--_cc-muted)}
+.ccity-minimap-caption{margin:0;flex:1;font-size:11px;color:var(--_cc-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccity-info{padding:8px 12px;min-height:34px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--_cc-line);font-size:12px;color:var(--_cc-muted)}
 .ccity-tip{position:absolute;z-index:4;pointer-events:none;width:270px;max-width:calc(100% - 20px);padding:12px 14px;border:1px solid var(--_cc-line);border-radius:14px;background:var(--_cc-panel);backdrop-filter:blur(16px);box-shadow:0 10px 40px #0004;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .ccity-tip[hidden]{display:none}.ccity-tip strong{display:block;font-size:14px}.ccity-tip p{margin:2px 0 8px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
