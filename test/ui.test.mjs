@@ -41,6 +41,21 @@ test("picker bindings resolve only built-ins and local views; membership require
   }
 });
 
+test("session context only permits display rows bound to the source item", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set(["pick.issues"]));
+  const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
+  check(field);
+  check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });
+  for (const spec of [
+    { type: "button", command: "session.create" }, { ...field, command: "selection.open" },
+    { ...field, prompt: "Override" }, { ...field, href: "https://example.org" },
+    { ...field, label: { template: "{openPulls}" } }, { ...field, value: { aggregate: "count" } },
+    { ...field, value: { pickerCount: "issues" } }, { ...field, visible: { itemInPicker: "issues" } },
+    { ...field, value: { when: { pickerCount: "issues" }, then: "{itemLabel}", else: "" } },
+    { type: "row", children: [field] },
+  ]) assert.throws(() => check(spec), TypeError);
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };
@@ -74,7 +89,19 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
   assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
 });
 
-test("minimap layers require a bounded, read-only query with a status per select", () => {
+test("minimap layers accept exactly one SQL query or in-scope picker", () => {
+  const layer = source => ({ id: "builds", point: "minimap.layers", layer: { name: "Builds", ...source } });
+  const view = { id: "failedRuns", point: "picker.views", view: { heading: "Failures", filter: { kind: "run", state: "failure" } } };
+  const check = (...items) => validate(manifest(...items), new Set(["pick.failing"]));
+  check(layer({ picker: "failing" }));
+  check(layer({ picker: "failedRuns" }), view);
+  for (const source of [{}, { picker: "failedRuns" }, { picker: "" }, { picker: "pick.failing" },
+    { picker: "failing", query: "SELECT state AS status FROM runs" }]) {
+    assert.throws(() => check(layer(source)), TypeError);
+  }
+});
+
+test("SQL minimap layers require a bounded, read-only query with a status per select", () => {
   const layer = { name: "Reviews", query: "SELECT state AS status FROM pulls", tones: { draft: "warn" } };
   const item = { id: "reviews", point: "minimap.layers", layer };
   const check = contribution => validate(manifest(contribution), new Set());

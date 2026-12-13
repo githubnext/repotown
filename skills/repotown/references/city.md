@@ -114,10 +114,11 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
-After `/clover ` or at the start of a follow-up, click a suggested first
-word such as `find`, `list` or `failing`, or cycle with **Tab** and
-**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
-request is free text. Without the Copilot SDK, choosing a starter in a
+After `/clover ` or at the start of a follow-up, click a starter such as
+`find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
+Type the beginning of a heading to narrow the suggestions, or cycle with
+**Tab** and **Shift+Tab**. You can still edit the request before sending.
+Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
@@ -307,9 +308,11 @@ or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
 the field or typing cancels the take. Dictation inserts the raw transcript
 without cleaning it up or submitting the form.
 
-The **Clean up** wand appears in every focused editable text field, even when
-the microphone is unavailable. Enter text to enable it, then click it to
-correct GitHub and RepoTown terms. **Ctrl + Shift + Period** (Control on Mac) only
+Every editable text box has a **Clean up** wand, including issue titles,
+descriptions and comments, even when the microphone is unavailable.
+Clicking the wand on an empty box focuses the field. Enter text to enable
+cleanup, then click the wand to correct GitHub and RepoTown terms.
+**Ctrl + Shift + Period** (Control on Mac) only
 focuses the wand. Press **Enter** to activate it or **Esc** to return to the
 field. Cleanup edits the selection or, if nothing is selected, the whole field.
 It works on typed text too and never starts the microphone.
@@ -1442,7 +1445,8 @@ call `attach(world)` and then `active(true)`.
     returns the current one (omit `layer` to read it).
     `minimapLayers(defs)` adds, replaces or (with `false`) removes
     [layers](#minimap-layers) by id and returns every layer as
-    `{ id, name, hint, query, ghql }` (omit `defs` to read them).
+    `{ id, name, hint, query, ghql }` or `{ id, name, hint, picker }`
+    (omit `defs` to read them).
     `minimapQuery(sql)` runs a query on the city's database and returns its
     rows. `minimapLocate(ref)` returns where
     an item's dot is drawn, as `{ x, y }` CSS pixels from the minimap's
@@ -1571,8 +1575,9 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, toolbar
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
-Legend), `minimap.layers` (a [named query](#minimap-layers) under
-`layer` instead of `widget`), `inspector.sections` (item details), `brands`
+Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
+`layer` instead of `widget`), `inspector.sections` (item details),
+`session.context` (new session details), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order.
@@ -1614,7 +1619,7 @@ from the Rust Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.
 Individual marks belong to their respective owners.
 
 **Saved searches.** Add these entries to `contributes` to find open pull
-requests with failing checks. The counter and picker use the same matches.
+requests with failing checks. The counter, picker and map use the same matches.
 
 ```json
 [
@@ -1624,6 +1629,9 @@ requests with failing checks. The counter and picker use the same matches.
   }},
   { "id": "failed-count", "point": "hud.widgets", "widget": {
     "type": "counter", "picker": "failed-prs", "label": "PRs with failing checks"
+  }},
+  { "id": "failed-map", "point": "minimap.layers", "layer": {
+    "name": "Failing PRs", "picker": "failed-prs", "empty": "No failing PRs"
   }}
 ]
 ```
@@ -1631,10 +1639,12 @@ requests with failing checks. The counter and picker use the same matches.
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
 any supplied `state`, `checks` and `review` exactly, on buildings only.
 Picker ids also allow uppercase letters after the first character.
-Nonempty searches appear in Clover even without a counter. Open one with
-`viewer.pickVital("failed-prs")`. A HUD counter may reference any built-in
+Nonempty searches automatically appear in Clover's suggestions by heading
+even without a counter. `viewer.ui.searchHeadings` lists the current unique
+headings. Open a search by id with
+`viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
-in either order. Supply `label` and `picker` instead of `value` and `command`.
+in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
 Empty searches display zero without a button.
 
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
@@ -1737,6 +1747,31 @@ availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
 
+**Session context.** Add a `field` or `section` above the editable prompt
+when a player starts a simulated or cloud session from a town item. For
+example, add this entry to `contributes`:
+
+```json
+{
+  "id": "pull.author",
+  "point": "session.context",
+  "widget": {
+    "type": "field", "label": "Author",
+    "visible": { "field": "itemKind", "equals": "pull" },
+    "value": { "field": "itemAuthor" }
+  }
+}
+```
+
+Bindings use only the source item's `inspectorField` facts captured at
+open, not world fields, aggregates or the current selection. Missing or
+empty values are omitted. The built-in rows show dependency details or
+pull request checks and review status when available. Blank sessions and
+follow-ups have no context. Rows render as plain text, never as links,
+actions or prompt instructions. The host controls the Dependabot link,
+the initial draft and submission. Only the editable message is sent to
+Copilot; changing or removing a row never changes the message.
+
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:
 
@@ -1812,8 +1847,14 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
-Every layer, built in or custom, is declarative: a query in RepoTown's tiny
-SQL dialect whose rows project to `(title, url, status)` tuples. The minimap
+A contributed layer requires `name` and exactly one of `picker` or `query`.
+For example, `{"id":"failures","point":"minimap.layers","layer":{"name":"Failing builds","picker":"failing"}}`
+highlights the buildings in the built-in Failing builds picker. Use a built-in
+picker id or a `picker.views` id from the same manifest. The layer follows the
+full search as the town changes, not text typed into the picker. Each match
+uses its label and its city tone as `status` (for example `fail`).
+
+For richer queries, use RepoTown's tiny SQL dialect. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
@@ -1821,14 +1862,14 @@ it in its status's tone. Rows that match nothing count as "off the map".
 For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls"}}`
 to a manifest's `contributes` array. See the [playable example](design.md#design-a-hud-extension).
 Use a unique id per viewer (a lowercase letter, then lowercase letters,
-digits or dashes, 24 characters total at most). `name` and `query` are
-required; `hint` and `empty` allow 120 characters each. Manifest queries
+digits or dashes, 24 characters total at most). `hint` and `empty` allow
+120 characters each. Manifest queries
 share the 512-character string limit. `minimap: { layer: "reviews" }` in
 `RepoTown.view` can select a startup extension's layer. Reloading keeps the
 active id if present; removing it falls back to the first remaining layer.
 
 Change extension-owned layers through their extension's `reload` or `dispose`
-handle. Hosts can still customize the defaults with
+handle. Hosts can still customize the defaults with SQL layers via
 `minimap: { layers: { id: layer } }` or `viewer.minimapLayers(...)`:
 
 ```js

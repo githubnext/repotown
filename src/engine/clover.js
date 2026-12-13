@@ -1,4 +1,5 @@
 import { elements } from "./dom.js";
+import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
@@ -89,7 +90,7 @@ export async function cloverConsole(viewer, key, footer) {
   const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
   const suggestions = h("div", { class: "clover-suggestions" });
   const form = h("form", { hidden: true }, suggestions,
-    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), input, send, close));
+    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), send, close));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
@@ -129,8 +130,13 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
+  function replaceDraft(value) {
+    input.value = value;
+    // Notify the field controls without restarting the current Tab completion cycle.
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
   function choose({ word, value }, cycling = false) {
-    input.value = `${value} `;
+    replaceDraft(`${value} `);
     updateSend();
     input.focus();
     if (word === GUIDE && (!cycling || matches.length === 1)) suggest();
@@ -145,10 +151,12 @@ export async function cloverConsole(viewer, key, footer) {
     const explicit = input.value.startsWith(`${GUIDE} `);
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
-    const words = slash ? commands : (explicit || guiding || !key) ? SEARCH_STARTERS : [];
-    const addGuide = !slash && (explicit || !guiding);
-    matches = words.filter(word => word.startsWith(prefix))
-      .map(word => ({ word, value: addGuide ? `${GUIDE} ${word}` : word }));
+    const words = slash ? commands : (explicit || guiding || !key) ? [...SEARCH_STARTERS, ...viewer.ui.searchHeadings] : [];
+    matches = [...new Set(words)].filter(word => word.toLowerCase().startsWith(prefix)).map(word => {
+      // A contributed heading that starts with "/" is still a search, not a command.
+      const addGuide = !slash && (explicit || !guiding || word.startsWith("/"));
+      return { word, value: addGuide ? `${GUIDE} ${word}` : word };
+    });
     suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
   function open(prefix = "") {
@@ -215,7 +223,7 @@ export async function cloverConsole(viewer, key, footer) {
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       if (cursor === history.length) draft = input.value;
       cursor = Math.max(0, Math.min(history.length, cursor + (event.key === "ArrowUp" ? -1 : 1)));
-      input.value = history[cursor] ?? draft;
+      replaceDraft(history[cursor] ?? draft);
       suggest();
     } else if (event.key === "PageUp" || event.key === "PageDown") {
       log.scrollTop += (event.key === "PageUp" ? -1 : 1) * log.clientHeight;

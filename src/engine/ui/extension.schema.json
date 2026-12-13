@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"] },
           "view": { "$ref": "#/definitions/pickerView" },
           "widget": { "$ref": "#/definitions/widget" },
           "item": { "$ref": "#/definitions/legendItem" },
@@ -22,6 +22,9 @@
         },
         "oneOf": [
           { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.context" }, "widget": {
+            "properties": { "type": { "enum": ["field", "section"] }, "command": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
+          }, "layer": false, "item": false, "view": false, "brand": false } },
           { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false } },
           { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false } },
           { "required": ["layer"], "properties": {
@@ -61,12 +64,14 @@
       }
     },
     "layer": {
-      "type": "object", "additionalProperties": false, "required": ["name", "query"],
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "oneOf": [{ "required": ["query"] }, { "required": ["picker"] }],
       "properties": {
         "name": { "type": "string", "pattern": "\\S", "maxLength": 24 },
         "hint": { "type": "string", "maxLength": 120 },
         "empty": { "type": "string", "maxLength": 120 },
         "query": { "type": "string", "maxLength": 512 },
+        "picker": { "$ref": "#/definitions/pickerId" },
         "tones": { "type": "object", "additionalProperties": {
           "enum": ["open", "ok", "warn", "fail", "info", "done", "agent", "run", "idle"]
         } }

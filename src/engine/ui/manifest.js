@@ -72,6 +72,7 @@ export function validate(input, picks) {
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
+  const pickerCommands = new Set(picks);
   let minimap = false;
   for (const { id, point, brand, view } of manifest.contributes) {
     check(!ids.has(id), `duplicate contribution ${id}`);
@@ -79,6 +80,7 @@ export function validate(input, picks) {
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
       views.set(id, view);
+      pickerCommands.add(`pick.${id}`);
       nodes++;
       continue;
     }
@@ -89,10 +91,10 @@ export function validate(input, picks) {
     nodes++;
   }
   function checkPicker(key) {
-    check(views.has(key) || picks.has(`pick.${key}`), `unknown picker ${key}`);
+    check(pickerCommands.has(`pick.${key}`), `unknown picker ${key}`);
   }
   function node(w, point, nested = false) {
-    const inspector = point === "inspector.sections";
+    const inspector = point === "inspector.sections" || point === "session.context";
     nodes++;
     if (w.type === "legend") {
       check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
@@ -119,7 +121,7 @@ export function validate(input, picks) {
       check(!nested && !minimap, "expected one top-level minimap");
       minimap = true;
     } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
-    else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
+    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
     for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
       if (typeof b !== "object") continue;
@@ -133,7 +135,10 @@ export function validate(input, picks) {
       for (const field of dependencies(b)) {
         if (field.startsWith("pick.") && point !== "session.context") checkPicker(field.slice(5));
         else if (field.startsWith("member.") && point === "inspector.sections") checkPicker(field.slice(7));
-        else check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
+        else {
+          const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
+          check(world || inspector && isInspectorField(field), `unknown field ${field}`);
+        }
       }
     }
     for (const child of w.children ?? []) node(child, point, true);
@@ -142,7 +147,7 @@ export function validate(input, picks) {
     if (point === "brands" || point === "picker.views") continue;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
+      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`, checkPicker)); }
       catch (err) { throw new TypeError(err.message); }
       nodes++;
       continue;
