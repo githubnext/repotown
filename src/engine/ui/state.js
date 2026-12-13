@@ -3,7 +3,7 @@ import { summarize } from "../model.js";
 // Project only scalar facts and, on demand, anonymous rows. Never clone a world,
 // repository text, a live client, or command arguments into the worker.
 /** @typedef {Readonly<{kind: string, state: string, count: number}>} EntityRow */
-/** @typedef {Readonly<ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling>>} WorldState */
+/** @typedef {Readonly<ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling> & ReturnType<typeof minimapState>>} WorldState */
 /** @typedef {Partial<WorldState> & {readonly entities?: readonly EntityRow[] | null}} Patch */
 
 /** @param {{entities: {kind: string, count?: number}[], people: unknown[]}} model */
@@ -17,6 +17,11 @@ export function repository(model) {
 export function entities(model) {
   if (model.entities.length > 4096) return null;
   return model.entities.map(e => ({ kind: e.kind, state: e.state, count: e.kind === "queue" ? e.count : 0 }));
+}
+
+/** @param {{open: boolean, layer: string} | null} map */
+export function minimapState(map) {
+  return { minimapOpen: !!map?.open, minimapLayer: map?.layer ?? null };
 }
 
 /** @param {{wallet:number, budget:number, broken:boolean, factories:Record<string,{stalled:boolean}>, day:number, days:number, dayLength:number, month:number, value:number} | null} e */

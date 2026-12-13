@@ -1,4 +1,4 @@
-import { points, validate } from "./manifest.js";
+import { MAX_LAYERS, points, validate } from "./manifest.js";
 import { renderer } from "./render.js";
 import hud from "./hud.json" with { type: "json" };
 
@@ -33,7 +33,7 @@ function keyOf(binding) {
 }
 
 export function createUI(host) {
-  const { stats, head, bar, commands } = host;
+  const { stats, head, bar, foot, minimap, commands } = host;
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   const mount = renderer(host);
   const extensions = new Map(), errors = [], state = Object.create(null);
@@ -154,22 +154,32 @@ export function createUI(host) {
         const id = checked.manifest.id;
         if (current && (current.manifest.id !== id || extensions.get(id) !== current)) throw new Error("reload requires the same installed extension");
         if (!current && extensions.has(id)) throw new TypeError(`duplicate extension ${id}`);
-        let { nodes, subscriptions } = checked;
+        let { count, subscriptions } = checked;
+        let layers = checked.layers.size;
         for (const ext of extensions.values()) if (ext !== current) {
-          nodes += ext.nodes.length;
+          if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
+          count += ext.count;
+          layers += ext.layers.size;
           subscriptions += ext.subscriptions;
         }
-        if (nodes > 2048 || subscriptions > 4096 || (!current && extensions.size >= 64)) throw new RangeError("UI capacity exceeded");
+        if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 64)) throw new RangeError("UI capacity exceeded");
+        minimap?.contribute(id, checked.layers);
       } catch (err) {
         report(current?.manifest.id ?? (typeof data?.id === "string" ? data.id.slice(0, 64) : "?"), err.message);
         throw err;
       }
-      const { manifest, subscriptions } = checked;
+      const { manifest } = checked;
       const ends = current?.ends ?? new Map([stats, head, bar].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       current?.nodes.forEach(n => n.remove());
-      current = { manifest, subscriptions, nodes: [], ends };
+      current = { ...checked, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point } of manifest.contributes) {
+        if (point === "minimap.layers") continue;
+        if (widget.type === "minimap") {
+          if (minimap) attach(current, widget, foot);
+          continue;
+        }
         const alert = point === "alerts";
         attach(current, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
@@ -181,6 +191,7 @@ export function createUI(host) {
       dispose() {
         if (closed || extensions.get(current.manifest.id) !== current) return;
         extensions.delete(current.manifest.id);
+        minimap?.contribute(current.manifest.id, null);
         current.nodes.forEach(n => n.remove());
         current.ends.forEach(end => end.remove());
         rebuild();

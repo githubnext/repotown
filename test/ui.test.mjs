@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
-import { economy, entities, polling, repository } from "../src/engine/ui/state.js";
+import { economy, entities, minimapState, polling, repository } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
 const counter = { type: "counter", value: { field: "running" } };
@@ -27,9 +27,24 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
   assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
 });
 
+test("minimap layers require a bounded, read-only query with a status per select", () => {
+  const layer = { name: "Reviews", query: "SELECT state AS status FROM pulls", tones: { draft: "warn" } };
+  const item = { id: "reviews", point: "minimap.layers", layer };
+  const check = contribution => validate(manifest(contribution), new Set());
+  assert.match(check(item).layers.get("reviews").compiled.ghql, /pulls \{ status: state id \}/);
+  for (const invalid of [
+    { ...item, point: "hud.widgets" }, { ...item, widget: counter }, { ...item, id: "not.local" },
+    ...[{ name: " " }, { name: "x".repeat(25) }, { hint: "x".repeat(121) }, { onclick: "run" },
+      { tones: { draft: "pink" } }, { query: "SELECT state AS status FROM unknown" },
+      { query: `${layer.query} UNION SELECT title FROM issues` },
+    ].map(fields => ({ ...item, layer: { ...layer, ...fields } })),
+    widget({ type: "minimap", label: "Map", title: "Map", command: "camera.fit" }),
+  ]) assert.throws(() => check(invalid), TypeError);
+});
+
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
   const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
-  const facts = { ...repository(model), ...economy(null), ...polling(null, {}, false, false) };
+  const facts = { ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null) };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
   assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);

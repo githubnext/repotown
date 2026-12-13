@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { isMain } from "../is-main.mjs";
-import { engineFiles } from "../engine-files.mjs";
+import { PUBLIC_FILES } from "../engine-files.mjs";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -63,13 +63,7 @@ For real mode (single player, not with --room): poll GitHub with gh.
   --city-interval <seconds> Seconds between gh polls, at least 5 (default: 30)
 `;
 
-export const PUBLIC_FILES = Object.freeze([
-  "index.html", "favicon.ico", "play.js", "levels.js", "engine/city.js", "engine/debug.js", "engine/room.js",
-  ...engineFiles.map(file => `engine/modules/${file}`),
-  "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
-  "engine/fictional.html", "engine/fictional.js",
-  "examples/index.js", "examples/history.json",
-]);
+export { PUBLIC_FILES };
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",

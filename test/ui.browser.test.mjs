@@ -56,6 +56,89 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     diagnostics: ["user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
+cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui, panel = v.el.querySelector(".ccity-minimap"), canvas = panel.querySelector("canvas");
+    const ids = () => v.minimapLayers().map(l => l.id);
+    const layer = (id, name, query = "SELECT title, state AS status FROM pulls LIMIT 1") =>
+      ({ id, point: "minimap.layers", layer: { name, query, empty: "None waiting", tones: { draft: "warn" } } });
+    const manifest = item => ({ version: 1, id: "example.reviews", contributes: [
+      { id: "toggle", point: "hud.widgets", widget: { type: "button", command: "minimap.toggle", label: "Toggle map" } },
+      { id: "active", point: "hud.widgets", widget: { type: "text", visible: { field: "minimapOpen" }, value: { template: "Layer: {minimapLayer}" } } },
+      item
+    ] });
+    const input = manifest(layer("reviews", "Reviews"));
+    const ext = ui.install(input);
+    input.contributes[2].layer.name = "mutated";
+    const other = ui.install({version: 1, id: "other", contributes: [layer("other", "Other")]});
+    const toggle = v.el.querySelector(".ccity-bar").lastElementChild;
+    toggle.click();
+    panel.querySelector('[data-layer="reviews"]').click();
+    await ui.ready; await frames2();
+    const caption = () => panel.querySelector(".ccity-minimap-caption").textContent;
+    const out = { selected: [v.minimap(), v.minimapLayer(), caption(), toggle.getAttribute("aria-pressed"),
+      v.el.querySelector(".ccity-stats").lastElementChild.textContent] };
+    for (const bad of [layer("status", "Collision"), layer("other", "Conflict"),
+      layer("reviews", "Invalid", "SELECT workflow AS status FROM agents"),
+      { id: "duplicate", point: "hud.widgets", widget: { type: "minimap", command: "minimap.toggle", label: "Map", title: "Map" } }]) {
+      try { ext.reload(manifest(bad)); throw new Error("accepted invalid reload"); }
+      catch (error) { if (!(error instanceof TypeError)) throw error; }
+    }
+    out.retained = [toggle.isConnected, caption(), ui.diagnostics.map(d => d.id)];
+    panel.querySelector('[data-layer="reviews"]').focus();
+    ext.reload(manifest(layer("reviews", "Revised", "SELECT state AS status FROM pulls LIMIT 0")));
+    await ui.ready; await frames2();
+    out.reloaded = [ids(), v.minimapLayer(), caption(), canvas === panel.querySelector("canvas"), document.activeElement.dataset.layer];
+    ext.dispose(); await ui.ready; await frames2();
+    out.disposed = [ids(), ui.state.minimapLayer, panel.querySelector("[aria-pressed=true]").dataset.layer, v.minimap()];
+    other.dispose();
+    return out;
+  })()`);
+  const base = ["status", "activity", "attention"];
+  assert.deepEqual(result, {
+    selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
+    retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
+    reloaded: [[...base, "reviews", "other"], "reviews", "Revised: None waiting", true, "reviews"],
+    disposed: [[...base, "other"], "status", "status", true],
+  });
+});
+
+cityTest("minimap layers fit the map and respect the shared limit on reload", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, panel = v.el.querySelector(".ccity-minimap");
+    v.minimap(true);
+    const width = panel.offsetWidth;
+    const manifest = n => ({ version: 1, id: "many", contributes: Array.from({ length: n }, (_, i) => ({
+      point: "minimap.layers", id: "reviews-" + i, layer: { name: "Waiting for review " + i, query: "SELECT state AS status FROM pulls" }
+    })) });
+    const ext = v.ui.install(manifest(29));
+    try {
+      ext.reload(manifest(30));
+      throw new Error("accepted too many layers");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      const group = panel.querySelector(".ccity-minimap-layers");
+      return [v.minimapLayers().length, panel.offsetWidth === width, group.scrollHeight > group.clientHeight,
+        group.scrollWidth === group.clientWidth];
+    } finally { ext.dispose(); }
+  })()`), [32, true, true, true]);
+});
+
+cityTest("startup layers respect host overrides, initial selection and disabled minimaps", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const box = document.body.appendChild(document.createElement("div"));
+    const layer = { name: "Issues", query: "SELECT state AS status FROM issues" };
+    const extensions = [{ version: 1, id: "more", contributes: [{ id: "issues", point: "minimap.layers", layer }] }];
+    const make = minimap => RepoTown.view(box, { name: "sample/test" }, { minimap, extensions, renderer: "none", sound: false });
+    const a = make({ open: true, layer: "issues", layers: { activity: false, status: { ...layer, name: "Custom" } } });
+    const b = make(false);
+    try {
+      return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
+        !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
+    } finally { a.destroy(); b.destroy(); box.remove(); }
+  })()`), [["Custom", "Attention", "Issues"], "issues", true, false, [], null, false]);
+});
+
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const box = document.body.appendChild(document.createElement("div"));
