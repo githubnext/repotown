@@ -1674,6 +1674,26 @@ test("SQL aggregates group filtered GHQL rows with deterministic ordering and SQ
   assert.deepEqual(Q.rows(query, { pulls: args => Q.table([...pulls].reverse(), args) }), Q.rows(query, root));
 });
 
+test("SQL aggregates accept bounded arithmetic and conditional arguments", () => {
+  const pulls = [
+    { id: "1", state: "open", health: 20, stack: { blocked: true } },
+    { id: "2", state: "open", health: null, stack: { blocked: false } },
+    { id: "3", state: "closed", health: 10, stack: { blocked: false } },
+  ];
+  const root = { pulls: args => Q.table(pulls, args) };
+  const sql = "SELECT state, SUM(health * :factor) AS total, COUNT(health + 1) AS measured, " +
+    "SUM(CASE WHEN stack.blocked THEN 1 ELSE 0 END) AS blocked FROM pulls GROUP BY state ORDER BY state";
+  const query = Q.compile(sql, { parameters: { factor: 2 } });
+  assert.match(query.ghql, /stack \{ blocked \}/);
+  assert.deepEqual(Q.rows(query, root), [
+    { state: "closed", total: 20, measured: 1, blocked: 0 },
+    { state: "open", total: 40, measured: 1, blocked: 1 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT SUM(1) AS total FROM pulls"), root), [{ total: 3 }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT SUM(health * 2) AS total FROM pulls WHERE state = 'missing'"), root), [{ total: null }]);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(health / 0) AS total FROM pulls"), root), /division by zero/);
+});
+
 test("SQL aggregates reject ambiguous queries, nonnumeric metrics and oversized inputs", () => {
   for (const [sql, message] of /** @type {[string, RegExp][]} */ ([
     ["SELECT state, COUNT(*) AS n FROM pulls", /state must appear in GROUP BY/],

@@ -37,8 +37,11 @@ SQL supports bounded non-aggregate arithmetic projections (`+`, `-`, `*`,
 `/`) and `CASE WHEN ... THEN ... ELSE ... END`, for example
 `SELECT CASE WHEN state = 'open' THEN health * 2 ELSE 0 END AS score FROM pulls`.
 Computed projections require `AS`; their `ORDER BY` fields must be selected.
-Null arithmetic produces null, division by zero is an error, and computed
-projections cannot yet be combined with aggregation in the same select.
+Null arithmetic produces null and division by zero is an error. Aggregate
+arguments may themselves use arithmetic and `CASE`, for example
+`SUM(CASE WHEN state = 'open' THEN health * 2 ELSE 0 END) AS score`.
+Computed output projections cannot yet be combined with aggregate columns in
+the same select.
 Existing `WHERE`, aggregate and grouping restrictions still apply.
 
 The schema and the worker's `validateDashboard` operation are experimental.

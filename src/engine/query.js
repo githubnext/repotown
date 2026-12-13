@@ -8,7 +8,7 @@
 // case), or a bare field meaning field = TRUE. A field may name a nested one with dots (stack.blocked). Values are
 // 'strings' (quote ' by doubling it), numbers, TRUE, FALSE and NULL; keywords ignore case. Each select becomes one root
 // field with Hasura-style arguments (where: { field: { _eq: value } }, order_by, limit), and every row also selects id.
-// Non-aggregate projections additionally support arithmetic and CASE WHEN condition THEN expression ELSE expression END.
+// Projections and aggregate arguments support arithmetic and CASE WHEN condition THEN expression ELSE expression END.
 // Computed columns require AS; ORDER BY must name a selected column, and input is bounded to 10,000 rows.
 import { parse, execute } from "./ghql.js";
 
@@ -159,6 +159,7 @@ function compile(source, { tables, parameters = {} } = {}) {
   const selects = [];
   do {
     take("SELECT");
+    /** @type {{ name: string, as: string, aggregate?: string, bucket?: number, expression?: Expr }[]} */
     const columns = [];
     do {
       const tok = tokens[p], name = peek("name") ? String(tok.v) : "";
@@ -181,13 +182,14 @@ function compile(source, { tables, parameters = {} } = {}) {
         aggregate = name.toUpperCase();
         p++;
         take("(");
-        const field = skip("*") ? "*" : ident("an aggregate field");
+        const expr = skip("*") ? null : expression();
+        const field = expr === null ? "*" : expr.kind === "field" ? expr.name : "";
         if (field === "*" && aggregate !== "COUNT") throw syntax(`${aggregate} requires a field`, tok.at);
         take(")");
         if (!skip("AS")) throw syntax(`${aggregate} requires AS and a column name`, tokens[p].at);
         const as = ident("a column name");
         if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
-        columns.push({ name: field, as, aggregate });
+        columns.push({ name: field, as, aggregate, ...(expr && expr.kind !== "field" && { expression: expr }) });
         continue;
       }
       const expr = expression();
@@ -218,7 +220,7 @@ function compile(source, { tables, parameters = {} } = {}) {
       args.limit = n;
     }
     const aggregated = columns.some(c => c.aggregate);
-    const computed = columns.some(c => c.expression);
+    const computed = columns.some(c => c.expression && !c.aggregate);
     if (aggregated && computed) throw syntax("computed projections cannot be mixed with aggregates", tableTok.at);
     if (!aggregated && columns.some(c => c.bucket !== undefined)) throw syntax("TIME_BUCKET requires an aggregate query", tableTok.at);
     if (groups.length && !aggregated) throw syntax("GROUP BY requires an aggregate", tableTok.at);
@@ -293,7 +295,7 @@ function compile(source, { tables, parameters = {} } = {}) {
     const computed = s.columns.some(c => c.expression);
     const queryArgs = s.groups || computed ? { ...(s.args.where && { where: s.args.where }), limit: MAX_LIMIT + 1 } : s.args;
     const args = Object.keys(queryArgs).length ? `(${Object.entries(queryArgs).map(([k, v]) => `${k}: ${literal(v)}`).join(", ")})` : "";
-    const cols = s.groups ? [...new Set(s.columns.map(c => c.name).filter(name => name !== "*"))].join(" ") || "id"
+    const cols = s.groups ? projectionFields(s.columns.filter(c => c.name !== "*")) || "id"
       : computed ? projectionFields(s.columns)
       : s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
     return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
@@ -361,21 +363,22 @@ function rows(compiled, root) {
     : s.projection ? projectRows(data[s.alias] ?? [], s.projection) : data[s.alias] ?? []);
 }
 
+function evaluate(expr, row) {
+  if (expr.kind === "field") return row[expr.name] ?? null;
+  if (expr.kind === "literal") return expr.value;
+  if (expr.kind === "case") return evaluate(test(row, expr.condition) ? expr.yes : expr.no, row);
+  const left = evaluate(expr.left, row), right = evaluate(expr.right, row);
+  if (left == null || right == null) return null;
+  if (typeof left !== "number" || !Number.isFinite(left) || typeof right !== "number" || !Number.isFinite(right))
+    throw new TypeError(`${expr.op} requires finite numeric operands`);
+  if (expr.op === "/" && right === 0) throw new RangeError("division by zero");
+  const value = expr.op === "+" ? left + right : expr.op === "-" ? left - right : expr.op === "*" ? left * right : left / right;
+  if (!Number.isFinite(value)) throw new RangeError(`${expr.op} produced a non-finite result`);
+  return value;
+}
+
 function projectRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`projection input exceeds ${MAX_LIMIT} rows`);
-  function evaluate(expr, row) {
-    if (expr.kind === "field") return row[expr.name] ?? null;
-    if (expr.kind === "literal") return expr.value;
-    if (expr.kind === "case") return evaluate(test(row, expr.condition) ? expr.yes : expr.no, row);
-    const left = evaluate(expr.left, row), right = evaluate(expr.right, row);
-    if (left == null || right == null) return null;
-    if (typeof left !== "number" || !Number.isFinite(left) || typeof right !== "number" || !Number.isFinite(right))
-      throw new TypeError(`${expr.op} requires finite numeric operands`);
-    if (expr.op === "/" && right === 0) throw new RangeError("division by zero");
-    const value = expr.op === "+" ? left + right : expr.op === "-" ? left - right : expr.op === "*" ? left * right : left / right;
-    if (!Number.isFinite(value)) throw new RangeError(`${expr.op} produced a non-finite result`);
-    return value;
-  }
   const result = input.map(row => Object.fromEntries(plan.columns.map(column =>
     [column.as, column.expression ? evaluate(column.expression, row) : row[column.name] ?? null])));
   return table(result, { order_by: [...(plan.order ?? []), { id: "asc" }], limit: plan.limit });
@@ -401,7 +404,9 @@ function aggregateRows(input, plan) {
   if (!plan.groups.length && !groups.size) groups.set("[]", { values: [], rows: [] });
   const result = [...groups.values()].map(group => Object.fromEntries(plan.columns.map(column => {
     if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.bucket === undefined ? column.name : column.as)]];
-    const values = column.name === "*" ? group.rows : group.rows.map(row => row[column.name]).filter(value => value != null);
+    const values = column.name === "*" ? group.rows : group.rows
+      .map(row => column.expression ? evaluate(column.expression, row) : row[column.name])
+      .filter(value => value != null);
     if (column.aggregate === "COUNT") return [column.as, values.length];
     if (!values.length) return [column.as, null];
     if (values.some(value => typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`${column.aggregate}(${column.name}) requires finite numbers`);

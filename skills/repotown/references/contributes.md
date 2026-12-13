@@ -106,8 +106,9 @@ dependencies and errors before changing a query. Use labels and units and
 the built-in visualizations rather than custom colors or executable plugins.
 Keep queries selective and within the documented row and history limits.
 Computed SQL projections support arithmetic and `CASE WHEN ... THEN ... ELSE
-... END` with an `AS` alias; they cannot currently be mixed with aggregates
-in the same select.
+... END` with an `AS` alias; computed output projections cannot currently be
+mixed with aggregates in the same select. Aggregate arguments can use those
+expressions, such as `SUM(CASE WHEN state = 'open' THEN health ELSE 0 END)`.
 
 ## Accessible colors and data
 

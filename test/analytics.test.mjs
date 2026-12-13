@@ -181,6 +181,20 @@ test("worker evaluates arithmetic and conditional projections with bound paramet
     [[{ value: 8, selected: "yes", id: "p" }], [{ value: 12, selected: "yes", id: "p" }]]);
 });
 
+test("worker shares aggregate expressions only for matching parameters", () => {
+  const runtime = createAnalytics();
+  const sql = "SELECT SUM(CASE WHEN state = :state THEN health * :factor ELSE 0 END) AS value FROM pulls";
+  runtime.dispatch({ op: "subscribe", subscription: "first", sql, parameters: { factor: 2, state: "open" } });
+  runtime.dispatch({ op: "subscribe", subscription: "same", sql, parameters: { factor: 2, state: "open" } });
+  runtime.dispatch({ op: "subscribe", subscription: "different", sql, parameters: { factor: 3, state: "open" } });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0,
+    tables: { pulls: [{ id: "p", health: 4, state: "open" }, { id: "q", health: 5, state: "closed" }] } });
+  assert.deepEqual(snapshot(runtime, ["first", "same", "different"]).results.map(result => result.rows),
+    [[{ value: 8 }], [{ value: 8 }], [{ value: 12 }]]);
+  assert.equal(diagnostics(runtime).queries, 2);
+  assert.equal(diagnostics(runtime).hits, 1);
+});
+
 test("world state is projected and grouped into query tables inside the worker", () => {
   const runtime = createAnalytics();
   runtime.dispatch({ op: "subscribe", subscription: "count", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'" });
