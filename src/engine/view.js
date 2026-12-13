@@ -1891,11 +1891,17 @@ function view(container, input, options = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
+    // Dismiss the top layer even when focus has moved back to the table or map.
+    if (e.key === "Escape" && (!pickMenu.hidden || !buildMenu.hidden || permit?.isOpen || editor?.id)) {
+      e.preventDefault();
+      if (!pickMenu.hidden) closePick();
+      else if (!buildMenu.hidden) closeBuild();
+      else if (permit?.isOpen) permit.close();
+      else if (!editor.cancel()) editor.close();
+      return;
+    }
     if (editor && editor.id && editor.el.contains(e.target)) {
-      // Inside the editor only Escape and Tab are handled here, so typing a prompt never drives the camera.
-      // Escape first drops a block held on the cursor, then closes the dialog.
-      if (e.key === "Escape") { e.preventDefault(); if (!editor.cancel()) editor.close(); }
-      else if (e.key === "Tab") {
+      if (e.key === "Tab") {
         const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1906,8 +1912,7 @@ function view(container, input, options = {}) {
     if (!buildMenu.hidden && buildMenu.contains(e.target)) {
       // The build menu: arrows move between its items, Escape closes it and Tab leaves it.
       const all = [...buildMenu.querySelectorAll("button")], i = all.indexOf(doc.activeElement);
-      if (e.key === "Escape") { e.preventDefault(); closeBuild(); }
-      else if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if (e.key === "Home" || e.key === "End") { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
       else if (e.key === "Tab") closeBuild(false);
@@ -1917,8 +1922,7 @@ function view(container, input, options = {}) {
       // The vital sign picker: arrows move between the filter and its items, Escape closes it, Enter in the filter
       // chooses the first match and Tab stays in the dialog.
       const all = [pickFilter, ...pickItems.querySelectorAll("button")].filter(el => !el.hidden), i = all.indexOf(doc.activeElement);
-      if (e.key === "Escape") { e.preventDefault(); closePick(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
+      if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if ((e.key === "Home" || e.key === "End") && e.target !== pickFilter) { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
       else if (e.key === "Enter" && e.target === pickFilter) { e.preventDefault(); const first = pickItems.querySelector("button"); if (first) choosePick(first.dataset.id); }
@@ -1927,8 +1931,7 @@ function view(container, input, options = {}) {
     }
     if (permit?.isOpen && permit.el.contains(e.target)) {
       // Inside the permit, keys type into the form; Escape cancels and Tab stays in the dialog.
-      if (e.key === "Escape") { e.preventDefault(); permit.close(); }
-      else if (e.key === "Tab") {
+      if (e.key === "Tab") {
         const all = [...permit.el.querySelectorAll("a[href],button,input,textarea,[tabindex]")].filter(el => el.offsetParent !== null && el.tabIndex >= 0 && !el.disabled);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1942,7 +1945,7 @@ function view(container, input, options = {}) {
       const key = e.key === "Escape" ? e.key : e.key.toLowerCase();
       if (!e.repeat && islands.key(key)) { e.preventDefault(); hideTooltip(); return; }
     }
-    if (e.key === "Escape") { e.preventDefault(); if (!pickMenu.hidden) closePick(); else if (!buildMenu.hidden) closeBuild(); else if (permit?.isOpen) permit.close(); else if (editor?.id) editor.close(); else if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
     if (overlay && e.key === "Tab") {
       const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex]")].filter(el => el.offsetParent !== null || el === canvas);
       const first = all[0], last = all[all.length - 1];

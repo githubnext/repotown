@@ -1487,7 +1487,7 @@ Keyboard, once the map has focus:
 | `I` | File an issue about the selection |
 | `B` | Open the build menu on the free lot nearest the view's centre |
 | `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
-| `Escape` | Close a vital sign's picker, the build menu or the permit, else drop the held block, else close the crafting table, else leave full screen |
+| `Escape` | Dismiss one layer at a time, even if focus moved: close the top dialog or menu first (drop a held block before closing the crafting table), then return from the islands map, hide the tooltip, clear the selection or leave full screen |
 
 Clicking a building or a person selects it and centres the view on it, zooming
 in if needed. When the click opens a crafting table or the issue permit, the
