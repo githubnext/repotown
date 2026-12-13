@@ -1217,12 +1217,13 @@ function view(container, input, options = {}) {
       if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
-      if (e.labels.length) facts.itemLabels = e.labels.join(", ");
+      if (e.labels.length) facts.itemLabels = e.labels.filter(Boolean).join(", ");
       if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
       if (seated.length) facts.itemAgent = seated.map(n => n.person.label).join(", ");
     }
     if (e.kind === "pull") {
+      if (e.branch) facts.itemBranch = e.branch;
       if (e.checks) facts.itemChecks = e.checks;
       if (e.review) facts.itemReview = e.review;
       if (e.health != null) facts.itemHealth = `${e.health}/100`;

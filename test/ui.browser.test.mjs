@@ -297,18 +297,24 @@ cityTest("session context stays with the source across selection changes and rel
     const manifest = template => ({ version: 1, id: "hint", contributes: [
       { id: "hint", point: "session.context", widget: { type: "section", value: { template }, visible: { field: "itemKind", equals: "pull" } } }
     ] });
-    v.update({ name: "octo/test", pulls: [{ id: "p", number: 9, title: "<a>source</a>", checks: "failure", review: "pending" }] });
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Repair clock", labels: ["bug", " ", "clock"], assignee: "mona" },
+      { id: "empty", labels: ["", " "] }],
+      pulls: [{ id: "p", number: 9, title: "<a>source</a>", branch: "fix/clock", closes: "i", checks: "failure", review: "pending" }] });
     const ext = v.ui.install(manifest("Display only: {itemLabel}"));
     const open = id => {
       v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
       v.el.querySelector("dialog[open] .ccity-session").click();
     };
-    open("branch");
+    const rows = () => Array.from(context.children, row => row.textContent);
+    open("i");
+    const issue = [rows(), prompt.value];
+    chat.close(); open("empty");
+    const empty = context.hidden;
+    chat.close(); open("branch");
     const hidden = context.hidden;
     chat.close(); open("p");
     v.select("branch"); await frames2();
-    const rows = () => Array.from(context.children, row => row.textContent);
-    const out = { hidden, rows: rows(), plain: !context.querySelector("a"), draft: prompt.value };
+    const out = { issue, empty, hidden, rows: rows(), plain: !context.querySelector("a, button"), draft: prompt.value };
     prompt.value += " Investigate.";
     ext.reload(manifest("Only in UI: {itemId}"));
     out.reloaded = rows().at(-1);
@@ -318,8 +324,9 @@ cityTest("session context stays with the source across selection changes and rel
     out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
     return out;
   })()`);
-  const statuses = ["Checks: failure", "Review: pending"];
-  assert.deepEqual(result, { hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
+  const statuses = ["Branch: fix/clock", "Closes: Repair clock", "Checks: failure", "Review: pending"];
+  assert.deepEqual(result, { issue: [["Labels: bug, clock", "Assignee: Mona"], "Work on issue octo/test#4."],
+    empty: true, hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
     draft: "Work on pull request octo/test#9.", reloaded: "Only in UI: p", remaining: statuses,
     sent: "Work on pull request octo/test#9. Investigate." });
 });

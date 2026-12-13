@@ -1247,6 +1247,7 @@ test("fromRest maps an anonymous REST poll to city data without logins", () => {
   assert.deepEqual(d.branch, { name: "main", status: "failure", url: "https://github.com/octo/pub/tree/main" }, "the default branch's newest CI run sets the hall");
   assert.deepEqual(d.issues.map(i => [i.id, i.state, i.assignee ?? ""]), [["issue-1", "open", "copilot"], ["issue-3", "closed", ""]], "pull requests leave the issues list");
   assert.equal(C.normalize(d).byId.get("issue-3").closeReason, "not planned");
+  assert.equal(C.normalize(d).byId.get("pull-4").branch, "fix");
   assert.deepEqual(d.pulls.map(p => [p.id, p.state, p.author ?? "", p.closes ?? "", p.review ?? ""]),
     [["pull-4", "open", "mona", "issue-1", "pending"], ["pull-5", "merged", "", "", "approved"], ["pull-6", "draft", "ducky", "", ""]]);
   assert.deepEqual(d.runs.map(r => [r.id, r.status, r.for]), [["run-100", "failure", "branch"]], "each workflow's newest run");
