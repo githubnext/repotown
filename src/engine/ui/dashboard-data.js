@@ -1,5 +1,5 @@
 // Runs in the analytics worker, never in the renderer.
-const MAX_CELLS = 50000, MAX_SERIES = 64;
+const MAX_CELLS = 50000, MAX_SERIES = 64, MAX_DISPLAY_ROWS = 1000;
 const numberFormats = [new Intl.NumberFormat("en-US"), ...Array.from({ length: 7 }, (_, digits) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }))];
 
@@ -22,6 +22,9 @@ export function preparePanel(id, panel, results, range) {
   try {
     const failed = results.find(result => result.error);
     if (failed) throw new Error(`query ${failed.id}: ${failed.error}`);
+    if (results.reduce((sum, result) => sum + result.rows.length, 0) > MAX_DISPLAY_ROWS) {
+      throw new RangeError(`panel exceeds ${MAX_DISPLAY_ROWS} display rows; add a SQL limit`);
+    }
     const cells = results.reduce((sum, result) => sum + result.rows.length * result.columns.length, 0);
     if (cells > MAX_CELLS) throw new RangeError(`panel exceeds ${MAX_CELLS} result cells`);
     if (kind === "Stat") {
@@ -83,7 +86,12 @@ export function preparePanel(id, panel, results, range) {
         text: `${formatted(point.time, { unit: "s" })}: ${formatted(point.value, spec)}`,
       }));
     }
-    return { id, kind, series, error: null };
+    const domain = series.length ? {
+      start: formatted(minTime, { unit: "s" }), end: formatted(maxTime, { unit: "s" }),
+      minimum: minValue === Infinity ? "No data" : formatted(minValue, spec),
+      maximum: maxValue === -Infinity ? "No data" : formatted(maxValue, spec),
+    } : null;
+    return { id, kind, series, domain, error: null };
   } catch (error) {
     return { id, kind, error: error.message };
   }

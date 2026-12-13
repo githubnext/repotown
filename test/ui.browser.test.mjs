@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
@@ -27,6 +28,146 @@ cityTest("UI worker evaluates analytics requests off the main thread", async ({ 
   assert.equal(result.revision, 1);
   assert.equal(result.time, 12);
   assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
+});
+
+cityTest("dashboard contributions activate atomically after worker validation", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },
+      spec: { display: { name: "Community" }, panels: { pulls: { kind: "Panel", spec: {
+        display: { name: "Open" }, plugin: { kind: "Stat", spec: {} },
+        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery",
+          spec: { id: "count", query: "SELECT COUNT(*) AS value FROM pulls" } } } }]
+      } } }, layouts: [{ kind: "Grid", spec: { items: [
+        { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } }
+      ] } }] } };
+    const manifest = view => ({ version: 1, id: "dashboard.demo", contributes: [
+      { id: "community", point: "dashboards", view },
+      { id: "notice", point: "hud.widgets", widget: { type: "text", value: view.spec.display.name } }
+    ] });
+    const ui = town.viewer.ui, handle = ui.install(manifest(definition));
+    try {
+      await handle.ready; await ui.ready;
+      const before = town.viewer.el.textContent.includes("Community");
+      const trigger = town.viewer.el.querySelector('[data-control="dashboards.open"]');
+      for (let i = 0; i < 60 && trigger.hidden; i++) await frames2();
+      const camera = JSON.stringify(town.viewer.camera()), selected = town.viewer.selected;
+      trigger.focus();
+      trigger.click();
+      const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+      for (let i = 0; i < 60 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
+      const opened = dialog.open && dialog.querySelector(".ccity-dashboard-stats strong")?.textContent;
+      const addressable = new URL(location.href).searchParams.get("dashboard");
+      const listed = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
+      const inspected = await RepoTown.query(town.viewer.debugId,
+        { what: "dashboardPanel", ref: "dashboard.demo:community", panel: "pulls" });
+      const snapshot = await RepoTown.query(town.viewer.debugId,
+        { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
+      const expected = town.viewer.world.model.entities.filter(entity => entity.kind === "pull").length;
+      const time = town.viewer.world.time;
+      RepoTown.advanceTime(town.viewer.debugId, { wall: 1 });
+      const later = await RepoTown.query(town.viewer.debugId,
+        { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
+      const invalid = structuredClone(definition);
+      invalid.spec.display.name = "Invalid dashboard";
+      invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+      const error = await handle.reload(manifest(invalid)).then(() => null, error => error.message);
+      const retained = town.viewer.el.textContent.includes("Community") && !town.viewer.el.textContent.includes("Invalid dashboard");
+      const afterFailure = await RepoTown.query(town.viewer.debugId, { what: "dashboard", ref: "dashboard.demo:community" });
+      definition.spec.display.name = "Repaired dashboard";
+      await handle.reload(manifest(definition)); await ui.ready;
+      const repaired = town.viewer.el.textContent.includes("Repaired dashboard");
+      for (let i = 0; i < 60 && dialog.querySelector("h2")?.textContent !== "Repaired dashboard"; i++) await frames2();
+      const refreshed = dialog.querySelector("h2")?.textContent;
+      dialog.querySelector('[data-control="dashboards.close"]').click();
+      await frames2();
+      const focus = document.activeElement === trigger;
+      const preserved = JSON.stringify(town.viewer.camera()) === camera && town.viewer.selected === selected;
+      await handle.dispose();
+      const afterRemoval = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
+      const pending = ui.install({ ...manifest(definition), id: "dashboard.pending" });
+      const completion = pending.ready.catch(error => error.message);
+      await pending.dispose();
+      const pendingError = await completion;
+      const afterPending = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
+      return { before, error, retained, repaired, removed: !town.viewer.el.querySelector(".ccity-stats").textContent.includes("Repaired dashboard"),
+        listed: listed.dashboards.some(d => d.id === "dashboard.demo:community"), sql: inspected.queries[0].sql, opened, addressable, focus, preserved, refreshed,
+        value: snapshot.results[0].rows[0].value, expected, time, laterTime: later.time,
+        retainedName: afterFailure.definition.spec.display.name,
+        pendingError, pendingRemoved: !afterPending.dashboards.some(d => d.id === "dashboard.pending:community"),
+        unlisted: !afterRemoval.dashboards.some(d => d.id === "dashboard.demo:community") };
+    } finally { await handle.dispose(); }
+  })()`);
+  assert.equal(result.before, true);
+  assert.match(result.error, /dashboard dashboard.demo:community:.*query syntax error/);
+  assert.equal(result.retained, true);
+  assert.equal(result.repaired, true);
+  assert.equal(result.removed, true);
+  assert.equal(result.listed, true);
+  assert.equal(result.sql, "SELECT COUNT(*) AS value FROM pulls");
+  assert.equal(result.value, result.expected);
+  assert.equal(result.opened, String(result.expected));
+  assert.equal(result.addressable, "dashboard.demo:community");
+  assert.equal(result.focus, true);
+  assert.equal(result.preserved, true);
+  assert.equal(result.refreshed, "Repaired dashboard");
+  assert.ok(result.laterTime > result.time);
+  assert.equal(result.retainedName, "Community");
+  assert.equal(result.unlisted, true);
+  assert.match(result.pendingError, /disposed during reload/);
+  assert.equal(result.pendingRemoved, true);
+});
+
+cityTest("community dashboard supports filters, history and URL restoration", async ({ evaluate, navigate, send }) => {
+  const config = await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8");
+  const search = `?cityTime&config=${encodeURIComponent(config)}`;
+  await navigate(search);
+  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  const result = await evaluate(`(async () => {
+    const viewer = town.viewer, button = viewer.el.querySelector('[data-control="dashboards.open"]');
+    for (let i = 0; i < 120 && button.hidden; i++) await frames2();
+    for (let i = 0; i < 3; i++) {
+      RepoTown.advanceTime(viewer.debugId, { wall: 5 });
+      await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
+    }
+    button.focus(); button.click();
+    const dialog = viewer.el.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 120 && !dialog.querySelector(".ccity-dashboard-chart svg"); i++) await frames2();
+    const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
+    const initial = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
+    const input = dialog.querySelector('input[type="text"]');
+    input.value = "draft"; input.dispatchEvent(new Event("change"));
+    let filtered;
+    for (let i = 0; i < 120; i++) {
+      await frames2();
+      filtered = await RepoTown.query(viewer.debugId, { what: "dashboard", ref: "community:overview" });
+      if (filtered.variables.state === "draft") break;
+    }
+    const range = dialog.querySelector('[aria-label="Simulation time range"]');
+    range.value = "300"; range.dispatchEvent(new Event("change"));
+    for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
+    return { open: dialog.open, chart: !!dialog.querySelector("svg"), history: history.samples.length,
+      count: initial.results[0].rows[0].value, state: filtered.variables.state,
+      url: new URL(location.href).searchParams.get("dashboardVar.state"),
+      range: new URL(location.href).searchParams.get("dashboardRange") };
+  })()`);
+  assert.equal(result.open, true);
+  assert.equal(result.chart, true);
+  assert.ok(result.history >= 2);
+  assert.equal(typeof result.count, "number");
+  assert.equal(result.state, "draft");
+  assert.equal(result.url, "draft");
+  assert.equal(result.range, "300");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.equal(await evaluate(`town.viewer.el.querySelector(".ccity-dashboard").open`), false);
+  await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=draft&dashboardRange=300`);
+  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 120 && (!dialog.open || !dialog.querySelector('input[type="text"]')); i++) await frames2();
+    return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
+      dialog.querySelector('[aria-label="Simulation time range"]')?.value];
+  })()`), [true, "draft", "300"]);
 });
 
 cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {

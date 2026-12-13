@@ -33,6 +33,19 @@ const CSS = `
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
+.ccity-dashboard{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:color-mix(in srgb,var(--_cc-bg) 55%,transparent);color:var(--_cc-fg);overflow:auto;font:14px var(--sans,system-ui,sans-serif)}
+.ccity-dashboard::backdrop{background:transparent}
+.ccity-dashboard>header,.ccity-dashboard-controls,.ccity-dashboard>[role=status]{background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:10px;padding:12px}
+.ccity-dashboard>header{display:flex;justify-content:space-between;align-items:start;gap:16px}.ccity-dashboard h2,.ccity-dashboard h3{margin:0}.ccity-dashboard p{margin:6px 0}
+.ccity-dashboard-controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px}.ccity-dashboard-filters{display:flex;flex-wrap:wrap;gap:12px}
+.ccity-dashboard :is(select,input){max-width:240px;padding:6px;color:var(--_cc-fg);background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px;font:inherit}
+.ccity-dashboard-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(55px,auto);gap:8px;margin:8px 0}
+.ccity-dashboard-card{min-width:0;overflow:auto;padding:12px;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:10px}
+.ccity-dashboard-stats{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}.ccity-dashboard-stats strong{display:block;font:700 26px var(--mono,monospace)}.ccity-dashboard-stats small{display:block}
+.ccity-dashboard-table{max-width:100%;overflow:auto}.ccity-dashboard table{border-collapse:collapse;width:100%;text-align:left}.ccity-dashboard :is(th,td){padding:6px;border-bottom:1px solid var(--_cc-line);white-space:nowrap}
+.ccity-dashboard-chart svg{display:block;width:100%;height:130px;margin:12px 0;overflow:visible}.ccity-dashboard-line{stroke:var(--_cc-accent);stroke-width:1;vector-effect:non-scaling-stroke}.ccity-dashboard-point{fill:var(--_cc-accent)}
+.ccity-dashboard-axis{display:flex;justify-content:space-between;font:12px var(--mono,monospace)}
+@container ccity (max-width:600px){.ccity-dashboard-grid{display:block}.ccity-dashboard-card{margin-bottom:8px}}
 .ccity-layers,.ccity-map-data{margin:56px 12px auto auto;width:min(300px,92vw);max-height:calc(100dvh - 72px);overflow:auto;overflow-wrap:anywhere;border-radius:12px;border:1px solid var(--_cc-line);background:var(--_cc-bg);color:var(--_cc-fg);padding:12px;box-shadow:0 8px 24px #0004;font:14px var(--sans,system-ui,sans-serif)}
 .ccity-map-data form{display:flex;align-items:center;justify-content:space-between}
 .ccity-map-scale:not([hidden]){display:flex;align-items:center;gap:3px;width:272px;padding:3px 6px;color:white;font:11px var(--mono,monospace)}

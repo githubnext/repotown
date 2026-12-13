@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import { validateDashboards } from "../src/server/dashboard-validation.mjs";
+import { normalize } from "../src/engine/model.js";
+import { defineGame } from "../src/engine/world.js";
 
 const dashboard = () => ({
   apiVersion: "repotown.dev/v1alpha1",
@@ -175,4 +181,38 @@ test("extension-wide dashboard replacement is atomic and unloads only its own co
   const after = runtime.dispatch({ op: "listDashboards" });
   assert.ok("dashboards" in after && Array.isArray(after.dashboards));
   assert.deepEqual(after.dashboards.map(item => item.id), ["other:first"]);
+});
+
+test("dashboard contributions use extension identifiers and worker validation", async () => {
+  const entry = { id: "community", point: "dashboards", view: dashboard() };
+  const manifest = { version: 1, id: "example.town", contributes: [entry] };
+  const checked = validate(manifest, new Set());
+  assert.equal(checked.dashboards[0].id, "community");
+  await validateDashboards(manifest.id, checked.dashboards);
+  assert.throws(() => validate({ ...manifest, contributes: [entry, entry] }, new Set()), /duplicate contribution/);
+  const invalid = dashboard();
+  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  await assert.rejects(validateDashboards(manifest.id, [{ id: "community", definition: invalid }]), /query syntax error/);
+});
+
+test("Clover proposal validates dashboard definitions before player review", () => {
+  const invalid = dashboard();
+  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  const request = definition => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "propose_extension", arguments: { contributes: [{ id: "community", point: "dashboards", view: definition }] } } }) + "\n";
+  const run = definition => JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {
+    input: request(definition), encoding: "utf8",
+  }));
+  assert.match(run(dashboard()).result.content[0].text, /proposed for player review/);
+  const failure = run(invalid);
+  assert.equal(failure.result.isError, true);
+  assert.match(failure.result.content[0].text, /query syntax error/);
+});
+
+test("community example is a valid synthetic town and contribution", async () => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  assert.equal(normalize(config.data).people.length, 24);
+  defineGame(config.game);
+  const checked = validate(config.extensions[0], new Set());
+  await validateDashboards(checked.manifest.id, checked.dashboards, checked.metrics);
 });

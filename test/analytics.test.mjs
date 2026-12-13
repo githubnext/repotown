@@ -152,3 +152,35 @@ test("computed projection parameters are part of the shared-query cache key", ()
   assert.deepEqual(snapshot(runtime, ["ten", "five"]).results.map(result => result.rows), [[{ bucket: 0, n: 1 }], [{ bucket: 5, n: 1 }]]);
   assert.equal(diagnostics(runtime).queries, 2);
 });
+
+test("world state is projected and grouped into query tables inside the worker", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "subscribe", subscription: "count", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'" });
+  runtime.dispatch({ op: "subscribe", subscription: "people", sql: "SELECT label, busy FROM people" });
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: 4, entities: [
+    { id: "p", kind: "pull", state: "open", label: "Review", files: [{ content: "private" }] },
+    { id: "i", kind: "issue", state: "open", label: "Issue" },
+  ], people: [{ id: "mona", label: "Mona", optional: undefined }], npcs: [{ id: "mona", seated: "p" }] });
+  const result = snapshot(runtime, ["count", "people"]);
+  assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
+  assert.deepEqual(result.results[1].rows, [{ id: "mona", label: "Mona", busy: true }]);
+  assert.equal(result.time, 4);
+});
+
+test("extension metrics are shared, retained on compatible reload and atomically validated", () => {
+  const runtime = createAnalytics();
+  const metric = { id: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 2, capacity: 4 };
+  const replace = metrics => runtime.dispatch({ op: "replaceExtension", extension: "collector", dashboards: [], metrics });
+  replace([metric]);
+  runtime.dispatch({ op: "subscribe", subscription: "other-extension", sql: "SELECT time, value FROM observations WHERE metric = 'collector:open' ORDER BY time" });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [{ id: "p", state: "open" }] } });
+  replace([metric]);
+  runtime.dispatch({ op: "state", simulation: "town", revision: 2, time: 2, tables: { pulls: [] } });
+  assert.deepEqual(snapshot(runtime, ["other-extension"]).results[0].rows.map(row => row.value), [1, 0]);
+  assert.throws(() => replace([{ ...metric, sql: "DELETE FROM pulls" }]), /metric collector:open:.*syntax/);
+  const history = runtime.dispatch({ op: "history", metric: "collector:open", limit: 10 });
+  assert.ok("samples" in history);
+  assert.deepEqual(history.samples.map(sample => sample.value), [1, 0]);
+  replace([]);
+  assert.deepEqual(snapshot(runtime, ["other-extension"]).results[0].rows, []);
+});

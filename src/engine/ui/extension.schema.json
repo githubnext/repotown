@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -77,6 +77,12 @@
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }, "point": { "const": "dashboards" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }, "point": { "const": "metrics" },
+            "view": { "type": "object", "additionalProperties": false, "required": ["query", "interval", "capacity"], "properties": {
+              "query": { "type": "string", "minLength": 1, "maxLength": 512 }, "interval": { "type": "number", "minimum": 1, "maximum": 1000000000 },
+              "capacity": { "type": "integer", "minimum": 1, "maximum": 1024 }
+            } }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["recipe"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "craft.recipes" }, "lot": false, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "issue.templates" }, "view": { "$ref": "#/definitions/issueTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.prompts" }, "view": { "$ref": "#/definitions/sessionPrompt" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },

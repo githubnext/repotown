@@ -17,6 +17,7 @@ import { town, repository, economy, polling, entities, minimapState, eventState 
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
+import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
@@ -954,6 +955,7 @@ function view(container, input, options = {}) {
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
+    if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
@@ -2433,7 +2435,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open) return;
+    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open || dashboardView?.open) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -2637,7 +2639,28 @@ function view(container, input, options = {}) {
     }
     refreshMapList();
   }
+  let analyticsEnabled = false, analyticsRunning = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, dashboardView;
+  function feedAnalytics(force = false) {
+    if (!analyticsEnabled || destroyed) return Promise.resolve();
+    const version = world.version ?? world.revision ?? 0;
+    if (!force && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
+    if (analyticsRunning) return force ? analyticsRunning.then(() => feedAnalytics(true)) : analyticsRunning;
+    const time = world.time, previousTime = analyticsTime;
+    analyticsTime = time;
+    analyticsVersion = version;
+    const send = () => hud.analytics({ op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
+      entities: world.model.entities, people: world.model.people, npcs: world.npcs });
+    analyticsRunning = (previousTime >= 0 && time < previousTime ? hud.analytics({ op: "reset" }).then(send) : send())
+      .then(result => { dashboardView?.refresh(); return result; })
+      .finally(() => { analyticsRunning = null; });
+    return analyticsRunning;
+  }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+    analyticsChanged(enabled) {
+      analyticsEnabled = enabled;
+      if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
+      dashboardView?.changed();
+    },
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
@@ -2669,6 +2692,7 @@ function view(container, input, options = {}) {
     },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
+  dashboardView = dashboardOverlay({ h, doc, host, bar, request: hud.analytics, beforeSnapshot: feedAnalytics });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
@@ -2906,7 +2930,7 @@ function view(container, input, options = {}) {
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       notifications?.destroy();
-      planetariums.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -2942,7 +2966,9 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    analytics: message => message.op === "dashboardSnapshot" ?
+      feedAnalytics(true).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

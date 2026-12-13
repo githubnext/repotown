@@ -127,7 +127,7 @@ export function createUI(host) {
   let message = key => messages[key];
   host.localeChanged(message, "en");
   const mount = renderer({ ...host, legendItems, message: key => message(key) });
-  const extensions = new Map(), errors = [], state = Object.create(null);
+  const extensions = new Map(), pendingExtensions = new Set(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
   let inspected = null, local = [], eventBindings = [], branchSource = null;
@@ -409,15 +409,19 @@ export function createUI(host) {
     for (const child of w.children ?? []) attach(ext, null, child, view.container, false, true);
   }
   function install(input, builtin = false) {
-    let current;
+    let current, pending = null, disposed = false, workerInstalled = false, extensionId;
+    let completion = Promise.resolve();
     function load(data) {
       let checked;
       try {
         if (closed) throw new Error("UI is closed");
+        if (disposed) throw new Error("extension is disposed");
+        if (pending) throw new Error("extension reload is already in progress");
         checked = validate(data, picks);
         const id = checked.manifest.id;
+        extensionId = id;
         if (current && (current.manifest.id !== id || extensions.get(id) !== current)) throw new Error("reload requires the same installed extension");
-        if (!current && extensions.has(id)) throw new TypeError(`duplicate extension ${id}`);
+        if (!current && (extensions.has(id) || pendingExtensions.has(id))) throw new TypeError(`duplicate extension ${id}`);
         for (const key of checked.brands.keys()) {
           if (brands.has(key) && !current?.brands.has(key)) throw new TypeError(`duplicate brand ${key}`);
         }
@@ -452,7 +456,6 @@ export function createUI(host) {
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
-        if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
         const contribution = index && data?.contributes?.[index]?.id;
@@ -461,7 +464,35 @@ export function createUI(host) {
           typeof contribution === "string" && /^[a-z][a-zA-Z0-9.-]{0,63}$/.test(contribution) ? contribution : null);
         throw err;
       }
+      if (checked.dashboards.length || checked.metrics.length || current?.dashboards.length || current?.metrics.length) {
+        const id = checked.manifest.id;
+        pendingExtensions.add(id);
+        channel ??= connect(receive, fail);
+        const previous = { dashboards: current?.dashboards ?? [], metrics: current?.metrics ?? [] };
+        pending = channel.request({ op: "replaceExtension", extension: id, dashboards: checked.dashboards, metrics: checked.metrics })
+          .then(async () => {
+            workerInstalled = !!(checked.dashboards.length || checked.metrics.length);
+            if (disposed || closed) throw new Error("extension was disposed during reload");
+            try { activate(checked); }
+            catch (error) {
+              await channel.request({ op: "replaceExtension", extension: id, ...previous });
+              workerInstalled = !!(previous.dashboards.length || previous.metrics.length);
+              throw error;
+            }
+          })
+          .catch(error => {
+            report(id, error.message, "invalid");
+            throw error;
+          })
+          .finally(() => { pendingExtensions.delete(id); pending = null; });
+        completion = pending;
+        return pending;
+      }
+      activate(checked);
+    }
+    function activate(checked) {
       const { manifest } = checked;
+      if (current?.layers.size || checked.layers.size) minimap?.contribute(manifest.id, checked.layers);
       host.replaceViews(current?.views, checked.views);
       const ends = current?.ends ?? new Map([stats, head, bar, foot, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       const brandsChanged = current?.brands.size || checked.brands.size;
@@ -520,13 +551,28 @@ export function createUI(host) {
         attach(current, id, widget, alert || widget.type === "goal" ? head : widget.type === "button" ? bar : stats, alert);
       }
       rebuild(lotsChanged, previous, current);
+      if (previous?.dashboards.length || previous?.metrics.length || current.dashboards.length || current.metrics.length)
+        host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length));
       if (brandsChanged && !builtin) host.brandsChanged();
     }
-    load(input);
-    return Object.freeze({
+    const handle = Object.freeze({
       reload: load,
+      get ready() { return completion; },
       dispose() {
-        if (closed || extensions.get(current.manifest.id) !== current) return;
+        if (disposed) return;
+        disposed = true;
+        if (pending) return pending.catch(() => {}).then(remove);
+        return remove();
+      },
+    });
+    function remove() {
+        if (closed) return;
+        if (!current) {
+          if (workerInstalled) return channel.request({ op: "replaceExtension", extension: extensionId, dashboards: [] });
+          return;
+        }
+        if (extensions.get(current.manifest.id) !== current) return;
+        const id = current.manifest.id;
         extensions.delete(current.manifest.id);
         host.replaceViews(current.views, new Map());
         if (current.layers.size) minimap?.contribute(current.manifest.id, null);
@@ -535,8 +581,12 @@ export function createUI(host) {
         current.ends.forEach(end => end.remove());
         rebuild(current.lots.size, current, null);
         if (current.brands.size) host.brandsChanged();
-      },
-    });
+        if (workerInstalled) return channel.request({ op: "replaceExtension", extension: id, dashboards: [] })
+          .then(() => host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length)));
+    }
+    const result = load(input);
+    if (result) result.catch(() => {});
+    return handle;
   }
   const ui = Object.freeze({
     install: input => install(input), points,

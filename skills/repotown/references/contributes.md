@@ -45,6 +45,8 @@ payload. Combine entries only when the player needs both behaviors.
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Show worker-computed analytics | `dashboards` | Perses-shaped JSON dashboard in `view`; see [dashboard spike](../../../spec/dashboard-spike.md) |
+| Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
@@ -72,6 +74,37 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+### Dashboards and metrics
+
+The experimental dashboard format is JSON-only and versioned independently
+from Perses. Use `apiVersion: "repotown.dev/v1alpha1"`, `kind: "Dashboard"`,
+`metadata.name` and the `spec` shown in the [dashboard spike](../../../spec/dashboard-spike.md).
+The complete [community example](../../../public/examples/community-dashboard.json)
+contains a filter, stat panels, a time series and tables. Put each definition
+in `{ "id": "overview", "point": "dashboards", "view": { ... } }`.
+IDs are namespaced as `extension-id:contribution-id`; an extension may
+contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
+
+For historical observations, add a separate contribution such as
+`{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.
+Its query must select one scalar aggregate. Query the worker's `observations`
+table by namespaced `metric` and simulation `time`; `:range_start` and
+`:range_end` are reserved range parameters. `TextVariable` values bind named
+parameters. Read the spike's limits and sampling caveat before relying on
+historical data.
+
+Use the existing Clover extension proposal, player approval and Planetarium
+reload workflow; preserve other contribution IDs and entries when editing.
+Invalid schema or SQL returns diagnostics and leaves the previous dashboard
+active. Read-only diagnostics support `dashboards`, `dashboard`,
+`dashboardPanel`, `dashboardSnapshot`, `dashboardMetrics`, `dashboardHistory`
+and `dashboardPerformance` through the existing `RepoTown.query` interface.
+Use `ref` for the namespaced dashboard or metric ID and `panel` for a panel.
+Snapshots are asynchronous; `await RepoTown.query(...)`. Inspect panel SQL,
+dependencies and errors before changing a query. Use labels and units and
+the built-in visualizations rather than custom colors or executable plugins.
+Keep queries selective and within the documented row and history limits.
 
 ## Accessible colors and data
 

@@ -34,6 +34,7 @@ test("time series share a domain, sort points and preserve missing observations"
     ], ["time", "value", "team"]),
   ], range);
   assert.equal(data.error, null);
+  assert.deepEqual(data.domain, { start: "6 s", end: "12 s", minimum: "2 PRs", maximum: "4 PRs" });
   assert.deepEqual(data.series.map(series => series.label), ["A", "B"]);
   assert.deepEqual(data.series[0].points, [
     { time: 6, value: null, x: 0, y: null, text: "6 s: No data" },
@@ -44,6 +45,8 @@ test("time series share a domain, sort points and preserve missing observations"
 
 test("presentation reports invalid data and bounded result violations", () => {
   assert.match(preparePanel("bad", panel("Stat"), [result("q", [{ value: "invalid" }], ["value"])], range).error, /must be numeric/);
-  assert.match(preparePanel("bad", panel("Table"), [result("q", Array(50001).fill({ value: 1 }), ["value"])], range).error, /50000 result cells/);
+  assert.match(preparePanel("bad", panel("Table"), [result("q", Array(1001).fill({ value: 1 }), ["value"])], range).error, /1000 display rows/);
+  assert.match(preparePanel("bad", panel("Table"), [result("q", Array(1000).fill({ value: 1 }),
+    Array.from({ length: 51 }, (_, index) => `field${index}`))], range).error, /50000 result cells/);
   assert.match(preparePanel("bad", panel("Stat"), [{ ...result("q", [], []), error: "unavailable" }], range).error, /query q: unavailable/);
 });

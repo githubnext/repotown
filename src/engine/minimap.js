@@ -535,4 +535,4 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   };
 }
 
-export { createMinimap, defineLayer, TABLES };
+export { createMinimap, defineLayer, TABLES, KIND_TABLES };

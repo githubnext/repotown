@@ -1,8 +1,10 @@
-# Dashboard analytics spike: current foundation
+# Dashboard analytics spike
 
-Status: incomplete. This records the implemented foundation, not a dashboard
-feature. Dashboard contributions, overlay rendering, Clover authoring,
-diagnostic endpoints and live simulation integration are not implemented.
+Status: experimental and incomplete. Dashboard and metric contributions,
+worker-backed snapshots, a dashboard overlay and Clover proposal validation
+are implemented. Historical sampling is not deterministic under worker
+backpressure, and the complete Clover lifecycle and comparative performance
+requirements have not yet been verified.
 
 ## Compatibility decision
 
@@ -13,8 +15,8 @@ panel `$ref`s. See the [Perses Dashboard API](https://github.com/perses/perses/b
 RepoTown adds `apiVersion`, `TableQuery` and `RepoTownSQLQuery` with an SQL
 string and a query id. Plugin configuration supports `unit`, `decimals`,
 `valueField`, `timeField`, `seriesField`, and labeled table `columns` where
-appropriate. It recognizes `Stat`, `TimeSeriesChart` and `Table` names; this
-does not imply that any visualization has been implemented. Dashboard project,
+appropriate. The built-in visualizations are `Stat`, `TimeSeriesChart` and
+`Table`. Dashboard project,
 datasources, links, list variables, refresh interval, timezone and other
 Perses plugins are not supported by this schema. `TextVariable` declarations
 bind named SQL parameters; `range_start` and `range_end` are reserved numeric
@@ -23,13 +25,12 @@ minutes, hours or days (such as `5m`), interpreted against simulation time
 rather than wall time. The schema version is independent of Perses. YAML and
 arbitrary plugin execution are not supported.
 
-The schema and the worker's `validateDashboard` operation are experimental:
-they are not yet a `contributes` point or a public authoring interface.
+The schema and the worker's `validateDashboard` operation are experimental.
 The validator additionally requires unique query ids within each panel, valid
 and unique panel references, one layout item per panel, non-overlapping items
 and a 12-column grid.
 
-For example, the worker can validate this definition:
+For example, this is a dashboard `view` in a `dashboards` contribution:
 
 ```json
 {
@@ -71,16 +72,16 @@ The existing UI worker now accepts an internal `repotown.analytics/1`
 protocol. It validates dashboards and compiles SQL using the existing query
 module. A viewer-scoped runtime shares identical SQL queries, tracks their
 table dependencies, invalidates cached results when those tables change, and
-returns snapshots at one explicit revision. A caller must supply table patches;
-the protocol is not connected to the simulation or UI. Cached query results
+returns snapshots at one explicit revision. The viewer sends coalesced world
+state to the worker while analytics contributions are installed. Cached query results
 are copied before returning them. Missing input tables are errors, not empty
 tables. Worker teardown removes the viewer's runtime. Experimental dashboard
 installation compiles every query before replacing an existing definition;
 failed reloads retain the prior one. Dashboard snapshots and ordinary
 subscriptions share that same query cache. Definition revisions are monotonic
 within a worker runtime, including after removal and reinstallation. The
-worker can also validate and replace an extension's entire dashboard set
-atomically, but extension installation does not yet invoke that operation.
+worker validates and replaces an extension's dashboard and metric set
+before the extension is activated.
 Discovery and panel inspection return the stored definition, original SQL,
 compiled GHQL and table dependencies. Snapshots identify the simulation,
 generation, state revision and simulation time; results include worker-derived
@@ -88,13 +89,13 @@ column types, units, missing/empty indicators, errors and evaluation freshness.
 The same snapshot includes worker-prepared panel data: formatted stat values,
 labeled table cells, and time-sorted chart points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
-represents missing values as gaps. These data structures have not yet been
-connected to renderers.
+represents missing values as gaps. The overlay renders those datasets.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`
 queries; metric collectors cannot query observation history.
-These operations are not yet reachable from the existing diagnostic endpoints.
+The existing read-only diagnostics expose these operations, including snapshots
+of dashboards that are not open.
 
 An explicitly registered scalar aggregate metric samples on supplied
 simulation-state updates, including when there are no query subscribers.
@@ -104,7 +105,15 @@ sampling. Missing or invalid data is recorded as null with an error; an empty
 numeric aggregate is null without an execution error. Reset clears state and
 samples, increments a generation and preserves definitions. Compatible metric
 re-registration retains samples; a changed query or sampling policy clears
-them. This is not yet attached to the world's clock or reset lifecycle.
+them. The viewer detects backward-moving simulation time as a reset.
+
+The state bridge coalesces updates while the worker is busy. Consequently
+sampling can miss simulation states and depends on message scheduling,
+particularly at accelerated speed or during manual time advances. Historical
+results are therefore **not yet deterministic** across equivalent runs.
+Diagnostic snapshot requests force a state transfer, which can also alter the
+observations collected. Do not rely on this prototype for replay-grade history
+until sampling is tied to deterministic simulation steps.
 
 The prototype bounds each viewer to 16 dashboards with at most 32 dashboard
 queries in total, 32 other subscriptions, 16 metrics, 1,024
@@ -122,14 +131,10 @@ cannot be interrupted.
 * `RepoTown.view` normally creates a world on the UI thread; `spawn()` is an
   optional worker-hosted city server, not a universal simulation worker.
   The existing UI worker is therefore used for this isolated experiment.
-* Extension installation and reload, Planetarium persistence and Clover's
-  proposal validation currently use synchronous manifest validation. Atomic
-  worker-validated dashboard activation needs an explicit asynchronous
-  lifecycle spanning those interfaces; simply adding a schema point would
-  falsely report invalid reloads as installed.
-* `world.time` and `world.frame` exist, but the prototype is not subscribed to
-  world changes. Repository history and event logs are separate from the
-  experimental metric sampler.
+* Analytics extensions have asynchronous activation (`handle.ready` and
+  `handle.reload`); invalid definitions leave the previous definition active.
+  Clover proposals are validated in a Node worker and still require player
+  approval. Repository history and event logs remain separate from metric samples.
 * The simulation currently caps normalized people at 64 and entities at 2,000
   (`src/engine/catalog.js`). The requested 100/1,000/5,000-NPC town benchmarks
   cannot be run against that model without separately changing its limits.
@@ -160,7 +165,8 @@ architecture decision. During each four-subscriber snapshot, the first query
 evaluation is shared by the remaining three. More representative benchmarks
 must exercise the actual simulation and all requested conditions.
 
-Further work must implement the contribution and approval lifecycle, worker
-state transport with backpressure, variable/time-range semantics, consistent
-dashboard snapshots and diagnostics, three accessible renderers, URL state,
-Clover integration, browser tests and the requested comparative benchmarks.
+Further work must make historical sampling deterministic and independent of
+inspection, test the full Clover approval/reload/repair path and accessibility
+across themes, support the remaining requested SQL expressions, and run the
+requested comparative benchmarks. Query cancellation currently cancels the
+caller wait, not a synchronous query already executing in the worker.

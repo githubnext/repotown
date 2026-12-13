@@ -1,12 +1,13 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES } from "../minimap.js";
+import { TABLES as CITY_TABLES, KIND_TABLES } from "../minimap.js";
 import { compileDashboard } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
 const TABLES = [...CITY_TABLES, "observations"];
+const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function validateState(value) {
   let nodes = 0, text = 0;
@@ -38,10 +39,11 @@ function validateState(value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]> } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[] } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
- *   { op: "replaceExtension", extension: string, dashboards: { id: string, definition: object }[] } |
+ *   { op: "replaceExtension", extension: string, dashboards: { id: string, definition: object }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
  *   { op: "removeDashboard", dashboard: string } |
  *   { op: "dashboardSnapshot", dashboard: string } |
  *   { op: "listDashboards" } |
@@ -106,9 +108,39 @@ export function createAnalytics() {
     query.result = { rows: result, durationMs: performance.now() - start, evaluatedRevision: revision, evaluatedTime: simulationTime };
     return query.result;
   }
+  function checkMetric(metric, sql, interval, capacity) {
+    if (typeof metric !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(metric)) throw new TypeError("metric must be a nonempty identifier");
+    if (!Number.isFinite(interval) || interval <= 0 || interval > 1e9) throw new RangeError("metric interval must be in (0, 1e9]");
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_SAMPLES) throw new RangeError(`metric capacity must be between 1 and ${MAX_SAMPLES}`);
+    const compiled = compile(sql, { tables: TABLES }), select = compiled.selects[0];
+    if (compiled.selects.some(item => item.table === "observations")) throw new TypeError("metric queries cannot read observations");
+    if (compiled.selects.length !== 1 || !select.aggregate || select.columns.length !== 1) throw new TypeError("metric query must select one aggregate column");
+    return select.columns[0];
+  }
   /** @param {AnalyticsMessage} message */
   function dispatch(message) {
     switch (message.op) {
+      case "worldState": {
+        for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs]]) {
+          if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
+        }
+        const scalarRow = row => Object.fromEntries(Object.entries(row).filter(([, value]) =>
+          value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number"));
+        const entities = message.entities.map(entity => {
+          const row = scalarRow(entity);
+          if (entity["stack"] && typeof entity["stack"] === "object") row.stack = scalarRow(entity["stack"]);
+          row.title = row.label;
+          return row;
+        });
+        const npcs = new Map(message.npcs.map(npc => [npc["id"], npc]));
+        const people = message.people.map(person => {
+          const row = scalarRow(person), npc = npcs.get(row.id);
+          return { ...row, title: row.label, busy: !!npc?.["carrying"] || !!npc?.["seated"], error: !!npc?.["error"] };
+        });
+        const tables = { entities, people };
+        for (const [name, kind] of Object.entries(KIND_TABLES)) tables[name] = entities.filter(entity => entity.kind === kind);
+        return dispatch({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time, tables });
+      }
       case "validateDashboard":
         return compileDashboard(message.definition);
       case "replaceExtension": {
@@ -117,6 +149,17 @@ export function createAnalytics() {
         if (typeof extension !== "string" || !identifier.test(extension)) throw new TypeError("invalid extension identifier");
         if (!Array.isArray(message.dashboards) || message.dashboards.length > MAX_DASHBOARDS) throw new RangeError(`extension may provide at most ${MAX_DASHBOARDS} dashboards`);
         const entries = message.dashboards, ids = new Set();
+        const metricEntries = message.metrics ?? [], metricIds = new Set();
+        if (!Array.isArray(metricEntries) || metricEntries.length > MAX_METRICS) throw new RangeError(`extension may provide at most ${MAX_METRICS} metrics`);
+        const oldMetrics = [...metrics.keys()].filter(id => id.startsWith(`${extension}:`));
+        if (metrics.size - oldMetrics.length + metricEntries.length > MAX_METRICS) throw new RangeError(`at most ${MAX_METRICS} metrics are allowed`);
+        for (const entry of metricEntries) {
+          if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !identifier.test(entry.id)) throw new TypeError("invalid metric contribution identifier");
+          if (metricIds.has(entry.id)) throw new TypeError(`duplicate metric ${entry.id}`);
+          metricIds.add(entry.id);
+          try { checkMetric(`${extension}:${entry.id}`, entry.sql, entry.interval, entry.capacity); }
+          catch (error) { throw new TypeError(`metric ${extension}:${entry.id}: ${error.message}`); }
+        }
         const old = [...dashboards].filter(([id]) => id.startsWith(`${extension}:`));
         let totalQueries = [...dashboards].reduce((sum, [id, value]) => sum + (id.startsWith(`${extension}:`) ? 0 : value.queries.length), 0);
         if (dashboards.size - old.length + entries.length > MAX_DASHBOARDS) throw new RangeError(`at most ${MAX_DASHBOARDS} dashboards are allowed`);
@@ -125,7 +168,8 @@ export function createAnalytics() {
           if (ids.has(entry.id)) throw new TypeError(`duplicate dashboard ${entry.id}`);
           ids.add(entry.id);
           const previous = dashboards.get(`${extension}:${entry.id}`);
-          totalQueries += compileDashboard(entry.definition, previous?.variables).queries.length;
+          try { totalQueries += compileDashboard(entry.definition, previous?.variables).queries.length; }
+          catch (error) { throw new TypeError(`dashboard ${extension}:${entry.id}: ${error.message}`); }
         }
         if (totalQueries > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
         const existingKeys = new Set(queries.keys());
@@ -148,7 +192,10 @@ export function createAnalytics() {
           installed.push({ dashboard: id, definitionRevision, contextRevision });
         }
         for (const [, previous] of old) for (const key of previous.keys) release(key);
-        return { extension, dashboards: installed };
+        for (const id of oldMetrics) if (!metricIds.has(id.slice(extension.length + 1))) dispatch({ op: "removeMetric", metric: id });
+        for (const entry of metricEntries) dispatch({ op: "registerMetric", metric: `${extension}:${entry.id}`,
+          sql: entry.sql, interval: entry.interval, capacity: entry.capacity });
+        return { extension, dashboards: installed, metrics: metricEntries.map(entry => `${extension}:${entry.id}`) };
       }
       case "installDashboard": {
         const { dashboard } = message;
@@ -258,8 +305,10 @@ export function createAnalytics() {
         });
         const panels = Object.entries(dashboard.definition.spec.panels).map(([id, panel]) =>
           preparePanel(id, panel, results.filter(result => result.panel === id), dashboard.range));
+        const panelsById = Object.fromEntries(panels.map(panel => [panel.id, panel]));
         return structuredClone({ dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
-          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, time: simulationTime, results, panels });
+          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision,
+          time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById });
       }
       case "subscribe": {
         const { subscription, sql } = message;
@@ -321,23 +370,12 @@ export function createAnalytics() {
       }
       case "registerMetric": {
         const { metric, sql, interval, capacity } = message;
-        if (typeof metric !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(metric)) throw new TypeError("metric must be a nonempty identifier");
         if (!metrics.has(metric) && metrics.size >= MAX_METRICS) throw new RangeError(`at most ${MAX_METRICS} metrics are allowed`);
-        if (!Number.isFinite(interval) || interval <= 0 || interval > 1e9) throw new RangeError("metric interval must be in (0, 1e9]");
-        if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_SAMPLES) throw new RangeError(`metric capacity must be between 1 and ${MAX_SAMPLES}`);
+        const column = checkMetric(metric, sql, interval, capacity);
         const query = prepare(sql);
-        const select = query.compiled.selects[0];
-        if (query.dependencies.includes("observations")) {
-          release(query.key);
-          throw new TypeError("metric queries cannot read observations");
-        }
-        if (query.compiled.selects.length !== 1 || !select.aggregate || select.columns.length !== 1) {
-          release(query.key);
-          throw new TypeError("metric query must select one aggregate column");
-        }
         const previous = metrics.get(metric);
         if (previous?.sql === sql && previous.interval === interval && previous.capacity === capacity) return { metric, retained: true };
-        metrics.set(metric, { sql, key: query.key, interval, capacity, column: select.columns[0], next: 0, samples: [] });
+        metrics.set(metric, { sql, key: query.key, interval, capacity, column, next: 0, samples: [] });
         if (previous?.samples.length) invalidate(["observations"]);
         if (previous && previous.key !== query.key) release(previous.key);
         return { metric, retained: false };
