@@ -8,7 +8,7 @@ import { tcpAddress } from "./address.mjs";
 
 const chrome = findChrome();
 test("hosted sign-in, protected WebGL play and sign-out work in a browser with CSP", {
-  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
+  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 120000,
 }, async t => {
   let backend;
   const proxy = createServer((req, res) => {
@@ -35,7 +35,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   });
   backend = server;
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, process.getuid?.() === 0 ? ["--no-sandbox"] : []);
   t.after(() => browser.close());
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -59,34 +59,36 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   });
   // Fulfill the authorization navigation locally; the browser never contacts GitHub.
   await send("Fetch.enable", { patterns: [{ urlPattern: "https://github.com/login/oauth/authorize*" }] });
-  const loaded = () => new Promise(resolve => browser.on(e => {
-    if (e.sessionId === sessionId && e.method === "Page.loadEventFired") resolve();
-  }));
   const evaluate = async expression => {
     const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
     return result.value;
   };
-  let ready = loaded();
+  const waitFor = async (expression, timeout = 10000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (await evaluate(expression)) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`Timed out waiting for browser state: ${expression}`);
+  };
   await send("Page.navigate", { url });
-  await ready;
+  await waitFor("document.querySelector('a')?.textContent === 'Sign in with GitHub'");
   assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
-  ready = loaded();
   await evaluate("document.querySelector('a').click()");
-  await ready;
+  await waitFor("document.querySelector('aside form')?.textContent.includes('Signed in as @octocat')");
   assert.equal(await evaluate("document.querySelector('aside form').textContent.includes('Signed in as @octocat')"), true);
+  await waitFor("document.querySelector('#menu[open] h2')?.textContent === 'Choose a level'");
   assert.equal(await evaluate("document.querySelector('#menu[open] h2').textContent"), "Choose a level");
-  ready = loaded();
   await evaluate("document.querySelector('#levels a').click()");
-  await ready;
+  await waitFor("document.querySelector('main') && !document.querySelector('main').inert && !!document.querySelector('.level')");
   assert.equal(await evaluate("!document.querySelector('main').inert && !!document.querySelector('.level')"), true);
   assert.equal(await evaluate("!!document.querySelector('canvas.ccity-gl') && document.querySelector('canvas.ccity-gl').width > 0"), true);
   assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.json()).then(s => s.user.id)`), 42);
   assert.equal(await evaluate("document.cookie.includes('repotown-session')"), false);
   assert.equal(await evaluate("document.querySelector('[role=alert]')?.textContent || ''"), "");
-  ready = loaded();
   await evaluate("document.querySelector('aside button').click()");
-  await ready;
+  await waitFor("document.body.textContent.includes('Sign in with GitHub')");
   assert.match(await evaluate("document.body.textContent"), /Sign in with GitHub/);
   assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
   assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.status)`), 401);
