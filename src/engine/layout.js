@@ -76,6 +76,30 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     if (block && block.kind !== "hall" && !block.pinned && block.slots[slot] == null) { block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); }
     else pending[zone].push(e);
   }
+  // Keep each dispatch component together, including shared workers and cycles. Existing lots anchor new neighbours.
+  const neighbours = new Map();
+  for (const { from, to, label } of model.flows) {
+    if (label !== "dispatch-workflow" || model.byId.get(from)?.kind !== "agent" || model.byId.get(to)?.kind !== "agent") continue;
+    for (const [a, b] of [[from, to], [to, from]]) {
+      if (!neighbours.has(a)) neighbours.set(a, new Set());
+      neighbours.get(a).add(b);
+    }
+  }
+  if (neighbours.size) {
+    const remaining = new Map(pending.agent.map(e => [e.id, e])), ordered = [];
+    const seen = new Set();
+    for (const start of neighbours.keys()) {
+      if (seen.has(start)) continue;
+      const group = new Set([start]);
+      for (const id of group) {
+        seen.add(id);
+        if (remaining.has(id)) ordered.push(remaining.get(id));
+        remaining.delete(id);
+        for (const other of neighbours.get(id)) group.add(other);
+      }
+    }
+    pending.agent = ordered.concat([...remaining.values()]);
+  }
   const cost = (bx, bz, kind) => Math.hypot(bx, bz) - 0.5 * (bx * zones[kind][0] + bz * zones[kind][1]) / Math.hypot(zones[kind][0], zones[kind][1]);
   const total = Object.values(pending).reduce((n, list) => n + Math.ceil(list.length / 4), 0) + blocks.size + terrain.size;
   const e0 = map.extent;
@@ -83,15 +107,17 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   const better = (a, b) => a.c < b.c - 1e-9 || (Math.abs(a.c - b.c) <= 1e-9 && (a.bz < b.bz || (a.bz === b.bz && a.bx < b.bx)));
   const placeOne = (kind, e) => {
     let best = null;
+    const near = [...(neighbours.get(e.id) || [])].map(id => lots.get(id)).filter(Boolean);
+    const score = (bx, bz) => cost(bx, bz, kind) + near.reduce((sum, lot) => sum + 3 * Math.hypot(bx - lot.bx, bz - lot.bz), 0);
     for (const b of blocks.values()) if (b.kind === kind && !b.pinned && b.slots.includes(null)) {
-      const candidate = { c: cost(b.bx, b.bz, kind), bx: b.bx, bz: b.bz, block: b };
+      const candidate = { c: score(b.bx, b.bz), bx: b.bx, bz: b.bz, block: b };
       if (!best || better(candidate, best)) best = candidate;
     }
     if (!best) {
       for (let bz = -radius; bz <= radius; bz++) for (let bx = -radius; bx <= radius; bx++) {
         const key = keyOf(bx, bz);
         if (blocks.has(key) || terrain.has(key) || map.pinned.has(key)) continue;
-        const candidate = { c: cost(bx, bz, kind), bx, bz, block: null };
+        const candidate = { c: score(bx, bz), bx, bz, block: null };
         if (!best || better(candidate, best)) best = candidate;
       }
       best.block = { kind, bx: best.bx, bz: best.bz, slots: [null, null, null, null] };

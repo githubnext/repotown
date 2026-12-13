@@ -535,4 +535,23 @@ function renderSource(parsed, spec, ctx = {}) {
   return `${doc.open ?? "---"}${doc.eol}${yaml}${doc.close ?? "---"}${separator}${body}`;
 }
 
+// Dispatch capability is observational, not an editable block or a simulated write.
+export function readDispatch(text) {
+  const { doc, spec } = parseSource(text, "agent");
+  const child = (section, key) => section && shape(section).items.find(item => item.key === key);
+  const section = key => doc.secs.find(s => s.key === key);
+  const output = child(section("safe-outputs"), "dispatch-workflow");
+  const orchestrator = output && scalar(output.value) !== "false";
+  const manual = child(section("on"), "workflow_dispatch");
+  const inputs = child(manual, "inputs");
+  const worker = inputs ? shape(inputs).items.some(item => item.key) || /^\{\s*[^}\s]/.test(inputs.value.trim())
+    : /^\s*\{\s*inputs:\s*\{\s*[^}\s]/.test(manual?.value ?? "");
+  if (!orchestrator && !manual) return null;
+  const workflows = child(output, "workflows");
+  const inline = output && /^\s*\{\s*workflows:\s*(\[[^\]]*\])\s*[,}]/.exec(output.value);
+  const targets = workflows ? flow(workflows.value) ?? shape(workflows).items.filter(i => i.list).map(i => scalar(i.value)) : flow(inline?.[1]) ?? [];
+  return { dispatchRole: orchestrator ? "orchestrator" : worker ? "worker" : null,
+    targets: targets.filter(Boolean), workflow: { on: spec.on, outputs: spec.outputs } };
+}
+
 export { parseSource, checkSource, renderSource, MAX_SOURCE };

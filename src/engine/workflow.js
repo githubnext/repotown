@@ -158,7 +158,7 @@ function toState(model) {
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
-    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt"]),
+    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "dispatchRole"]),
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }

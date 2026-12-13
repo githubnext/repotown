@@ -31,7 +31,7 @@ import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
-import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
+import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, dispatchReader, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -548,6 +548,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   /** @type {Promise<unknown>} */
   let queue = Promise.resolve();
   const triggerCache = new Map();
+  const dispatches = dispatchReader(path => json(["api", `repos/${repo}${path}`]), now, TRIGGER_TTL, debug.poll);
   let rateLimits = null, throttleUntil = 0;
   let notifications, nextInbox = 0;
 
@@ -666,9 +667,11 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       return Promise.resolve();
     }
     if (!inflight) nextPoll = t0 + interval;
-    return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(raw => {
+    return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(async raw => {
       const starred = mode === "write" ? raw.repo.viewerHasStarred : undefined;
-      const out = toCityData(raw, { host }), text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
+      const out = toCityData(raw, { host });
+      await dispatches(out.data, raw.workflows);
+      const text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
       if (text !== body) { body = text; version++; }
       const me = (login || "").toLowerCase();
       snapshot = { data: out.data, starred, dispatch: out.dispatch, branch: out.branch, labels: labelsIn(raw.labels),

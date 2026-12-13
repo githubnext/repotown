@@ -1365,6 +1365,7 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
     if (limited) return { ok: false, status: 403, headers: { get: k => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "0" })[k] ?? null }, json: async () => ({}) };
     const path = url.replace("https://api.github.com/repos/octo/pub", "").split("?")[0];
     const body = { "": raw.repo, "/issues": raw.issues, "/pulls": raw.pulls, "/actions/workflows": { workflows: raw.workflows }, "/actions/runs": { workflow_runs: raw.runs }, "/deployments": [],
+      "/contents/.github/workflows/triage.md": { type: "file", content: btoa("---\non:\n  workflow_dispatch:\n    inputs:\n      issue:\n        type: string\n---\n") },
       "/releases": [{ id: 88, tag_name: "v1", body: "Changes", assets: [{ name: "bundle" }], published_at: "2026-01-02T00:00:00Z" }] }[path];
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
   };
@@ -1381,7 +1382,8 @@ test("publicRepo follows a public repository anonymously, read only, from its sa
   assert.equal(client.data.name, "octo/pub");
   assert.equal((await client.description("pull-4")).body, "Fixes #1");
   assert.equal(client.data.pulls[0].body, undefined);
-  assert.equal(calls.length, 7, "a poll without deployments costs seven requests, and a refresh during it joins it");
+  assert.equal(calls.length, 8, "seven base requests and one workflow source; a simultaneous refresh joins the poll");
+  assert.equal(client.data.agents[0].dispatchRole, "worker");
   assert.deepEqual(client.data.releases, [{ id: "release-88", tag: "v1", name: "v1", state: "published", notes: "Changes", assets: 1, publishedAt: "2026-01-02T00:00:00Z" }]);
   client.stop();
   assert.equal((await store.get("github")).data.name, "octo/pub", "the snapshot is saved");

@@ -349,6 +349,18 @@ const STRUCTURES = {
       box(g, x + 0.3, 0.14, (sz0 + sz1) / 2 - 0.04, x + 0.38, 0.22, (sz0 + sz1) / 2 + 0.04, c(mix(T[OUTPUTS[out][2]], wall, 0.25), 1, 0.3), t0);
     });
     box(g, x - 0.015, e.farm ? 0.32 : 0.42, z + 0.1, x + 0.015, 0.95, z + 0.13, c(mix(T.fg, T.bg, 0.3)), t0);
+    if (e.dispatchRole === "orchestrator") {
+      // A branching signal mast, with one beacon at each end.
+      box(g, x - 0.2, 0.85, z + 0.09, x + 0.2, 0.89, z + 0.14, c(T.fg), t0);
+      for (const dx of [-0.2, 0, 0.2]) {
+        const y = dx ? 0.85 : 0.95;
+        box(g, x + dx - 0.05, y, z + 0.065, x + dx + 0.05, y + 0.1, z + 0.165, c(T.agent, 1, 0.6), t0);
+      }
+    } else if (e.dispatchRole === "worker") {
+      // A receiving hopper with a wide rim and a narrow feed.
+      box(g, x - 0.075, 0.67, z + 0.04, x + 0.075, 0.8, z + 0.19, c(T.roof), t0);
+      box(g, x - 0.15, 0.8, z - 0.01, x + 0.15, 0.9, z + 0.24, c(T.info), t0, c(T.bg));
+    }
     memory(ctx, e, lot, wf, wall, t0);
   },
   memory(ctx, e, lot, t0) {
