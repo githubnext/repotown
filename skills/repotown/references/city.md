@@ -114,10 +114,11 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
-After `/clover ` or at the start of a follow-up, click a suggested first
-word such as `find`, `list` or `failing`, or cycle with **Tab** and
-**Shift+Tab**. Keep typing to narrow the suggestions. The rest of the
-request is free text. Without the Copilot SDK, choosing a starter in a
+After `/clover ` or at the start of a follow-up, click a starter such as
+`find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
+Type the beginning of a heading to narrow the suggestions, or cycle with
+**Tab** and **Shift+Tab**. You can still edit the request before sending.
+Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
 `/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
@@ -1638,7 +1639,9 @@ requests with failing checks. The counter, picker and map use the same matches.
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
 any supplied `state`, `checks` and `review` exactly, on buildings only.
 Picker ids also allow uppercase letters after the first character.
-Nonempty searches appear in Clover even without a counter. Open one with
+Nonempty searches automatically appear in Clover's suggestions by heading
+even without a counter. `viewer.ui.searchHeadings` lists the current unique
+headings. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
