@@ -72,6 +72,16 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = h("details", { class: "ccity-legend" }, caption, legendItems);
         }
         if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "ticker") {
+        if (!item) {
+          caption = h("b");
+          count = doc.createTextNode("");
+          item = h("div", { class: "ccity-ticker" }, caption, count);
+        }
+        item.title = title;
+        caption.style.color = tone ? ink : "";
+        if (caption.textContent !== String(label)) caption.textContent = label;
+        if (count.textContent !== String(value)) count.textContent = value;
       } else if (type === "legend-item") {
         item ??= h("li");
         const markers = widget.markers.map(({ icon, tone }) => {

@@ -283,7 +283,8 @@
         "outdated", "alerts", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
         "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
-        "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow"
+        "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow",
+        "eventText", "eventTime"
       ]
     },
     "inspectorField": {
@@ -367,7 +368,7 @@
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -398,6 +399,7 @@
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
+        { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }

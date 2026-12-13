@@ -2,13 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
-import { economy, entities, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
+import { economy, entities, eventState, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
 const counter = { type: "counter", value: { field: "running" } };
 /** @param {unknown} [spec] */
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
+
+test("ticker widgets require a top-level HUD contribution with a label and value", () => {
+  const ticker = { type: "ticker", label: "Advisor", value: { field: "eventText" }, visible: { field: "eventText" } };
+  const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }), new Set());
+  check(ticker);
+  check({ ...ticker, value: { when: { field: "eventTime" }, then: "{eventTime}: {eventText}", else: "{eventText}" } });
+  for (const point of ["alerts", "inspector.sections", "session.context"]) {
+    assert.throws(() => check(ticker, point), TypeError);
+  }
+  for (const spec of [
+    { type: "ticker", value: "Missing label" }, { type: "ticker", label: "Missing value" },
+    { ...ticker, command: "camera.fit" }, { ...ticker, icon: "zap" },
+    { type: "row", children: [ticker] },
+  ]) assert.throws(() => check(spec), TypeError);
+});
 
 test("craft recipes are bounded workflow data, never commands or budget overrides", () => {
   const agent = { on: "issues", prompt: "Read the issue.", outputs: [] };
@@ -403,7 +418,7 @@ test("aggregate filters allow omitted terms, shared states and valid zero matche
 
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
   const model = { entities: [{ kind: "queue", state: "waiting", count: 4, label: "private" }], people: [] };
-  const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null) };
+  const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null), ...eventState() };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
   assert.deepEqual(entities(model), [{ kind: "queue", state: "waiting", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);

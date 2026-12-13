@@ -9,7 +9,7 @@ import { actionBrowser } from "./ui/action-browser.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
 import { extensionPreview } from "./ui/preview.js";
-import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
+import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -90,7 +90,6 @@ function view(container, input, options = {}) {
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
   const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
-  const ticker = h("div", { class: "ccity-ticker", hidden: true });
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
@@ -274,7 +273,7 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
-  const foot = h("div", { class: "ccity-foot" }, ticker);
+  const foot = h("div", { class: "ccity-foot" });
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
@@ -1227,14 +1226,13 @@ function view(container, input, options = {}) {
   }
   function tickTicker(now, still) {
     const events = model.events;
-    ticker.hidden = !events.length;
-    if (!events.length) return;
+    if (!events.length) {
+      hud.update(eventState());
+      return;
+    }
     if (!still && active && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
-    else if (tickerAt && now - tickerAt <= 6 && ticker.dataset.index === String(tickerIndex)) return;
     if (!tickerAt) tickerAt = now;
-    const e = events[tickerIndex];
-    ticker.dataset.index = String(tickerIndex);
-    ticker.replaceChildren(h("b", {}, "Advisor"), e.time ? `${e.time} \u00B7 ${e.text}` : e.text);
+    hud.update(eventState(events[tickerIndex]));
   }
   function announceText(text) { info.textContent = text; }
   function hideTooltip() {
