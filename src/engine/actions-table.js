@@ -99,9 +99,9 @@ const ACTIONS = {
     ingredients: spec => keys("job", spec.jobs.map(j => j.id)),
     aria: (name, spec) => `${name} recipe: on: ${spec.on.join(", ")}, jobs: ${spec.jobs.map(j => j.id).join(", ")}`,
     review: spec => [
-      `Permissions: ${spec.permissions.join(", ") || "none specified"}`, `Runner: ${spec.runsOn}`,
-      spec.cron && `Schedule: ${spec.cron}`, spec.concurrency && `Concurrency: ${spec.concurrency} (cancel in progress: ${spec.cancelInProgress})`,
-      ...spec.jobs.map(j => `${j.id}${j.needs.length ? ` (needs ${j.needs.join(", ")})` : ""}: ${j.steps.join(", ")}`),
+      ["Permissions", spec.permissions.join(", ") || "none specified"], ["Runner", spec.runsOn],
+      ["Schedule", spec.cron], ["Concurrency", spec.concurrency && `${spec.concurrency} (cancel in progress: ${spec.cancelInProgress})`],
+      ...spec.jobs.map(j => [`${j.id}${j.needs.length ? ` (needs ${j.needs.join(", ")})` : ""}`, j.steps.join(", ") || "No steps"]),
     ],
   },
   exporter: { text: (run, branch) => toYaml(run, branch), copy: "Copy YAML", title: "Copy the GitHub Actions workflow YAML", what: "workflow YAML" },

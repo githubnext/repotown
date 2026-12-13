@@ -38,6 +38,10 @@ cityTest("recipe books review without running, invalidate stale previews and app
       out.agents = titles();
       review();
       out.preview = find(".ccity-wf-review").innerText;
+      out.selected = find('[data-recipe][aria-pressed=true] strong').textContent;
+      out.book = titles();
+      find('[data-recipe="0"]').click();
+      out.switched = find(".ccity-wf-review h3").textContent;
       find('[data-act="back-recipes"]').click();
       review();
       handle.reload(pack("Revised"));
@@ -63,6 +67,9 @@ cityTest("recipe books review without running, invalidate stale previews and app
   })()`);
   assert.deepEqual(result.agents, ["Issue triage", "Daily status", "CI doctor", "PR reviewer", "/plan command", "Docs updater", "Weekly research", "Check"]);
   assert.match(result.preview, /From team.*Permissions: issues: read.*Safe outputs: add-comment.*Prompt: Review <b>this<\/b>/s);
+  assert.equal(result.selected, "Check");
+  assert.deepEqual(result.book, result.agents);
+  assert.equal(result.switched, "Issue triage");
   assert.ok(result.reset);
   assert.deepEqual(result.agent, ["Revised", 2, 8, "craft"]);
   assert.deepEqual(result.runs, ["Node CI", "Release", "Pages deploy", "CodeQL", "Nightly e2e", "Container", "Test"]);

@@ -116,11 +116,10 @@ const AGENT = {
     ingredients: spec => [...keys("do", spec.tools), ...keys("out", spec.outputs)],
     aria: (name, spec) => `${name} recipe: on: ${spec.on}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ") || "none"}`,
     review: spec => [
-      `Permissions: ${spec.permissions.map(p => `${p}: read`).join(", ") || "none specified"}`,
-      `Tools: ${spec.tools.join(", ") || "none"}`, `Network: ${spec.network.join(", ") || "none specified"}`,
-      spec.engine && `Engine: ${spec.engine}`, spec.model && `Model: ${spec.model}`,
-      spec.reaction && `Reaction: ${spec.reaction}`, spec.stopAfter && `Stop after: ${spec.stopAfter}`,
-      `Safe outputs: ${spec.outputs.join(", ") || "none"}`, `Prompt: ${spec.prompt || "none"}`,
+      ["Permissions", spec.permissions.map(p => `${p}: read`).join(", ") || "none specified"],
+      ["Tools", spec.tools.join(", ") || "none"], ["Network", spec.network.join(", ") || "none specified"],
+      ["Engine", spec.engine], ["Model", spec.model], ["Reaction", spec.reaction], ["Stop after", spec.stopAfter],
+      ["Safe outputs", spec.outputs.join(", ") || "none"], ["Prompt", spec.prompt || "none"],
     ],
   },
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
@@ -271,6 +270,7 @@ function createEditor(env, profile = AGENT) {
   }
 
   const recipeList = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Recipes" });
+  const reviewPanel = h("div", { class: "ccity-wf-review ccity-wf-table", hidden: true });
   const search = h("input", { type: "search", class: "ccity-wf-search", "data-key": "search", "aria-label": "Search every block" });
   const found = h("div", { class: "ccity-wf-row", role: "group", "aria-label": "Search results: click to add or remove, drag into a grid" });
   const markdown = h("pre", { class: "ccity-wf-md" });
@@ -284,7 +284,7 @@ function createEditor(env, profile = AGENT) {
     ...(!st.groups && st.id !== "search" ? [hints[st.id]] : []),
     ...(st.groups ? gridPanel(st)
       : st.id === "settings" ? custom.settings
-      : st.id === "recipes" ? [recipeList]
+      : st.id === "recipes" ? [recipeList, reviewPanel]
       : st.id === "search" ? [textBox(search), h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
   const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
@@ -391,22 +391,24 @@ function createEditor(env, profile = AGENT) {
     commit(st, pos);
   }
   function renderRecipes() {
-    recipeList.className = reviewing ? "ccity-wf-review" : "ccity-wf-recipes";
-    if (!reviewing) {
-      recipeList.replaceChildren(...recipes.map(({ title, icon: oct, tone, spec, extension }, i) =>
-        h("button", { type: "button", class: "ccity-wf-card", "data-recipe": String(i), "data-key": `recipe:${i}`,
-          "aria-label": `Review ${profile.recipe.aria(title, spec)} from ${extension}` },
-        item(oct, tone), h("span", { class: "ccity-wf-card-text" }, h("strong", {}, title), keyed(profile.recipe.tag(spec))),
-        h("span", { class: "ccity-wf-card-ings", "aria-hidden": "true" }, ...profile.recipe.ingredients(spec).map(icon)))));
-      return;
-    }
-    const { title, extension, spec } = reviewing;
-    const lines = [profile.recipe.tag(spec), spec.timeoutMinutes && `Timeout: ${spec.timeoutMinutes} minutes`, ...profile.recipe.review(spec)];
-    recipeList.replaceChildren(h("h3", { tabindex: "-1" }, `${title} \u00B7 From ${extension}`),
-      h("pre", { class: "ccity-wf-md", tabindex: "0" }, lines.filter(Boolean).join("\n")),
+    recipeList.replaceChildren(...recipes.map(({ title, icon: oct, tone, spec, extension }, i) =>
+      h("button", { type: "button", class: "ccity-wf-card", "data-recipe": String(i), "data-key": `recipe:${i}`,
+        "aria-pressed": String(recipes[i] === reviewing), "aria-label": `Review ${profile.recipe.aria(title, spec)} from ${extension}` },
+      item(oct, tone), h("span", { class: "ccity-wf-card-text" }, h("strong", {}, title), keyed(profile.recipe.tag(spec))),
+      h("span", { class: "ccity-wf-card-ings", "aria-hidden": "true" }, ...profile.recipe.ingredients(spec).map(icon)))));
+    reviewPanel.hidden = !reviewing;
+    if (!reviewing) return reviewPanel.replaceChildren();
+    const { title, extension, spec, icon: oct, tone } = reviewing;
+    const rows = [["Trigger", [spec.on].flat().join(", ")], ["Timeout", spec.timeoutMinutes && `${spec.timeoutMinutes} minutes`],
+      ...profile.recipe.review(spec)];
+    reviewPanel.replaceChildren(
+      h("div", { class: "ccity-wf-foot" }, item(oct, tone), h("h3", { tabindex: "-1" }, title),
+        h("span", { class: "ccity-wf-hint" }, `From ${extension}`)),
+      h("div", { class: "ccity-wf-facts" }, ...rows.filter(([, value]) => value).map(([label, value]) =>
+        h("div", {}, h("strong", {}, `${label}: `), value))),
       h("div", { class: "ccity-wf-foot" },
-        h("button", { type: "button", "data-act": "back-recipes" }, "Back to recipes"),
-        h("button", { type: "button", "data-act": "apply-recipe" }, "Apply recipe")));
+        h("button", { type: "button", "data-act": "back-recipes" }, "Cancel"),
+        h("button", { type: "button", class: "ccity-wf-save", "data-act": "apply-recipe" }, "Apply recipe")));
   }
   function applyRecipe() {
     const e = entity();
@@ -570,7 +572,8 @@ function createEditor(env, profile = AGENT) {
     if (t.dataset.recipe) {
       reviewing = recipes[Number(t.dataset.recipe)];
       renderRecipes();
-      recipeList.querySelector("h3").focus();
+      reviewPanel.querySelector("h3").focus({ preventScroll: true });
+      reviewPanel.scrollIntoView({ block: "nearest" });
       return;
     }
     if (t.dataset.act === "apply-recipe") return applyRecipe();
