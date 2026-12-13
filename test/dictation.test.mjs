@@ -134,6 +134,30 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
   })()`), [[2, false, "", 3], false, false]);
 });
 
+cityTest("the cleanup wand stays visible across empty and populated issue fields, even without recording support", async ({ evaluate }) => {
+  await evaluate(`(() => {
+    function check(viewer, recording) {
+      viewer.editIssue(viewer.model.entities.find(e => e.kind === "issue").id);
+      for (const field of viewer.el.querySelectorAll(".ccity-is-name, .ccity-is-body, .ccity-is-comment")) {
+        field.focus();
+        for (const value of ["", "git hub", "  "]) {
+          field.value = value;
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          const wand = viewer.el.querySelector(".ccity-cleanup");
+          if (!wand?.getBoundingClientRect().width || wand.disabled !== !value.trim()) throw Error(field.className);
+          if (!!viewer.el.querySelector('[aria-keyshortcuts="Control+Shift+Space"]') !== recording) throw Error("Unexpected microphone state");
+        }
+      }
+    }
+    check(town.viewer, true);
+    town.viewer.closeIssue();
+    window.MediaRecorder = undefined;
+    const box = document.createElement("div");
+    document.body.append(box);
+    check(RepoTown.view(box, { issues: [{ id: "i", title: "Clock" }] }, { renderer: "none" }), false);
+  })()`);
+});
+
 cityTest("the cleanup wand requests only Qwen, then edits just the selection or the full field without recording", async ({ evaluate, send }) => {
   const point = await evaluate(`(() => {
     window.commands = [];

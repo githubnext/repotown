@@ -71,11 +71,17 @@ export function validate(input, picks) {
   const manifest = structuredClone(input);
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
-  const ids = new Set(), layers = new Map(), brands = new Map();
+  const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
   let minimap = false;
-  for (const { id, point, brand } of manifest.contributes) {
+  for (const { id, point, brand, view } of manifest.contributes) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "picker.views") {
+      check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
+      views.set(id, view);
+      nodes++;
+      continue;
+    }
     if (point !== "brands") continue;
     if (brands.size >= MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
     check(!Object.hasOwn(OCTICONS, id) && id !== "people" && !camera.includes(id), `reserved brand ${id}`);
@@ -90,6 +96,10 @@ export function validate(input, picks) {
       legend = true;
     }
     const layout = w.type === "row" || w.type === "column";
+    if (w.picker) {
+      check(!inspector && w.type === "counter", "picker requires a HUD counter");
+      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+    }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
     check(w.max == null || w.type === "progress", "max requires progress");
@@ -121,7 +131,7 @@ export function validate(input, picks) {
     for (const child of w.children ?? []) node(child, inspector, true);
   }
   for (const { id, point, widget, item, layer } of manifest.contributes) {
-    if (point === "brands") continue;
+    if (point === "brands" || point === "picker.views") continue;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
@@ -132,5 +142,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
     node(item ?? widget, point === "inspector.sections");
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, minimap, legend };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }
