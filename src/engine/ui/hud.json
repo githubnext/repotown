@@ -3,6 +3,58 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "recipe.issue-triage", "point": "craft.recipes", "recipe": {
+      "title": "Issue triage", "icon": "issue-opened", "tone": "open",
+      "agent": {"on": "issues", "reaction": "eyes", "tools": ["github"], "outputs": ["add-labels", "add-comment"], "permissions": ["issues"], "prompt": "Triage the new issue: label it and ask for any missing details."}
+    }},
+    { "id": "recipe.daily-status", "point": "craft.recipes", "recipe": {
+      "title": "Daily status", "icon": "calendar", "tone": "run",
+      "agent": {"on": "schedule", "tools": ["github", "web-search"], "outputs": ["create-discussion"], "permissions": ["issues", "pull-requests", "discussions"], "prompt": "Summarize yesterday's issues, pull requests and runs as a short status report."}
+    }},
+    { "id": "recipe.ci-doctor", "point": "craft.recipes", "recipe": {
+      "title": "CI doctor", "icon": "workflow", "tone": "fail",
+      "agent": {"on": "workflow_run", "tools": ["github", "web-fetch"], "outputs": ["create-issue", "add-comment"], "permissions": ["actions", "checks"], "network": ["defaults"], "timeoutMinutes": 20, "prompt": "Investigate the failed run, find the root cause and report it."}
+    }},
+    { "id": "recipe.pr-reviewer", "point": "craft.recipes", "recipe": {
+      "title": "PR reviewer", "icon": "eye", "tone": "info",
+      "agent": {"on": "pull_request", "reaction": "eyes", "tools": ["github"], "outputs": ["create-pull-request-review-comment", "add-comment"], "permissions": ["pull-requests", "contents"], "prompt": "Review the pull request and comment on bugs and risky changes."}
+    }},
+    { "id": "recipe.plan-command", "point": "craft.recipes", "recipe": {
+      "title": "/plan command", "icon": "command-palette", "tone": "agent",
+      "agent": {"on": "slash_command", "reaction": "rocket", "tools": ["github"], "outputs": ["create-issue"], "permissions": ["issues"], "prompt": "Break the request into a plan of sub-issues."}
+    }},
+    { "id": "recipe.docs-updater", "point": "craft.recipes", "recipe": {
+      "title": "Docs updater", "icon": "book", "tone": "done",
+      "agent": {"on": "push", "tools": ["github", "edit", "bash"], "outputs": ["create-pull-request"], "permissions": ["contents"], "network": ["defaults", "node"], "prompt": "Update the documentation to match the pushed code changes."}
+    }},
+    { "id": "recipe.weekly-research", "point": "craft.recipes", "recipe": {
+      "title": "Weekly research", "icon": "search", "tone": "agent",
+      "agent": {"on": "schedule", "tools": ["web-search", "web-fetch", "cache-memory"], "outputs": ["create-discussion"], "network": ["defaults"], "stopAfter": "+30d", "timeoutMinutes": 30, "prompt": "Research the latest news about this project's ecosystem and write a digest."}
+    }},
+    { "id": "recipe.node-ci", "point": "craft.recipes", "recipe": {
+      "title": "Node CI", "icon": "check-circle", "tone": "ok",
+      "actions": {"on": ["push", "pull_request", "workflow_dispatch"], "jobs": [{"id": "lint"}, {"id": "build"}, {"id": "test", "needs": ["build"]}], "permissions": ["contents:read"]}
+    }},
+    { "id": "recipe.release", "point": "craft.recipes", "recipe": {
+      "title": "Release", "icon": "rocket", "tone": "done",
+      "actions": {"on": ["release", "workflow_dispatch"], "jobs": [{"id": "build", "steps": ["checkout", "setup-node", "install", "build", "upload-artifact"]}, {"id": "release", "needs": ["build"]}], "permissions": ["contents:write"]}
+    }},
+    { "id": "recipe.pages-deploy", "point": "craft.recipes", "recipe": {
+      "title": "Pages deploy", "icon": "globe", "tone": "open",
+      "actions": {"on": ["push", "workflow_dispatch"], "jobs": [{"id": "docs"}, {"id": "deploy", "needs": ["docs"]}], "permissions": ["contents:read", "pages:write", "id-token:write"], "concurrency": "pages", "cancelInProgress": false}
+    }},
+    { "id": "recipe.codeql", "point": "craft.recipes", "recipe": {
+      "title": "CodeQL", "icon": "shield", "tone": "fail",
+      "actions": {"on": ["push", "pull_request", "schedule", "workflow_dispatch"], "jobs": [{"id": "security"}], "permissions": ["contents:read", "actions:read", "security-events:write"], "cron": "0 6 * * 1"}
+    }},
+    { "id": "recipe.nightly-e2e", "point": "craft.recipes", "recipe": {
+      "title": "Nightly e2e", "icon": "browser", "tone": "info",
+      "actions": {"on": ["schedule", "workflow_dispatch"], "jobs": [{"id": "build"}, {"id": "e2e", "needs": ["build"]}], "permissions": ["contents:read"], "cron": "0 3 * * *", "timeoutMinutes": 30}
+    }},
+    { "id": "recipe.container", "point": "craft.recipes", "recipe": {
+      "title": "Container", "icon": "container", "tone": "info",
+      "actions": {"on": ["push", "workflow_dispatch"], "jobs": [{"id": "test"}, {"id": "package", "needs": ["test"]}], "permissions": ["contents:read", "packages:write"], "concurrency": "container-${{ github.ref }}", "cancelInProgress": true}
+    }},
     { "id": "lot.issue", "point": "lots", "lot": { "district": "issue", "tone": "ok", "pattern": "corners", "scenes": ["meadow", "garden"] } },
     { "id": "lot.pull", "point": "lots", "lot": { "district": "pull", "tone": "info", "pattern": "grid", "scenes": ["lawn", "parking"] } },
     { "id": "lot.run", "point": "lots", "lot": { "district": "run", "tone": "run", "pattern": "stripes", "scenes": ["parking", "lawn"] } },

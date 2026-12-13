@@ -10,6 +10,19 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("craft recipes are bounded workflow data, never commands or budget overrides", () => {
+  const agent = { on: "issues", prompt: "Read the issue.", outputs: [] };
+  const actions = { on: ["push"], jobs: [{ id: "build" }] };
+  const check = recipe => validate(manifest({ point: "craft.recipes", id: "starter", recipe: { title: "Starter", ...recipe } }), new Set());
+  for (const recipe of [
+    { agent, actions }, { agent, command: "run" }, { agent: { ...agent, maxAic: 5 } },
+    { agent: { ...agent, outputs: ["unknown"] } }, { agent: { ...agent, permissions: ["contents:write"] } },
+    { actions: { ...actions, jobs: [{ id: "build", run: "anything" }] } },
+    { actions: { ...actions, jobs: [{ id: "build", needs: ["test"] }, { id: "test", needs: ["build"] }] } },
+  ]) assert.throws(() => check(recipe), /extension\.contributes\[0\]\.recipe/);
+  assert.throws(() => validate(manifest({ ...widget(), recipe: { title: "Starter", agent } }), new Set()), /recipe/);
+});
+
 test("lot contributions accept only distinct districts and bounded terrain choices", () => {
   const entry = { id: "orchard", point: "lots", lot: { district: "issue", tone: "accent", pattern: "rails", scenes: ["trees", "garden"] } };
   const check = (...entries) => validate(manifest(...entries), new Set());

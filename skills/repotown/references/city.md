@@ -1154,8 +1154,9 @@ the prompt also includes the workflow's Markdown path when available. Only
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
 only. It uses the viewer's theme tokens. New blocks join the
-catalog in `src/engine/catalog.js`, and new recipes the `RECIPES` list in
-`src/engine/editor.js`.
+catalog in `src/engine/catalog.js`. Add [crafting recipes](contributes.md#add-a-crafting-recipe)
+through `craft.recipes`, like the built-ins in `src/engine/ui/hud.json`.
+Choose a card to review it, then **Apply recipe** to fill the table without running it.
 
 ### Actions crafting table
 
@@ -1619,7 +1620,8 @@ buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
-`actions` (contextual choices), `session.context` (new session details),
+`actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
+(agent and Actions presets), `session.context` (new session details),
 `session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)

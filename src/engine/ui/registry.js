@@ -215,6 +215,7 @@ export function createUI(host) {
     }
     inspect(inspected);
     host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
+    host.replaceRecipes([...extensions.values()].flatMap(ext => ext.recipes));
     dirty = true;
     rows();
     schedule();
@@ -328,7 +329,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;

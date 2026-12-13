@@ -23,7 +23,42 @@ payload. Combine entries only when the player needs both behaviors.
 | Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
+| Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Add a crafting recipe
+
+Offer a starting point in the matching local **Recipes** tab:
+
+```json
+{
+  "version": 1, "id": "team.starters",
+  "contributes": [
+    { "id": "triage", "point": "craft.recipes", "recipe": {
+      "title": "Ask for details", "icon": "issue-opened", "tone": "open",
+      "agent": { "on": "issues", "tools": ["github"], "permissions": ["issues"],
+        "outputs": ["add-comment"], "prompt": "Ask for missing reproduction steps." }
+    }},
+    { "id": "checks", "point": "craft.recipes", "recipe": {
+      "title": "Manual checks",
+      "actions": { "on": ["workflow_dispatch"], "permissions": ["contents:read"],
+        "jobs": [{ "id": "build" }, { "id": "test", "needs": ["build"] }] }
+    }}
+  ]
+}
+```
+
+Use a title of up to 64 characters, an optional built-in Octicon and an optional
+theme tone. `agent` requires one `on` trigger, a `prompt` (up to 512 characters)
+and `outputs` (use `[]` for none). Tools and outputs share seven free slots.
+`actions` requires an `on` array and `jobs` with catalog IDs; `steps` and `needs`
+are optional ID arrays, not shell commands. The host checks workflow blocks,
+job dependencies and settings before installation.
+
+Selecting a card previews its source, permissions and proposed workflow.
+**Apply recipe** replaces every station except agent credit budgets. The
+player can edit the result before running it. Installation, review and
+application never dispatch work. Live and read-only tables omit recipes.
 
 ## Theme lots
 

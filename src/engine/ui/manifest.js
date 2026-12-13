@@ -3,6 +3,8 @@ import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.j
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
+import { defineActions } from "../actions.js";
+import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
@@ -145,7 +147,7 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  const dialogs = new Map(), lots = new Map();
+  const dialogs = new Map(), lots = new Map(), recipes = [];
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -263,9 +265,21 @@ export function validate(input, picks) {
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
-  for (const [index, { id, point, widget, item, layer, action, dialog, view }] of manifest.contributes.entries()) {
+  for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots") continue;
     const path = `extension.contributes[${index}]`;
+    if (recipe) {
+      const { title, icon = "book", tone = "info", agent, actions } = recipe;
+      check(Object.hasOwn(OCTICONS, icon), `${path}.recipe.icon: unknown icon`);
+      let spec;
+      try { spec = agent ? defineWorkflow(agent) : defineActions(actions); }
+      catch (err) { throw new TypeError(`${path}.recipe: ${err.message}`); }
+      check(spec.permissions.length <= 9, `${path}.recipe: too many permissions for the grid`);
+      check(!agent || spec.tools.length + spec.outputs.length <= 7, `${path}.recipe.agent: too many tools and outputs for the grid`);
+      recipes.push({ extension: manifest.id, id, kind: agent ? "agent" : "run", title, icon, tone, spec });
+      nodes++;
+      continue;
+    }
     if (point === "dialog.views") {
       view.rows.forEach((row, i) => {
         const at = `${path}.view.rows[${i}]`;
@@ -300,5 +314,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes };
 }

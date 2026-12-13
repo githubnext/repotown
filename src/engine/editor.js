@@ -66,24 +66,6 @@ const STATIONS = [
   { id: "search", title: "Search", icon: "search" },
   { id: "md", title: "gh-aw", icon: "file-code", export: true },
 ];
-// The recipe book: whole gh-aw workflows that fill every station at once. Budgets stay as they were.
-const RECIPES = [
-  ["Issue triage", "issue-opened", "open", { on: "issues", reaction: "eyes", tools: ["github"], outputs: ["add-labels", "add-comment"], permissions: ["issues"],
-    prompt: "Triage the new issue: label it and ask for any missing details." }],
-  ["Daily status", "calendar", "run", { on: "schedule", tools: ["github", "web-search"], outputs: ["create-discussion"], permissions: ["issues", "pull-requests", "discussions"],
-    prompt: "Summarize yesterday's issues, pull requests and runs as a short status report." }],
-  ["CI doctor", "workflow", "fail", { on: "workflow_run", tools: ["github", "web-fetch"], outputs: ["create-issue", "add-comment"], permissions: ["actions", "checks"], network: ["defaults"],
-    timeoutMinutes: 20, prompt: "Investigate the failed run, find the root cause and report it." }],
-  ["PR reviewer", "eye", "info", { on: "pull_request", reaction: "eyes", tools: ["github"], outputs: ["create-pull-request-review-comment", "add-comment"], permissions: ["pull-requests", "contents"],
-    prompt: "Review the pull request and comment on bugs and risky changes." }],
-  ["/plan command", "command-palette", "agent", { on: "slash_command", reaction: "rocket", tools: ["github"], outputs: ["create-issue"], permissions: ["issues"],
-    prompt: "Break the request into a plan of sub-issues." }],
-  ["Docs updater", "book", "done", { on: "push", tools: ["github", "edit", "bash"], outputs: ["create-pull-request"], permissions: ["contents"], network: ["defaults", "node"],
-    prompt: "Update the documentation to match the pushed code changes." }],
-  ["Weekly research", "search", "agent", { on: "schedule", tools: ["web-search", "web-fetch", "cache-memory"], outputs: ["create-discussion"], network: ["defaults"],
-    stopAfter: "+30d", timeoutMinutes: 30, prompt: "Research the latest news about this project's ecosystem and write a digest." }],
-];
-const RESET = { engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "", tools: [], outputs: [], prompt: "" };
 const DRAG = "application/x-repotown-block";
 let editors = 0;
 
@@ -96,7 +78,7 @@ const cleanError = err => String(err?.message || err).replace(/^.*?\bworkflow\.?
 
 // The agent factory profile: the gh-aw crafting table.
 const AGENT = {
-  kind: "agent", groups: GROUPS, stations: STATIONS, recipes: RECIPES, home: "craft", yaml,
+  kind: "agent", groups: GROUPS, stations: STATIONS, home: "craft", yaml,
   spec: e => e.workflow,
   set: (world, id, spec) => world.setWorkflow(id, spec),
   status: (world, id) => world.workflowStatus(id),
@@ -129,11 +111,18 @@ const AGENT = {
       : s.running ? "Running" : s.queued ? `${s.queued} queued` : a.state === "success" ? "Last run succeeded" : a.state === "failure" ? "Last run failed" : "Idle") + spend;
   },
   recipe: {
-    hint: "Pick a recipe to fill every station at once. Budgets stay as they are.",
-    patch: (spec, wf) => ({ ...RESET, ...spec, maxAic: wf.maxAic, maxDailyAic: wf.maxDailyAic }),
+    hint: "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run.",
+    patch: (spec, wf) => ({ ...spec, maxAic: wf.maxAic, maxDailyAic: wf.maxDailyAic }),
     tag: spec => `on: ${spec.on}`,
     ingredients: spec => [...keys("do", spec.tools), ...keys("out", spec.outputs)],
-    aria: (name, spec) => `${name} recipe: on: ${spec.on}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ")}`,
+    aria: (name, spec) => `${name} recipe: on: ${spec.on}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ") || "none"}`,
+    review: spec => [
+      `Permissions: ${spec.permissions.map(p => `${p}: read`).join(", ") || "none specified"}`,
+      `Tools: ${spec.tools.join(", ") || "none"}`, `Network: ${spec.network.join(", ") || "none specified"}`,
+      spec.engine && `Engine: ${spec.engine}`, spec.model && `Model: ${spec.model}`,
+      spec.reaction && `Reaction: ${spec.reaction}`, spec.stopAfter && `Stop after: ${spec.stopAfter}`,
+      `Safe outputs: ${spec.outputs.join(", ") || "none"}`, `Prompt: ${spec.prompt || "none"}`,
+    ],
   },
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
   searchPlaceholder: "Search blocks: trigger, tool, output, engine, network, permission\u2026",
@@ -217,7 +206,8 @@ const AGENT = {
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
-  const { stations: STATIONS, recipes: RECIPES } = profile;
+  const { stations: STATIONS } = profile;
+  let recipes = [], reviewing = null;
   const GROUPS = Object.fromEntries(Object.entries(profile.groups).map(([prefix, [section, about, blocks, oct]]) =>
     [prefix, [section, about, Object.assign(Object.create(null), blocks), oct]]));
   const addModels = values => {
@@ -403,12 +393,31 @@ function createEditor(env, profile = AGENT) {
     }
     commit(st, pos);
   }
-  function applyRecipe(i) {
-    const e = entity(), [name, , , spec] = RECIPES[i];
-    if (!e || readOnly) return;
+  function renderRecipes() {
+    recipeList.className = reviewing ? "ccity-wf-review" : "ccity-wf-recipes";
+    if (!reviewing) {
+      recipeList.replaceChildren(...recipes.map(({ title, icon: oct, tone, spec, extension }, i) =>
+        h("button", { type: "button", class: "ccity-wf-card", "data-recipe": String(i), "data-key": `recipe:${i}`,
+          "aria-label": `Review ${profile.recipe.aria(title, spec)} from ${extension}` },
+        item(oct, tone), h("span", { class: "ccity-wf-card-text" }, h("strong", {}, title), keyed(profile.recipe.tag(spec))),
+        h("span", { class: "ccity-wf-card-ings", "aria-hidden": "true" }, ...profile.recipe.ingredients(spec).map(icon)))));
+      return;
+    }
+    const { title, extension, spec } = reviewing;
+    const lines = [profile.recipe.tag(spec), spec.timeoutMinutes && `Timeout: ${spec.timeoutMinutes} minutes`, ...profile.recipe.review(spec)];
+    recipeList.replaceChildren(h("h3", { tabindex: "-1" }, `${title} \u00B7 From ${extension}`),
+      h("pre", { class: "ccity-wf-md", tabindex: "0" }, lines.filter(Boolean).join("\n")),
+      h("div", { class: "ccity-wf-foot" },
+        h("button", { type: "button", "data-act": "back-recipes" }, "Back to recipes"),
+        h("button", { type: "button", "data-act": "apply-recipe" }, "Apply recipe")));
+  }
+  function applyRecipe() {
+    const e = entity();
+    if (!e || readOnly || tab !== "recipes" || !reviewing) return;
+    const { title, spec } = reviewing;
     for (const k of [...layouts.keys()]) if (k.startsWith(`${e.id}|`)) layouts.delete(k);
     held = null;
-    if (edit(profile.recipe.patch(spec, profile.spec(e)))) { note = `Crafted the ${name} recipe`; select(profile.home, true); }
+    if (edit(profile.recipe.patch(spec, profile.spec(e)))) { note = `Crafted the ${title} recipe`; select(profile.home, true); }
   }
   function run() {
     const e = entity();
@@ -431,6 +440,8 @@ function createEditor(env, profile = AGENT) {
   }
   function select(next, focus) {
     if (!station(next)) return;
+    reviewing = null;
+    if (next === "recipes") renderRecipes();
     if (held && held.from != null) held = null;
     tab = next; render();
     if (focus) tabs.querySelector(`[data-tab="${next}"]`)?.focus();
@@ -523,10 +534,6 @@ function createEditor(env, profile = AGENT) {
       result.setAttribute("aria-label", readOnly ? `${profile.kind === "run" ? "Actions workflow" : e.farm ? "Farm" : "Agent factory"}, read only: ${lines[st.id].textContent}` : r.aria);
     }
     custom.fill(spec, s, tab, doc);
-    if (tab === "recipes") recipeList.replaceChildren(...RECIPES.map(([name, oct, tint, recipe], i) => h("button", { type: "button", class: "ccity-wf-card", "data-recipe": String(i), "data-key": `recipe:${i}`,
-      "aria-label": profile.recipe.aria(name, recipe) },
-    item(oct, tint), h("span", { class: "ccity-wf-card-text" }, h("strong", {}, name), keyed(profile.recipe.tag(recipe))),
-    h("span", { class: "ccity-wf-card-ings", "aria-hidden": "true" }, ...profile.recipe.ingredients(recipe).map(icon)))));
     if (tab === "search") {
       const q = query.trim().toLowerCase(), crafted = new Set(STATIONS.filter(x => x.groups).flatMap(x => x.read(spec, job)));
       const hits = Object.entries(GROUPS).flatMap(([prefix, [, , blocks]]) => Object.keys(blocks).map(b => `${prefix}:${b}`))
@@ -563,7 +570,20 @@ function createEditor(env, profile = AGENT) {
     if (t.dataset.act === "copy") return copyMarkdown();
     if (t.dataset.act === "save") return save();
     if (t.dataset.tab) return select(t.dataset.tab);
-    if (t.dataset.recipe) return applyRecipe(Number(t.dataset.recipe));
+    if (t.dataset.recipe) {
+      reviewing = recipes[Number(t.dataset.recipe)];
+      renderRecipes();
+      recipeList.querySelector("h3").focus();
+      return;
+    }
+    if (t.dataset.act === "apply-recipe") return applyRecipe();
+    if (t.dataset.act === "back-recipes") {
+      const index = recipes.indexOf(reviewing);
+      reviewing = null;
+      renderRecipes();
+      recipeList.querySelector(`[data-recipe="${index}"]`)?.focus();
+      return;
+    }
     if (t.dataset.job) { job = t.dataset.job; if (held && held.from != null) held = null; note = ""; return render(); }
     if (t.dataset.slot != null && st?.groups) {
       const i = Number(t.dataset.slot), key = t.dataset.block;
@@ -653,13 +673,21 @@ function createEditor(env, profile = AGENT) {
     kind: profile.kind,
     readOnly,
     get id() { return el.hidden ? null : id; },
+    setRecipes(all) {
+      if (!station("recipes")) return;
+      recipes = all.filter(recipe => recipe.kind === profile.kind);
+      if (recipes.includes(reviewing)) return;
+      reviewing = null;
+      if (!el.hidden && tab === "recipes") renderRecipes();
+    },
     open(next) {
       const e = world.model.byId.get(String(next));
       if (e?.kind !== profile.kind) return false;
       const opening = el.hidden;
       if (opening) returnFocus = el.ownerDocument.activeElement;
       if (id !== e.id) { tab = profile.home; job = null; }
-      id = e.id; note = ""; held = null; el.hidden = false; render();
+      id = e.id; note = ""; held = null; reviewing = null; el.hidden = false; render();
+      if (tab === "recipes") renderRecipes();
       if (opening) env.onOpen?.(e);
       (tabs.querySelector("[aria-selected=true]") || closeButton).focus({ preventScroll: true });
       return true;
@@ -683,4 +711,4 @@ function createEditor(env, profile = AGENT) {
   return api;
 }
 
-export { createEditor, AGENT, INGREDIENTS, RECIPES, cleanError };
+export { createEditor, AGENT, INGREDIENTS, cleanError };

@@ -9,6 +9,69 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("recipe books review without running, invalidate stale previews and apply only to the chosen table", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, {
+      agents: [{ id: "a", engine: "copilot", workflow: { prompt: "Original", maxAic: 2, maxDailyAic: 8 } }],
+      runs: [{ id: "r", name: "CI", status: "success" }]
+    }, { renderer: "none" });
+    try {
+      const pack = prompt => ({ version: 1, id: "team", contributes: [
+        { id: "check", point: "craft.recipes", recipe: { title: "Check", agent: {
+          on: "workflow_dispatch", prompt, permissions: ["issues"], outputs: ["add-comment"] } } },
+        { id: "test", point: "craft.recipes", recipe: { title: "Test", actions: {
+          on: ["workflow_dispatch"], permissions: ["contents:read"], jobs: [{ id: "test" }] } } }
+      ] });
+      const handle = v.ui.install(pack("Review <b>this</b>"));
+      const wf = id => v.model.byId.get(id).workflow;
+      const state = () => ["a", "r"].map(id => v.model.byId.get(id).state);
+      const out = { before: state() };
+      v.editWorkflow("a");
+      let table = box.querySelector('[data-table="agent"]');
+      const find = selector => table.querySelector(selector);
+      const titles = () => [...table.querySelectorAll("[data-recipe] strong")].map(t => t.textContent);
+      const review = () => table.querySelectorAll("[data-recipe]")[titles().length - 1].click();
+      const apply = () => find('[data-act="apply-recipe"]').click();
+      find('[data-tab="recipes"]').click();
+      out.agents = titles();
+      review();
+      out.preview = find(".ccity-wf-review").innerText;
+      find('[data-act="back-recipes"]').click();
+      review();
+      handle.reload(pack("Revised"));
+      out.reset = !find('[data-act="apply-recipe"]') && wf("a").prompt === "Original";
+      review();
+      apply();
+      out.agent = [wf("a").prompt, wf("a").maxAic, wf("a").maxDailyAic, document.activeElement.dataset.tab];
+      v.editActions("r");
+      table = box.querySelector('[data-table="run"]');
+      find('[data-tab="recipes"]').click();
+      out.runs = titles();
+      review();
+      out.actions = find(".ccity-wf-review").innerText;
+      apply();
+      out.jobs = wf("r").jobs.map(j => j.id);
+      find('[data-tab="recipes"]').click();
+      review();
+      handle.dispose();
+      out.removed = !find('[data-act="apply-recipe"]') && !titles().includes("Test");
+      out.after = state();
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result.agents, ["Issue triage", "Daily status", "CI doctor", "PR reviewer", "/plan command", "Docs updater", "Weekly research", "Check"]);
+  assert.match(result.preview, /From team.*Permissions: issues: read.*Safe outputs: add-comment.*Prompt: Review <b>this<\/b>/s);
+  assert.ok(result.reset);
+  assert.deepEqual(result.agent, ["Revised", 2, 8, "craft"]);
+  assert.deepEqual(result.runs, ["Node CI", "Release", "Pages deploy", "CodeQL", "Nightly e2e", "Container", "Test"]);
+  assert.match(result.actions, /Permissions: contents:read.*test: checkout/s);
+  assert.deepEqual(result.jobs, ["test"]);
+  assert.ok(result.removed);
+  assert.deepEqual(result.after, result.before);
+});
+
 cityTest("network ecosystem marks follow blocks from the inventory to the grid and search", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");

@@ -2287,6 +2287,10 @@ function view(container, input, options = {}) {
         enabled: buttons.length ? buttons.some(b => !b.disabled) : null };
     },
     replaceActions, inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
+    replaceRecipes(recipes) {
+      agentTable?.setRecipes(recipes);
+      actionsTable?.setRecipes(recipes);
+    },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
