@@ -124,7 +124,10 @@ Filter by `itemKind` or `itemState`, not the map selection. Inspect both a
 matching and a nonmatching item. For example, open a dependency with an
 alert, then a healthy one. **Create agent session** already drafts the
 appropriate task when available; don't duplicate the button or embed a
-prompt. In playtests, review the draft in a simulation and cancel it.
+prompt. To show a read-only reminder alongside that draft, contribute a
+`field` or `section` to [`session.context`](city.md#ui-extensions) using
+the source item's facts. In playtests, review the draft in a simulation
+and confirm the reminder stays outside the message.
 
 ## Modify the engine
 

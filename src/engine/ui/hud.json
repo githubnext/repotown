@@ -235,6 +235,22 @@
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create" }},
 
+    { "id": "session.package", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "dependency" },
+      "label": { "when": { "field": "itemState", "equals": "alert" }, "then": "Dependabot alert", "else": "Dependency" },
+      "value": { "field": "itemLabel" }
+    }},
+    { "id": "session.alert", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "itemNumber" }, "then": "Alert #{itemNumber}", "else": "" }
+    }},
+    { "id": "session.ecosystem", "point": "session.context", "widget": { "type": "field", "label": "Ecosystem", "value": { "field": "itemEcosystem" } }},
+    { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
+    { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
+    { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "session.checks", "point": "session.context", "widget": { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } }},
+    { "id": "session.review", "point": "session.context", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
+
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
     { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},

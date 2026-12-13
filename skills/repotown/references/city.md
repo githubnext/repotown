@@ -1575,7 +1575,8 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
-`layer` instead of `widget`), `inspector.sections` (item details), `brands`
+`layer` instead of `widget`), `inspector.sections` (item details),
+`session.context` (new session details), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order.
@@ -1734,6 +1735,31 @@ built-in `session.create` button. The host supplies its label, icon,
 availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
+
+**Session context.** Add a `field` or `section` above the editable prompt
+when a player starts a simulated or cloud session from a town item. For
+example, add this entry to `contributes`:
+
+```json
+{
+  "id": "pull.author",
+  "point": "session.context",
+  "widget": {
+    "type": "field", "label": "Author",
+    "visible": { "field": "itemKind", "equals": "pull" },
+    "value": { "field": "itemAuthor" }
+  }
+}
+```
+
+Bindings use only the source item's `inspectorField` facts captured at
+open, not world fields, aggregates or the current selection. Missing or
+empty values are omitted. The built-in rows show dependency details or
+pull request checks and review status when available. Blank sessions and
+follow-ups have no context. Rows render as plain text, never as links,
+actions or prompt instructions. The host controls the Dependabot link,
+the initial draft and submission. Only the editable message is sent to
+Copilot; changing or removing a row never changes the message.
 
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:

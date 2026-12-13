@@ -91,7 +91,8 @@ export function validate(input, picks) {
   function checkPicker(key) {
     check(views.has(key) || picks.has(`pick.${key}`), `unknown picker ${key}`);
   }
-  function node(w, inspector, nested = false) {
+  function node(w, point, nested = false) {
+    const inspector = point === "inspector.sections" || point === "session.context";
     nodes++;
     if (w.type === "legend") {
       check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
@@ -129,9 +130,12 @@ export function validate(input, picks) {
       for (const text of [b.template, b.then, b.else]) {
         if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
       }
-      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
+      for (const field of dependencies(b)) {
+        const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
+        check(world || inspector && isInspectorField(field), `unknown field ${field}`);
+      }
     }
-    for (const child of w.children ?? []) node(child, inspector, true);
+    for (const child of w.children ?? []) node(child, point, true);
   }
   for (const { id, point, widget, item, layer } of manifest.contributes) {
     if (point === "brands" || point === "picker.views") continue;
@@ -143,7 +147,7 @@ export function validate(input, picks) {
       continue;
     }
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
-    node(item ?? widget, point === "inspector.sections");
+    node(item ?? widget, point);
   }
   return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }
