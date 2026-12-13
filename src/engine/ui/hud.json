@@ -3,6 +3,12 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "settings.language", "point": "settings.controls", "view": { "control": "language", "label": "Language", "order": 10 } },
+    { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },
+    { "id": "settings.music", "point": "settings.controls", "view": { "control": "music", "label": "Music", "order": 30 } },
+    { "id": "settings.effects", "point": "settings.controls", "view": { "control": "effects", "label": "Sound effects", "hint": "Cues for city events and your clicks", "order": 40 } },
+    { "id": "settings.hall", "point": "settings.controls", "view": { "control": "townHall", "label": "Town hall size", "order": 10 } },
+    { "id": "settings.features", "point": "settings.controls", "view": { "control": "features", "label": "Creative features", "hint": { "template": "{enabledFeatures} features enabled" }, "order": 20 } },
     { "id": "filter.ci", "point": "notifications.filters", "view": { "label": "CI activity", "reasons": ["ci_activity"] } },
     { "id": "filter.watching", "point": "notifications.filters", "view": { "label": "Watched issues", "types": ["Issue"], "reasons": ["subscribed"] } },
     { "id": "filter.releases", "point": "notifications.filters", "view": { "label": "Release announcements", "types": ["Release"] } },

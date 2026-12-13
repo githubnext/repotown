@@ -142,12 +142,14 @@
   #settings .setting-list { border:1px solid var(--ui-line,#3d444d); border-radius:8px; overflow:hidden }
   #settings .setting { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 12px; padding:12px 16px }
   #settings .setting:not(.volume) { flex-wrap:nowrap }
-  #settings .setting:not(.volume) > div { flex:1; min-width:0 }
+  #settings .setting > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere }
+  #settings select { max-width:60% }
+  #settings small[hidden] { display:none }
+  #settings > form.actions { margin:0 20px 20px }
   #settings .switch { flex:none }
   #settings .setting + .setting { border-top:1px solid var(--ui-line,#3d444d) }
   #settings .setting strong { display:block; font-size:14px; font-weight:600 }
   #settings .setting small { display:block; margin-top:2px; color:var(--ui-fg,#9198a1); font-size:12px; line-height:1.5 }
-  #settings kbd { padding:0 5px; border:1px solid var(--ui-line,#3d444d); border-radius:4px; color:var(--ui-hi,#f0f6fc); font:600 11px var(--mono,ui-monospace,monospace) }
   #settings .switch { display:inline-flex; align-items:center; gap:8px; padding:4px 6px; border-color:transparent; color:var(--ui-fg,#9198a1); font-size:12px }
   #settings .switch i { position:relative; width:32px; height:18px; box-sizing:border-box; border:1px solid var(--ui-line,#3d444d); border-radius:9px; background:color-mix(in srgb,var(--ui-hi,#f0f6fc) 12%,var(--ui-bg,#0d1117)); transition:background-color .15s,border-color .15s }
   #settings .switch i::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--ui-hi,#f0f6fc); transition:transform .15s }
@@ -233,34 +235,6 @@
     <h2 id="settings-title">Settings</h2>
     <form method="dialog"><button class="close" aria-label="Close settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg></button></form>
   </header>
-  <section id="feature-settings" aria-labelledby="features-title" hidden>
-    <h3 id="features-title">Creative features</h3>
-    <p>Choose the features for this world. Applying restarts the town.</p>
-    <div class="setting-list">
-      <label class="setting">
-        <strong>Town hall size</strong>
-        <select id="town-hall">
-          <option value="">Auto (by features)</option>
-          <option value="village">Village Hall (1×1)</option>
-          <option value="city">City Hall (2×1)</option>
-          <option value="capital">Capital (2×2)</option>
-        </select>
-      </label>
-    </div>
-    <form class="actions"><button type="submit">Apply features</button></form>
-  </section>
-  <section aria-labelledby="sound-title">
-    <h3 id="sound-title">Music &amp; sounds</h3>
-    <div class="setting-list">
-      <div class="setting">
-        <div><strong>Sound</strong><small>Press <kbd>M</kbd> in town to turn all sound on or off.</small></div>
-        <button type="button" class="switch" id="sound-toggle" aria-label="Sound" aria-pressed="false"><span>Off</span><i></i></button>
-      </div>
-      <label class="setting volume"><strong>Music</strong><output>100%</output><span class="blocks" aria-hidden="true"></span><input type="range" name="music" min="0" max="100" step="10" value="100"></label>
-      <label class="setting volume"><span><strong>Sound effects</strong><small>Cues for city events and your clicks</small></span><output>100%</output><span class="blocks" aria-hidden="true"></span><input type="range" name="effects" min="0" max="100" step="10" value="100"></label>
-    </div>
-    <form method="dialog" class="actions"><button>Done</button></form>
-  </section>
 </dialog>
 <footer id="trace" hidden>
   <button disabled>Capture City trace</button>

@@ -1,5 +1,6 @@
 import hud from "./hud.json" with { type: "json" };
 import { shortcuts } from "./shortcuts.js";
+import { FEATURES } from "../features.js";
 
 const controls = {
   "picker.filter": "Filter",
@@ -17,7 +18,21 @@ const controls = {
   "navigation.details": "Alt+Enter for details",
   "navigation.camera": "City camera",
   "navigation.stats": "Repository vital signs",
+  "settings.close": "Close settings",
+  "settings.done": "Done",
+  "settings.general": "Preferences",
+  "settings.default": "Default",
+  "settings.on": "On",
+  "settings.off": "Off",
+  "settings.unavailable": "Unavailable",
+  "settings.restart": "Applying features restarts the town.",
+  "settings.apply": "Apply features",
+  "settings.auto": "Auto (by features)",
+  "settings.village": "Village Hall (1×1)",
+  "settings.city": "City Hall (2×1)",
+  "settings.capital": "Capital (2×2)",
 };
+for (const [key, label] of Object.entries(FEATURES)) controls[`settings.feature.${key}`] = label;
 for (const [command, { description }] of Object.entries(shortcuts)) {
   if (command.startsWith("camera.") || command === "fullscreen") {
     controls[command] = description[0].toUpperCase() + description.slice(1);
@@ -32,6 +47,7 @@ const fields = new Map([
   ["picker.views", ["heading", "headingWithLab"]],
   ["navigation.groups", ["heading"]],
   ["crafting.tabs", ["title", "tab", "hint", "empty"]],
+  ["settings.controls", ["label", "hint"]],
 ]);
 
 function visit(manifest, apply) {

@@ -4,6 +4,7 @@ import { renderer } from "./render.js";
 import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
+import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
@@ -71,6 +72,7 @@ export function createUI(host) {
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   let locale = host.locale;
+  let settings = [];
   let message = key => messages[key];
   host.localeChanged(message, "en");
   const mount = renderer({ ...host, legendItems, message: key => message(key) });
@@ -223,7 +225,7 @@ export function createUI(host) {
       host.localeChanged(message, localized.language);
     }
     const context = [], review = [], crates = [], filters = [];
-    const tabs = new Map();
+    const tabs = new Map(), preferences = new Map();
     barViews = [];
     let attention, subtitle;
     const groups = new Map(), lotActions = new Map(), templates = [];
@@ -239,6 +241,7 @@ export function createUI(host) {
       if (ext.queueCards) subtitle = ext.queueCards.subtitle;
       for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
+      for (const [key, control] of ext.settings) preferences.set(key, { ...preferences.get(key), ...control });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
@@ -258,6 +261,10 @@ export function createUI(host) {
       host.barsChanged();
     }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
+    if (changeLocale || previous?.settings.size || next?.settings.size) {
+      settings = ordered(preferences);
+      commands.get("settings")?.refresh?.();
+    }
     if (changeLocale || previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
@@ -382,7 +389,7 @@ export function createUI(host) {
         if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
-        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
+        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
@@ -468,6 +475,12 @@ export function createUI(host) {
   const ui = Object.freeze({
     install: input => install(input), points,
     messages,
+    get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },
+    message: key => message(key),
+    settings(facts) {
+      return settings.map(({ control, label, hint }) => ({ control, label,
+        hint: typeof hint === "object" ? evaluate(hint, facts) : hint }));
+    },
     get locale() { return locale; },
     setLocale(tag) {
       if (closed) throw new Error("UI is closed");
@@ -500,6 +513,7 @@ export function createUI(host) {
   install(hud);
   install(sourcePack);
   install(codeScanningPack);
+  install(french, true);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   function minimapDiagnostics() {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
@@ -533,11 +547,12 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, french.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
+      if (name === "sound") commands.get("settings")?.refresh?.();
       if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {
         counts[name] = patch[name] = action?.count;
         schedule();

@@ -171,7 +171,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
-  const bars = [], locales = new Map();
+  const bars = [], locales = new Map(), settings = new Map();
   let attention, queueCards;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -242,6 +242,7 @@ export function validate(input, picks) {
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
     const crate = point === "queue.review" || point === "queue.cards";
+    const setting = point === "settings.controls";
     const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
@@ -300,18 +301,19 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(!session && !crate, `${from}.pickerCount: not allowed in ${point}`);
+        check(!session && !crate && !setting, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
-        const allowed = crate ? schema.definitions.crateField.enum.includes(field)
+        const allowed = setting ? schema.definitions.settingField.enum.includes(field)
+          : crate ? schema.definitions.crateField.enum.includes(field)
           : session ? isInspectorField(field) || point === "session.review" && field === "initialState"
           : fields.has(field) || inspector && isInspectorField(field);
         check(allowed, `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(!session && !crate, `${at}.aggregate: not allowed in ${point}`);
+        check(!session && !crate && !setting, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
@@ -320,6 +322,7 @@ export function validate(input, picks) {
         checkTemplate(template, `${at}.${key}`, checkField);
       }
     }
+    if (setting) return binding(w.hint, `${path}.hint`);
     if (point === "queue.cards") return binding(w.subtitle, `${path}.subtitle`);
     for (const key of ["value", "label", "title", "max", "visible"]) binding(w[key], `${path}.${key}`);
     binding(w.highlight?.when, `${path}.highlight.when`);
@@ -340,6 +343,12 @@ export function validate(input, picks) {
       check(!agent || spec.tools.length + spec.outputs.length <= 7, `${path}.recipe.agent: too many tools and outputs for the grid`);
       recipes.push({ extension: manifest.id, id, kind: agent ? "agent" : "run", title, icon, tone, spec });
       nodes++;
+      continue;
+    }
+    if (point === "settings.controls") {
+      check(!settings.has(view.control), `${path}.view.control: duplicate setting ${view.control}`);
+      settings.set(view.control, view);
+      node(view, point, `${path}.view`);
       continue;
     }
     if (point === "ui.locales") {
@@ -436,5 +445,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards, locales };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards, locales, settings };
 }

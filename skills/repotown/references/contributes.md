@@ -11,6 +11,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Player goal | `point` | Payload |
 | --- | --- | --- |
 | Translate built-in UI text | `ui.locales` | [Language pack](#localize-the-ux) with `view.locale` and `view.messages` |
+| Arrange Settings and explain live values | `settings.controls` | [Control](#customize-settings) with `view.control`, label, hint or order |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
@@ -67,6 +68,12 @@ and their default strings. Translate only the keys you need. For example:
 }
 ```
 
+In the standalone game, open **Settings > Language**. English and French
+are built in. Each additional `ui.locales` language appears once, named in
+its own language. A choice takes effect immediately and is remembered in
+this browser. **Default** clears that preference and follows the scenario
+or browser. `viewer.ui.locales` lists the installed language tags.
+
 Set `"locale": "fr-CA"` beside `extensions` in a scenario or embed, or
 call `viewer.ui.setLocale("fr-CA")` and await `viewer.ui.ready`. Open the
 issues counter to see **Tickets ouverts**. `viewer.ui.locale` reports the
@@ -79,9 +86,43 @@ Use one contribution per language tag per manifest. Values are nonblank
 plain text up to 512 characters. Keep every `{placeholder}` exactly as
 often as in the original, in any order. Unknown keys or changed placeholders
 reject the manifest. The catalog covers HUD and legend text, search and
-Buildings headings, navigation controls, inspector labels and crafting tabs.
+Buildings headings, navigation controls, inspector labels, Settings and crafting tabs.
 It does not translate repository data, agent prompts, write confirmations,
 other extensions or every string in the app.
+
+## Customize Settings
+
+Use `settings.controls` to change the order, label or hint of an existing
+control. For example, move Music to the top and explain why it is silent:
+
+```json
+{
+  "version": 1, "id": "lesson.audio",
+  "contributes": [{
+    "id": "music", "point": "settings.controls",
+    "view": {
+      "control": "music", "order": 5, "label": "Town music",
+      "hint": { "when": { "field": "soundEnabled" },
+        "then": "Volume: {musicVolume}%", "else": "Turn on sound to hear music." }
+    }
+  }]
+}
+```
+
+Preferences contains `language`, `sound`, `music` and `effects`. Creative
+contains `townHall` and `features` (the whole switch list). Within each
+section, lower `order` comes first; defaults start at 10 in steps of 10.
+Use each control once per manifest. Later manifests override only supplied
+fields. Removing a contribution restores the previous presentation, not
+the player's previous values.
+
+`label` is plain text. `hint` takes text, a field, a template or a conditional
+binding. Read `language` (requested locale), `soundAvailable`, `soundEnabled`,
+`musicVolume` and `effectsVolume` (0–100), `townHall` (`auto`, `village`,
+`city` or `capital`) and `enabledFeatures` (draft count). Settings updates
+as the player makes changes. Only the host can change preferences, expose
+Creative controls or apply a town restart. Extensions cannot set values or
+attach handlers.
 
 ## Show a goal card
 

@@ -367,6 +367,18 @@ test("locale packs allow catalog text and preserve each binding's placeholders",
   }
 });
 
+test("settings controls bind hints only to preferences and never set values or commands", () => {
+  const control = view => ({ id: "audio", point: "settings.controls", view: { control: "music", ...view } });
+  const row = control({ hint: { when: { field: "soundEnabled" }, then: "{musicVolume}%", else: "Muted" } });
+  validate(manifest(row), new Set());
+  assert.throws(() => validate(manifest(row, { ...row, id: "second" }), new Set()), /duplicate setting/);
+  for (const view of [{}, { control: "unknown", label: "Test" }, { label: "Test", value: 99 },
+    { label: "Test", command: "sound" }, { hint: { field: "itemPrompt" } }, { hint: { template: "{openIssues}" } },
+    { hint: { aggregate: "count" } }, { hint: { pickerCount: "issues" } }]) {
+    assert.throws(() => validate(manifest(control(view)), new Set()), TypeError);
+  }
+});
+
 test("queue cards accept one subtitle bound only to crate facts", () => {
   const card = { id: "waiting", point: "queue.cards", view: { subtitle: "Waiting" } };
   const check = view => validate(manifest({ ...card, view }), new Set(["pick.issues"]));

@@ -27,7 +27,9 @@ with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
-the toolbar opens the music and sound controls directly.
+the toolbar opens [language](contributes.md#localize-the-ux), music and sound
+controls. Language changes apply without restarting. Choose **Default** to
+clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. In Creative, open **Settings > Creative features** to
 turn features on or off and choose **Town hall size**, then **Apply features**.
@@ -1659,6 +1661,7 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 [`ui.locales`](contributes.md#localize-the-ux) (viewer language packs),
+[`settings.controls`](contributes.md#customize-settings) (bound Settings rows),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
@@ -2012,7 +2015,7 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
+only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
 2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,

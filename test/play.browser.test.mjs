@@ -625,6 +625,49 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
 });
 
+cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
+  await navigate("?creative");
+  const state = await evaluate(`(async () => {
+    const v = town.viewer, d = document.querySelector("#settings");
+    document.querySelector("button.settings").click();
+    const language = d.querySelector("#language"), music = d.querySelector("[name=music]");
+    const select = tag => { language.value = tag; language.dispatchEvent(new Event("change")); };
+    const manifest = order => ({version: 1, id: "lesson", contributes: [
+      {id:"volume", point:"settings.controls", view:{control:"music", order, label:"<b>Level</b>",
+        hint:{when:{field:"soundEnabled"},then:"{musicVolume}%",else:"Muted"}}},
+      {id:"es", point:"ui.locales", view:{locale:"es",messages:{"settings.title":"Ajustes"}}}
+    ]});
+    d.querySelector('[data-feature="releases"]').click();
+    d.querySelector("#town-hall").value = "city";
+    v.setSound(false);
+    const ext = v.ui.install(manifest(1));
+    const row = music.closest("label"), first = () => d.querySelector("[data-setting]").dataset.setting;
+    const before = [first(), row.querySelector("strong").textContent, row.querySelector("small").textContent,
+      [...language.options].map(o => o.value)];
+    music.focus(); music.value = 40; music.dispatchEvent(new Event("input"));
+    ext.reload(manifest(50));
+    const after = [first(), row.querySelector("small").textContent, document.activeElement === music];
+    select("es");
+    const custom = d.querySelector("h2").textContent;
+    select("fr"); ext.dispose(); await v.ui.ready;
+    return { before, after, custom, restored: [row.querySelector("strong").textContent, language.value, d.lang,
+      d.querySelector("h2").textContent, d.querySelector('[data-feature="releases"]').getAttribute("aria-pressed"),
+      d.querySelector("#town-hall").value, v.sound.volume.music, d.open, [...language.options].map(o => o.value)] };
+  })()`);
+  assert.deepEqual(state, {
+    before: ["music", "<b>Level</b>", "Muted", ["", "en", "fr", "es"]],
+    after: ["language", "40%", true], custom: "Ajustes",
+    restored: ["Musique", "fr", "fr", "Paramètres", "false", "city", 0.4, true, ["", "en", "fr"]],
+  });
+  await navigate("?demo");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const language = document.querySelector("#language"), stored = language.value;
+    language.value = ""; language.dispatchEvent(new Event("change"));
+    return [stored, town.viewer.ui.locale === new Intl.Locale(navigator.language).baseName, localStorage.getItem("repotown-language")];
+  })()`), ["fr", true, null]);
+});
+
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
   const state = `(() => {
     const d = document.querySelector("#settings"), s = town.viewer.sound;
