@@ -516,8 +516,8 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     { href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197" },
     { href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197" }]);
   const mod = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl"`);
-  assert.equal(linked.tips.pull, `Alt-click for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
-  assert.equal(linked.tips.feature, `Alt-click for details \u00B7 ${mod}-click \u2197 github.com/search`);
+  assert.equal(linked.tips.pull, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
+  assert.equal(linked.tips.feature, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/search`);
   assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
 
   const titles = await evaluate(`(async () => {
@@ -666,7 +666,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
   })()`);
   await send("Emulation.setUserAgentOverride", { userAgent: "" });
-  assert.deepEqual(local, { hint: "Alt-click for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
+  assert.deepEqual(local, { hint: "Alt-click or Alt+Enter for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
 
   const sound = await evaluate(`(() => {
     localStorage.removeItem("repotown-city-sound");
@@ -699,6 +699,11 @@ cityTest("the minimap starts collapsed and can be opened by players or options",
   assert.equal(await evaluate(`town.viewer.minimap()`), false, "N collapses the panel");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
   assert.equal(await evaluate(`town.viewer.minimap()`), true, "N expands the panel");
+  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="status"]').focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
+  const closed = await evaluate(`frames2().then(() => RepoTown.query("town", "navigation"))`);
+  assert.partialDeepStrictEqual(closed, { focused: { id: "minimap.toggle", label: "Map" }, minimap: { open: false } });
+  assert.deepEqual(closed.items.map(row => row.type), ["closeMap", "openMap", "closeMap", "openMap"]);
 
   const configured = await evaluate(`(() => {
     const box = document.createElement("div"); document.body.append(box);

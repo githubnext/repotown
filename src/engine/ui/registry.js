@@ -474,8 +474,12 @@ export function createUI(host) {
   install(hud);
   install(sourcePack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
+  function minimapDiagnostics() {
+    return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
+      listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null;
+  }
   return {
-    ui, update, rows, inspect, cityBars,
+    ui, update, rows, inspect, cityBars, minimapDiagnostics,
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
@@ -503,8 +507,7 @@ export function createUI(host) {
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
       return { builtins: [brandPack.id, hud.id, sourcePack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
-        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
-          listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
+        minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);

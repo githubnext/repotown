@@ -30,6 +30,8 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
     { what: "ui", customOnly: true, offset: 50, limit: 25 });
   assert.throws(() => city("town", "ui", "customOnly=yes"), /customOnly/);
   assert.throws(() => city("town", "ui", "offset="), /offset/);
+  assert.deepEqual(city("town", "navigation", "after=7", "offset=1").query, { what: "navigation", limit: 40, after: 7, offset: 1 });
+  assert.throws(() => city("town", "navigation", "after=-1"), /after/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npcs", "colour=red"]), /unknown filter colour=/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "kind=pull"]), /name the query/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npc", "a", "b"]), /unexpected argument "b"/);
@@ -90,6 +92,57 @@ async function mockWebMcp(send) {
       waitForToolsUntil(ready) { window.ready = ready; }
     } });` });
 }
+
+test("a read-only observer can replay keyboard and guide navigation between polls", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/?config=%7B%7D&cityTime");
+  await js(`window.readCity = input => webMcpTools.get("repotown_city_query").execute(input);
+    window.v = town.viewer; void 0`);
+  const start = await js(`readCity({what:"navigation"})`);
+  const pull = await js(`readCity({what:"entities", kind:"pull", limit:1}).then(page => page.items[0])`);
+  const action = await js(`readCity({what:"actions", match:${JSON.stringify(`entity:${pull.id}`)}})`);
+  assert.equal(action.items[0].id, `entity:${pull.id}`);
+  await js(`v.guide(${JSON.stringify(action.items[0].id)}); v.guide("list:issues"); void 0`);
+  assert.equal((await js(`readCity({what:"state"})`)).picker, "issues");
+  const issue = await js(`v.closeVital();
+    window.issue = v.el.querySelector('[aria-label="Buildings"] button[aria-keyshortcuts="Alt+Enter"][data-id="' +
+      RepoTown.query("town", {what:"entities",kind:"issue"}).items[0].id + '"]');
+    issue.focus(); issue.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",altKey:true,bubbles:true}));
+    issue.dataset.id`);
+  const nav = await js(`readCity({what:"navigation",after:${start.navigationStep}})`);
+  assert.partialDeepStrictEqual(nav, { selected: pull.id, inspected: issue, editingIssue: null, picker: null, focused: { label: "Close" } });
+  assert.deepEqual(nav.items.map(row => row.type), ["inspect", "closePicker", "picker", "select"]);
+  assert.ok(nav.controls.some(b => b.enabled && b.id === nav.focused.id && b.label === "Close"));
+  assert.match(await js(`v.el.querySelector("dialog[open] h2").ariaLabel`), /^Issue details: .*#1$/);
+  assert.equal(nav.frame, start.frame);
+  assert.deepEqual((await js(`readCity({what:"navigation",after:${nav.navigationStep}})`)).items, []);
+  await assert.rejects(js(`readCity({what:"state", after:1})`), /after/);
+  assert.equal(await js(`v.inspect("not-a-building")`), false);
+  assert.equal(await js(`v.inspect(${JSON.stringify(pull.id)})`), true);
+  const related = await js(`v.el.querySelector('dialog[open] [data-relation="closes"]').focus();
+    readCity({what:"navigation"})`);
+  assert.equal(related.focused.id, "closes");
+  assert.ok(related.controls.some(b => b.id === related.focused.id && b.enabled));
+  await js(`new Promise(resolve => {
+    v.el.querySelector("dialog[open]").addEventListener("close", () => resolve(true), {once:true});
+    v.closeInspector();
+  })`);
+  const closed = await js(`readCity({what:"navigation",after:${nav.navigationStep}})`);
+  assert.equal(closed.inspected, null);
+  assert.deepEqual(closed.items.map(row => [row.type, row.id]), [["closeInspector", pull.id], ["inspect", pull.id]]);
+  const edit = await js(`issue.click(); readCity({what:"navigation"})`);
+  assert.equal(edit.editingIssue, issue);
+  assert.ok(edit.controls.some(b => b.id === "issue.cancel" && b.label === "Cancel"));
+  assert.ok(edit.controls.some(b => b.id === "issue.submit" && b.label === "Save issue"));
+  assert.match(await js(`v.el.querySelector(".ccity-is h2").ariaLabel`), /^Edit issue: .*#1$/);
+  assert.partialDeepStrictEqual(await js(`v.closeIssue(); RepoTown.query("town", "navigation").items[0]`), { type: "closeIssue", id: issue });
+  await js(`for (let i = 0; i < 102; ++i) v.select(i % 2 ? issue.dataset.id : null)`);
+  const tail = await js(`readCity({what:"navigation",limit:1,offset:1})`);
+  assert.equal(tail.total, 100);
+  assert.equal(tail.oldest, tail.navigationStep - 99);
+  assert.equal(tail.items[0].seq, tail.navigationStep - 1);
+});
 
 test("UI queries discover custom owners and page each filtered list without known IDs", browserOptions, async t => {
   const { send, js, navigate } = await page(t);

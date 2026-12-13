@@ -206,6 +206,17 @@ The repository's social preview is `screenshots/social-preview.html`: the
 it, run `npm run social-preview` with Chrome and Mona Sans installed, then
 upload `screenshots/social-preview.png` under **Settings → General → Social preview**.
 
+### Paired agent playtests
+
+Use the [agent-playtest skill](.github/skills/agent-playtest/SKILL.md) to
+compare a keyboard user's experience with a read-only observer's replay
+on the same synthetic town. [Daily Agent Playtest](.github/workflows/daily-agent-playtest.md)
+is separate from the factory. It runs Pi daily on the default branch,
+alternating the two roles in one Playwright session. It can propose one
+verified navigation or diagnostics fix as a draft PR. While its previous PR
+is open (including a draft), it skips activation. Merge or close that PR
+to allow another run. A healthy path needs no PR.
+
 ### Game development factory
 
 The existing **Daily City Playtest** and **Daily City Performance** workflows

@@ -93,6 +93,13 @@ function view(container, input, options = {}) {
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
+  // Keep viewer-local navigation separate from high-volume simulation events and room traffic.
+  const history = [];
+  let navigationStep = 0, inspected = null;
+  function navigate(type, id) {
+    history.push({ seq: ++navigationStep, frame: world.frame, t: Math.round(world.time * 1000) / 1000, type, id });
+    if (history.length > 100) history.shift();
+  }
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
@@ -132,9 +139,9 @@ function view(container, input, options = {}) {
     // A draft edit leaves the world as it is, so only the table itself shows it.
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     // Leave only the crafting table and city visible.
-    onOpen: () => { sound?.ui("editor"); host.classList.add("ccity-crafting"); options.onEditor?.(true); },
+    onOpen: e => { navigate("editor", e.id); sound?.ui("editor"); host.classList.add("ccity-crafting"); options.onEditor?.(true); },
     onDispatch: ok => sound?.ui("dispatch", { ok }),
-    onClose: () => { host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
+    onClose: () => { navigate("closeEditor", null); host.classList.remove("ccity-crafting"); options.onEditor?.(false); schedule(); },
   };
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
@@ -193,7 +200,7 @@ function view(container, input, options = {}) {
       sync();
       return true;
     },
-    onOpen: () => sound?.ui("editor"),
+    onOpen: () => { navigate("issue", permit.editing); sound?.ui("editor"); },
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
@@ -204,7 +211,7 @@ function view(container, input, options = {}) {
       announceText(`Saved ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
       if (issue) options.onIssueEdit?.(issue, changed);
     },
-    onClose: () => schedule(),
+    onClose: id => { navigate("closeIssue", id); schedule(); },
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
@@ -270,7 +277,7 @@ function view(container, input, options = {}) {
   const buildMenu = h("div", { class: "ccity-build", role: "menu", "aria-label": "Build on this empty lot", hidden: true }, buildHead);
   // Clicking a vital sign (open issues, PRs, ...) opens a picker of those buildings; choosing one centres the view on it.
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
-  const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
+  const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" });
@@ -360,9 +367,14 @@ function view(container, input, options = {}) {
       positionPick();
     }
   }
+  let lastMap = minimapState(minimap);
   function refreshMinimap() {
+    const next = minimapState(minimap);
+    if (next.minimapOpen !== lastMap.minimapOpen) navigate(next.minimapOpen ? "openMap" : "closeMap", next.minimapLayer);
+    if (next.minimapLayer !== lastMap.minimapLayer) navigate("mapLayer", next.minimapLayer);
+    lastMap = next;
     refreshQueryList();
-    hud.update(minimapState(minimap));
+    hud.update(next);
     if (minimap && toggleMap.pressed !== minimap.open) {
       toggleMap.pressed = minimap.open;
       hud.command("minimap.toggle", toggleMap);
@@ -1220,7 +1232,14 @@ function view(container, input, options = {}) {
       if (!items.length) return [];
       heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
-        const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id }, describe(e));
+        const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
+          "aria-keyshortcuts": "Alt+Enter", "aria-description": "Alt+Enter for details" }, describe(e));
+        b.addEventListener("keydown", event => {
+          if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            showDetails(e);
+          }
+        });
         b.addEventListener("click", event => {
           if (modifiedClick(event, e)) return;
           if (event.detail && gl) clickItem(e);
@@ -1365,7 +1384,7 @@ function view(container, input, options = {}) {
     }
     return e.id;
   }
-  function itemTitle(id) {
+  function itemTitle(id, inspector = false) {
     const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
     let previous;
     function render(e, label = e.label) {
@@ -1374,10 +1393,12 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
-      if (!e) { heading.textContent = label; return; }
+      if (!e) { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
+      const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" ? "Edit issue: " : "";
+      heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
-      const copy = h("button", { type: "button", title: action, "aria-label": action }, octicon("copy", "currentColor"));
+      const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
       copy.addEventListener("click", () => {
         const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
         if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
@@ -1461,8 +1482,8 @@ function view(container, input, options = {}) {
   function showDetails(e, origin = null) {
     hideTooltip();
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
-    const title = itemTitle(`${tooltip.id}-title`);
-    const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
+    const title = itemTitle(`${tooltip.id}-title`, true);
+    const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const work = e.kind === "pull" || e.kind === "issue";
     details.classList.toggle("ccity-work", work);
@@ -1470,7 +1491,7 @@ function view(container, input, options = {}) {
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
     const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
-    const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
+    const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" }, "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
       return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
@@ -1523,11 +1544,15 @@ function view(container, input, options = {}) {
       },
     });
     if (!details.open) details.showModal();
+    inspected = e.id;
+    navigate("inspect", inspected);
     (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
     if (details.open) return;
+    navigate("closeInspector", inspected);
+    inspected = null;
     refreshDetails = null;
     inspectedPull = null;
     hud.inspect(null);
@@ -1552,7 +1577,7 @@ function view(container, input, options = {}) {
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint}-click for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? " or Alt+Enter" : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.
@@ -1653,6 +1678,7 @@ function view(container, input, options = {}) {
       if (!e) fail(`select: unknown id ${id}`);
       id = e.id;
     }
+    if (selected !== id) navigate("select", id);
     selected = id;
     browser.refresh();
     refreshLink();
@@ -1913,7 +1939,7 @@ function view(container, input, options = {}) {
     const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
+        pickIcon(e), h("span", { class: "ccity-pick-label" }, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
         if (!event.detail || !gl) { choosePick(e.id); return; }
@@ -1942,6 +1968,7 @@ function view(container, input, options = {}) {
     pickKey = key; pickAnchor = source;
     renderPick(switching);
     pickMenu.hidden = false;
+    if (switching) navigate("picker", key);
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     positionPick();
     (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
@@ -1965,6 +1992,7 @@ function view(container, input, options = {}) {
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
     const chipEl = pickAnchor ?? pickChip();
+    navigate("closePicker", pickKey);
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) {
@@ -2376,7 +2404,7 @@ function view(container, input, options = {}) {
     }
     seedBirths(before);
     syncOwnerPhotos();
-    if (selected && !model.byId.has(selected)) selected = null;
+    if (selected && !model.byId.has(selected)) { selected = null; navigate("select", null); }
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
@@ -2468,6 +2496,15 @@ function view(container, input, options = {}) {
     guideActions,
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
+    /** Inspect without opening an editor or following an external link. */
+    inspect(ref) {
+      const item = resolveRef(model, ref);
+      if (!item) return false;
+      closePick(false);
+      showDetails(item);
+      return true;
+    },
+    closeInspector: () => details.close(),
     /** Closes the vital sign picker. */
     closeVital: () => closePick(false),
     /** The vital sign whose picker is open, or null. */
@@ -2534,10 +2571,34 @@ function view(container, input, options = {}) {
   if (options.select != null) select(options.select);
   if (options.focus != null) focus(options.focus);
   if (options.screen) fullscreen(true);
+  function interaction(offset, limit) {
+    const focus = doc.activeElement;
+    const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.control ?? el.dataset.id ??
+      el.dataset.layer ?? el.dataset.pick ?? null;
+    const describeControl = el => {
+      const row = el.querySelector(".ccity-pick-label");
+      const label = row?.textContent || el.getAttribute("aria-label") || el.labels?.[0]?.firstChild?.textContent ||
+        (el.matches("button,summary") ? el.textContent : null);
+      return { id: controlId(el), label, ...(row && { status: el.querySelector("small")?.textContent ?? null }) };
+    };
+    const focused = host.contains(focus) ? {
+      role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
+    } : null;
+    const panel = details.open ? details : permit?.isOpen ? permit.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
+    const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
+    const controls = buttons.slice(offset, offset + limit).map(b => ({
+      ...describeControl(b), enabled: !b.disabled,
+      reason: b.disabled ? b.title || b.getAttribute("aria-label") || null : null,
+    }));
+    return { focused, controls, controlCount: buttons.length, minimap: hud.minimapDiagnostics() };
+  }
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
+      filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
   let players = null;
   function syncPlayers() {
