@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });
+    let request = 0;
+    const send = payload => new Promise((resolve, reject) => {
+      const current = ++request;
+      const timeout = setTimeout(() => reject(new Error("worker timed out")), 5000);
+      const listener = ({ data }) => {
+        if (data.request !== current) return;
+        clearTimeout(timeout);
+        worker.removeEventListener("message", listener);
+        data.error ? reject(new Error(data.error)) : resolve(data.result);
+      };
+      worker.addEventListener("message", listener);
+      worker.postMessage({ protocol: "repotown.analytics/1", id: 1, request: current, ...payload });
+    });
+    try {
+      await send({ op: "subscribe", subscription: "panel", sql: "SELECT COUNT(*) AS n FROM pulls" });
+      await send({ op: "state", revision: 1, time: 12, tables: { pulls: [{ id: "p" }] } });
+      return await send({ op: "snapshot", subscriptions: ["panel"] });
+    } finally { worker.terminate(); }
+  })()`);
+  assert.equal(result.revision, 1);
+  assert.equal(result.time, 12);
+  assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
+});
+
 cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {
   const planetariums = ["north", "south"].map(id => ({ id, name: `${id} dome`, contributes: [
     { id, point: "picker.views", view: { heading: `${id} issues`, filter: { kind: "issue" } } },

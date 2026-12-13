@@ -1,0 +1,69 @@
+import schema from "./dashboard.schema.json" with { type: "json" };
+import { compile } from "../query.js";
+import { TABLES } from "../minimap.js";
+
+function check(rule, value, path) {
+  if (rule.$ref) return check(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
+  const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
+  if (rule.type && type !== rule.type && !(rule.type === "integer" && Number.isInteger(value))) throw new TypeError(`${path}: expected ${rule.type}`);
+  if ("const" in rule && value !== rule.const) throw new TypeError(`${path}: expected ${rule.const}`);
+  if (rule.enum && !rule.enum.includes(value)) throw new TypeError(`${path}: expected one of ${rule.enum.join(", ")}`);
+  if (type === "string") {
+    if (value.length < (rule.minLength ?? 0) || value.length > (rule.maxLength ?? Infinity)) throw new RangeError(`${path}: invalid length`);
+    if (rule.pattern && !new RegExp(rule.pattern).test(value)) throw new TypeError(`${path}: invalid format`);
+  }
+  if (type === "number" && (!Number.isFinite(value) || value < (rule.minimum ?? -Infinity) || value > (rule.maximum ?? Infinity))) throw new RangeError(`${path}: out of range`);
+  if (type === "array") {
+    if (value.length < (rule.minItems ?? 0) || value.length > (rule.maxItems ?? Infinity)) throw new RangeError(`${path}: invalid number of items`);
+    value.forEach((item, index) => check(rule.items, item, `${path}[${index}]`));
+  }
+  if (type === "object") {
+    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError(`${path}: expected a JSON object`);
+    const keys = Object.keys(value);
+    if (keys.length < (rule.minProperties ?? 0) || keys.length > (rule.maxProperties ?? Infinity)) throw new RangeError(`${path}: invalid number of properties`);
+    for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) throw new TypeError(`${path}: missing ${key}`);
+    for (const key of keys) {
+      const property = Object.hasOwn(rule.properties ?? {}, key) ? rule.properties[key] : rule.additionalProperties;
+      if (property === false || property === undefined) throw new TypeError(`${path}: unknown property ${key}`);
+      check(property, value[key], `${path}.${key}`);
+    }
+  }
+}
+
+/** Validate a JSON dashboard and compile all SQL before returning a candidate. */
+export function compileDashboard(input) {
+  check(schema, input, "dashboard");
+  const definition = structuredClone(input), queries = [];
+  for (const [id, panel] of Object.entries(definition.spec.panels)) {
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new TypeError(`dashboard.spec.panels.${id}: invalid panel id`);
+    const ids = new Set();
+    for (const [index, query] of panel.spec.queries.entries()) {
+      const spec = query.spec.plugin.spec;
+      const path = `dashboard.spec.panels.${id}.spec.queries[${index}].spec.plugin.spec`;
+      if (ids.has(spec.id)) throw new TypeError(`${path}.id: duplicate query ${spec.id}`);
+      ids.add(spec.id);
+      let compiled;
+      try { compiled = compile(spec.query, { tables: TABLES }); }
+      catch (error) { throw new TypeError(`${path}.query: ${error.message}`); }
+      queries.push({ panel: id, id: spec.id, sql: spec.query, ghql: compiled.ghql,
+        dependencies: [...new Set(compiled.selects.map(select => select.table))] });
+    }
+  }
+  const laidOut = new Set();
+  for (const [index, layout] of definition.spec.layouts.entries()) {
+    const placed = [];
+    for (const [itemIndex, item] of layout.spec.items.entries()) {
+      const path = `dashboard.spec.layouts[${index}].spec.items[${itemIndex}]`;
+      const id = item.content.$ref.slice("#/spec/panels/".length);
+      if (!Object.hasOwn(definition.spec.panels, id)) throw new TypeError(`${path}.content.$ref: unknown panel ${id}`);
+      if (laidOut.has(id)) throw new TypeError(`${path}.content.$ref: duplicate panel ${id}`);
+      if (item.x + item.width > 12) throw new RangeError(`${path}: item exceeds the 12-column grid`);
+      if (placed.some(other => item.x < other.x + other.width && other.x < item.x + item.width &&
+          item.y < other.y + other.height && other.y < item.y + item.height)) throw new RangeError(`${path}: grid items overlap`);
+      laidOut.add(id);
+      placed.push(item);
+    }
+  }
+  for (const id of Object.keys(definition.spec.panels)) if (!laidOut.has(id)) throw new TypeError(`dashboard.spec.panels.${id}: panel has no layout item`);
+  return { definition, queries };
+}
