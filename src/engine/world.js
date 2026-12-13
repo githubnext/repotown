@@ -330,6 +330,8 @@ function createWorld(state, gameInput, options = {}) {
   function move(n, r, dt) {
     const w = r.walk;
     if (!w || time < (w.start ?? 0)) return;
+    n.walking = n !== options.heldWalker;
+    if (!n.walking) return;
     w.d = Math.min(w.length, w.d + r.speed * dt);
     const p = pathAt(w.path, w.d);
     n.x = p.x; n.z = p.z;

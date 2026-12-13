@@ -11,6 +11,38 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Mona and Ducky announce trips and stay put for a second click", async ({ evaluate }) => {
+  const results = await evaluate(`(async () => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
+    const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), draw = ctx.fillText.bind(ctx), lines = [];
+    ctx.fillText = (line, ...args) => { lines.push(line); draw(line, ...args); };
+    const advance = wall => { lines.length = 0; RepoTown.advanceTime("town", { wall }); };
+    const click = p => canvas.dispatchEvent(new MouseEvent("click", {
+      bubbles: true, cancelable: true, clientX: box.x + p.x, clientY: box.y + p.y,
+    }));
+    const results = [];
+    for (const id of ["mona", "ducky-1"]) {
+      advance(0.5);
+      const n = v.world.npc(id), { x, z } = n;
+      if (id === "mona") results.push(lines.includes("Off to review " + v.model.byId.get(n.target).ref));
+      click(v.locate(id));
+      await frames2();
+      const centered = v.locate(id);
+      advance(4);
+      results.push(!n.walking && n.x === x && n.z === z, lines.find(line => line.includes("What's up?")));
+      click(centered);
+      const details = v.el.querySelector(".ccity-details");
+      results.push(details.open);
+      details.close();
+      v.select(null);
+      advance(0.5);
+      results.push(n.x !== x || n.z !== z);
+    }
+    return results;
+  })()`);
+  assert.deepEqual(results, [true, true, "Hi! What's up?", true, true, true, "Quack! What's up?", true, true]);
+});
+
 cityTest("the town keeps running after P and while the menu is open", async ({ evaluate, navigate, send }) => {
   for (const value of ["no-preference", "reduce"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });

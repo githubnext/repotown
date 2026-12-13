@@ -62,9 +62,11 @@ function view(container, input, options = {}) {
   if (options.world != null && (input != null || options.game != null || options.map != null)) fail("pass either options.world or the data and game, not both");
   // options.live: a for-real client (see real.js) whose repository state the city follows; writes go to GitHub.
   const live = options.live ?? null;
+  let greeting = null;
   if (live && (options.world != null || typeof live.act !== "function" || typeof live.on !== "function" || !live.data)) fail("options.live must be a connected for-real client with data (await client.ready) and no options.world");
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
+    get heldWalker() { return greeting?.npc; },
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const features = world.plan.features || {};
@@ -789,8 +791,10 @@ function view(container, input, options = {}) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
-      const x = n.px + (n.x - n.px) * t + ox, z = n.pz + (n.z - n.pz) * t + oz;
-      const hop = still || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
+      // Keep the exact click position, even when a shared world's walkers keep moving.
+      const spot = n === greeting?.npc ? greeting.spot : null;
+      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox), z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz);
+      const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
       const y = (n.seated ? 0.24 : 0.3) + hop;
@@ -1045,7 +1049,8 @@ function view(container, input, options = {}) {
       }
       ctx.restore();
     }
-    // Speech bubbles from NPC scripts (api.say), above the walker.
+    // Stagger travel updates and leave scripted dialogue uninterrupted.
+    let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
       if (!at) continue;
@@ -1055,7 +1060,17 @@ function view(container, input, options = {}) {
       }
       const hasBar = values.has(n.id);
       if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0), 1);
-      if (n.speech) { const p = project(b, at.x, 0.5, at.z); tag(short(n.speech.text, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
+      let line = n.speech?.text;
+      if (AVATARS.includes(n.person.avatar) && model.byId.has(n.id)) {
+        const turn = (world.time + speaker++ * 4) % 13 < 3;
+        if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
+        else if (!line && turn && n.target) {
+          const dest = model.byId.get(n.target);
+          if (dest) line = dest.kind === "hall" ? `Back to ${hallName()}!` :
+            `${n.script === "reviewer" && dest.kind === "pull" ? "Off to review" : "Heading to"} ${dest.ref || dest.label}`;
+        }
+      }
+      if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
     if (overReleaseBoat(b, hoverPoint)) {
@@ -1700,6 +1715,7 @@ function view(container, input, options = {}) {
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
+    greeting = e?.kind === "person" && AVATARS.includes(e.avatar) ? { npc: world.npc(id), spot: npcAt.get(id) } : null;
     if (e?.kind === "release") {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
@@ -2426,7 +2442,7 @@ function view(container, input, options = {}) {
     }
     seedBirths(before);
     syncOwnerPhotos();
-    if (selected && !model.byId.has(selected)) { selected = null; navigate("select", null); }
+    if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
