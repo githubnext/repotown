@@ -11,6 +11,7 @@ const camera = ["rotate-left", "rotate-right", "zoom-in", "zoom-out"];
 // Only the keywords used by the bundled draft-07 schema. No external refs,
 // extension-supplied schemas, generated code or user-supplied regexes.
 function error(rule, value, path) {
+  if (rule === false) return `${path}: not allowed`;
   if (rule.$ref) return error(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
   const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
   if (rule.type && ![rule.type].flat().includes(type)) return `${path}: expected ${rule.type}`;
@@ -45,7 +46,7 @@ function check(ok, message) {
 }
 
 export function validate(input, picks) {
-  let size = 0, nodes = 0, subscriptions = 0;
+  let size = 0, nodes = 0, subscriptions = 0, legend = false;
   function bound(value, depth) {
     check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
     if (typeof value === "string") check(value.length <= 512, "string exceeds 512 characters");
@@ -63,13 +64,21 @@ export function validate(input, picks) {
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
   const ids = new Set();
-  function widget(w, inspector, nested = false) {
+  function node(w, inspector, nested = false) {
     nodes++;
+    if (w.type === "legend") {
+      check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
+      check(Object.keys(w).every(key => ["type", "label", "visible"].includes(key)), "unsupported legend property");
+      legend = true;
+    }
     const layout = w.type === "row" || w.type === "column";
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
     check(w.max == null || w.type === "progress", "max requires progress");
     if (w.icon != null) check(Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
+    for (const { icon } of w.markers ?? []) {
+      if (icon != null) check(Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
+    }
     if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
@@ -88,14 +97,13 @@ export function validate(input, picks) {
       }
       for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
     }
-    for (const child of w.children ?? []) widget(child, inspector, true);
+    for (const child of w.children ?? []) node(child, inspector, true);
   }
-  for (const item of manifest.contributes) {
-    check(!ids.has(item.id), `duplicate contribution ${item.id}`);
-    ids.add(item.id);
-    const inspector = item.point === "inspector.sections";
-    check(inspector || item.point === "hud.widgets" || item.point === "alerts" && item.widget.type === "badge", `unsupported contribution at ${item.point}`);
-    widget(item.widget, inspector);
+  for (const { id, point, widget, item } of manifest.contributes) {
+    check(!ids.has(id), `duplicate contribution ${id}`);
+    ids.add(id);
+    if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
+    node(item ?? widget, point === "inspector.sections");
   }
-  return { manifest, nodes, subscriptions };
+  return { manifest, nodes, subscriptions, legend };
 }

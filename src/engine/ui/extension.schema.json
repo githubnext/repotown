@@ -10,12 +10,17 @@
     "contributes": {
       "type": "array", "minItems": 1, "maxItems": 1024,
       "items": {
-        "type": "object", "additionalProperties": false, "required": ["id", "point", "widget"],
+        "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/id" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts"] },
-          "widget": { "$ref": "#/definitions/widget" }
-        }
+          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "legend.items"] },
+          "widget": { "$ref": "#/definitions/widget" },
+          "item": { "$ref": "#/definitions/legendItem" }
+        },
+        "oneOf": [
+          { "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "item": false }, "required": ["widget"] },
+          { "properties": { "point": { "const": "legend.items" }, "widget": false }, "required": ["item"] }
+        ]
       }
     }
   },
@@ -23,6 +28,9 @@
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
     "field": {
       "enum": [
+        "hallName", "issuesEnabled", "pullsEnabled", "featuresEnabled", "runsEnabled", "agentsEnabled",
+        "dependenciesEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
+        "peopleEnabled", "canEditIssues", "actionsHint", "agentHint", "canBuild", "simulatedSessions", "cloudSessions",
         "openIssues", "closedIssues", "openPulls", "drafts", "pulls", "merged", "blocked", "features",
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
         "outdated", "alerts", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
@@ -84,10 +92,25 @@
       }
     },
     "value": { "anyOf": [{ "type": ["string", "number"] }, { "$ref": "#/definitions/binding" }] },
+    "legendItem": {
+      "type": "object", "additionalProperties": false, "required": ["value", "markers"],
+      "properties": {
+        "value": { "$ref": "#/definitions/value" },
+        "visible": { "$ref": "#/definitions/test" },
+        "markers": {
+          "type": "array", "minItems": 1, "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "anyOf": [{ "required": ["icon"] }, { "required": ["tone"] }],
+            "properties": { "icon": { "type": "string" }, "tone": { "$ref": "#/definitions/tone" } }
+          }
+        }
+      }
+    },
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "field", "section"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "field", "section", "legend"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -109,6 +132,7 @@
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
         { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
+        { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }

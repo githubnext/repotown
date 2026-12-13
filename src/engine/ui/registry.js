@@ -46,9 +46,10 @@ function keyOf(binding) {
 }
 
 export function createUI(host) {
-  const { stats, head, bar, commands, fields, sections, actions } = host;
+  const { stats, head, bar, foot, commands, fields, sections, actions } = host;
+  const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
-  const mount = renderer(host);
+  const mount = renderer({ ...host, legendItems });
   const extensions = new Map(), errors = [], state = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
   let inspected = null, local = [];
@@ -196,6 +197,7 @@ export function createUI(host) {
         if (!current && extensions.has(id)) throw new TypeError(`duplicate extension ${id}`);
         let { nodes, subscriptions } = checked;
         for (const ext of extensions.values()) if (ext !== current) {
+          if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
           nodes += ext.nodes.length;
           subscriptions += ext.subscriptions;
         }
@@ -204,12 +206,20 @@ export function createUI(host) {
         report(current?.manifest.id ?? (typeof data?.id === "string" ? data.id.slice(0, 64) : "?"), err.message);
         throw err;
       }
-      const { manifest, subscriptions } = checked;
-      const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
+      const { manifest, subscriptions, legend } = checked;
+      const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       current?.nodes.forEach(n => n.remove());
-      current = { manifest, subscriptions, nodes: [], ends };
+      current = { manifest, subscriptions, legend, nodes: [], ends };
       extensions.set(manifest.id, current);
-      for (const { widget, point } of manifest.contributes) {
+      for (const { widget, point, item } of manifest.contributes) {
+        if (point === "legend.items") {
+          attach(current, { type: "legend-item", ...item }, legendItems);
+          continue;
+        }
+        if (widget.type === "legend") {
+          attach(current, widget, foot);
+          continue;
+        }
         if (point === "inspector.sections") {
           attach(current, widget, widget.type === "field" ? fields : widget.type === "button" ? actions : sections, false, true);
           continue;

@@ -4,7 +4,7 @@ import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
-import { repository, economy, polling, entities } from "./ui/state.js";
+import { town, repository, economy, polling, entities } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -85,7 +85,6 @@ function view(container, input, options = {}) {
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
   const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
-  const legend = h("details", { class: "ccity-legend" });
   const ticker = h("div", { class: "ccity-ticker", hidden: true });
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
@@ -268,7 +267,7 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
-  const foot = h("div", { class: "ccity-foot" }, legend, ticker);
+  const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
@@ -1127,11 +1126,14 @@ function view(container, input, options = {}) {
     } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
-    const T = theme || readTheme();
     refreshStars();
     if (details.open) refreshDetails?.();
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
+    hud.update(town(hallName(), plan.features ?? {}, {
+      live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
+      build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+    }));
     hud.rows();
     refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
@@ -1139,27 +1141,6 @@ function view(container, input, options = {}) {
       if (action.enabled !== enabled) hud.command(name, { ...action, enabled });
     }
     if (pickKey && !renderPick()) closePick(false);
-    const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
-    legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `${hallName()}: default-branch CI (click for repository stars and details)`),
-      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`, "issues"),
-      row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order", "features"),
-      row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model", "pulls"),
-      row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building", "pulls"),
-      row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first", "pulls"),
-      row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks", "pulls"),
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`, "runs"),
-      row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)", "deployments"),
-      row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four", "releases"),
-      row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`, "agents"),
-      row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests", "agents"),
-      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back.", "dependencies"),
-      row([["database", T.info]], "Data center: repo memory stored on a workflow's memory branch", "memories"),
-      row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six", "queues"),
-      ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
-      ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
-      ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      ...(features.people === false ? [] : [h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)") ])));
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1987,7 +1968,7 @@ function view(container, input, options = {}) {
   commands.set("camera.in", { run: () => zoom(1.4) });
   commands.set("camera.fit", { run: fit });
   commands.set("fullscreen", fullCommand);
-  const hud = createUI({ doc, h, stats, head, bar, fields: detailFields, sections, actions, face, octicon, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const hud = createUI({ doc, h, stats, head, bar, foot, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
