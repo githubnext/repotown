@@ -18,6 +18,7 @@ import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/isl
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createMinimap } from "./minimap.js";
+import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
@@ -327,8 +328,9 @@ function view(container, input, options = {}) {
       listButton.dataset.pick = key;
       listButton.disabled = !enabled;
       listButton.setAttribute("aria-expanded", String(pickKey === key));
-      listButton.setAttribute("aria-label", `View list: ${list.heading}`);
-      listButton.title = enabled ? list.heading : "No matches";
+      const empty = queryList && minimap.hasRows ? "No matching IDs" : "No matches";
+      listButton.setAttribute("aria-label", `View list: ${list.heading}${enabled ? "" : `: ${empty}`}`);
+      listButton.title = enabled ? list.heading : empty;
     } else delete listButton.dataset.pick;
     if (focused && pickAnchor !== listButton) {
       const target = !minimap.open ? minimap.el.querySelector("summary") :
@@ -1130,9 +1132,7 @@ function view(container, input, options = {}) {
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
-    checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
   };
-  function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1763,7 +1763,7 @@ function view(container, input, options = {}) {
   }
   on(doc, "pointerdown", e => { if (!buildMenu.hidden && !buildMenu.contains(e.target)) closeBuild(false); }, true);
   // ----- vital sign pickers -----
-  const pickChip = () => pickAnchor?.isConnected ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
+  const pickChip = () => pickAnchor?.isConnected && pickAnchor.dataset.pick ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
   const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref && e.ref !== e.label ? `${e.ref} ` : ""}${e.label}`;
   function pickIcon(e) {
     const T = theme || readTheme();
@@ -1780,7 +1780,8 @@ function view(container, input, options = {}) {
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const reasons = picker.reasons;
-    const secondary = e => reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
+    const secondary = e => pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
+      reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
     const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
@@ -1828,10 +1829,14 @@ function view(container, input, options = {}) {
   }
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
-    const chipEl = pickChip();
+    const chipEl = pickAnchor ?? pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
-    if (restore) (minimap?.el.hidden && chipEl === minimap.listButton ? canvas : chipEl)?.focus({ preventScroll: true });
+    if (restore) {
+      const target = minimap?.el.hidden && chipEl === minimap.listButton ? canvas : chipEl;
+      target?.focus({ preventScroll: true });
+      if (!target || doc.activeElement !== target) canvas.focus({ preventScroll: true });
+    }
     schedule();
   }
   // Clover's /clover skill: the fixed searches and places valid right now. Searches and islands come first so a capped model prompt keeps them.
@@ -1860,7 +1865,7 @@ function view(container, input, options = {}) {
     else if (kind === "island") islands.choose(islands.tiles.find(t => String(t.slot) === value));
     else {
       if (islands?.overview) islands.key("Escape");
-      if (kind === "list") openPick(value);
+      if (kind === "list") openPick(value, host.querySelector(".clover-toggle") ?? canvas);
       else { choosePick(value); }
     }
     return action;
@@ -2127,12 +2132,12 @@ function view(container, input, options = {}) {
       commands.delete(`pick.${key}`);
     }
     for (const [key, { heading, filter, secondary }] of next) {
-      const { kind, state, review, checks, ...stack } = filter;
-      const states = state === undefined ? null : [state].flat();
+      const { kind, state, review, checks, severity, ...stack } = filter;
+      const terms = Object.entries({ state, review, checks, severity }).filter(([, value]) => value !== undefined)
+        .map(([field, value]) => ({ field, values: [value].flat() }));
       const facts = Object.entries(stack);
       VITALS[key] = { heading, secondary, items: () => model.entities.filter(e =>
-        e.kind === kind && (!states || states.includes(e.state)) &&
-        (review === undefined || e.review === review) && (checks === undefined || e.checks === checks) &&
+        e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
         facts.every(([field, value]) => e.stack[field] === value)) };
       registerPicker(key);
     }

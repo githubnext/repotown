@@ -231,7 +231,10 @@ export function createUI(host) {
         let layers = checked.layers.size;
         let views = checked.views.size;
         for (const ext of extensions.values()) if (ext !== current) {
-          for (const key of checked.views.keys()) if (ext.views.has(key)) throw new TypeError(`duplicate picker ${key}`);
+          for (const key of checked.views.keys()) if (ext.views.has(key)) {
+            const index = checked.manifest.contributes.findIndex(c => c.id === key);
+            throw new TypeError(`extension.contributes[${index}].id: duplicate picker ${key}`);
+          }
           views += ext.views.size;
           if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
           if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
@@ -240,14 +243,14 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 38) throw new RangeError("UI exceeds 38 picker views");
+        if (views > 39) throw new RangeError("UI exceeds 39 picker views");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
         const contribution = index && data?.contributes?.[index]?.id;
         report(current?.manifest.id ?? (typeof data?.id === "string" ? data.id.slice(0, 64) : "?"), err.message,
-          err instanceof RangeError ? "capacity" : /^duplicate /.test(err.message) ? "duplicate" : "invalid",
+          err instanceof RangeError ? "capacity" : /^(?:extension\.contributes\[\d+\]\.id: )?duplicate /.test(err.message) ? "duplicate" : "invalid",
           typeof contribution === "string" && /^[a-z][a-zA-Z0-9.-]{0,63}$/.test(contribution) ? contribution : null);
         throw err;
       }
@@ -345,7 +348,8 @@ export function createUI(host) {
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
       return { builtins: [brandPack.id, hud.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
-        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null } : null };
+        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
+          listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);

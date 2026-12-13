@@ -109,6 +109,16 @@ test("saved searches validate terms against the selected building kind, not curr
   check({ kind: "pull", state: "open", blocked: false, ready: false, checks: "pending" });
   check({ kind: "pull", state: "open", blocked: true, review: "", conflict: false });
   check({ kind: "dependency", state: ["alert"] }, { secondary: "severity" });
+  check({ kind: "dependency", severity: "moderate" });
+  check({ kind: "dependency", severity: ["high", "critical"] });
+  check({ kind: "pull", ready: true, checks: ["pending", ""] });
+  for (const value of [[], [1], [["high"]], ["high", "high"], ["high", "unknown"], ""]) {
+    assert.throws(() => check({ kind: "dependency", severity: value }), /filter\.severity:/);
+  }
+  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency/);
+  for (const checks of [[], [1], [["pending"]], ["pending", "pending"], ["running", "unknown"]]) {
+    assert.throws(() => check({ kind: "pull", checks }), /filter\.checks:/);
+  }
   for (const state of [[], ["open", "open"], ["open", "queued"], [1], [["open"]]]) {
     assert.throws(() => check({ kind: "pull", state }), TypeError);
   }
@@ -134,6 +144,7 @@ test("saved searches validate terms against the selected building kind, not curr
     [{ ready: true, state: "draft" }, "state", '"open"'],
     [{ ready: true, review: "" }, "review", '"approved"'],
     [{ ready: true, checks: "failure" }, "checks", '"success", ""'],
+    [{ ready: true, checks: ["running", "pending"] }, "checks", '"success", ""'],
     [{ blocked: true, state: ["merged", "draft"] }, "state", '"open"'],
     [{ conflict: true, state: ["merged", "closed"] }, "state", '"draft", "open"'],
     [{ conflict: true, blocked: false, state: "open" }, "state", '"draft"'],

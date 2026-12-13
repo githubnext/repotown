@@ -1,5 +1,5 @@
 import schema from "./extension.schema.json" with { type: "json" };
-import { BRANCH_STATES, CHECKS, REVIEWS, STATES } from "../catalog.js";
+import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.js";
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
@@ -62,6 +62,7 @@ function error(rule, value, path) {
     }
   }
   if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) {
+    if (rule === schema.definitions.alternatives) return `${path}: expected a string or a nonempty array of distinct strings`;
     if (rule === schema.definitions.value && type === "object") return error(schema.definitions.binding, value, path);
     if (rule === schema.definitions.source) return `${path}: unknown field`;
     if (rule === schema.definitions.widget) return `${path}.picker: requires a counter or badge`;
@@ -90,16 +91,20 @@ for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (con
 }
 
 function checkPickerFilter(filter, path) {
-  const { kind, review, checks } = filter;
+  const { kind, review, checks, severity } = filter;
   checkFilterState(filter, path);
+  if (severity !== undefined) {
+    check(kind === "dependency", `${path}.severity: requires kind dependency`);
+    check([severity].flat().every(s => SEVERITIES.includes(s)), `${path}.severity: expected one of ${SEVERITIES.join(", ")}`);
+  }
   for (const field of ["blocked", "conflict", "ready"]) {
     if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
   }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
-    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" ? "kind, state and severity" : "kind and state"}`);
     // Pulls without a review or checks use the empty string in the model.
-    check(value === "" || allowed.includes(value), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+    check([value].flat().every(v => v === "" || allowed.includes(v)), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
   }
   if (kind !== "pull" || (filter.ready === undefined && filter.blocked === undefined && filter.conflict === undefined)) return;
   let candidates = possiblePulls;

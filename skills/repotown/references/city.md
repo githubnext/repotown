@@ -1645,29 +1645,35 @@ requests with failing checks. The counter, picker and map use the same matches.
 ```
 
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
-any supplied `state`, `checks` and `review` exactly, on buildings only.
+any supplied `state`, `checks`, `review` and `severity` exactly, on buildings only.
 Use a state valid for that kind (`hall` uses the default branch status),
 or a nonempty array of distinct states to match any of them.
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
 and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
-check or review, or omit the field to match any value. PRs also accept
+check or review, or omit the field to match any value. Only `dependency`
+accepts `severity` (`low`, `moderate`, `high`, `critical`). Like `state`,
+`checks` and `severity` accept nonempty arrays of distinct alternatives,
+such as `"checks":["pending","running"]` or `"severity":["high","critical"]`.
+PRs also accept
 `blocked`, `conflict` and `ready` booleans from the [stack model](#features-and-floors).
 All supplied terms must match. For example,
 `"filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }`
 includes draft conflicts even though drafts aren't counted as blocked.
-Reuse `pulls`, `checksFailing`, `changesRequested` and `conflicts` for searches
+Reuse `pulls`, `checksFailing`, `checksRunning`, `changesRequested` and `conflicts` for searches
 that include both open and draft PRs. `blocked` uses the stack's blocked flag
-and excludes drafts. `closedIssues` lists only closed issues.
+and excludes drafts. It shows the stack prerequisite (e.g. **Blocked by #12**)
+before falling back to review or state. `closedIssues` lists only closed issues.
 Installation or reload rejects contradictory terms such as `"ready": true`
-with `"checks": "failure"`. A state array is valid if at least one of its
-states can satisfy the other terms. A valid filter can match no buildings.
+with `"checks": "failure"`. At least one combination of the alternatives
+must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies, to show that value
 beside each result. Missing values fall back to state. Omit `secondary` to
 keep the default (state, or the number waiting for queues).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
-even without a counter. `viewer.ui.searchHeadings` lists the current unique
+even without a counter. Escape returns focus to Clover or, if unavailable,
+the town canvas. `viewer.ui.searchHeadings` lists the current unique
 headings; `viewer.ui.searches` lists each nonempty `{ id, heading }`. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
@@ -1844,7 +1850,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 38 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 39 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -1923,7 +1929,8 @@ On a contributed SQL layer, set `"list":true` to offer **View list**.
 Omit `list` or set it to `false` for a map only. The list uses the cached
 query results in order, keeping the first occurrence of each building or
 person ID. It skips unresolved IDs without trying `url` and disables the
-button when no IDs resolve. Picker layers already offer a list and do not
+button when no IDs resolve (**No matching IDs** for nonempty results,
+**No matches** for zero rows). Picker layers already offer a list and do not
 accept `list`.
 
 For richer queries, use RepoTown's tiny SQL dialect. The minimap
@@ -2026,7 +2033,7 @@ code.
   | `what` | Result |
   |---|---|
   | `state` | The city summary. |
-  | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null; null when disabled). |
+  | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots and script memory. |

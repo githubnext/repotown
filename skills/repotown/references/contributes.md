@@ -61,6 +61,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 ## Choose how to use the matches
 
 - **Narrow the list:** `"state":["open","draft"]` matches either state.
+  Use `"checks":["pending","running"]` for PRs with checks in progress
+  (or reuse `checksRunning` for open and draft PRs). On dependencies, use
+  `"severity":"high"` or `"severity":["high","critical"]`. Allowed severities
+  are `low`, `moderate`, `high` and `critical`. Each array must be nonempty
+  and contain distinct values. Different fields must all match.
   Combine it with `"conflict":true` to find PRs waiting on earlier floors.
   `ready: true` requires an open, approved PR without a conflict and with
   passing or missing checks. `blocked: true` requires an open PR with a
@@ -69,7 +74,9 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   terms, even if no current PR matches. Beside `filter`,
   set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
   The built-in **Blocked pull requests** and **Dependabot alerts** searches
-  show review and severity respectively. Rows without that value show the state.
+  show review and severity respectively. A stack prerequisite takes precedence
+  over review in **Blocked pull requests** (for example, **Blocked by #12**).
+  Rows without a secondary value otherwise show the state.
 - **Open the list:** on a HUD counter, use `picker` and `label` instead of
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend
@@ -77,6 +84,9 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 - **List map query results:** add `"list":true` beside `query` on a
   [SQL minimap layer](city.md#minimap-layers) to open matching buildings
   and people with **View list**. A `picker` layer already has this button.
+  Keep the original `id`: URL matches can highlight a building but cannot
+  put it in the list. **No matching IDs** means rows exist but none resolve
+  by ID; **No matches** means there are no rows.
 - **Read the count:** use `{"pickerCount":"lesson-passing"}` as a value or
   `{"pickerCount":"lesson-passing","above":0}` as a visibility condition.
   Like a picker layer, this uses the full result set, not text typed into
@@ -125,7 +135,10 @@ Substitute your viewer and picker or extension ID. Check `contributions.items`
 for an installed but hidden widget (`visible: false`), `pickers.items` for an
 empty search (`count: 0`), and `diagnostics.items` for rejections. Check
 `more` before concluding an ID is missing. The [query](city.md#debugging)
-doesn't open the picker or switch the map. If `mounted` is true but `visible`
+doesn't open the picker or switch the map. `minimap.listCount` gives the
+active layer's list size (null without a list or cached result). Duplicate
+picker diagnostics identify the attempted contribution and its `.id` path.
+If `mounted` is true but `visible`
 is false, check `open` for a collapsed Legend or closed inspector. Check
 `enabled` separately for a disabled action. These flags are null where
 they don't apply.
@@ -133,7 +146,7 @@ they don't apply.
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
    Inspect `hud.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD uses 22 of 38
+   that consume shared limits or reserve IDs. The bundled HUD uses 23 of 39
    picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.

@@ -33,7 +33,8 @@ cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contri
   const { empty, updated, rejected, reloaded, disposed } = result;
   assert.doesNotMatch(JSON.stringify(result), /Private|sample\/test/);
   assert.deepEqual(empty.extensions.items, ["probe"]);
-  assert.deepEqual(empty.minimap, { open: true, layer: "places", picker: "list" });
+  assert.deepEqual(empty.minimap, { open: true, layer: "places", picker: "list", listCount: 0 });
+  assert.equal(updated.minimap.listCount, 1);
   assert.deepEqual(empty.contributions.items.map(c => [c.mounted, c.open, c.enabled]),
     [[null, null, null], [false, null, null], [null, null, null]]);
   assert.deepEqual(empty.contributions.items.map(c => [c.id, c.point, c.visible]),
@@ -120,7 +121,10 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
   const result = await evaluate(`(async () => {
     const v = town.viewer;
     v.update({ name: "sample/test",
-      pulls: [{ id: "reviewed", review: "changes" }, { id: "unreviewed" }],
+      features: [{ id: "stack" }],
+      pulls: [{ id: "reviewed", review: "changes" }, { id: "unreviewed" },
+        { id: "base", number: 12, feature: "stack", review: "approved" },
+        { id: "top", number: 13, feature: "stack", review: "approved" }],
       dependencies: [{ id: "lib", state: "alert", severity: "high" }, { id: "pkg", state: "alert" }]
     });
     await v.ui.ready;
@@ -132,7 +136,7 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
     });
   })()`);
   assert.deepEqual(result, [
-    [["reviewed", "changes"], ["unreviewed", "open"]],
+    [["reviewed", "changes"], ["unreviewed", "open"], ["top", "Blocked by #12"]],
     [["lib", "high"], ["pkg", "alert"]],
   ]);
 });
@@ -183,7 +187,37 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 38 picker views", 8]);
+  })()`), ["UI exceeds 39 picker views", 8]);
+});
+
+cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", dependencies: ["low", "high", "critical", "moderate"].map(severity =>
+      ({ id: severity, severity, state: "alert" })), pulls: [
+        { id: "waiting", checks: "pending" }, { id: "draft", state: "draft", checks: "running" },
+        { id: "done", state: "merged", checks: "running" }, { id: "closed", state: "closed", checks: "pending" },
+        { id: "passing", checks: "success" }, { id: "missing" }
+      ] });
+    v.ui.install({ version: 1, id: "risk", contributes: [
+      { point: "picker.views", id: "urgent", view: { heading: "Urgent alerts", filter: { kind: "dependency", severity: ["high", "critical"] } } },
+      { point: "minimap.layers", id: "risk", layer: { name: "Risk", picker: "urgent" } },
+      { point: "hud.widgets", id: "total", widget: { type: "badge", title: "Urgent", value: { pickerCount: "urgent" } } }
+    ] });
+    v.minimap(true); v.minimapLayer("risk"); await v.ui.ready; await frames2();
+    const rows = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const out = [v.ui.searches.find(s => s.id === "checksRunning"), v.el.querySelector("[title=Urgent]").textContent,
+      v.el.querySelector(".ccity-minimap-caption").textContent];
+    v.pickVital("checksRunning"); out.push(rows()); v.closeVital();
+    v.el.querySelector(".ccity-minimap-footer button").click(); out.push(rows()); v.closeVital();
+    return [...out, v.guide("list:urgent").label, rows()];
+  })()`), [{ id: "checksRunning", heading: "Pull requests with checks in progress" }, "2", "Risk: 2 buildings",
+    ["waiting", "draft"], ["high", "critical"], "Search urgent alerts", ["high", "critical"]]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement.matches(".clover-toggle")`));
+  await evaluate(`town.viewer.el.querySelector(".clover-toggle").remove(); town.viewer.guide("list:urgent")`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
 });
 
 cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
@@ -394,7 +428,13 @@ cityTest("saved searches share results with counters and Clover across updates, 
       out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message && err.message.includes(".view.filter.checks:"),
         chip.isConnected, v.pickingVital(), items()];
     }
-    try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }
+    const other = ui.install({ version: 1, id: "other", contributes: [
+      { id: "original", point: "picker.views", view: { heading: "Original", filter: { kind: "pull" } } }
+    ] });
+    try { other.reload({ ...manifest("draft"), id: "other" }); } catch (err) {
+      out.duplicate = [RepoTown.query("town", { what: "ui", match: "other" }).diagnostics.items[0],
+        ui.searches.some(s => s.id === "original"), v.pickingVital()];
+    }
     chip.click();
     out.focus = document.activeElement === chip;
     ext.reload(manifest("draft"));
@@ -409,7 +449,8 @@ cityTest("saved searches share results with counters and Clover across updates, 
     points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
-    duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
+    duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
+    focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
   });
 });
 
@@ -888,7 +929,7 @@ cityTest("Attention explains map matches and refreshes reasons for the same IDs"
     return [before, tones, reasons().top];
   })()`);
   assert.deepEqual(result, [
-    { f: "2 blocked", base: "Needs approval", top: "Conflict: #12", weak: "Health 49/100", fair: "Health 50/100",
+    { f: "2 blocked", base: "Needs approval", top: "Blocked by #12", weak: "Health 49/100", fair: "Health 50/100",
       run: "Failed", pkg: "Dependency alert", old: "Outdated" },
     { f: "warn", base: "warn", top: "fail", weak: "fail", fair: "warn", run: "fail", pkg: "fail", old: "warn" },
     "Checks failed",
@@ -955,24 +996,29 @@ cityTest("contributed SQL lists follow ordered unique IDs, model updates and lay
     return [hidden, v.pickingVital(), ids(), document.activeElement.dataset.id];
   })()`), [true, "map:work", ["b", "a", "visitor"], "b"]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer, out = [menu.hidden, document.activeElement === button];
     button.click();
-    v.update({ name: "sample/test", issues: [{ id: "c", title: "Third" }], pulls: [{ id: "pr" }] });
-    out.push(ids(), document.activeElement.dataset.id);
+    const count = () => RepoTown.query("town", "ui").minimap.listCount;
+    out.push(count());
+    v.update({ name: "sample/test", issues: [{ id: "c", title: "Third", number: 3 }], pulls: [{ id: "pr" }] });
+    out.push(ids(), document.activeElement.dataset.id, count());
     ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
     out.push(ids(), menu.querySelector(".ccity-build-head").textContent, document.activeElement.dataset.id);
-    ext.reload(sqlLayer("Missing", "SELECT title AS id, state AS status FROM issues", true));
-    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer);
+    ext.reload(sqlLayer("Missing", "SELECT title AS id, url, state AS status FROM issues", true));
+    await frames2();
+    out.push(v.el.querySelector(".ccity-minimap-caption").textContent);
+    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
     ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
     button.click();
     v.update({ name: "sample/test" });
-    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer);
+    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
     v.update({ name: "sample/test", pulls: [{ id: "new" }] });
     button.click();
     ext.dispose();
     return [...out, menu.hidden, button.hidden, document.activeElement.dataset.layer];
-  })()`), [true, true, ["c"], "c", ["pr"], "Reviews", "pr", true, true, "work", true, true, "work", true, true, "status"]);
+  })()`), [true, true, 3, ["c"], "c", 1, ["pr"], "Reviews", "pr", "Missing: 1 building", 0, true, true, "No matching IDs", "work",
+    0, true, true, "No matches", "work", true, true, "status"]);
 });
 
 cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {

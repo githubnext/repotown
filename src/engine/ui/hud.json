@@ -3,6 +3,9 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "checksRunning", "point": "picker.views", "view": {
+      "heading": "Pull requests with checks in progress", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": ["pending", "running"] }
+    }},
     { "id": "pulls", "point": "picker.views", "view": {
       "heading": "Open pull requests", "filter": { "kind": "pull", "state": ["open", "draft"] }
     }},

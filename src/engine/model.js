@@ -12,6 +12,11 @@ import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAM
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
 
+export function stackBlockerReason(model, pull) {
+  const ref = model.byId.get(pull.stack.blockingPR)?.ref;
+  return ref ? `Blocked by ${ref}` : "Merge conflict";
+}
+
 export function pullStatus({ state, review, checks }, hasBlocker) {
   const conflict = hasBlocker && (state === "open" || state === "draft");
   const blocked = state === "open" && (review !== "approved" || conflict);

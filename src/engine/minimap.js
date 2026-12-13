@@ -5,6 +5,7 @@ import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex, DARK } from "./render/style.js";
 import { compile, table, rows } from "./query.js";
+import { stackBlockerReason } from "./model.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
@@ -99,10 +100,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
         return tone;
       };
       if (host.failing(e)) return mark("fail", e.kind === "pull" ? "Checks failed" : "Failed");
-      if (e.stack?.conflict) {
-        const ref = model.byId.get(e.stack.blockingPR)?.ref;
-        return mark("fail", ref ? `Conflict: ${ref}` : "Merge conflict");
-      }
+      if (e.stack?.conflict) return mark("fail", stackBlockerReason(model, e));
       if (e.kind === "dependency" && e.state === "alert") return mark("fail", "Dependency alert");
       if (health != null && health < 50) return mark("fail", `Health ${health}/100`);
       if (e.stack?.blocked) return mark("warn", e.kind === "pull" ? "Needs approval" : `${e.stack.blocked} blocked`);
@@ -260,7 +258,8 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items } = current();
     // People can change activity between model updates.
     if (l.list && previous !== result &&
-        (previous?.items.length !== items.length || items.some((item, i) => item !== previous.items[i]))) host.listChanged();
+        (previous?.items.length !== items.length || (!items.length && !!previous?.rows.length !== !!found.length) ||
+          items.some((item, i) => item !== previous.items[i]))) host.listChanged();
     const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
     const hits = new Map();
     let elsewhere = 0;
@@ -370,6 +369,8 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   return {
     el, canvas, draw, contribute, listButton,
     get picker() { return layers.get(layer)?.picker; },
+    get listCount() { return this.queryList && result?.model === host.model() ? result.items.length : null; },
+    get hasRows() { return !!result?.rows.length; },
     get queryList() {
       const def = layers.get(layer);
       if (attention && def === attention) return attentionList;
