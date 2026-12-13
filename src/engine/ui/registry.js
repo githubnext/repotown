@@ -344,7 +344,7 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null } : null };
     },
     command(name, action) {

@@ -4,6 +4,7 @@ import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
 
 const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
+  ui customOnly=true offset=N   Skip N matches in each custom UI list
   --limit N                  Maximum list length (1-500, default 40)
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
   --out FILE                 Save a screenshot query as a PNG (default: city.png)`;
@@ -41,9 +42,17 @@ export function cityQuery(args, limit) {
   for (const arg of rest) {
     const eq = arg.indexOf("=");
     if (eq < 0) { if (query.ref != null) throw new Error(`city: unexpected argument "${arg}".`); query.ref = arg; continue; }
-    const key = arg.slice(0, eq);
-    if (!CITY_KEYS.includes(key)) throw new Error(`city: unknown filter ${key}= (expected ${CITY_KEYS.join(", ")}).`);
-    query[key] = arg.slice(eq + 1);
+    const key = arg.slice(0, eq), value = arg.slice(eq + 1);
+    if (what === "ui" && key === "customOnly") {
+      if (value !== "true" && value !== "false") throw new Error("city: customOnly must be true or false");
+      query.customOnly = value === "true";
+    } else if (what === "ui" && key === "offset") {
+      if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw new Error("city: offset must be a non-negative safe integer");
+      query.offset = Number(value);
+    } else {
+      if (!CITY_KEYS.includes(key)) throw new Error(`city: unknown filter ${key}= (expected ${CITY_KEYS.join(", ")}).`);
+      query[key] = value;
+    }
   }
   return { target, query };
 }

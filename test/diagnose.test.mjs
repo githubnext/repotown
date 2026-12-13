@@ -26,6 +26,10 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.deepEqual(cityQuery(["town", "npc", "mona"], 40), { target: "town", query: { what: "npc", limit: 40, ref: "mona" } });
   assert.deepEqual(cityQuery(["town", "entities", "kind=pull", "state=open", "match=flaky test"], 5),
     { target: "town", query: { what: "entities", limit: 5, kind: "pull", state: "open", match: "flaky test" } });
+  assert.deepEqual(city("town", "ui", "customOnly=true", "offset=50", "--limit", "25").query,
+    { what: "ui", customOnly: true, offset: 50, limit: 25 });
+  assert.throws(() => city("town", "ui", "customOnly=yes"), /customOnly/);
+  assert.throws(() => city("town", "ui", "offset="), /offset/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npcs", "colour=red"]), /unknown filter colour=/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "kind=pull"]), /name the query/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npc", "a", "b"]), /unexpected argument "b"/);
@@ -86,6 +90,38 @@ async function mockWebMcp(send) {
       waitForToolsUntil(ready) { window.ready = ready; }
     } });` });
 }
+
+test("UI queries discover custom owners and page each filtered list without known IDs", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/");
+  await js(`window.query = webMcpTools.get("repotown_city_query");
+    const ui = town.viewer.ui;
+    const manifest = { version: 1, id: "repotown.example", contributes: [
+      { id: "custom-list", point: "picker.views", view: { heading: "Private heading", filter: { kind: "pull" } } },
+      ...["one", "two", "three"].map(id => ({ id, point: "hud.widgets", widget: { type: "badge", value: "Private text" } }))
+    ] };
+    ui.install(manifest);
+    try { ui.install({ ...manifest, id: "repotown.hud" }); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+    ui.ready`);
+  const first = await js(`RepoTown.query("town", "ui")`);
+  assert.equal(first.contributions.items.length, 50);
+  const custom = await js(`query.execute({ what: "ui", customOnly: true })`);
+  assert.deepEqual(custom.extensions.items, ["repotown.example"]);
+  assert.deepEqual(custom.pickers.items.map(p => p.id), ["custom-list"]);
+  assert.deepEqual(custom.diagnostics.items.map(d => d.reason), ["duplicate"]);
+  assert.doesNotMatch(JSON.stringify(custom), /Private/);
+  assert.deepEqual(custom.contributions.items.map(c => c.id), ["custom-list", "one", "two", "three"]);
+  const tail = await js(`RepoTown.query("town", { what: "ui", offset: ${first.contributions.total - 4} })`);
+  assert.deepEqual(tail.contributions, { total: first.contributions.total, items: custom.contributions.items });
+  const filtered = await js(`query.execute({ what: "ui", customOnly: true, match: "HUD.WIDGETS", offset: 1, limit: 1 })`);
+  assert.deepEqual(filtered.contributions, { total: 3, more: 1, items: custom.contributions.items.slice(2, 3) });
+  assert.deepEqual(filtered.minimap, custom.minimap);
+  assert.deepEqual(tail.extensions, { total: first.extensions.total, items: [] });
+  await assert.rejects(js(`query.execute({ what: "ui", customOnly: "false" })`), /customOnly/);
+  await assert.rejects(js(`query.execute({ what: "ui", offset: -1 })`), /offset/);
+  await assert.rejects(js(`RepoTown.query("town", { what: "ui", offset: 0.5 })`), /offset/);
+});
 
 test("WebMCP shares tools across viewers, respects opt-outs and retires tools on destroy", browserOptions, async t => {
   const { send, js, navigate } = await page(t);

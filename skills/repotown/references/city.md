@@ -2011,7 +2011,7 @@ code.
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit }`:
+  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset }`:
 
   | `what` | Result |
   |---|---|
@@ -2029,8 +2029,16 @@ code.
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`.
 
-  For `ui`, each list applies `limit` separately. Use `match` to narrow by
+  For `ui` only, `customOnly: true` excludes built-in extensions, their
+  contributions and runtime errors, and pickers without a custom owner.
+  Rejected installs are still reported, even for invalid or duplicate IDs.
+  The active minimap is unchanged. Use `match` to narrow by
   extension or contribution ID, point, picker ID, diagnostic reason or path.
+  Each filtered list independently skips `offset` matches (a non-negative
+  safe integer, default 0) and returns up to `limit` rows. `total` counts all
+  matches; when `more` is present it counts rows remaining after this page.
+  Add `limit` to `offset` to fetch the next page.
+
   For each contribution, `mounted` means its root is connected to the DOM.
   `visible` also requires rendered content outside hidden or collapsed
   containers. A closed Legend can show its summary while its rows remain
@@ -2076,6 +2084,7 @@ Each command opens a fresh page, not an existing browser session:
 ```sh
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
 

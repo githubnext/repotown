@@ -111,7 +111,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 
 ## Check support and diagnose failures
 
-After `await viewer.ui.ready`, run
+After `await viewer.ui.ready`, discover your additions without knowing their
+IDs with `RepoTown.query("town", { what: "ui", customOnly: true })` or WebMCP
+`repotown_city_query` with `{"city":"town","what":"ui","customOnly":true}`.
+If a list has `more`, repeat with `offset: 50`, then `100`, and so on
+(or advance by your chosen `limit`). To look up a known ID, run
 `RepoTown.query("town", { what: "ui", match: "lesson-passing" })` or call
 WebMCP `repotown_city_query` with `{"city":"town","what":"ui","match":"lesson-passing"}`.
 Substitute your viewer and picker or extension ID. Check `contributions.items`
