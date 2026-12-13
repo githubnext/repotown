@@ -17,6 +17,11 @@ const walk = dir => readdirSync(dir, { withFileTypes: true, recursive: true })
   .filter(entry => entry.isFile())
   .map(entry => relative(dir, join(entry.parentPath, entry.name)))
   .sort();
+const markdownLinks = text => {
+  const prose = text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, "")
+    .replace(/(`+)([^\n]*?)\1/g, "");
+  return [...prose.matchAll(/\]\(([^)\s]+)\)/g)].map(([, href]) => href);
+};
 
 const designReferences = [
   "references/branding.md",
@@ -134,6 +139,11 @@ test("rejects tags that are not stable semantic versions", () => {
   }
 });
 
+test("skill link discovery ignores Markdown examples in code", () => {
+  assert.deepEqual(markdownLinks("[guide](guide.md) `![caption](url)`\n```md\n[example](missing.md)\n```\n[section](#heading)"),
+    ["guide.md", "#heading"]);
+});
+
 test("all game designer guidance and its local links stay inside the copied skill", t => {
   const workspace = mkdtempSync(join(tmpdir(), "repotown-skill-docs-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -144,7 +154,7 @@ test("all game designer guidance and its local links stay inside the copied skil
     const file = join(skill, path);
     const text = readFileSync(file, "utf8");
     assert.ok(text.trim(), path);
-    for (const [, href] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    for (const href of markdownLinks(text)) {
       if (URL.canParse(href)) continue;
       const [local, anchor] = href.split("#");
       const target = local ? resolve(dirname(file), local) : file;
