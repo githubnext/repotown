@@ -288,7 +288,7 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 39) throw new RangeError("UI exceeds 39 picker views");
+        if (views > 41) throw new RangeError("UI exceeds 41 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
@@ -309,9 +309,13 @@ export function createUI(host) {
       for (const [key, brand] of checked.brands) brands.set(key, brand);
       current?.nodes.forEach(n => n.remove());
       // A reload replaces the completion even if it reuses the same id and heading.
-      const searches = Array.from(checked.views, ([id, view]) => Object.freeze({
-        id, heading: view.heading.trim(), ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
-      }));
+      const searches = Array.from(checked.views, ([id, view]) => {
+        const { heading } = commands.get(`pick.${id}`);
+        return Object.freeze({
+          id, get heading() { return heading().trim(); },
+          ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
+        });
+      });
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item, dialog, view } of manifest.contributes) {

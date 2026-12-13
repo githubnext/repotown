@@ -255,7 +255,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   row stays disabled while there are no matches.
 - **Make the search findable:** put `"aliases":["inbox","needs review"]`
   alongside `heading`. Use **Clover → Browse** to find an installed search
-  even when it has zero matches. Aliases do not create slash commands.
+  even when it has zero matches. Aliases help both autocomplete and `/clover`
+  Town Guide ranking; they do not create slash commands.
+- **Find town residents:** reuse `people` for selectable people or `agents`
+  for running agents first. The latter reads **Agentic workflows** until
+  the town has a lab, then **Agents**. Both work with counters and map layers.
 - **List map query results:** add `"list":true` beside `query` on a
   [SQL minimap layer](city.md#minimap-layers) to open matching buildings
   and people with **View list**. A `picker` layer already has this button.
@@ -333,7 +337,7 @@ they don't apply.
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
    Inspect `hud.json`, `source.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD uses 23 of 39
+   that consume shared limits or reserve IDs. The bundled HUD uses 25 of 41
    picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.

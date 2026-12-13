@@ -6,6 +6,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
 import { evaluate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
@@ -79,7 +80,7 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link, N to show or hide the minimap. Use the building list to navigate with a keyboard.` });
+  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.` });
   // Let the browser handle modified clicks and context menus on the underlying item link.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
@@ -349,7 +350,6 @@ function view(container, input, options = {}) {
   function refreshQueryList() {
     refreshMapList();
     if (minimap?.queryList && pickAnchor === minimap.listButton) {
-      pickHead.textContent = minimap.queryList.heading;
       renderPick();
       positionPick();
     }
@@ -1138,11 +1138,7 @@ function view(container, input, options = {}) {
     return s;
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
-  const VITALS = {
-    agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
-      items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
-  };
+  const VITALS = Object.create(null);
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1193,11 +1189,10 @@ function view(container, input, options = {}) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
       if (action.count !== count) {
         hud.command(name, { ...action, count, enabled: count > 0 });
-        if (key === minimap?.picker) refreshMapList();
       }
     }
     browser.refresh();
-    if (minimap?.queryList) refreshMapList();
+    if (minimap?.queryList || minimap?.picker) refreshMapList();
     if (pickKey) {
       const focused = pickMenu.contains(doc.activeElement);
       if (!renderPick()) {
@@ -1567,8 +1562,8 @@ function view(container, input, options = {}) {
   function itemLink(e) {
     if (!links || !e || e.sessionPrompt) return null;
     const t = linkOf(model, e);
-    if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: `Open ${t.title} (O)` };
-    if (t) return { ...t, site: false, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
+    if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
+    if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
     if (model.host) return null;
     const name = e.ref || (e.kind === "person" ? who(e.avatar) : e.label), kind = KIND_NAMES[e.kind], repo = e.repo || model.repo;
     const url = new URL("fictional.html", assetBase);
@@ -1580,7 +1575,7 @@ function view(container, input, options = {}) {
       if (real) url.searchParams.set("real", real);
     }
     const title = `the fictional ${kind.toLowerCase()} ${name}`;
-    return { url: url.href, text: name, title, exact: true, fictional: true, site: false, hint: `Open ${title} (O)` };
+    return { url: url.href, text: name, title, exact: true, fictional: true, site: false, hint: shortcutHint("selection.open", `Open ${title}`) };
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
@@ -1891,6 +1886,7 @@ function view(container, input, options = {}) {
   }
   function renderPick(switching = false) {
     const picker = pickerFor(pickKey, pickAnchor), items = picker.items(), q = pickFilter.value.trim().toLowerCase();
+    pickHead.textContent = picker.heading;
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const reasons = picker.reasons;
@@ -1926,7 +1922,6 @@ function view(container, input, options = {}) {
     const switching = pickKey !== key;
     if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
-    pickHead.textContent = picker.heading;
     renderPick(switching);
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
@@ -1970,10 +1965,10 @@ function view(container, input, options = {}) {
         if (t.viewer && t.slot !== islands.current) actions.push({ id: `island:${t.slot}`, label: `Visit ${t.viewer.model.name} (repository island)` });
       }
     }
-    for (const [key, vital] of Object.entries(VITALS)) {
-      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}` });
+    for (const { id, heading, aliases } of hud.ui.searches) {
+      actions.push({ id: `list:${id}`, label: `Search ${heading.toLowerCase()}`, ...(aliases && { keywords: aliases.join(" ") }) });
     }
-    for (const e of [...model.entities, ...model.people.filter(p => model.byId.has(p.id))]) {
+    for (const e of [...model.entities, ...VITALS.people.items()]) {
       actions.push({ id: `entity:${e.id}`, label: describe(e), keywords: `${BUILDINGS[e.kind] || ""} ${e.ref || ""}` });
     }
     return actions;
@@ -2237,15 +2232,6 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  function registerPicker(key) {
-    const count = VITALS[key].items().length;
-    commands.set(`pick.${key}`, {
-      count, enabled: count > 0,
-      expanded: () => pickKey === key,
-      run: source => pickKey === key ? closePick() : openPick(key, source),
-    });
-  }
-  for (const key of Object.keys(VITALS)) registerPicker(key);
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
       const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
@@ -2256,15 +2242,27 @@ function view(container, input, options = {}) {
       delete VITALS[key];
       commands.delete(`pick.${key}`);
     }
-    for (const [key, { heading, filter, secondary }] of next) {
+    for (const [key, { heading, headingWithLab, order, filter, secondary }] of next) {
       const { kind, state, review, checks, severity, ...stack } = filter;
       const terms = Object.entries({ state, review, checks, severity }).filter(([, value]) => value !== undefined)
         .map(([field, value]) => ({ field, values: [value].flat() }));
       const facts = Object.entries(stack);
-      VITALS[key] = { heading, secondary, items: () => model.entities.filter(e =>
-        e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
-        facts.every(([field, value]) => e.stack[field] === value)) };
-      registerPicker(key);
+      const title = () => headingWithLab && model.entities.some(e => e.lab) ? headingWithLab : heading;
+      const items = () => {
+        if (kind === "person") return model.people.filter(p => model.byId.has(p.id));
+        const matches = model.entities.filter(e =>
+          e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
+          facts.every(([field, value]) => e.stack[field] === value));
+        if (order === "runningFirst") matches.sort((a, b) => Number(b.state === "running") - Number(a.state === "running"));
+        return matches;
+      };
+      VITALS[key] = { get heading() { return title(); }, secondary, items };
+      const count = items().length;
+      commands.set(`pick.${key}`, {
+        count, enabled: count > 0, heading: title,
+        expanded: () => pickKey === key,
+        run: source => pickKey === key ? closePick() : openPick(key, source),
+      });
     }
     refreshMapList();
   }

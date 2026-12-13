@@ -143,12 +143,14 @@
       "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
       "properties": {
         "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "headingWithLab": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "order": { "const": "runningFirst" },
         "aliases": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 64 } },
         "secondary": { "enum": ["checks", "review", "severity"] },
         "filter": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
           "properties": {
-            "kind": { "$ref": "#/definitions/buildingKind" },
+            "kind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "const": "person" }] },
             "state": { "$ref": "#/definitions/alternatives" },
             "checks": { "$ref": "#/definitions/alternatives" },
             "severity": { "$ref": "#/definitions/alternatives" },

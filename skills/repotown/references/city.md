@@ -1684,8 +1684,14 @@ requests with failing checks. The counter, picker and map use the same matches.
 ]
 ```
 
-Use a nonblank heading of up to 80 characters. Filters match `kind` and
-any supplied `state`, `checks`, `review` and `severity` exactly, on buildings only.
+Use a nonblank heading of up to 80 characters. The `people` picker uses
+`"filter":{"kind":"person"}` for selectable people only; no other filter
+terms apply. For `kind: "agent"`, the `agents` picker uses `"order":"runningFirst"`
+to put running agents first without changing order within each group, and
+`"headingWithLab":"Agents"` to replace its heading when a lab is present
+(same heading limits). Other searches keep model order by default.
+Building filters match `kind` and any supplied `state`, `checks`, `review`
+and `severity` exactly.
 Use a state valid for that kind (`hall` uses the default branch status),
 or a nonempty array of distinct states to match any of them.
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
@@ -1716,7 +1722,9 @@ even without a counter. Escape returns focus to Clover or, if unavailable,
 the town canvas. `viewer.ui.searchHeadings` lists the current unique
 headings; `viewer.ui.searches` lists nonempty searches (`id`, `heading` and
 optional `aliases`). Set `view.aliases` to 1–8 distinct nonblank strings of
-up to 64 characters. `viewer.ui.savedSearches` includes empty searches as
+up to 64 characters. Both autocomplete and `/clover` Town Guide ranking
+use these aliases without changing the displayed heading.
+`viewer.ui.savedSearches` includes empty searches as
 `{ search, count }` entries. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
@@ -1924,13 +1932,16 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 39 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 16 actions, 41 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
 
-**HUD inventory.** The reference manifest defines open issues, open/draft
+**HUD inventory.** `src/engine/ui/shortcuts.json` supplies shortcut descriptions
+for `/controls`, toolbar hints and canvas accessibility labels. It describes
+existing controls only; keyboard handlers remain in code.
+The reference manifest defines open issues, open/draft
 PRs, merged PRs, features, blocked PRs, running/failing builds, deployments,
 releases, agents, waiting work, dependencies/outdated counts, repo memory,
 Dependabot alerts and people. Pickable counts retain their filter, focus
