@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -79,6 +79,7 @@
         "oneOf": [
           { "required": ["recipe"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "craft.recipes" }, "lot": false, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "issue.templates" }, "view": { "$ref": "#/definitions/issueTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.prompts" }, "view": { "$ref": "#/definitions/sessionPrompt" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots.actions" }, "view": { "$ref": "#/definitions/lotAction" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "navigation.groups" }, "view": { "$ref": "#/definitions/navigationGroup" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["lot"], "properties": { "recipe": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots" }, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
@@ -237,11 +238,19 @@
     ] },
     "caption": { "type": "string", "pattern": "\\S", "maxLength": 160 },
     "townKind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "const": "person" }] },
+    "sessionPrompt": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "template"],
+      "properties": {
+        "kind": { "$ref": "#/definitions/townKind" }, "state": { "type": "string" },
+        "template": { "type": "string", "pattern": "\\S", "maxLength": 512 }
+      }
+    },
     "issueTemplate": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "properties": {
         "kind": { "$ref": "#/definitions/townKind" }, "state": { "type": "string" },
         "healthBelow": { "type": "number" }, "title": { "$ref": "#/definitions/caption" },
+        "body": { "type": "string", "maxLength": 4000 },
         "labels": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 40 } },
         "assignee": { "enum": ["avatar", "engine", "mona", "ducky", "copilot"] }
       }

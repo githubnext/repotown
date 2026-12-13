@@ -651,6 +651,15 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       box.querySelector("dialog[open] .ccity-session").click();
       return prompt.value;
     };
+    const prompts = v.ui.install({ version: 1, id: "prompts", contributes: [
+      { id: "issue", point: "session.prompts", view: { kind: "issue", template: "Plan {label} in {repo} #{number} ({state})" } }
+    ] });
+    const custom = open("i");
+    const customBefore = starts.length;
+    prompt.value += " Player edit.";
+    prompts.dispose();
+    const customEdited = prompt.value;
+    chat.close();
     const issue = open("i");
     chat.close();
     const pull = open("p"), before = starts.length;
@@ -674,7 +683,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
     await frames2();
     workflow.placed = v.model.byId.get("workflow-task")?.lab && v.layout.lots.has("workflow-task") && !chat.open;
     v.destroy(); box.remove();
-    return { proposed, dependency, dependencyStart, dependencyCourier, issue, pull, pullRows, before, starts, during, lab, workflow };
+    return { proposed, dependency, dependencyStart, dependencyCourier, custom, customBefore, customEdited, issue, pull, pullRows, before, starts, during, lab, workflow };
   })()`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.deepEqual(session.proposed, { open: true, draft: "Investigate the failing checks", started: 0, hidden: true });
@@ -691,6 +700,9 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.match(session.dependencyStart.prompt, /Dependabot details: https:\/\/github\.com\/octo\/live\/security\/dependabot\/12/);
   assert.ok(Number.isInteger(session.dependencyStart.lot.slot));
   assert.equal(session.dependencyCourier, false, "dependency tasks do not try to deliver a session courier from a dependency");
+  assert.equal(session.custom, "Plan Fix it in octo/live #7 (open)");
+  assert.equal(session.customBefore, 1);
+  assert.equal(session.customEdited, `${session.custom} Player edit.`);
   assert.equal(session.issue, "Work on issue octo/live#7.");
   assert.equal(session.pull, "Work on pull request octo/live#9.");
   assert.deepEqual(session.pullRows, ["Checks: failure", "Review: pending", "Display only: Review it"]);

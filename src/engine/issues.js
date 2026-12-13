@@ -68,13 +68,15 @@ function defineIssue(input, model, where = "fileIssue") {
 const aboutOf = (model, id) => model.flows.find(f => f.from === id && f.label === "about" && model.byId.get(f.to)?.kind !== "person")?.to || "";
 
 const defaults = hud.contributes.filter(c => c.point === "issue.templates").map(c => c.view);
+/** @param {Array<{kind?: string, state?: string, healthBelow?: number, title?: string, body?: string, labels?: string[], assignee?: string}>} [templates] */
 function suggestIssue(e, templates = defaults) {
   const match = e && templates.find(t => t.kind === e.kind && (!t.state || t.state === e.state) &&
     (t.healthBelow == null || e.health != null && e.health < t.healthBelow));
-  if (!match) return { title: "", labels: [], assignee: "", about: "" };
-  const { title = "", labels = [], assignee = "" } = match;
+  if (!match) return { title: "", body: "", labels: [], assignee: "", about: "" };
+  const { title = "", body = "", labels = [], assignee = "" } = match;
   return {
-    title: title.replaceAll("{label}", () => e.label).slice(0, MAX_TITLE), labels: [...labels],
+    title: title.replaceAll("{label}", () => e.label).slice(0, MAX_TITLE),
+    body: body.replaceAll("{label}", () => e.label).replace(/\r\n?/g, "\n").slice(0, MAX_BODY), labels: [...labels],
     assignee: assignee === "avatar" ? e.avatar : assignee === "engine" ? e.engine : assignee,
     about: e.kind === "person" ? "" : e.id,
   };

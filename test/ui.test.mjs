@@ -60,9 +60,9 @@ test("craft recipes are bounded workflow data, never commands or budget override
   assert.throws(() => validate(manifest({ ...widget(), recipe: { title: "Starter", agent } }), new Set()), /recipe/);
 });
 
-test("town views only configure known contexts and cannot supply commands or draft bodies", () => {
+test("town views only configure known contexts and cannot supply commands", () => {
   const check = (point, view) => validate(manifest({ id: "entry", point, view }), new Set());
-  for (const view of [{ kind: "issue", body: "send this" }, { kind: "issue", assignee: "engine" },
+  for (const view of [{ kind: "issue", assignee: "engine" },
     { kind: "run", state: "merged" }, { kind: "pull", healthBelow: 101 }, { kind: "issue", labels: ["bug", "bug"] }]) {
     assert.throws(() => check("issue.templates", view), TypeError);
   }
@@ -72,6 +72,29 @@ test("town views only configure known contexts and cannot supply commands or dra
   assert.throws(() => check("navigation.groups", { kind: "memory", heading: " " }), TypeError);
   assert.throws(() => validate(manifest({ id: "save", point: "dialog.actions",
     dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
+});
+
+test("issue template bodies accept bounded plain text", () => {
+  const check = body => validate(manifest({ id: "draft", point: "issue.templates", view: { kind: "issue", body } }), new Set());
+  for (const body of ["", " \n", "Review {label}\n", "x".repeat(4000)]) check(body);
+  for (const body of ["x".repeat(4001), null, 123, { field: "label" }]) assert.throws(() => check(body), TypeError);
+  assert.throws(() => validate(manifest({ id: "other", point: "navigation.groups",
+    view: { kind: "issue", heading: "x".repeat(513) } }), new Set()), TypeError);
+});
+
+test("session prompts validate kinds, states, templates and duplicate matches", () => {
+  const entry = view => ({ id: "prompt", point: "session.prompts", view });
+  const valid = { kind: "issue", state: "open", template: "Review {label} in {repo} #{number} ({state})" };
+  validate(manifest(entry(valid), { ...entry({ ...valid, state: "closed" }), id: "closed" },
+    { ...entry({ kind: "issue", template: "Review" }), id: "any" }), new Set());
+  for (const view of [
+    { ...valid, kind: "unknown" }, { ...valid, state: "merged" }, { ...valid, kind: "person" },
+    { ...valid, template: "" }, { ...valid, template: " ".repeat(2) }, { ...valid, template: "x".repeat(513) },
+    { ...valid, template: "{itemLabel}" }, { ...valid, template: "{label" },
+    { ...valid, template: "{{label}}" }, { ...valid, template: "{label.trim()}" },
+    { ...valid, template: { field: "label" } }, { ...valid, command: "session.create" },
+  ]) assert.throws(() => validate(manifest(entry(view)), new Set()), TypeError);
+  assert.throws(() => validate(manifest(entry(valid), { ...entry(valid), id: "again" }), new Set()), /duplicate session.prompts/);
 });
 
 test("Buildings row templates accept only bounded text with known item facts", () => {
@@ -424,7 +447,7 @@ for (const point of ["session.context", "session.review"]) test(`${point} only p
   ]) assert.throws(() => check(spec), TypeError);
 });
 
-test("inspector bindings stay local and only the host can supply session prompts", () => {
+test("inspector bindings stay local and cannot supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };
   const action = { type: "button", command: "session.create" };

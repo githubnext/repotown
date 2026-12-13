@@ -836,28 +836,28 @@ cityTest("issue templates seed only new drafts and field copy never changes the 
   const result = await evaluate(`(() => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock $&", body: "Original" }] });
-    const rules = title => ({ version: 1, id: "drafts", contributes: [
-      { id: "draft", point: "issue.templates", view: { kind: "issue", title, labels: ["bug", "not offered"], assignee: "ducky" } },
+    const rules = (title, body) => ({ version: 1, id: "drafts", contributes: [
+      { id: "draft", point: "issue.templates", view: { kind: "issue", title, body, labels: ["bug", "not offered"], assignee: "ducky" } },
       { id: "title", point: "dialog.fields", dialog: { target: "issue", control: "title", order: 10,
         label: "Goal", placeholder: "What changes?", guidance: "Describe <scope>" } }
     ] });
-    const ext = v.ui.install(rules("Repair {label}"));
+    const ext = v.ui.install(rules("Repair {label}", "Inspect {label}\\n<b>Steps</b>"));
     v.newIssue("i");
     const field = v.el.querySelector(".ccity-is-name"), body = v.el.querySelector(".ccity-is-body");
-    const out = { draft: field.value, label: field.labels[0].textContent, placeholder: field.placeholder,
+    const out = { draft: field.value, body: body.value, label: field.labels[0].textContent, placeholder: field.placeholder,
       help: document.getElementById(field.getAttribute("aria-describedby")).textContent,
       selected: [...v.el.querySelectorAll('.ccity-is-chip[aria-pressed=true]')].map(b => b.textContent) };
     field.value = "Player"; body.value = "Scope";
-    ext.reload(rules("New title"));
+    ext.reload(rules("New title", "New {label}"));
     out.retained = [field.value, body.value, document.activeElement === field];
-    v.closeIssue(); v.newIssue("i"); out.next = field.value;
+    v.closeIssue(); v.newIssue("i"); out.next = [field.value, body.value];
     v.closeIssue(); v.editIssue("i"); out.edit = [field.value, body.value];
     field.value = "Edited"; ext.dispose();
     out.restored = [field.value, field.labels[0].textContent, field.placeholder, field.hasAttribute("aria-describedby")];
     return out;
   })()`);
-  assert.deepEqual(result, { draft: "Repair Clock $&", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
-    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: "New title", edit: ["Clock $&", "Original"],
+  assert.deepEqual(result, { draft: "Repair Clock $&", body: "Inspect Clock $&\n<b>Steps</b>", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
+    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: ["New title", "New Clock $&"], edit: ["Clock $&", "Original"],
     restored: ["Edited", "Title", "What needs doing?", false] });
 });
 
@@ -1056,7 +1056,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -1302,6 +1302,52 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
   })()`);
   assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
     updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
+});
+
+cityTest("session prompt contributions prefill editable simulated drafts and follow extension lifecycle", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock $& <b>" }, { id: "missing", title: "Unnumbered" }],
+      pulls: [{ id: "p", number: 9, title: "Pull" }] });
+    const manifest = (id, entries) => ({ version: 1, id, contributes: entries.map((view, i) =>
+      ({ id: "prompt" + i, point: "session.prompts", view })) });
+    const a = v.ui.install(manifest("first", [{ kind: "issue", state: "open", template: "A {label} {repo} #{number} {state}" }]));
+    const open = id => {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+      v.el.querySelector("dialog[open] .ccity-session").click();
+      return prompt.value;
+    };
+    const out = { first: open("i"), before: v.model.entities.some(e => e.lab), editable: !prompt.disabled };
+    prompt.value = "My edited request";
+    const b = v.ui.install(manifest("second", [{ kind: "issue", state: "closed", template: "Closed" },
+      { kind: "issue", template: "B {label}" }]));
+    out.unchanged = prompt.value;
+    chat.close(); out.second = open("i"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", state: "open", template: "Specific #{number}" },
+      { kind: "issue", template: "General #{number}" }]));
+    out.ordered = open("i"); chat.close(); out.missing = open("missing"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", template: "General #{number}" },
+      { kind: "issue", state: "open", template: "Specific #{number}" }]));
+    out.generalFirst = open("i"); chat.close();
+    out.fallback = open("p"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", state: "closed", template: "Closed" }]));
+    out.reloaded = open("i"); chat.close();
+    try { a.reload(manifest("first", [{ kind: "issue", template: "{secret}" }])); } catch {}
+    out.rejected = open("i"); chat.close();
+    a.dispose(); out.removed = open("i"); chat.close();
+    b.reload(manifest("second", [{ kind: "issue", template: "Suggested {label}" }]));
+    out.lastDraft = open("i");
+    prompt.value += " Player decides.";
+    chat.querySelector("form").requestSubmit();
+    out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
+    b.dispose();
+    return out;
+  })()`);
+  assert.deepEqual(result, { first: "A Clock $& <b> octo/test #4 open", before: false, editable: true,
+    unchanged: "My edited request", second: "B Clock $& <b>", ordered: "Specific #4", missing: "Specific #",
+    generalFirst: "General #4", fallback: "Work on pull request octo/test#9.",
+    reloaded: "A Clock $& <b> octo/test #4 open", rejected: "A Clock $& <b> octo/test #4 open",
+    removed: "Work on issue octo/test#4.", lastDraft: "Suggested Clock $& <b>", sent: "Suggested Clock $& <b> Player decides." });
 });
 
 cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
