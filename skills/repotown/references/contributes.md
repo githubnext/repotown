@@ -53,12 +53,17 @@ how to load it with `?config=`.
 Try two open pull requests in synthetic `data.pulls`, one with `checks` set
 to `success` and one to `failure`. Click **Passing PRs**: expect a count of
 one and only the passing PR in the list. The **Passing** layer highlights
-that PR. Clover suggests the search heading automatically, even without a
-counter. Change both to `failure`: expect zero, no button, an empty layer
-and no suggestion. Check `viewer.ui.searchHeadings` for current headings.
+that PR. Choose **View list** on the map to open the same search. Clover
+suggests the heading even without a counter. Change both to `failure`: expect
+zero, a noninteractive counter, an empty layer with **View list** disabled
+and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 
 ## Choose how to use the matches
 
+- **Narrow the list:** `"state":["open","draft"]` matches either state.
+  Combine it with `"conflict":true` to find PRs waiting on earlier floors.
+  PR filters also accept `blocked` and `ready` booleans. Beside `filter`,
+  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
 - **Open the list:** on a HUD counter, use `picker` and `label` instead of
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend
@@ -72,7 +77,8 @@ and no suggestion. Check `viewer.ui.searchHeadings` for current headings.
   `{"itemInPicker":"lesson-passing"}` to show a hint only on matching PRs.
   For linked issues, prefer the built-in **Closes** row and **Back to PR**.
   A custom `field` with `"relation":"closes"` must bind `value` directly
-  to `{"field":"itemCloses"}`.
+  to `{"field":"itemCloses"}`. Likewise, pair `feature` with `itemFeature`
+  and `blockingPR` with `itemBlockingPR` for a stack prerequisite.
 - **Explain a new session:** `session.context` uses only source item facts
   captured when the dialog opens, not live selection, world or picker bindings.
   Rows are read-only, never part of the editable prompt, and absent from

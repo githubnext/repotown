@@ -1827,7 +1827,10 @@ extension.dispose();              // remove only this extension
 ```
 
 Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
-entries, each with `id` and `message`). Startup skips rejected manifests and
+entries, each with `id` and `message`). For example,
+`extension.contributes[1].widget.value.when.itemInPicker: requires inspector.sections`
+points to the second contribution's conditional binding. A failed reload
+leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,

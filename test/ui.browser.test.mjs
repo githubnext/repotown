@@ -562,7 +562,7 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
       () => ui.install(manifest(counter)), () => ext.reload(manifest({ type: "text", value: { field: "unknown" } })),
       () => ext.reload(manifest({ type: "legend", label: "Second legend" })),
       () => ui.install({ ...manifest(counter), id: "repotown.hud" })
-    ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
+    ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid|unknown field/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
     out.diagnostics = ui.diagnostics.map(e => e.id);
     out.retained = chip.isConnected;
     ext.reload(manifest({ type: "text", value: { template: "stale {merged}" } }));
@@ -629,18 +629,19 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     out.updated = await read();
     ext.reload(manifest("success"));
     try { ext.reload({ ...manifest("success"), contributes: [layer("checks", "matching")] }); }
-    catch (err) { out.error = err.message; }
+    catch (err) { out.error = [err.message, ui.diagnostics.at(-1)]; }
     out.reloaded = await read();
     ext.dispose();
     out.disposed = [v.minimapLayer(), v.minimapLayers().some(l => l.id === "checks" || l.id === "draft-prs")];
     return out;
   })()`);
   assert.deepEqual(result, {
-    foreign: "unknown picker matching",
+    foreign: "extension.contributes[0].layer.picker: unknown picker matching",
     builtin: ["PRs: 1 building", ["draft"], ["Draft · fail"]],
     local: ["PRs: 1 building", ["first"], ["First · fail"]],
     updated: ["PRs: Clear", [], []],
-    error: "unknown picker matching",
+    error: ["extension.contributes[0].layer.picker: unknown picker matching",
+      { id: "reviews", message: "extension.contributes[0].layer.picker: unknown picker matching" }],
     reloaded: ["PRs: 2 buildings", ["first", "second"], ["First · ok", "Second · ok"]],
     disposed: ["status", false],
   });
