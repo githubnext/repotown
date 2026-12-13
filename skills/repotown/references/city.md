@@ -1621,7 +1621,8 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
-(agent and Actions presets), `session.context` (new session details),
+(agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
+(local hide recipes), `session.context` (new session details),
 `session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
@@ -2688,6 +2689,13 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   hide the current updates only in this viewer, not on GitHub. New activity
   brings a dismissed thread back. The inbox is not part of town data and is
   unavailable in anonymous, simulated and room games.
+- Open the bell and choose **Filter** to craft a hide rule. Pick types and
+  reasons, or enter part of a title (case-insensitive). Any block in a row
+  matches, but all filled rows must match. Preview the count and sample
+  titles, then choose **Apply filter**. Matches disappear from the list, bell
+  count and banners, including future updates. The filter stays in this tab
+  for this repository. **Reset** then **Apply filter** restores hidden threads
+  without undoing dismissals. **Cancel** or Escape discards edits.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
   polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
   and labels. It also reads the triggers (`on:`) of each shown Actions run's

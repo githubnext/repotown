@@ -183,7 +183,7 @@ export function createUI(host) {
     update({ entities });
   }
   function rebuild(lotsChanged, previous, next) {
-    const context = [], review = [], crates = [];
+    const context = [], review = [], crates = [], filters = [];
     const tabs = new Map();
     let attention;
     const groups = new Map(), lotActions = new Map(), templates = [];
@@ -200,7 +200,8 @@ export function createUI(host) {
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
-      for (const { point, widget } of manifest.contributes) {
+      for (const { point, widget, view } of manifest.contributes) {
+        if (point === "notifications.filters") filters.push(view);
         if (point === "queue.review") crates.push(widget);
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
@@ -213,6 +214,7 @@ export function createUI(host) {
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
     if (attention) minimap?.setAttention(attention);
+    host.notifications?.setRecipes(filters);
     host.agentTable?.setTabs(tabs);
     host.actionsTable?.setTabs(tabs);
     host.queueTable?.setReview(facts => itemRows(crates, facts));

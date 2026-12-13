@@ -1,3 +1,5 @@
+import { notificationFilter } from "./notification-filter.js";
+
 const revision = item => `${item.id}:${item.updated}`;
 const reasons = new Map([
   ["review_requested", "Review requested"], ["mention", "You were mentioned"],
@@ -13,14 +15,19 @@ function age(updated) {
   return `${Math.floor(minutes / 1440)}d`;
 }
 
-export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMotion, model, links, inspect }) {
+export function notificationCenter({ h, host, bar, on, setBell, octicon, reducedMotion, model, links, inspect }) {
   const doc = host.ownerDocument, win = doc.defaultView;
   const panel = h("section", { class: "ccity-notifications", hidden: true, "aria-label": "GitHub notifications" });
   const status = h("div", { class: "ccity-notice-status", role: "status" });
   host.append(panel, status);
   const bell = () => bar.querySelector(".ccity-bell");
-  let previous, unavailable = false, items = [], expanded = false, banner, timer;
+  let previous, unavailable = false, inbox = [], items = [], expanded = false, banner, timer;
   const dismissed = new Set();
+  const filter = notificationFilter({ h, host, octicon, town: model(), items: () => inbox, apply() {
+    items = inbox.filter(item => !filter.hides(item));
+    status.textContent = "";
+    render();
+  } });
 
   function close(restore = false) {
     win.clearTimeout(timer);
@@ -33,7 +40,7 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
     if (restore) bell()?.focus();
   }
   function updateBell() {
-    hud.command("github.notifications", {
+    setBell({
       icon: "bell", count: items.length, expanded,
       title: `GitHub notifications: ${items.length} unread${unavailable ? " (refresh unavailable)" : ""}`,
       run() {
@@ -48,6 +55,7 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
   }
   function dismiss(list) {
     for (const item of list) dismissed.add(revision(item));
+    inbox = inbox.filter(item => !dismissed.has(revision(item)));
     items = items.filter(item => !dismissed.has(revision(item)));
     if (!expanded) return close(panel.contains(doc.activeElement));
     render();
@@ -82,11 +90,14 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
     if (expanded) {
       const header = h("header", {}, h("strong", {}, "Notifications"),
         items.length ? h("button", { type: "button", title: "Clear in this town only", onclick: () => dismiss(items) }, "Clear all") : null,
+        h("button", { type: "button", class: "ccity-notice-edit", "aria-haspopup": "dialog",
+          title: "Craft a notification filter", onclick: filter.open }, octicon("tools", "currentColor"), "Filter"),
         h("button", { type: "button", class: "ccity-notice-close", "aria-label": "Close notifications", onclick: () => close(true) }, octicon("x", "currentColor")));
       panel.replaceChildren(header);
+      if (filter.active()) panel.append(h("p", {}, `Filter active: ${inbox.length - items.length} hidden`));
       if (unavailable) panel.append(h("p", {}, "Could not refresh GitHub notifications."));
       panel.append(...items.map(card));
-      if (!items.length && !unavailable) panel.append(h("p", {}, "No new notifications"));
+      if (!inbox.length && !unavailable) panel.append(h("p", {}, "No new notifications"));
     } else {
       panel.replaceChildren(card(banner));
       if (items.length > 1) panel.append(h("button", { type: "button", class: "ccity-notice-more",
@@ -99,9 +110,10 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
     else close();
   }
   on(doc, "pointerdown", e => {
-    if (expanded && !panel.contains(e.target) && !bell()?.contains(e.target)) close();
+    if (expanded && !panel.contains(e.target) && !bell()?.contains(e.target) && !host.querySelector(".ccity-notice-filter[open]")) close();
   }, true);
   return {
+    setRecipes: filter.setRecipes,
     escape() {
       if (panel.hidden) return false;
       close(expanded || panel.contains(doc.activeElement));
@@ -110,11 +122,12 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
     update(feed, townChanged) {
       if (!feed) {
         if (!previous && !unavailable) return;
+        filter.close();
         close();
-        hud.command("github.notifications", null);
+        setBell(null);
         previous = undefined;
         unavailable = false;
-        items = [];
+        inbox = items = [];
         dismissed.clear();
         return;
       }
@@ -122,7 +135,9 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
       if (!townChanged && unavailable === feed.unavailable && previous?.size === current.size && feed.items.every(item => previous.has(revision(item)))) return;
       unavailable = feed.unavailable;
       for (const key of dismissed) if (!current.has(key)) dismissed.delete(key);
-      items = feed.items.filter(item => !dismissed.has(revision(item)));
+      inbox = feed.items.filter(item => !dismissed.has(revision(item)));
+      items = inbox.filter(item => !filter.hides(item));
+      filter.refresh();
       // The first successful read is a baseline, not a burst of new alerts.
       const arrivals = previous ? items.filter(item => !previous.has(revision(item))) : [];
       if (!unavailable) previous = current;
@@ -139,6 +154,6 @@ export function notificationCenter({ h, host, bar, on, hud, octicon, reducedMoti
       render();
       if (focused) panel.querySelector(".ccity-notice-open, .ccity-notice-close")?.focus();
     },
-    destroy() { win.clearTimeout(timer); },
+    destroy() { filter.close(); win.clearTimeout(timer); },
   };
 }

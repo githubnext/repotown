@@ -59,6 +59,15 @@ const CSS = `
 .ccity-notifications header~.ccity-notice{margin:0 6px 6px;border:1px solid var(--_cc-line)}
 .ccity-notifications button{border-color:transparent;background:transparent;padding:4px}
 .ccity-notice-more{width:100%}
+.ccity-notice-edit .ccity-oct{margin-right:4px}
+.ccity-notice-filter:not([open]){display:none}
+dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;width:min(580px,calc(100% - 20px));overflow-wrap:anywhere;--_wf-item-tone:var(--_cc-accent)}
+.ccity-notice-ingredients{overflow:auto;padding:4px;margin:-4px;min-height:90px;isolation:isolate}
+.ccity-notice-ingredients>div{flex:none}
+.ccity-notice-filter .ccity-wf-foot{margin:0 -16px -16px;padding:12px 16px;border-top:1px solid var(--_cc-line)}
+.ccity-notice-filter button{overflow-wrap:anywhere}
+.ccity-notice-filter label{font-weight:600}.ccity-notice-filter input{margin-top:6px}
+.ccity-notice-filter ul{margin:8px 0 0;padding-left:20px;line-height:1.6}.ccity-notice-filter ul:empty{display:none}
 .ccity-notice .ccity-notice-open{display:flex;align-items:center;flex:1;min-width:0;padding:8px;gap:12px;color:inherit;text-decoration:none;text-align:left;overflow-wrap:anywhere;font:13px/1.4 var(--sans,system-ui,sans-serif)}
 .ccity-notice a:hover{text-decoration:underline}
 .ccity-notice-open>.ccity-oct{width:24px;height:24px;color:var(--_cc-accent)}

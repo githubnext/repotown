@@ -44,6 +44,49 @@ cityTest("GitHub notifications quietly seed, alert on new revisions and clear on
   assert.deepEqual(result, ["1", true, "<img> Parser", true, true, "", true, true, true, true, "1", true, true, 2, "", true]);
 });
 
+cityTest("notification recipes preview locally and filter future alerts only after Apply", async ({ evaluate }) => {
+  await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const thread = { id: "1", type: "Issue", title: "Update parser", reason: "subscribed", updated: new Date().toISOString() };
+    window.inbox = { items: [thread, { ...thread, id: "2", reason: "mention" },
+      { ...thread, id: "3", type: "PullRequest" }, { ...thread, id: "4", title: "Fix tests" }], unavailable: false };
+    window.live = RepoTown.live({ token: "t".repeat(32), fetch: async () => Response.json({
+      mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo" }, notifications: inbox,
+    }) });
+    await live.refresh();
+    window.mountInbox = () => RepoTown.view(box, null, { live, renderer: "none", sound: false });
+    window.v = mountInbox();
+    await v.ui.ready;
+    window.q = selector => box.querySelector(selector);
+    window.click = label => [...box.querySelectorAll("dialog[open] button")].find(b => b.textContent === label).click();
+    window.recipe = label => ({ version: 1, id: "sample.inbox", contributes: [
+      { id: "updates", point: "notifications.filters", view: { label, types: ["Issue"], reasons: ["subscribed"], titleContains: "PARSER" } }
+    ] });
+    window.ext = v.ui.install(recipe("Updates"));
+    q(".ccity-bell").click();
+    q(".ccity-notice-edit").click();
+    click("Updates");
+  })()`);
+  assert.deepEqual(await evaluate(`[q("dialog[open] [role=status]").textContent, q(".ccity-bell").textContent]`),
+    ["Would hide 1 of 4 notifications", "4"]);
+  assert.deepEqual(await evaluate(`ext.reload(recipe("Reloaded")); click("Reloaded"); click("Mentions"); ext.dispose();
+    [q("dialog[open]").textContent.includes("Reloaded"), q("dialog[open] [role=status]").textContent]`),
+    [false, "Would hide 2 of 4 notifications"]);
+  assert.equal(await evaluate(`click("Cancel"); q(".ccity-bell").textContent`), "4");
+  assert.equal(await evaluate(`q(".ccity-notice-edit").click(); click("Watched issues");
+    const input = q("dialog[open] input"); input.value = "PARSER"; input.dispatchEvent(new Event("input"));
+    click("Apply filter"); q(".ccity-bell").textContent`), "3");
+  assert.deepEqual(await evaluate(`(async () => {
+    v.destroy(); window.v = mountInbox(); await v.ui.ready;
+    inbox.items.unshift({ ...inbox.items[0], id: "5" });
+    await live.refresh();
+    return [q(".ccity-bell").textContent, q(".ccity-notifications").hidden, q(".ccity-notice-status").textContent];
+  })()`), ["3", true, ""]);
+  assert.equal(await evaluate(`q(".ccity-bell").click(); q(".ccity-notice-edit").click();
+    click("Reset"); click("Apply filter"); q(".ccity-bell").textContent`), "5");
+  await evaluate("v.destroy()");
+});
+
 cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
@@ -831,7 +874,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "notifications.filters"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

@@ -2288,7 +2288,12 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const notifications = live && "notifications" in live ? notificationCenter({
+    h, host, bar, on, octicon, reducedMotion, model: () => model, links,
+    setBell: action => hud.command("github.notifications", action),
+    inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
+  }) : null;
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
@@ -2378,10 +2383,6 @@ function view(container, input, options = {}) {
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
   // Following the real repository: every new poll updates the city and the live chip.
-  const notifications = live && "notifications" in live ? notificationCenter({
-    h, host, bar, on, hud, octicon, reducedMotion, model: () => model, links,
-    inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
-  }) : null;
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);
     hud.update(polling(live, live && world.rateLimits, !!chat, inRoom()));
