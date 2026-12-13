@@ -168,6 +168,7 @@
           "properties": { "when": { "$ref": "#/definitions/test" }, "tone": { "$ref": "#/definitions/tone" } }
         },
         "command": { "$ref": "#/definitions/command" },
+        "relation": { "const": "closes" },
         "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },
         "series": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/value" } },

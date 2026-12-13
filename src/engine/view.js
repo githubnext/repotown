@@ -1239,7 +1239,8 @@ function view(container, input, options = {}) {
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
-      if (e.closes) facts.itemCloses = model.byId.get(e.closes).label;
+      const issue = closingIssue(e);
+      if (issue) facts.itemCloses = issue.label;
     }
     if (e.kind === "feature") {
       const st = e.stack;
@@ -1324,12 +1325,38 @@ function view(container, input, options = {}) {
     const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
-  function showDetails(e) {
+  function closingIssue(pull) {
+    const issue = pull?.kind === "pull" && pull.closes && model.byId.get(pull.closes);
+    return issue?.kind === "issue" ? issue : null;
+  }
+  let inspectedPull = null;
+  on(detailFields, "click", event => {
+    const button = event.target.closest("button.ccity-relation");
+    if (!button || !details.open) return;
+    const issue = closingIssue(model.byId.get(inspectedPull));
+    if (issue) showDetails(issue, { id: inspectedPull, button });
+  });
+  function showDetails(e, origin = null) {
     hideTooltip();
+    inspectedPull = e.kind === "pull" ? e.id : null;
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
+    const source = () => {
+      const pull = model.byId.get(origin.id);
+      return closingIssue(pull)?.id === e.id ? pull : null;
+    };
+    if (back) {
+      bar.insertBefore(back, title.status);
+      back.addEventListener("click", () => {
+        const pull = source();
+        if (!pull || !details.open || !back.isConnected) return;
+        showDetails(pull);
+        if (origin.button.isConnected) origin.button.focus();
+      });
+    }
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
@@ -1338,7 +1365,10 @@ function view(container, input, options = {}) {
       icon?.remove();
       icon = pickIcon(item);
       bar.prepend(icon);
+      const focused = doc.activeElement;
+      if (back) back.hidden = !source();
       hud.inspect(itemFacts(item));
+      if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
       bar, title.heading, detailFields, sections,
@@ -1354,12 +1384,14 @@ function view(container, input, options = {}) {
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
       },
     });
-    details.showModal();
+    if (!details.open) details.showModal();
+    else (back || close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
     if (details.open) return;
     refreshDetails = null;
+    inspectedPull = null;
     hud.inspect(null);
     hud.command("session.create", null);
   });

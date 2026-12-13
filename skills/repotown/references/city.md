@@ -1722,8 +1722,16 @@ Use the schema's `inspectorField` names, such as `itemKind`, `itemLabel`,
 `itemRef`, `itemState`, `itemVersion` and `itemSeverity`. These bindings
 follow the **inspected** item, not the selection. They're evaluated locally,
 never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
-bound directly to an absent item fact is omitted; zero is displayed. The
-dialog also accepts the regular world bindings. Its only command is the
+bound directly to an absent item fact is omitted; zero is displayed.
+
+For a linked issue, use `{ "type": "field", "label": "Closes", "value": { "field": "itemCloses" }, "relation": "closes" }`.
+The built-in **Closes** row already uses this relation. The host resolves
+the inspected PR's issue by model ID and offers **Back to PR** in the same
+dialog without changing selection. Missing links are omitted. Without
+`relation`, the field remains plain text. No other relation, command or
+URL is accepted on this row.
+
+The dialog also accepts the regular world bindings. Its only command is the
 built-in `session.create` button. The host supplies its label, icon,
 availability, destination and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file

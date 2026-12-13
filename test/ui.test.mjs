@@ -24,6 +24,17 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+  const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
+  check(field);
+  for (const patch of [
+    { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
+    { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
+  ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
+  assert.throws(() => validate(manifest(widget(field)), new Set()), TypeError);
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };
