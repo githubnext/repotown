@@ -588,6 +588,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   releases: [{ id, tag, name, state: "published" | "prerelease", publishedAt, assets, notes, url }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
+             lab, sessionPrompt, queuePosition, // simulated labs also accept "pending"
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
   queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
@@ -1388,11 +1389,17 @@ a centred plot there opens read-only details.
 
 Choose **Agent session** on any free lot in a local simulation to start
 Copilot work without filing an issue. Enter a prompt and select **Start
-session** to place a lab on that lot. Click the lab to open its chat.
+session** to place a pending lab on that lot. The lab and its chat show
+its position in the repository's first-in, first-out queue. Up to two
+task agents per repository walk from the plaza to labs and work there.
+Travel occupies a slot; work starts on arrival. Set `game.maxTaskAgents`
+to change the limit. Agentic workflows use separate capacity and credits.
+
+Click the lab to open its chat.
 Choose **Send** or press **Enter** to follow up, or **Shift+Enter** to
-start a new line. You can send a message while work is running or after
-it finishes. Each message restarts the lab's simulated work for a few
-seconds of game time. The city saves the current turn and up to 100 prior
+start a new line. A follow-up keeps a pending lab's place, restarts the
+four seconds of work for a running lab, or returns a finished lab to the
+back of the queue. The city saves queue order, the current turn and up to 100 prior
 turns with the lab. From code, use `world.startSession(prompt, lot)` to
 get the lab id and `world.replySession(id, prompt)` to follow up.
 
@@ -2593,6 +2600,7 @@ is either an id or an object of data options:
 | `defaultScript` | Script for everyone else (default: the game's) |
 | `map` | A [map](#maps) |
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
+| `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `features` | Boolean feature switches (all default to `true`); see below |

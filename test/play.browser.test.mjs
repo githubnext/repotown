@@ -632,7 +632,7 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
     const v = town.viewer, labs = v.model.entities.filter(e => e.lab), lab = labs[0];
     return [labs.length, lab?.sessionPrompt, lab?.state, v.layout.lots.has(lab?.id), v.glowing() === lab?.id,
       document.querySelector(".clover-plan").hidden];
-  })()`), [1, plan, "running", true, true, true]);
+  })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
 cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {

@@ -218,6 +218,7 @@ function normalize(input) {
       state: oneOf(o.state ?? "published", STATES.release, `${where} state`), publishedAt: text(o.publishedAt, `${where} publishedAt`, 40),
       notes: issueBody(o.notes, `${where} notes`), url: link(o.url, `${where} url`) });
   });
+  const pendingSessions = [];
   list("agents").forEach((o, i) => {
     const id = idOf(o, `agents[${i}]`), where = `agent ${id}`;
     // A workflow's engine: field picks the agent's engine.
@@ -225,12 +226,17 @@ function normalize(input) {
     const memory = o.memory == null ? 0 : Number(o.memory);
     if (!Number.isInteger(memory) || memory < 0 || memory > MAX_MEMORY) fail(`${where}: memory must be an integer from 0 to ${MAX_MEMORY}`);
     const sessionPrompt = o.lab === true && o.sessionPrompt != null ? defineSessionPrompt(o.sessionPrompt) : "";
+    const pending = sessionPrompt && o.status === "pending";
+    if (pending && o.queuePosition != null && (!Number.isSafeInteger(o.queuePosition) || o.queuePosition < 1))
+      fail(`${where}: queuePosition must be a positive integer`);
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
-      state: oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
+      state: pending ? "pending" : oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
       workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}),
       ...(o.dispatchRole != null ? { dispatchRole: oneOf(o.dispatchRole, ["orchestrator", "worker"], `${where} dispatchRole`) } : {}),
       ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory) } : {}), ...github(o, where) });
+    if (pending) pendingSessions.push({ session: byId.get(id), position: o.queuePosition ?? Infinity });
   });
+  pendingSessions.sort((a, b) => a.position - b.position).forEach(({ session }, i) => { session.queuePosition = i + 1; });
   list("dependencies").forEach((o, i) => {
     const id = idOf(o, `dependencies[${i}]`), where = `dependency ${id}`;
     const label = text(o.name, `${where} name`) || id, ecosystem = text(o.ecosystem, `${where} ecosystem`, 40);

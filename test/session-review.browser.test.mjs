@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("a waiting lab shows its advancing queue position in the picker and conversation", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    for (const title of ["First", "Second", "Third"]) v.createSession(title);
+    await frames2();
+    const id = v.model.entities.find(e => e.sessionPrompt === "Third").id;
+    v.pickVital("agents");
+    const row = v.el.querySelector('.ccity-pick-items [data-id="' + id + '"] small').textContent;
+    v.el.querySelector('.ccity-sr [data-id="' + id + '"]').click();
+    const status = () => v.el.querySelector(".ccity-chat[open] [role=status]").textContent;
+    const result = [row, status()];
+    for (const game of [2, 6]) {
+      RepoTown.advanceTime("town", { game });
+      await frames2();
+      result.push(status());
+    }
+    return result;
+  })()`), ["Pending · #3 in queue", "Pending · #3 in queue", "Pending · #1 in queue", "In progress"]);
+});
+
 cityTest("failure and dependency guidance stays outside the player's session and follow-up", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
@@ -16,7 +36,7 @@ cityTest("failure and dependency guidance stays outside the player's session and
     prompt.value = "Explain only"; chat.querySelector("form").requestSubmit();
     const lab = v.model.entities.find(e => e.sessionPrompt);
     click(lab.id);
-    for (let i = 0; i < 150; i++) v.world.step();
+    RepoTown.advanceTime("town", { game: 6 });
     await frames2();
     return [dependency, failure, draft, lab.sessionPrompt, chat.querySelector(".ccity-task-review").textContent, prompt.value];
   })()`);
@@ -35,7 +55,7 @@ cityTest("completed labs review their source, not the selection, without changin
       .dispatchEvent(new MouseEvent("click", { altKey }));
     const review = () => chat.querySelector(".ccity-task-review:not([hidden])")?.textContent || "";
     const submit = () => chat.querySelector("form").requestSubmit();
-    const finish = async () => { for (let i = 0; i < 150; i++) v.world.step(); await frames2(); };
+    const finish = async () => { RepoTown.advanceTime("town", { game: 6 }); await frames2(); };
     v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Repair <b>clock</b>" }],
       pulls: [{ id: "p", number: 9, title: "Fix hands", closes: "i", checks: "failure" }] });
     const manifest = label => ({ version: 1, id: "coach", contributes: [

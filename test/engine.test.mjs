@@ -882,6 +882,41 @@ test("people file issues: a zoned plot about a building, kept across updates, th
   assert.throws(() => world.fileIssue({ title: "x", about: "nope" }), /unknown building/);
 });
 
+test("task agents walk to pending labs in FIFO order independently of workflow capacity and credits", () => {
+  const labs = ["a", "b", "c", "d"].map(id => ({ id, engine: "copilot", lab: true, sessionPrompt: id, status: "pending" }));
+  const world = C.createWorld(state({ agents: [...labs, { id: "factory", engine: "copilot" }], people: [] }),
+    { seed: 1, economy: { budget: 0.01, build: 0 } });
+  const sessions = () => labs.map(({ id }) => {
+    const e = world.model.byId.get(id);
+    return e.queuePosition ?? e.state;
+  });
+  world.dispatch("factory");
+  world.step();
+  assert.deepEqual(sessions(), [1, 2, 3, 4]);
+  assert.deepEqual(world.npcs.map(n => n.target), ["a", "b"]);
+  assert.equal(world.model.byId.get("factory").state, "running");
+  world.replySession("d", "Keep my place");
+  run(world, 2);
+  assert.deepEqual(world.npcs.map(n => n.lot), ["a", "b"]);
+  assert.deepEqual(sessions(), ["running", "running", 1, 2]);
+  world.replySession("a", "More work");
+  run(world, 4);
+  assert.equal(world.economy().broken, true);
+  assert.deepEqual(sessions(), ["running", "success", 1, 2]);
+  assert.deepEqual(world.npcs.map(n => n.target || n.lot), ["a", "c"]);
+  world.replySession("b", "Back to the end");
+  assert.deepEqual(sessions(), ["running", 3, 1, 2]);
+  const restored = C.createWorld(P.saveOf(world).data, { maxTaskAgents: 1 });
+  run(restored, 6);
+  assert.equal(restored.model.byId.get("c").state, "running");
+  assert.equal(restored.model.byId.get("b").queuePosition, 2);
+  assert.equal(restored.npcs.length, 1);
+  run(restored, 16);
+  assert.ok(labs.every(({ id }) => restored.model.byId.get(id).state === "success"));
+  assert.equal(restored.npcs.length, 0);
+  assert.throws(() => C.createWorld(state(), { maxTaskAgents: 0 }), /maxTaskAgents/);
+});
+
 test("standalone sessions keep the chosen lot and status across city updates and saves", () => {
   const data = state(), world = C.createWorld(data, { seed: 1, economy: false });
   const pull = world.plan.lots.get("p1");
@@ -894,10 +929,10 @@ test("standalone sessions keep the chosen lot and status across city updates and
   assert.throws(() => world.startSession("Try another", lot), /empty lot/);
   assert.throws(() => world.dispatch(id), /unknown agent/);
   world.update(data);
-  assert.partialDeepStrictEqual(world.model.byId.get(id), { label: "Update the docs", sessionPrompt: prompt, state: "running", lab: true });
+  assert.partialDeepStrictEqual(world.model.byId.get(id), { label: "Update the docs", sessionPrompt: prompt, state: "pending", queuePosition: 1, lab: true });
   const saved = P.saveOf(world);
   const restored = C.createWorld(saved.data, { seed: 1, economy: false }, { lots: saved.lots });
-  run(restored, 5);
+  run(restored, 6);
   assert.partialDeepStrictEqual(restored.plan.lots.get(id), { bx: lot.bx, bz: lot.bz, slot: lot.slot });
   assert.partialDeepStrictEqual(restored.model.byId.get(id), { state: "success", sessionPrompt: prompt });
   assert.throws(() => restored.replySession(id, "  "), /Enter a prompt/);
