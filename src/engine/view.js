@@ -25,7 +25,7 @@ import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
-import { dictation } from "./dictation/control.js";
+import { dictation, textBox } from "./dictation/control.js";
 import { brands, icons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
@@ -266,7 +266,7 @@ function view(container, input, options = {}) {
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
-  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
+  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),

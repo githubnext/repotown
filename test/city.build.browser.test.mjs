@@ -259,7 +259,7 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       v.editIssue("other");
       const unrelated = timeline.textContent;
       v.newIssue();
-      const filingUnchanged = timeline.hidden && body.parentElement.hidden && action.parentElement.hidden && !save.hidden;
+      const filingUnchanged = timeline.hidden && !body.getClientRects().length && action.parentElement.hidden && !save.hidden;
       return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filingUnchanged };
     } finally { v.destroy(); box.remove(); }
   })()`);
@@ -329,7 +329,7 @@ cityTest("posting an issue comment preserves unsaved edits and isolates drafts b
       type("Another draft"); v.editIssue("j");
       const clean = !comment.value && post.disabled && !timeline.querySelector("li");
       v.newIssue();
-      return { blank, guarded, posted, draft, original, saved, clean, hidden: comment.parentElement.hidden };
+      return { blank, guarded, posted, draft, original, saved, clean, hidden: !comment.getClientRects().length };
     } finally { v.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result, { blank: true, guarded: true, posted: true, draft: "Pending edit", original: "Original",

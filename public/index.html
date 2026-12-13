@@ -24,7 +24,7 @@
   .clover-log { max-height:30dvh; width:min(100%,78ch); overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap }
   .clover-console:has(form:not([hidden])) .clover-log { max-height:none; overflow:auto; pointer-events:auto; overscroll-behavior:contain }
   .clover-log>div,.clover-line,.clover-suggestions:not(:empty) { background:color-mix(in srgb,var(--_cc-bg) 84%,transparent); padding:3px 9px }
-  .clover-log strong,.clover-log li::marker,.clover-line span { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
+  .clover-log strong,.clover-log li::marker,.clover-line span[aria-hidden] { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
   .clover-log a { color:inherit }
   .clover-log :is(ul,ol) { margin:0; padding-inline-start:3ch }
   .clover-log .ccity-oct { margin:0 }
@@ -44,7 +44,8 @@
   .clover-suggestions:not(:empty) { display:flex; gap:4px; overflow:auto; width:fit-content; max-width:100%; margin:4px 0 }
   main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
   .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
-  .clover-line input { flex:1; min-width:0; padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
+  .clover-line .ccity-textbox,.clover-line input { flex:1; min-width:0 }
+  .clover-line input { padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
   .clover-line input:focus-visible { outline:none }
   .clover-line input::placeholder { color:color-mix(in srgb,var(--_cc-muted) 60%,var(--_cc-fg)); opacity:1 }
   .clover-line button:disabled { opacity:.6 }
