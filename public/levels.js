@@ -29,9 +29,10 @@ function town(grid, townHall) {
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "minimap" | "clover"} Feature
  * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
+ * @typedef {ReturnType<typeof town> & {game: {features?: {clover?: boolean}}}} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
- *   metric: {name: "pullsMerged", target: number}, config: ReturnType<typeof town>}} Level
+ *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
 /** @type {LevelEvent[]} */
 const guided = ["tile", "task", "mona-merge"];
@@ -156,7 +157,9 @@ export function createLevels(definitions, host = window) {
       console.warn("Could not load RepoTown level progress", error);
     }
     /** @param {Feature} feature */
-    const enabled = feature => definition.features.includes(feature);
+    const enabled = feature => feature === "clover"
+      ? definition.config.game.features?.clover ?? true
+      : definition.features.includes(feature);
     if (metric.name === "pullsMerged" && (!enabled("task") || !enabled("merge"))) {
       throw new Error(`Level ${id} requires task and merge features`);
     }

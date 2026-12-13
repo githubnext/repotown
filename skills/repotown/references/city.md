@@ -103,7 +103,8 @@ news with the starting town. Boats never install updates or write to GitHub.
 ### Clover console
 
 Clover is the calf who helps you explore GitHub activity from town.
-She is in every town that has the `clover` feature. Press **T** or click her
+She is available by default, including in guided levels. Set
+`game.features.clover` to `false` to disable her. Press **T** or click her
 avatar, then type `/clover` and a request, for example
 `/clover show me the PR with failing checks`. This on-device skill searches
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
@@ -277,8 +278,9 @@ Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` describes the review
 and `adds` supplies the new buildings after merge. Opt into `issues`,
-`sessions`, `editor`, `minimap`
-or `clover` individually for additional tools. Use `town(grid)` for
+`sessions`, `editor` and `minimap` individually for additional tools.
+[Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
+Use `town(grid)` for
 a single repository without an economy or extra parkland beyond the minimum
 3 by 3 blocks around Town Hall. The hall scales with the number of distinct
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+

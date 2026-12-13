@@ -90,7 +90,8 @@ symbol before the first building appears.
 
 For a [catalog lesson](city.md#levels), `features` is an allowlist.
 Start with `["task", "merge"]` for a first pull request. Add tools only
-as you teach them.
+as you teach them. Clover is available without an allowlist entry; set
+`config.game.features.clover` to `false` to disable her.
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
 5 or more **Capital** (2×2). To override, use `config: town("Hi", "city")`.

@@ -17,6 +17,17 @@ test("lesson halls follow the feature allowlist unless the designer picks a size
   }), ["Village Hall", "City Hall", "Capital", "Capital"]);
 });
 
+test("lessons include Clover unless explicitly disabled", () => {
+  const first = levels[0], { config } = first;
+  const [normal, disabled] = createLevels([
+    first,
+    { ...first, id: "quiet", features: ["task", "merge", "clover"],
+      config: { ...config, game: { ...config.game, features: { clover: false } } } },
+  ], { localStorage: { getItem: () => null, setItem() {} } });
+  assert.equal(RepoTown.defineGame(normal.config.game).features.clover, true);
+  assert.equal(RepoTown.defineGame(disabled.config.game).features.clover, false);
+});
+
 test("levels unlock only after their prerequisites and restore partial progress by id", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
