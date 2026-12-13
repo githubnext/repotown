@@ -1,6 +1,48 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contributions without opening a picker", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const manifest = state => ({ version: 1, id: "probe", contributes: [
+      { id: "list", point: "picker.views", view: { heading: "Private heading", filter: { kind: "pull", state } } },
+      { id: "notice", point: "hud.widgets", widget: { type: "badge", value: "Private prompt", visible: { pickerCount: "list", above: 0 } } },
+      { id: "places", point: "minimap.layers", layer: { name: "Private layer", picker: "list" } }
+    ] });
+    v.update({ name: "sample/test", pulls: [] });
+    const ext = v.ui.install(manifest("open"));
+    v.minimap(true); v.minimapLayer("places");
+    const read = async () => {
+      await v.ui.ready;
+      const before = [v.minimap(), v.minimapLayer(), v.pickingVital(), RepoTown.query("town", "state").frame];
+      const data = RepoTown.query("town", { what: "ui", match: "PROBE" });
+      const after = [v.minimap(), v.minimapLayer(), v.pickingVital(), RepoTown.query("town", "state").frame];
+      if (JSON.stringify(before) !== JSON.stringify(after)) throw Error("query changed viewer");
+      return data;
+    };
+    const empty = await read();
+    v.update({ name: "sample/test", pulls: [{ id: "one", title: "Private title", state: "open" }] });
+    const updated = await read();
+    try { ext.reload(manifest("Private invalid input")); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+    const rejected = await read();
+    ext.reload(manifest("draft"));
+    const reloaded = await read();
+    ext.dispose();
+    return { empty, updated, rejected, reloaded, disposed: await read() };
+  })()`);
+  const { empty, updated, rejected, reloaded, disposed } = result;
+  assert.doesNotMatch(JSON.stringify(result), /Private|sample\/test/);
+  assert.deepEqual(empty.extensions.items, ["probe"]);
+  assert.deepEqual(empty.minimap, { open: true, layer: "places", picker: "list" });
+  assert.deepEqual(empty.contributions.items.map(c => [c.id, c.point, c.visible]),
+    [["list", "picker.views", null], ["notice", "hud.widgets", false], ["places", "minimap.layers", null]]);
+  assert.deepEqual([empty, updated, rejected, reloaded].map(data => [data.pickers.items[0].count, data.contributions.items[1].visible]),
+    [[0, false], [1, true], [1, true], [0, false]]);
+  assert.deepEqual(rejected.diagnostics.items, [{ id: "probe", contribution: "list", reason: "invalid", path: "extension.contributes[0].view.filter.state" }]);
+  assert.deepEqual([disposed.extensions.total, disposed.contributions.total, disposed.pickers.total], [0, 0, 0]);
+  assert.notEqual(disposed.minimap.layer, "places");
+});
+
 cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {
   const expected = {
     pulls: ["pr"], blocked: ["pr"], closedIssues: ["closed"],

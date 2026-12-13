@@ -62,8 +62,8 @@ export function createUI(host) {
   let memberships = Object.create(null);
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
-  const report = (id, message) => {
-    errors.push({ id, message });
+  const report = (id, message, reason = "runtime", contribution = null) => {
+    errors.push({ id, message, reason, contribution });
     if (errors.length > 32) errors.shift();
   };
   function settle() {
@@ -184,9 +184,10 @@ export function createUI(host) {
     rows();
     schedule();
   }
-  function attach(ext, w, parent, alert = false, nested = false) {
+  function attach(ext, id, w, parent, alert = false, nested = false) {
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
+    if (id) ext.visibility.set(id, view.visible);
     const inputs = [];
     const read = (spec, missing = "\u2014") => {
       if (typeof spec !== "object") return () => spec;
@@ -210,7 +211,7 @@ export function createUI(host) {
       },
     };
     ext.nodes.push(node);
-    for (const child of w.children ?? []) attach(ext, child, view.container, false, true);
+    for (const child of w.children ?? []) attach(ext, null, child, view.container, false, true);
   }
   function install(input, builtin = false) {
     let current;
@@ -243,7 +244,11 @@ export function createUI(host) {
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
-        report(current?.manifest.id ?? (typeof data?.id === "string" ? data.id.slice(0, 64) : "?"), err.message);
+        const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
+        const contribution = index && data?.contributes?.[index]?.id;
+        report(current?.manifest.id ?? (typeof data?.id === "string" ? data.id.slice(0, 64) : "?"), err.message,
+          err instanceof RangeError ? "capacity" : /^duplicate /.test(err.message) ? "duplicate" : "invalid",
+          typeof contribution === "string" && /^[a-z][a-zA-Z0-9.-]{0,63}$/.test(contribution) ? contribution : null);
         throw err;
       }
       const { manifest } = checked;
@@ -255,28 +260,29 @@ export function createUI(host) {
       current?.nodes.forEach(n => n.remove());
       // A reload replaces the completion even if it reuses the same id and heading.
       const searches = Array.from(checked.views, ([id, view]) => Object.freeze({ id, heading: view.heading.trim() }));
-      current = { ...checked, searches, nodes: [], ends };
+      current = { ...checked, searches, nodes: [], ends, visibility: new Map() };
       extensions.set(manifest.id, current);
-      for (const { widget, point, item } of manifest.contributes) {
+      for (const { id, widget, point, item } of manifest.contributes) {
         if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
         if (point === "legend.items") {
-          attach(current, { type: "legend-item", ...item }, legendItems);
+          attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
         }
         if (widget.type === "minimap") {
-          if (minimap) attach(current, widget, foot);
+          if (minimap) attach(current, id, widget, foot);
+          else current.visibility.set(id, () => false);
           continue;
         }
         if (widget.type === "legend") {
-          attach(current, widget, foot);
+          attach(current, id, widget, foot);
           continue;
         }
         if (point === "inspector.sections") {
-          attach(current, widget, widget.type === "field" ? fields : widget.type === "button" ? actions : sections, false, true);
+          attach(current, id, widget, widget.type === "field" ? fields : widget.type === "button" ? actions : sections, false, true);
           continue;
         }
         const alert = point === "alerts";
-        attach(current, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
+        attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
       rebuild();
       if (brandsChanged && !builtin) host.brandsChanged();
@@ -311,7 +317,7 @@ export function createUI(host) {
       return Object.freeze(facts);
     },
     get ready() { return ready; },
-    get diagnostics() { return structuredClone(errors); },
+    get diagnostics() { return errors.map(({ id, message }) => ({ id, message })); },
     get metrics() { return { subscriptions: bindings.length + local.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(brandPack, true);
@@ -319,6 +325,27 @@ export function createUI(host) {
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
     ui, update, rows, inspect,
+    diagnostics() {
+      const contributions = [], pickers = [], owners = new Map();
+      for (const { manifest, visibility } of extensions.values()) {
+        for (const { id, point } of manifest.contributes) {
+          contributions.push({ extension: manifest.id, id, point, visible: visibility.get(id)?.() ?? null });
+          if (point === "picker.views") owners.set(id, manifest.id);
+        }
+      }
+      for (const [name, action] of commands) {
+        if (!name.startsWith("pick.") || !Number.isSafeInteger(action.count)) continue;
+        const id = name.slice(5);
+        pickers.push({ id, extension: owners.get(id) ?? null, count: action.count });
+      }
+      // Validation and worker messages can contain arbitrary input. Only expose structural paths.
+      const diagnostics = errors.map(({ id, message, reason, contribution }) => ({
+        id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
+        path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
+      })).reverse();
+      return { extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null } : null };
+    },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
       if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {

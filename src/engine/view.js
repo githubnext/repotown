@@ -2357,7 +2357,7 @@ function view(container, input, options = {}) {
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

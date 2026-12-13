@@ -5,7 +5,7 @@
 import { summarize } from "./model.js";
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "screenshot"]);
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "ui", "screenshot"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -156,6 +156,15 @@ function read(entry, q) {
   const { world } = entry, model = world.model, limit = limitOf(q.limit);
   const page = list => ({ total: list.length, ...(list.length > limit && { more: list.length - limit }), items: list.slice(0, limit) });
   switch (what) {
+    case "ui": {
+      if (!entry.ui) bad(`UI unavailable for city ${entry.id}`);
+      const { extensions, contributions, pickers, diagnostics, minimap } = entry.ui();
+      return { city: entry.id, minimap,
+        extensions: page(extensions.filter(id => matches(q.match, id))),
+        contributions: page(contributions.filter(c => matches(q.match, c.extension, c.id, c.point))),
+        pickers: page(pickers.filter(p => matches(q.match, p.extension, p.id))),
+        diagnostics: page(diagnostics.filter(d => matches(q.match, d.id, d.contribution, d.reason, d.path))) };
+    }
     case "screenshot": {
       const dataUrl = entry.snapshot?.();
       if (!dataUrl?.startsWith("data:image/png;base64,")) bad(`screenshot unavailable for city ${entry.id}`);
@@ -252,7 +261,7 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, NPCs, buildings, recent events (newest first), script errors, economy or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Read state, NPCs, buildings, recent events (newest first), script errors, economy, ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },

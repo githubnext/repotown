@@ -2015,6 +2015,7 @@ code.
   | `what` | Result |
   |---|---|
   | `state` | The city summary. |
+  | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null; null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots and script memory. |
@@ -2026,6 +2027,16 @@ code.
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`.
+
+  For `ui`, each list applies `limit` separately. Use `match` to narrow by
+  extension or contribution ID, point, picker ID, diagnostic reason or path.
+  `visible` is true for a mounted widget outside hidden containers, false
+  for a hidden or absent widget, and null for points without a rendered
+  root. It does not measure viewport clipping or collapsed panels.
+  Diagnostics are the latest 32 entries, newest first, with extension `id`,
+  `contribution` ID and validation `path` when available, and `reason`
+  (`invalid`, `duplicate`, `capacity` or `runtime`). They can outlive a
+  successful reload. The query omits manifest bodies, text and raw errors.
 
 #### WebMCP and agent access
 

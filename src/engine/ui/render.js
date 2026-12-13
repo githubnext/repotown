@@ -174,6 +174,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
       }
       if (!item.parentNode) anchor.before(item);
     }
-    return { draw, container: el, remove() { item?.remove(); anchor.remove(); } };
+    return { draw, container: el, visible: () => !!item?.isConnected && !item.closest("[hidden]"),
+      remove() { item?.remove(); anchor.remove(); } };
   };
 }

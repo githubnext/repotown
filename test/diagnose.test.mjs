@@ -99,6 +99,13 @@ test("WebMCP shares tools across viewers, respects opt-outs and retires tools on
   const state = "webMcpTools.get('repotown_city_state').execute({})";
   await js("window.query = webMcpTools.get('repotown_city_query'); void 0");
   assert.deepEqual((await js(state)).cities.map(c => c.id), ["first", "second"]);
+  assert.ok((await js(state)).queries.includes("ui"));
+  assert.ok(await js("query.inputSchema.properties.what.enum.includes('ui')"));
+  const ui = await js(`query.execute({ city: "first", what: "ui", limit: 1 })`);
+  assert.deepEqual(ui, await js(`RepoTown.query("first", { what: "ui", limit: 1 })`));
+  assert.equal(ui.contributions.items.length, 1);
+  assert.equal(ui.contributions.more, ui.contributions.total - 1);
+  await assert.rejects(js(`query.execute({ city: "private", what: "ui" })`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" })`), /2 cities are live/);
   await assert.rejects(js(`query.execute({ city: "private", what: "state" })`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" }, { signal: AbortSignal.abort() })`), /AbortError/);
