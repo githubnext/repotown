@@ -483,6 +483,45 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
 
+cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate }) => {
+  const propose = text => evaluate(`(async () => {
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = ${JSON.stringify(text)};
+    chat.querySelector("form").requestSubmit();
+    for (let i=0; i<60 && card.hidden; i++) await frames2();
+    return [card.querySelector("button")?.textContent, card.querySelector(".clover-steps")?.textContent];
+  })()`);
+  const installed = () => evaluate(`town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading)`);
+  const decide = accept => evaluate(`document.querySelector(".clover-actions button:${accept ? "first" : "last"}-child").click(); frames2()`);
+  const [action, json] = await propose("Triage");
+  assert.equal(action, "Install extension");
+  assert.equal(JSON.parse(json).contributes[0].view.heading, "Triage");
+  assert.deepEqual(await installed(), []);
+  await decide(false);
+  assert.deepEqual(await installed(), []);
+  await propose("Triage");
+  await decide(true);
+  assert.deepEqual(await installed(), ["Triage"]);
+  assert.equal((await propose("Issues to fix"))[0], "Reload extension");
+  assert.deepEqual(await installed(), ["Triage"]);
+  await decide(true);
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+  await propose("Invalid");
+  await decide(true);
+  assert.ok(await evaluate(`document.querySelector(".clover-plan [role=alert]").textContent`));
+  assert.deepEqual(await installed(), ["Issues to fix"]);
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send(prompt, _town, queryUi) {
+    const ui = await queryUi({ customOnly: true, match: "clover.preview" });
+    const expected = prompt === "Triage" ? undefined : prompt === "Invalid" ? "Issues to fix" : "Triage";
+    if (ui.city !== "town" || ui.approved?.contributes[0].view.heading !== expected ||
+      ui.contributions.total !== Number(!!expected)) throw new Error("Unexpected UI snapshot");
+    return { contributes: [{ id: "cloverIssues", point: "picker.views",
+      view: { heading: prompt, filter: { kind: prompt === "Invalid" ? "unknown" : "issue" } } }] };
+  }, async close() {},
+}) }));
+
 const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
 cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });

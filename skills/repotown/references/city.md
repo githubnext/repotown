@@ -226,18 +226,29 @@ the editable cloud prompt; only **Start cloud task** launches billable
 work. In towns without agent sessions you can still read the plan.
 
 Clover can inspect the current town's item names, IDs, references, kinds and
-states. These go to the local server with each message. Copilot receives
-your prompts, skill instructions and any requested tool results. GitHub
+states. These go to the local server with each message. Its `repotown-ui`
+tool reads the sending viewer's WebMCP `ui` diagnostics on demand, along
+with supported contribution points and the last approved Clover manifest.
+Copilot receives your prompts, skill instructions and any requested tool results. GitHub
 reads are **real**, even in a simulated town. The greeting names the
 repository: the live city's repository, otherwise `REPO`, `GH_REPO`,
 `GITHUB_REPOSITORY`, the checkout's origin, or `githubnext/repotown`.
 Changing the simulated town does not change that scope.
 
+Try “Build a picker for open issues.” Before showing a proposal, Clover's
+MCP tool runs the viewer's manifest validator. It returns errors to Clover
+for correction and warns about ambiguous picker headings or aliases. Review the full
+[`contributes` manifest](contributes.md) and choose **Install extension**
+or **Dismiss**. Ask for a revision, then choose **Reload extension** to
+replace the entire `clover.preview` manifest in place. Dismissing or failing
+validation leaves the installed version intact. Changes affect only this
+viewer until refresh; copy the JSON to keep it.
+
 GitHub MCP runs read-only with selected tools for issues, PRs, reviews,
 commits, branches, tags, releases, Actions, collaborators and Dependabot.
 Searches use simple terms and filters in that one repository, up to ten
 results. Repository metadata and deployment summaries use fixed GitHub
-REST reads. Clover cannot make changes, run a shell, browse the web or
+REST reads. Clover cannot change GitHub, run a shell, browse the web or
 read arbitrary files. Only the loopback preview offers chat, never hosted
 mode, shared join links or room phones.
 

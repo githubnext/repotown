@@ -1,4 +1,5 @@
 import { elements } from "./dom.js";
+import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
@@ -69,7 +70,7 @@ export async function cloverConsole(viewer, key, footer) {
   const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.`;
   const builtins = new Map([
     ["/help", key
-      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
+      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
     ["/controls", controls],
     ["/skills", [
@@ -180,7 +181,7 @@ export async function cloverConsole(viewer, key, footer) {
     log.inert = false;
     cursor = history.length;
     input.value = prefix;
-    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town or ${catalog.repo} on GitHub. Read-only · Copilot Fusion uses credits.`
+    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot Fusion uses credits.`
       : `Hi! ${guideHelp} It runs on this device.`);
     suggest();
     log.scrollTop = log.scrollHeight;
@@ -193,11 +194,15 @@ export async function cloverConsole(viewer, key, footer) {
     canvas.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
   }
-  function showPlan(prompt) {
+  let preview, approved;
+  function showProposal(prompt, contributes) {
+    const manifest = contributes && { version: 1, id: "clover.preview", contributes };
+    const action = preview ? "Reload" : "Install";
     const error = h("div", { role: "alert" });
-    const create = h("button", { type: "button", disabled: !viewer.createSession }, "Create session");
+    const create = h("button", { type: "button", disabled: !manifest && !viewer.createSession }, manifest ? `${action} extension` : "Create session");
     const dismiss = h("button", { type: "button" }, "Dismiss");
-    const hint = !viewer.createSession ? "Agent sessions aren’t available in this town."
+    const hint = manifest ? "Only in this viewer until you refresh. No files or GitHub changes."
+      : !viewer.createSession ? "Agent sessions aren’t available in this town."
       : viewer.live ? "Review before starting a cloud task. Uses credits." : "Simulated R&D lab · No GitHub changes";
     function clear() {
       proposal.hidden = true;
@@ -206,15 +211,41 @@ export async function cloverConsole(viewer, key, footer) {
     }
     dismiss.onclick = clear;
     create.onclick = () => {
-      try { viewer.createSession(prompt); }
+      try {
+        if (manifest) {
+          if (preview) preview.reload(manifest);
+          else preview = viewer.ui.install(manifest);
+          approved = manifest;
+          message("Clover", `${action}ed ${manifest.id}.`);
+        } else viewer.createSession(prompt);
+      }
       catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
       clear();
       hide();
     };
-    proposal.replaceChildren(h("strong", {}, "Clover’s plan"), h("div", { class: "clover-steps", tabIndex: 0 }, prompt),
+    const title = manifest ? "Clover’s UI extension" : "Clover’s plan";
+    proposal.setAttribute("aria-label", manifest ? title : "Create Agent Session");
+    proposal.replaceChildren(h("strong", {}, title), h("div", { class: "clover-steps", tabIndex: 0 }, manifest ? JSON.stringify(manifest, null, 2) : prompt),
       h("small", {}, hint), error, h("div", { class: "clover-actions" }, create, dismiss));
     proposal.hidden = false;
     log.scrollTop = log.scrollHeight;
+  }
+  async function ask(body) {
+    for (;;) {
+      const response = await fetch("/.repotown/clover", {
+        method: "POST", mode: "same-origin", redirect: "error", headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.queryId) return { response, result };
+      const { chat, queryId, ui: { match, customOnly, limit, offset } } = result;
+      try {
+        const ui = query(viewer.debugId, { what: "ui", match, customOnly, limit, offset });
+        body = { chat, queryId, result: { ...ui, points: viewer.ui.points, approved } };
+      } catch (error) {
+        body = { chat, queryId, result: { error: error.message } };
+      }
+    }
   }
   toggle.onclick = () => form.hidden ? open() : hide();
   close.onclick = hide;
@@ -307,17 +338,13 @@ export async function cloverConsole(viewer, key, footer) {
     try {
       const { name, entities, people } = viewer.model;
       const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
-      const response = await fetch("/.repotown/clover", {
-        method: "POST", mode: "same-origin", redirect: "error", headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } }),
-      });
-      const result = await response.json();
+      const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } });
       if (response.status === 410 || response.status === 503) chatId = undefined;
       if (!response.ok) message("Clover", result.error);
       else {
         chatId = result.chat;
         if (result.answer) message("Clover", result.answer);
-        if (result.plan) showPlan(result.plan);
+        if (result.plan || result.contributes) showProposal(result.plan, result.contributes);
       }
     } catch {
       message("Clover", "Could not reach the local server. Press T, then Up to try again.");

@@ -169,7 +169,13 @@ chat returns 409. Up to four chats are retained; a new chat may evict the
 least recently used idle chat, or fails with 429 if all are busy. Idle
 chats expire after 15 minutes.
 
-An answer or plan MUST NOT mutate the City document or launch an agent
+A turn can return `{chat, queryId, ui}` to request the current viewer's
+read-only WebMCP `ui` query. The client fixes the viewer and query kind,
+and posts `{chat, queryId, result}` with the same local authorization to
+continue the turn. Query IDs are single-use, scoped to that chat and expire
+after ten seconds. A final `contributes` array is a proposal only.
+
+An answer, extension or plan MUST NOT mutate the City document or launch an agent
 session. Only a separate player action can accept a proposal. Cloud work
 still requires the presenter's explicit confirmation. Clover credentials,
 chat IDs and transcripts MUST NOT be sent over `Watch` or room pipes.
