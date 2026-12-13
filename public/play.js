@@ -112,8 +112,18 @@ window.citySim = citySim;
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
     const clover = localKey("clover"), modelsKey = localKey("models");
+    const libraryKey = localKey("playbooks");
+    const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
+      mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${libraryKey}` },
+    }).then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      return data;
+    }).catch(error => ({ manifests: [], diagnostics: [`Could not load checkout playbooks: ${error.message}`] })) : null;
     const configured = params.has("config");
     const creative = params.has("creative");
+    // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
+    const sampleGame = params.has("demo") && !creative ? { ...citySim.game, features: { npcEditor: false } } : citySim.game;
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
@@ -171,7 +181,7 @@ window.citySim = citySim;
         const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
-      return { data: citySim.snapshot, game: citySim.game, islands: !admission && !params.has("demo") && islands };
+      return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
@@ -361,7 +371,7 @@ window.citySim = citySim;
           output.textContent = `Left the shared city: ${e.message}. Reload to rejoin.`;
         });
       }
-      if (options.game === citySim.game && !unfollow) {
+      if (options.game === sampleGame && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
           if (!document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
@@ -400,6 +410,7 @@ window.citySim = citySim;
           if (!response.ok) throw new Error(result.error);
           return result;
         }),
+        playbooks: !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };

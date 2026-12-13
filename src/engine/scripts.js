@@ -40,12 +40,12 @@ const reviewer = {
       if (pr) {
         yield api.walkTo(pr.id);
         const now = api.get(pr.id);
-        if (now?.state === "open" && now.checks !== "failure" && now.review !== "approved") api.approve(now.id);
-        api.say(pr.checks === "failure" ? "Checks are red" : "LGTM");
+        if (now?.checks === "failure") api.say("Checks are red");
+        else if (now?.state === "open" && (now.review === "approved" || api.approve(now.id))) api.say("LGTM");
         yield 1.5;
       }
       yield api.walkTo("branch");
-      yield 1;
+      yield api.rest(1);
     }
   },
   on: {
@@ -96,21 +96,22 @@ function* developer(_npc, api) {
     else if (ready.length) job = { pr: api.pick(ready), act: "merge" };
     else if (drafts.length && api.chance(0.6)) job = { pr: api.pick(drafts), act: "ready" };
     else if (features.length && api.chance(0.35)) job = { pr: api.pick(features), act: "build" };
-    if (!job) { yield api.walkTo(HALL); yield 1 + api.random(); continue; }
+    if (!job) { yield api.walkTo(HALL); yield api.rest(1 + api.random()); continue; }
     yield api.walkTo(job.pr.id);
     const e = api.get(job.pr.id);
     if (!e) continue;
     if (job.act === "review" && e.stack?.blocked && e.review !== "approved") {
-      if (e.health != null && e.health < SHODDY) {
-        api.say("Needs work"); api.requestChanges(e.id);
+      if (e.health != null && e.health < SHODDY && api.requestChanges(e.id)) {
+        api.say("Needs work");
         yield 1.5;
         api.repair(e.id);
       }
-      if (api.get(e.id)?.health == null || api.get(e.id).health >= SHODDY) { api.approve(e.id); api.say("Approved"); }
-    } else if (job.act === "merge" && e.stack?.ready) { api.merge(e.id); api.say("Merged!"); }
+      const pr = api.get(e.id);
+      if (pr && (pr.health == null || pr.health >= SHODDY) && api.approve(e.id)) api.say("Approved");
+    } else if (job.act === "merge" && e.stack?.ready) { if (api.merge(e.id)) api.say("Merged!"); }
     else if (job.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
     else if (job.act === "build" && e.kind === "feature") { if (api.build(e.id)) api.say("New floor"); }
-    yield 1 + api.random();
+    yield api.rest(1 + api.random());
   }
 }
 

@@ -128,11 +128,11 @@ jobs:
           [[ "$digest" == sha256:* ]] || { echo "Missing tla2tools.jar digest: '$digest'"; exit 1; }
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           echo "${digest#sha256:}  tla2tools.jar" | sha256sum -c -
-      - name: Check replication, Watch delivery, room and Clover authority
+      - name: Check replication, Watch delivery, room, Clover and playbooks
         working-directory: spec
         run: |
           set -e
-          for model in CityReplication CityWatch CityRoom CityClover; do
+          for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityReview; do
             echo "Checking $model"
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
           done

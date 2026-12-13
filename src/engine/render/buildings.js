@@ -412,6 +412,27 @@ const STRUCTURES = {
     for (const dx of [-0.58, 0.58]) box(solid, x + dx - 0.05, 0, z + 0.7, x + dx + 0.05, 0.24, z + 0.84, post, ALWAYS);
     if (e.state !== "alert" && !ctx.sailing) drawDependency(ctx, e, lot);
   },
+  playbook({ T, solid: g, c }, e, { x, z }, t0) {
+    const wood = c(mix(T.road, T.warn, 0.46)), edge = c(mix(T.road, T.warn, 0.2));
+    for (const dx of [-0.29, 0.29]) for (const dz of [-0.25, 0.25]) {
+      box(g, x + dx - 0.06, 0, z + dz - 0.06, x + dx + 0.06, 0.34, z + dz + 0.06, edge, t0);
+    }
+    box(g, x - 0.42, 0.31, z - 0.38, x + 0.42, 0.42, z + 0.38, edge, t0, wood);
+    if (e.state === "empty") {
+      for (const d of [-0.12, 0.12]) {
+        flat(g, x + d - 0.014, z - 0.33, x + d + 0.014, z + 0.33, 0.423, edge, t0);
+        flat(g, x - 0.36, z + d - 0.014, x + 0.36, z + d + 0.014, 0.423, edge, t0);
+      }
+      return;
+    }
+    const cover = c(e.state === "enabled" ? T.accent : T.info), paper = c(T.light ? T.bg : T.fg);
+    box(g, x - 0.38, 0.42, z - 0.3, x + 0.38, 0.47, z + 0.3, cover, t0);
+    for (const dx of [-0.18, 0.18]) {
+      box(g, x + dx - 0.16, 0.47, z - 0.27, x + dx + 0.16, 0.55, z + 0.27, paper, t0);
+      for (const dz of [-0.15, -0.05, 0.05]) flat(g, x + dx - 0.11, z + dz, x + dx + 0.11, z + dz + 0.03, 0.553, edge, t0);
+    }
+    flat(g, x + 0.08, z + 0.1, x + 0.15, z + 0.36, 0.555, cover, t0);
+  },
   queue(ctx, e, { x, z }, t0) {
     const { T, solid: g, c } = ctx, strap = c(T.roof);
     box(g, x - 0.4, 0, z - 0.4, x + 0.4, 0.14, z + 0.4, strap, t0);

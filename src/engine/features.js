@@ -4,7 +4,7 @@ const FEATURES = Object.freeze({
   issues: "Issues", pulls: "Pull requests", features: "Feature stacks", runs: "Actions",
   agents: "Agentic workflows", dependencies: "Dependencies", codeScanning: "Code scanning", queues: "Work queues",
   deployments: "Deployments", releases: "Releases", memories: "Repo memory", people: "People",
-  editor: "Workflow editor", sessions: "Agent sessions", minimap: "Minimap",
+  editor: "Workflow editor", npcEditor: "Edit NPC behavior", sessions: "Agent sessions", minimap: "Minimap",
   links: "GitHub links", sound: "Sound", motion: "Animation", islands: "Repository islands", clover: "Clover", economy: "AI Credits economy",
 });
 const KIND_FEATURE = Object.freeze({

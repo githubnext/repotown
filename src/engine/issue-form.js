@@ -4,7 +4,7 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { dialogFields, dialogLayout, workState } from "./ui/dialog.js";
+import { dialogFields, dialogForm, dialogLayout, workState } from "./ui/dialog.js";
 import { createLabels } from "./ui/labels.js";
 import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
@@ -33,18 +33,14 @@ function createIssueForm(env) {
   let posting = false;
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
-  const about = h("p", { class: "ccity-is-about" });
-  const close = h("button", { type: "button", "data-control": "issue.dismiss", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
-  const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
+  const shell = dialogForm(env, `ccity-is-title-${n}`, "issue", () => api.close(), () => save(false));
+  const { el, header, about, close, status, cancel, submit } = shell;
   const { fields, captions, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
-  const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
-  const cancel = h("button", { type: "button", "data-control": "issue.cancel" }, "Cancel");
-  const submit = h("button", { type: "submit", "data-control": "issue.submit", class: "ccity-is-file" });
   const changeState = h("button", { type: "button", "data-control": "issue.state", class: "ccity-is-state" });
   const reasons = CLOSE_REASONS.map(reason => h("button", { type: "button", role: "menuitemradio", tabindex: "-1" },
     octicon(reason === "completed" ? "issue-closed" : "circle-slash", "currentColor"), `Close as ${reason}`));
@@ -52,10 +48,8 @@ function createIssueForm(env) {
   const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
-  const form = h("form", { class: "ccity-is-form", novalidate: "" });
-  const dialog = dialogLayout(h, form, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
-    status, { github, cancel, state: split, submit }, captions);
-  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
+  const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
+    { github, cancel, state: split, submit }, captions);
 
   let closeReason = CLOSE_REASONS[0];
   function renderState(issue) {
@@ -153,8 +147,6 @@ function createIssueForm(env) {
 
   title.addEventListener("input", () => { error = ""; render(); });
   body.addEventListener("input", () => { if (!editing || error) { error = ""; render(); } });
-  close.addEventListener("click", () => api.close());
-  cancel.addEventListener("click", () => api.close());
   const reason = err => {
     const text = String(err?.message || err).replace(/^RepoTown: ((fileIssue|editIssue): )?/, "");
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -165,7 +157,6 @@ function createIssueForm(env) {
     api.close(false);
     env.onFile?.(id, saved);
   }
-  form.addEventListener("submit", e => { e.preventDefault(); save(false); });
   changeState.addEventListener("click", () => save(true));
   function save(transition) {
     if (busy || loading || posting) return;

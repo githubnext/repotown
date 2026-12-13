@@ -216,7 +216,19 @@ function createEconomy(host, settings, rng) {
       spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
       factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
-  return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot };
+  const awaitsAdoption = id => pending.some(p => p.target === id && p.output === "create-pull-request");
+  const saveAdoptions = () => pending.filter(p => p.output === "create-pull-request")
+    .map(({ agent, target, adopted, due }) => ({ agent, target, adopted, remaining: Math.max(0, due - host.time) }));
+  function restoreAdoptions(entries) {
+    for (const { agent, target, adopted, remaining } of entries) {
+      if (typeof target !== "string" || typeof agent !== "string" || typeof adopted !== "boolean" ||
+          !Number.isFinite(remaining) || remaining < 0 || remaining > MAX_LAG || awaitsAdoption(target)) fail("Invalid saved adoption");
+      const output = "create-pull-request";
+      pending.push({ agent, target, adopted, output, due: host.time + remaining, value: adopted ? VALUE[output].value : 0 });
+    }
+  }
+  return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
+    awaitsAdoption, saveAdoptions, restoreAdoptions };
 }
 
 export { COST, VALUE, DAY, DAYS, DEFAULTS, credits, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };

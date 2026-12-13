@@ -8,8 +8,23 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Saved towns now require `repotown-city-save/2`.** Start fresh in the repo
+picker. Earlier town state and lot positions are not loaded or migrated.
+Synthetic saves now retain [NPC playbooks](skills/repotown/references/playbooks.md),
+developer assignments and work in progress. Each playbook has a tile in
+town. Click the empty **+** crafting table to start from scratch or a
+template. Creating a playbook does not assign work. Select a book to edit
+its rules and assignees in the issue-style form, or a resident to edit
+their personal crafting grid.
+
+**Level designers can lock NPC behavior** with `game.features.npcEditor: false`.
+Existing assignments keep running and players can still inspect progress.
+Catalog lessons are locked unless `npcEditor` is in their `features` list.
+In Creative, use **Settings > Work > Edit NPC behavior**.
+
 Item clicks now centre the view before opening an editor or details. Click an
-already centred item to open it. Ctrl-click (⌘-click on macOS) opens the item
+already centred item to open it. Playbook tiles and editable residents open
+their crafting tables on the first click. Ctrl-click (⌘-click on macOS) opens the item
 link in a new tab; use Alt-click for the previous direct inspector shortcut.
 Hosts can override these gestures with the `interactions` contribution.
 

@@ -292,6 +292,79 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     unrelated: "No activity recorded yet.", filing: true });
 });
 
+cityTest("Markdown images open above the inspector and Escape restores the preview", async ({ evaluate, send }) => {
+  const preview = await evaluate(`(async () => {
+    const v = town.viewer, image = "![Session spend](/engine/assets/avatars/clover.jpg)";
+    v.update({ name: "octo/demo", issues: [{ id: "shot", title: "Screenshot", number: 3,
+      body: "- " + image + "\\n\\n\`" + image + "\`\\n![external](https://example.org/pixel.png)\\n![local](/api)" }] });
+    v.inspect("shot");
+    const card = v.el.querySelector(".ccity-work-card"), button = card.querySelector("button.ccity-image");
+    const img = button.querySelector("img");
+    await img.decode();
+    button.focus();
+    return [card.querySelectorAll("img").length, card.querySelector("code").textContent === image,
+      button.offsetWidth <= 232, img.alt, button.textContent];
+  })()`);
+  assert.deepEqual(preview, [1, true, true, "Session spend", "Session spend"]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  assert.ok(await evaluate(`document.querySelector(".ccity-image-view:modal img")?.src === document.querySelector(".ccity-image img").src`));
+  const actions = await evaluate(`(async () => {
+    const dialog = document.querySelector(".ccity-image-view"), image = dialog.querySelector("img");
+    await image.decode();
+    await frames2();
+    const click = label => dialog.querySelector('[aria-label="' + label + '"]').click();
+    click("Zoom in");
+    const enlarged = image.width > image.naturalWidth;
+    click("Zoom out");
+    const restored = image.width === image.naturalWidth;
+    for (let i = 0; i < 12; i++) click("Zoom in");
+    const stage = image.parentElement;
+    const scrollable = stage.scrollHeight > stage.clientHeight && stage.scrollTop > 0;
+    click("Fit image");
+    const data = { enlarged, restored, scrollable, fit: image.width === image.naturalWidth };
+    navigator.clipboard.write = async ([item]) => {
+      const bitmap = await createImageBitmap(await item.getType("image/png"));
+      data.copied = bitmap.width === image.naturalWidth;
+      bitmap.close();
+    };
+    Object.defineProperty(navigator, "share", { configurable: true, value: async ({url, files}) => {
+      if (files) data.file = files[0].type === "image/png" && files[0].size > 0;
+      else data.shared = url === image.src;
+    } });
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    try {
+      click("Copy image");
+      for (let i = 0; i < 30 && !data.copied; i++) await frames2();
+      click("Share image");
+      for (let i = 0; i < 30 && !data.file; i++) await frames2();
+      Object.defineProperty(navigator, "canShare", { value: undefined });
+      click("Share image");
+      return data;
+    } finally {
+      delete navigator.clipboard.write;
+      delete navigator.share;
+      delete navigator.canShare;
+    }
+  })()`);
+  assert.deepEqual(actions, { enlarged: true, restored: true, scrollable: true, fit: true, copied: true, file: true, shared: true });
+  const top = await evaluate(`(() => {
+    const stage = document.querySelector(".ccity-image-stage");
+    for (let i = 0; i < 8; i++) stage.dispatchEvent(new WheelEvent("wheel", {
+      ctrlKey: true, deltaY: -120, clientX: 600, clientY: 400, cancelable: true
+    }));
+    return stage.scrollTop;
+  })()`);
+  assert.ok(top > 60);
+  for (const [type, y] of [["mousePressed", 400], ["mouseMoved", 460], ["mouseReleased", 460]]) {
+    await send("Input.dispatchMouseEvent", { type, x: 600, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1 });
+  }
+  assert.equal(await evaluate(`document.querySelector(".ccity-image-stage").scrollTop`), top - 60);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await evaluate("frames2()");
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-work:modal .ccity-image") && !document.querySelector(".ccity-image-view")`));
+});
+
 cityTest("new issue descriptions reach GitHub links, the saved plot and the inspector as text", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const v = town.viewer;
@@ -725,7 +798,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     const out = { shown: !!s.el.querySelector(".ccity-picker"), focused: document.activeElement?.dataset.pick, viewer: !!s.viewer };
     s.el.querySelector('[data-pick="empty"]').click();
     await until(() => s.viewer);
-    out.empty = { name: s.viewer.model.name, buildings: s.viewer.model.entities.filter(e => e.kind !== "hall").length, repo: s.repo?.kind };
+    out.empty = { name: s.viewer.model.name, buildings: s.viewer.world.model.entities.filter(e => e.kind !== "hall").length, repo: s.repo?.kind };
     s.viewer.newIssue();
     const permit = s.viewer.el.querySelector(".ccity-is"), title = permit.querySelector(".ccity-is-name");
     title.value = "Saved plot"; title.dispatchEvent(new Event("input")); permit.querySelector(".ccity-is-file").click();
