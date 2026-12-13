@@ -41,11 +41,15 @@ test("Pages stages only public game files and the license in a fresh directory",
   for (const file of PUBLIC_FILES) {
     assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../public/${file}`, import.meta.url)), file);
   }
-  const page = new URL("https://githubnext.github.io/repotown/");
-  const html = readFileSync(join(site, "index.html"), "utf8");
-  const link = html.match(/<link rel="icon" href="([^"]+)">/);
-  assert.ok(link, "the Pages entry point declares a favicon");
-  assert.equal(new URL(link[1], page).href, new URL("favicon.ico", page).href);
+  const root = new URL("https://githubnext.github.io/repotown/");
+  const clover = "engine/assets/avatars/clover.jpg";
+  assert.ok(PUBLIC_FILES.includes(clover));
+  for (const file of ["index.html", "engine/fictional.html"]) {
+    const html = readFileSync(join(site, file), "utf8");
+    const link = html.match(/<link rel="icon" href="([^"]+)">/);
+    assert.ok(link, `${file} declares a favicon`);
+    assert.equal(new URL(link[1], new URL(file, root)).href, new URL(clover, root).href);
+  }
   const icon = readFileSync(join(site, "favicon.ico"));
   assert.equal(icon.readUInt32LE(0), 0x00010000, "the staged favicon has an ICO header");
   assert.throws(stage, /EEXIST/);
