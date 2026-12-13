@@ -695,7 +695,7 @@ they crack. Each building that reports a health, a feature (its mean) or a
 standalone pull request (its own), also carries a HUD progress bar above its
 sign that fills with its health: by default green from 75, orange from 50
 and red below. Customize or hide it with
-[`health.bars`](contributes.md#customize-health-bars).
+[`city.bars`](contributes.md#query-city-bars).
 Every floor producer, each agent engine and each avatar, draws
 the health of the floors it builds from its own seeded normal distribution
 (`RepoTown.quality`, `{ mean, spread }` per producer; Mona is the most
@@ -1440,8 +1440,9 @@ call `attach(world)` and then `active(true)`.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
     `rect.width / canvas.clientWidth` for client coordinates.
-  - `healthBars()`: the building health bars drawn in the last frame, as
-    `{ id, health, x, y, width }` in the same pixels as `locate`.
+  - `healthBars()`: the bars drawn in the last frame, as
+    `{ id, health, x, y, width }` in the same pixels as `locate`. For custom
+    queries, `health` is the fill percentage, not the item's actual health.
   - `camera()`, `stats()`, `snapshot()`, `cancel()`, `resume()`, `destroy()`.
   - `editWorkflow(ref)` (an agent factory), `editActions(ref)` (an Actions
     run, see [Actions crafting table](#actions-crafting-table)), `editQueue(ref)`
@@ -1625,7 +1626,7 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), `session.context` (new session details),
 `session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
-[`minimap.attention`](contributes.md#prioritize-attention), [`health.bars`](contributes.md#customize-health-bars),
+[`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
 [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)

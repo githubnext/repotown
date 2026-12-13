@@ -2,7 +2,8 @@ import schema from "./extension.schema.json" with { type: "json" };
 import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.js";
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
-import { defineLayer } from "../minimap.js";
+import { defineLayer, TABLES } from "../minimap.js";
+import { compile } from "../query.js";
 import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
@@ -153,7 +154,7 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
-  const healthBars = new Map();
+  const bars = [];
   let attention;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -323,14 +324,20 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
-    if (point === "health.bars") {
-      const { kind, bands } = view;
-      check(!healthBars.has(kind), `${path}.view: duplicate health bar for ${kind}`);
+    if (point === "city.bars") {
+      const { query, max = 100, bands } = view;
+      check(Number.isFinite(max) && max > 0, `${path}.view.max: expected a positive number`);
+      let compiled;
+      try { compiled = compile(query, { tables: TABLES }); }
+      catch (error) { throw new TypeError(`${path}.view.query: ${error.message}`); }
+      for (const { columns } of compiled.selects) {
+        check(columns.every(c => c === "id" || c === "value"), `${path}.view.query: select id or a field AS value`);
+      }
       bands.forEach(({ min }, i) => {
         check(Number.isInteger(min) && min <= 100 && (i ? min > bands[i - 1].min : min === 0),
           `${path}.view.bands[${i}].min: expected increasing integers from 0 to 100 starting at 0`);
       });
-      healthBars.set(kind, bands);
+      bars.push({ id, compiled, max, bands });
       nodes += 1 + bands.length;
       continue;
     }
@@ -378,5 +385,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, healthBars };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars };
 }

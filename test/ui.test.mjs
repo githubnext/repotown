@@ -283,15 +283,16 @@ test("context actions accept only explicit placements and host commands, never t
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
 });
 
-test("health bars require distinct kinds and ordered, bounded theme bands", () => {
-  const bar = { id: "rating", point: "health.bars", view: { kind: "pull", bands: [] } };
-  assert.throws(() => validate(manifest(bar, { ...bar, id: "other" }), new Set()), /duplicate health bar/);
-  for (const mins of [[1], [0, 50, 50], [0, 75, 25], [0, 100.5], [0, 101]]) {
+test("city bars require read-only queries, positive scales and ordered theme bands", () => {
+  const query = "SELECT health AS value FROM pulls";
+  const check = view => validate(manifest({ id: "rating", point: "city.bars", view: { query, bands: [], ...view } }), new Set());
+  for (const mins of [[1], [0, 50, 50], [0, 75, 25], [0, 10.5], [0, 101]]) {
     const bands = mins.map(min => ({ min, tone: "ok" }));
-    assert.throws(() => validate(manifest({ ...bar, view: { kind: "pull", bands } }), new Set()), /bands/);
+    assert.throws(() => check({ bands }), /bands/);
   }
-  for (const view of [{ kind: "issue", bands: [] }, { kind: "pull", bands: [{ min: 0, tone: "#fff" }] }]) {
-    assert.throws(() => validate(manifest({ ...bar, view }), new Set()), TypeError);
+  for (const view of [{ query: "DELETE FROM pulls" }, { query: "SELECT id FROM issues UNION SELECT size FROM pulls" },
+    { query: "SELECT id FROM unknown" }, { max: 0 }, { bands: [{ min: 0, tone: "#fff" }] }]) {
+    assert.throws(() => check(view), TypeError);
   }
 });
 

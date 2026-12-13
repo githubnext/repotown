@@ -1,6 +1,7 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
@@ -175,6 +176,7 @@ export function createUI(host) {
     if (changed) drawLocal(eventBindings, { ...state, ...counts, ...eventState });
   }
   function rows() {
+    barCache = null;
     if (!bindings.some(b => b.spec.aggregate)) { delete state.entities; return; }
     const entities = host.rows();
     if (!entities && state.entities !== null) {
@@ -182,10 +184,37 @@ export function createUI(host) {
     }
     update({ entities });
   }
+  let barViews = [], barCache, barAttention, watchPeople;
+  function cityBars(model) {
+    const now = Date.now();
+    if (barCache?.model === model && (!watchPeople || now - barCache.at < 300)) return barCache.items;
+    const items = new Map(), db = host.database(barAttention);
+    for (const view of barViews) {
+      const { compiled, max, bands, extension, id } = view;
+      try {
+        const found = queryRows(compiled, db);
+        for (const { value } of found) {
+          if (value != null && typeof value !== "boolean" && !Number.isFinite(value)) throw new TypeError("expected a numeric or boolean value");
+        }
+        for (const { id, value = max } of found) {
+          if (value == null || !model.byId.has(id)) continue;
+          if (!bands.length) { items.delete(id); continue; }
+          const percent = typeof value === "boolean" ? Number(value) * 100 : Math.min(100, Math.max(0, value * 100 / max));
+          items.set(id, { percent, tone: bands.findLast(b => percent >= b.min).tone });
+        }
+        view.error = null;
+      } catch (error) {
+        if (view.error !== error.message) report(extension, `city.bars.${id}: ${error.message}`, "runtime", id);
+        view.error = error.message;
+      }
+    }
+    barCache = { model, at: now, items };
+    return items;
+  }
   function rebuild(lotsChanged, previous, next) {
     const context = [], review = [], crates = [];
     const tabs = new Map();
-    const healthBars = new Map();
+    barViews = [];
     let attention;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
@@ -197,7 +226,7 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
-      for (const [kind, bands] of ext.healthBars) healthBars.set(kind, bands);
+      for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
@@ -210,7 +239,12 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
-    if (previous?.healthBars.size || next?.healthBars.size) host.healthBarsChanged(healthBars);
+    if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
+      barAttention = attention;
+      watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
+      barCache = null;
+      host.barsChanged();
+    }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
     if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
@@ -307,6 +341,7 @@ export function createUI(host) {
         if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let barCount = checked.bars.length;
         let views = checked.views.size;
         let actionCount = checked.actions.length;
         for (const ext of extensions.values()) if (ext !== current) {
@@ -323,9 +358,11 @@ export function createUI(host) {
           }
           count += ext.count;
           layers += ext.layers.size;
+          barCount += ext.bars.length;
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 41) throw new RangeError("UI exceeds 41 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
@@ -438,7 +475,7 @@ export function createUI(host) {
   install(sourcePack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
-    ui, update, rows, inspect,
+    ui, update, rows, inspect, cityBars,
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();

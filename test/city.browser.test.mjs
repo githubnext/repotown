@@ -3,6 +3,36 @@ import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("city bars follow query matches on buildings and people without a minimap", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
+    const data = number => ({ name: "octo/bars", people: [{ id: "m", avatar: "mona" }],
+      issues: [{ id: "i", number }, { id: "closed", state: "closed" }] });
+    const v = RepoTown.view(box, data(4), { minimap: false, motion: false });
+    try {
+      const manifest = query => ({ version: 1, id: "custom", contributes: [
+        { id: "activity", point: "city.bars", view: { query, max: 10, bands: [{ min: 0, tone: "info" }] } }
+      ] });
+      const ext = v.ui.install(manifest("SELECT number AS value FROM issues WHERE state = 'open' UNION SELECT id FROM halls UNION SELECT busy AS value FROM people"));
+      const read = () => { v.snapshot(); return Object.fromEntries(v.healthBars().map(b => [b.id, b.health])); };
+      await frames2();
+      const initial = read();
+      v.update(data(12));
+      const updated = read();
+      let rejected = false;
+      try { ext.reload(manifest("SELECT id FROM unknown")); } catch { rejected = true; }
+      const retained = read();
+      ext.dispose();
+      return { initial, updated, rejected, retained, removed: read() };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result.initial, { i: 40, branch: 100, m: 0 });
+  assert.deepEqual(result.updated, { i: 100, branch: 100, m: 0 });
+  assert.ok(result.rejected);
+  assert.deepEqual(result.retained, result.updated);
+  assert.deepEqual(result.removed, {});
+});
+
 cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
   const labels = await evaluate(`(() => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
@@ -246,7 +276,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     });
     const bars = read();
     const manifest = bands => ({ version: 1, id: "quality", contributes: [
-      { id: "rating", point: "health.bars", view: { kind: "pull", bands } }
+      { id: "rating", point: "city.bars", view: { query: "SELECT health AS value FROM pulls", bands } }
     ] });
     const extension = v.ui.install(manifest([{ min: 0, tone: "fail" }, { min: 30, tone: "ok" }]));
     await frames2();
