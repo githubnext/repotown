@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("session spend updates in the open chat and follows the lab into its tooltip", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat");
+    v.createSession("Check links");
+    const id = v.model.entities.find(e => e.sessionPrompt).id;
+    const row = () => v.el.querySelector('.ccity-sr [data-id="' + id + '"]');
+    row().click();
+    const spent = () => chat.querySelector(".ccity-metric").textContent;
+    const result = [spent()];
+    const prompt = chat.querySelector("textarea");
+    prompt.value = "Unsent draft";
+    RepoTown.advanceTime("town", { game: 8 });
+    await frames2();
+    result.push(spent(), prompt.value);
+    chat.close();
+    row().focus();
+    result.push(v.el.querySelector(".ccity-tip .ccity-metric").textContent);
+    return result;
+  })()`), ["0 AIC spent", "4 AIC spent", "Unsent draft", "4 AIC spent"]);
+});
+
 cityTest("a waiting lab shows its advancing queue position in the picker and conversation", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;

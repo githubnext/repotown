@@ -622,7 +622,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   releases: [{ id, tag, name, state: "published" | "prerelease", publishedAt, assets, notes, url }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
-             lab, sessionPrompt, queuePosition, // simulated labs also accept "pending"
+             lab, sessionPrompt, sessionAic, queuePosition, // simulated labs also accept "pending"
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
   queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
@@ -1195,13 +1195,25 @@ out of budget.
   maintainers decide. Rates and lags come from gh-aw's agent pull requests and
   issues; a game hour is 1/24 of a game day, and decisions come within 3 days.
 
+The sparkle coin (`aic`) marks AI Credits and the gem (`operational-value`)
+marks adopted Value. Hover a factory or open its details or crafting table
+to see the last completed run's actual charge (including failed runs),
+monthly spend when different, and total Value earned. Buildings and pickers
+use the icons with just the amounts. The build menu shows
+the factory price before placement. Issues and pull requests show Value
+from outputs adopted there; this is the same Value credited to the factory,
+not a second reward.
+
 The economy uses its own seeded generator, so the same seed spends and earns
 the same, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
-factories }`, where `factories` maps each agent id to `{ today, maxAic,
-maxDailyAic, spent, value, runs, stalled }`. The HUD shows the budget left,
+targetValue, factories }`, where `targetValue` maps output target ids to
+earned Value and `factories` maps each factory id to `{ today, maxAic,
+maxDailyAic, spent, lastAic, value, runs, stalled }`. Monthly `spent` includes
+construction. `lastAic` is null until a run finishes and survives budget
+refills. The HUD shows the budget left,
 the day and the Value, and connected clients mirror the server's economy as
 `client.economy()`.
 
@@ -1428,6 +1440,10 @@ its position in the repository's first-in, first-out queue. Up to two
 task agents per repository walk from the plaza to labs and work there.
 Travel occupies a slot; work starts on arrival. Set `game.maxTaskAgents`
 to change the limit. Agentic workflows use separate capacity and credits.
+With the economy enabled, each completed lab job costs the simulated Copilot
+median (4 AIC), separate from the workflow budget. The lab tooltip, details
+and chat show the saved `sessionAic` total. Updating a pending or running
+job does not incur an extra charge. These are not GitHub billing amounts.
 
 Click the lab to open its chat.
 Choose **Send** or press **Enter** to follow up, or **Shift+Enter** to

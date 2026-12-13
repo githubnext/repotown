@@ -118,6 +118,7 @@ test("clients mirror the server's AI Credits economy", async () => {
     assert.equal(courier.carrying.output, "create-issue");
     assert.equal(a.model.byId.has(courier.target), false);
     assert.equal(a.economy().pending, 0);
+    assert.equal(a.economy().factories.a1.lastAic, server.world.workflowStatus("a1").lastAic);
     for (let i = 80; i < 200; i++) server.step();
     await sync();
     assert.equal(a.npc(courier.id), null);

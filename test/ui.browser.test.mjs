@@ -914,8 +914,8 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
     memory().click(); out.open = v.el.querySelector("dialog[open]").textContent.includes("memory/docs");
     return out;
   })()`);
-  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow", "Agent session"]);
-  assert.deepEqual(result.after, ["Notes", "Automate", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
+  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow 10 AIC", "Agent session"]);
+  assert.deepEqual(result.after, ["Notes", "Automate 10 AIC", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
   assert.deepEqual(result.restored, result.before);
   assert.equal(result.heading, "Repo memory");
   assert.equal(result.open, true);
