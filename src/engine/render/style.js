@@ -108,6 +108,8 @@ const CSS = `
 .ccity-details-bar [role=status]{margin-left:auto;font-size:12px}
 .ccity-details button,.ccity-item-ref button{display:inline-grid;place-items:center;vertical-align:middle;padding:0;border:0;border-radius:6px;background:transparent;color:var(--_cc-muted)}
 .ccity-details button .ccity-oct,.ccity-item-ref button .ccity-oct{margin:0;width:17px;height:17px}
+.ccity-details button.ccity-relation{display:inline-block;max-width:100%;color:var(--_cc-fg);font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.ccity-details button.ccity-relation[hidden]{display:none}
 .ccity-details button.ccity-stars{display:inline-flex;margin-top:16px;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:999px}
 .ccity-details button.ccity-stars[hidden]{display:none}
 .ccity-details button.ccity-session{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}

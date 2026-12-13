@@ -246,7 +246,7 @@
     { "id": "item.ready", "point": "inspector.sections", "widget": { "type": "field", "label": "Ready", "value": { "field": "itemReady" } }},
     { "id": "item.size", "point": "inspector.sections", "widget": { "type": "field", "label": "Size", "value": { "field": "itemSize" } }},
     { "id": "item.author", "point": "inspector.sections", "widget": { "type": "field", "label": "Author", "value": { "field": "itemAuthor" } }},
-    { "id": "item.closes", "point": "inspector.sections", "widget": { "type": "field", "label": "Closes", "value": { "field": "itemCloses" } }},
+    { "id": "item.closes", "point": "inspector.sections", "widget": { "type": "field", "label": "Closes", "relation": "closes", "value": { "field": "itemCloses" } }},
     { "id": "item.facility", "point": "inspector.sections", "widget": { "type": "field", "label": "Facility", "value": { "field": "itemFacility" } }},
     { "id": "item.engine", "point": "inspector.sections", "widget": { "type": "field", "label": "Engine", "value": { "field": "itemEngine" } }},
     { "id": "item.trigger", "point": "inspector.sections", "widget": { "type": "field", "label": "Trigger", "value": { "field": "itemTrigger" } }},

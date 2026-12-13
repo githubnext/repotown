@@ -36,6 +36,18 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
   assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
 });
 
+test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+  const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
+  check(field);
+  for (const patch of [
+    { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
+    { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
+  ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
+  assert.throws(() => validate(manifest(widget(field)), new Set()), TypeError);
+  assert.throws(() => validate(manifest({ ...widget(field), point: "session.context" }), new Set()), TypeError);
+});
+
 test("saved searches validate terms against the selected building kind, not current matches", () => {
   const check = filter => validate(manifest(widget(), {
     id: "search", point: "picker.views", view: { heading: "Search", filter },

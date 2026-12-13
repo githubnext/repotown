@@ -128,6 +128,10 @@ export function validate(input, picks) {
       if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
     }
     if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
+    if (w.relation) {
+      check(w.type === "field" && w.value?.field === "itemCloses" && Object.keys(w.value).length === 1,
+        "closes requires an itemCloses field");
+    }
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
       check(w.label == null && w.title == null && w.icon == null, "Session labels belong to the host");
