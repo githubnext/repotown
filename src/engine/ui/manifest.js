@@ -7,6 +7,7 @@ import { compile } from "../query.js";
 import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
+import { canonicalLocale, messages } from "./locales.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -29,6 +30,7 @@ function error(rule, value, path) {
   if ("const" in rule && value !== rule.const) return `${path}: expected ${rule.const}`;
   if (rule.enum && !rule.enum.includes(value)) return `${path}: expected one of ${rule.enum.join(", ")}`;
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
+  if (rule.minProperties && Object.keys(value).length < rule.minProperties) return `${path}: expected at least ${rule.minProperties} properties`;
   if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid string`;
   if (rule.items) {
     if (rule.uniqueItems && new Set(value).size !== value.length) return `${path}: duplicate items`;
@@ -74,6 +76,17 @@ function error(rule, value, path) {
     if (rule === schema.definitions.widget) return `${path}.picker: requires a counter or badge`;
     return `${path}: invalid value or binding`;
   }
+}
+
+function checkTemplate(template, path, checkField) {
+  check(!/[{}]/.test(template.replace(/\{[a-zA-Z]+\}/g, "")), `${path}: invalid template`);
+  for (const field of dependencies({ template })) checkField(field, path);
+}
+
+function checkItemTemplate(template, path, point) {
+  checkTemplate(template, path, (field, at) => {
+    check(isInspectorField(field), `${at}: unknown field ${field} in ${point}`);
+  });
 }
 
 function check(ok, message) {
@@ -158,8 +171,8 @@ export function validate(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [];
-  const bars = [];
-  let attention;
+  const bars = [], locales = new Map(), settings = new Map();
+  let attention, queueCards;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -172,6 +185,8 @@ export function validate(input, picks) {
         check(!view.aboutLabel || view.kind === "issue", `${path}.view.aboutLabel: requires issue`);
         check(!view.cloudHint || view.kind === "task", `${path}.view.cloudHint: requires task`);
         check(view.icon == null || view.icon === "copilot" || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown icon`);
+      } else if (view.row) {
+        checkItemTemplate(view.row, `${path}.view.row`, point);
       }
       entries.set(view.kind, view);
       nodes++;
@@ -204,7 +219,9 @@ export function validate(input, picks) {
       for (const field of ["headingWithLab", "order"]) {
         if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
       }
-      if (view.secondary) {
+      if (view.secondary?.template) {
+        checkItemTemplate(view.secondary.template, `${path}.view.secondary.template`, point);
+      } else if (view.secondary) {
         const kinds = view.secondary === "severity" ? ["dependency", "scan"] : ["pull"];
         check(kinds.includes(view.filter.kind), `${path}.view.secondary: ${view.secondary} requires kind ${kinds.join(" or ")}`);
       }
@@ -224,7 +241,8 @@ export function validate(input, picks) {
   }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
-    const crate = point === "queue.review";
+    const crate = point === "queue.review" || point === "queue.cards";
+    const setting = point === "settings.controls";
     const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
@@ -283,27 +301,29 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(!session && !crate, `${from}.pickerCount: not allowed in ${point}`);
+        check(!session && !crate && !setting, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
-        const allowed = crate ? schema.definitions.crateField.enum.includes(field)
+        const allowed = setting ? schema.definitions.settingField.enum.includes(field)
+          : crate ? schema.definitions.crateField.enum.includes(field)
           : session ? isInspectorField(field) || point === "session.review" && field === "initialState"
           : fields.has(field) || inspector && isInspectorField(field);
         check(allowed, `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(!session && !crate, `${at}.aggregate: not allowed in ${point}`);
+        check(!session && !crate && !setting, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
         const template = b[key];
         if (template == null) continue;
-        check(!/[{}]/.test(template.replace(/\{[a-zA-Z]+\}/g, "")), `${at}.${key}: invalid template`);
-        for (const field of dependencies({ template })) checkField(field, `${at}.${key}`);
+        checkTemplate(template, `${at}.${key}`, checkField);
       }
     }
+    if (setting) return binding(w.hint, `${path}.hint`);
+    if (point === "queue.cards") return binding(w.subtitle, `${path}.subtitle`);
     for (const key of ["value", "label", "title", "max", "visible"]) binding(w[key], `${path}.${key}`);
     binding(w.highlight?.when, `${path}.highlight.when`);
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
@@ -325,8 +345,35 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "settings.controls") {
+      check(!settings.has(view.control), `${path}.view.control: duplicate setting ${view.control}`);
+      settings.set(view.control, view);
+      node(view, point, `${path}.view`);
+      continue;
+    }
+    if (point === "ui.locales") {
+      let tag;
+      try { tag = canonicalLocale(view.locale); }
+      catch { throw new TypeError(`${path}.view.locale: invalid locale`); }
+      check(!locales.has(tag), `${path}.view.locale: duplicate locale ${tag}`);
+      const tokens = text => (text.match(/\{[a-zA-Z]+\}/g) ?? []).sort().join("");
+      for (const [key, text] of Object.entries(view.messages)) {
+        const at = `${path}.view.messages.${key}`;
+        check(Object.hasOwn(messages, key), `${at}: unknown message`);
+        check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")) && tokens(text) === tokens(messages[key]), `${at}: preserve message placeholders`);
+        nodes++;
+      }
+      locales.set(tag, view.messages);
+      continue;
+    }
     if (point === "notifications.filters") {
       nodes++;
+      continue;
+    }
+    if (point === "queue.cards") {
+      check(!queueCards, `${path}: duplicate queue cards`);
+      queueCards = view;
+      node(view, point, `${path}.view`);
       continue;
     }
     if (point === "crafting.tabs") {
@@ -398,5 +445,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards, locales, settings };
 }

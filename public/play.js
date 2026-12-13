@@ -1,6 +1,7 @@
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels, playLevel } from "./levels.js";
@@ -41,55 +42,6 @@ window.citySim = citySim;
     agents: [{ id: "triage", name: "Issue triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }],
     people: [{ id: "m", avatar: "mona", visits: ["triage", "fix"] }, { id: "d", avatar: "ducky", visits: ["bug"] }],
   };
-  // Settings: turn sound on or off and set the music and sound-effect levels of the mounted town's player.
-  const settings = /** @type {HTMLDialogElement} */ (document.querySelector("#settings"));
-  const soundToggle = /** @type {HTMLButtonElement} */ (settings.querySelector("#sound-toggle"));
-  const sliders = [...settings.querySelectorAll(".volume")];
-  for (const slider of sliders) {
-    slider.querySelector(".blocks").append(...Array.from({ length: 10 }, (_, i) => {
-      const block = document.createElement("i");
-      block.style.setProperty("--level", `${40 + i * 6.5}%`);
-      return block;
-    }));
-  }
-  const townSound = () => window.town?.viewer?.sound || null;
-  function showSettings() {
-    const sound = townSound();
-    soundToggle.disabled = !sound;
-    soundToggle.setAttribute("aria-pressed", String(!!sound && !sound.muted));
-    soundToggle.querySelector("span").textContent = !sound ? "Unavailable" : sound.muted ? "Off" : "On";
-    for (const slider of sliders) {
-      const input = slider.querySelector("input"), value = sound ? Math.round(sound.volume[input.name] * 100) : Number(input.value);
-      input.disabled = !sound;
-      input.value = String(value);
-      const text = value ? `${value}%` : "Off";
-      slider.querySelector("output").textContent = text;
-      input.setAttribute("aria-valuetext", text);
-      slider.querySelectorAll(".blocks i").forEach((block, i) => block.classList.toggle("on", value >= (i + 1) * 10));
-    }
-  }
-  soundToggle.addEventListener("click", () => {
-    const sound = townSound();
-    if (sound) window.town.viewer.setSound(sound.muted);
-    showSettings();
-  });
-  for (const slider of sliders) {
-    const input = slider.querySelector("input");
-    input.addEventListener("input", () => {
-      const sound = townSound();
-      if (!sound) return;
-      const value = Number(input.value) / 100;
-      sound.setVolume({ [input.name]: value });
-      // Turning a level up is a request to hear it; otherwise preview the new effects level with a click.
-      if (value > 0 && sound.muted) window.town.viewer.setSound(true);
-      else if (input.name === "effects") sound.ui("select");
-      showSettings();
-    });
-  }
-  function openSettings() {
-    showSettings();
-    settings.showModal();
-  }
   const revision = RepoTown.commit || RepoTown.release?.tag;
   const source = /** @type {HTMLAnchorElement} */ (menu.querySelector("#source"));
   source.prepend(octiconSvg(document, OCTICONS.code, "currentColor"));
@@ -165,7 +117,7 @@ window.citySim = citySim;
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
-      if (key !== "data" && key !== "game" && key !== "extensions") throw new Error(`Unknown option: ${key}`);
+      if (key !== "data" && key !== "game" && key !== "extensions" && key !== "locale") throw new Error(`Unknown option: ${key}`);
     }
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
@@ -184,7 +136,7 @@ window.citySim = citySim;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands, extensions: config.extensions };
+        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale };
       }
       if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -223,44 +175,14 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
-    const featureSettings = /** @type {HTMLElement} */ (settings.querySelector("#feature-settings"));
-    featureSettings.hidden = !creative || !!live || !!shared;
-    if (!featureSettings.hidden) {
-      const switches = featureSettings.querySelector(".setting-list");
-      const { features: enabled, map } = RepoTown.defineGame(options.game);
-      const hall = featureSettings.querySelector("select");
-      hall.value = map?.townHall ?? "";
-      for (const [key, title] of Object.entries(RepoTown.features)) {
-        const row = document.createElement("div");
-        row.className = "setting";
-        const label = document.createElement("strong");
-        label.textContent = title;
-        const toggle = document.createElement("button");
-        toggle.type = "button";
-        toggle.className = "switch";
-        toggle.dataset.feature = key;
-        toggle.setAttribute("aria-label", title);
-        const text = document.createElement("span");
-        toggle.append(text, document.createElement("i"));
-        const set = on => {
-          toggle.setAttribute("aria-pressed", String(on));
-          text.textContent = on ? "On" : "Off";
-        };
-        set(enabled[key]);
-        toggle.onclick = () => set(toggle.getAttribute("aria-pressed") !== "true");
-        row.append(label, toggle);
-        switches.append(row);
-      }
-      featureSettings.querySelector("form").onsubmit = event => {
-        event.preventDefault();
-        const features = Object.fromEntries([...switches.querySelectorAll("button")].map(toggle => [toggle.dataset.feature, toggle.getAttribute("aria-pressed") === "true"]));
-        const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
-        const query = new URLSearchParams(location.search);
-        const map = { ...game.map, townHall: hall.value || undefined };
-        query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
-        location.search = query.toString();
-      };
-    }
+    const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
+    const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
+      const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
+      const query = new URLSearchParams(location.search);
+      const map = { ...game.map, townHall: townHall || undefined };
+      query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
+      location.search = query.toString();
+    });
     const themeIcons = {
       night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
       contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
@@ -401,7 +323,6 @@ window.citySim = citySim;
         });
         return;
       }
-      viewer.setCommand("settings", { run: openSettings });
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
@@ -460,6 +381,7 @@ window.citySim = citySim;
       button.disabled = false;
     }
     function showTrace(viewer) {
+      bindSettings(viewer);
       trace.hidden = !!viewer.world.live || !(configured || params.has("debug"));
       output.textContent = "";
     }

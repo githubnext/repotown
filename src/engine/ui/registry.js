@@ -1,8 +1,10 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
+import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
@@ -69,7 +71,11 @@ export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
-  const mount = renderer({ ...host, legendItems });
+  let locale = host.locale;
+  let settings = [];
+  let message = key => messages[key];
+  host.localeChanged(message, "en");
+  const mount = renderer({ ...host, legendItems, message: key => message(key) });
   const extensions = new Map(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
@@ -212,11 +218,16 @@ export function createUI(host) {
     barCache = { model, at: now, items };
     return items;
   }
-  function rebuild(lotsChanged, previous, next) {
+  function rebuild(lotsChanged, previous, next, changeLocale = previous?.locales.size || next?.locales.size) {
+    if (changeLocale) {
+      const localized = translate(extensions.get(hud.id).manifest, [...extensions.values()], locale);
+      message = localized.message;
+      host.localeChanged(message, localized.language);
+    }
     const context = [], review = [], crates = [], filters = [];
-    const tabs = new Map();
+    const tabs = new Map(), preferences = new Map();
     barViews = [];
-    let attention;
+    let attention, subtitle;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
     const lots = new Map();
@@ -227,8 +238,10 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
+      if (ext.queueCards) subtitle = ext.queueCards.subtitle;
       for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
+      for (const [key, control] of ext.settings) preferences.set(key, { ...preferences.get(key), ...control });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
@@ -248,14 +261,19 @@ export function createUI(host) {
       host.barsChanged();
     }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
-    if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
+    if (changeLocale || previous?.settings.size || next?.settings.size) {
+      settings = ordered(preferences);
+      commands.get("settings")?.refresh?.();
+    }
+    if (changeLocale || previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
     if (attention) minimap?.setAttention(attention);
     host.notifications?.setRecipes(filters);
     host.agentTable?.setTabs(tabs);
     host.actionsTable?.setTabs(tabs);
-    host.queueTable?.setReview(facts => itemRows(crates, facts));
+    host.queueTable?.setViews(facts => itemRows(crates, facts),
+      facts => typeof subtitle === "string" ? subtitle : evaluate(subtitle, facts));
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
@@ -294,6 +312,8 @@ export function createUI(host) {
     schedule();
   }
   function attach(ext, id, w, parent, alert = false, nested = false) {
+    const source = w;
+    if (parent === legendItems) w = { type: "legend-item", ...w };
     if (w.command === "session.create") w = { ...sessionButton, ...w };
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
@@ -306,10 +326,11 @@ export function createUI(host) {
     };
     const numeric = spec => read(spec?.format ? { ...spec, format: undefined } : spec);
     const optional = w.type === "field" || w.type === "section" || w.type === "sourceBrowser";
+    const caption = (key, missing = "\u2014") => typeof source[key] === "string" ? () => source[key] : read(w[key], missing);
     const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
       w.picker && w.type === "counter" ? () => commands.get(w.command).count :
-      w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
-    const title = read(w.title), label = read(w.label), max = numeric(w.max);
+      w.type === "progress" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
+    const title = caption("title"), label = caption("label"), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     // The work header supplies these built-in rows, but tooltips still need them.
     const inHeader = ext.manifest.id === hud.id && ["itemCondition", "itemAuthor"].includes(w.value?.field);
@@ -368,7 +389,7 @@ export function createUI(host) {
         if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
-        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
+        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
@@ -413,7 +434,7 @@ export function createUI(host) {
         }
         if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
-          attach(current, id, { type: "legend-item", ...item }, legendItems);
+          attach(current, id, item, legendItems);
           continue;
         }
         if (widget.type === "minimap") {
@@ -453,6 +474,21 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    messages,
+    get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },
+    message: key => message(key),
+    settings(facts) {
+      return settings.map(({ control, label, hint }) => ({ control, label,
+        hint: typeof hint === "object" ? evaluate(hint, facts) : hint }));
+    },
+    get locale() { return locale; },
+    setLocale(tag) {
+      if (closed) throw new Error("UI is closed");
+      const next = canonicalLocale(tag);
+      if (next === locale) return;
+      locale = next;
+      rebuild(false, null, null, true);
+    },
     get savedSearches() {
       return [...extensions.values()].flatMap(ext => ext.searches.map(search => ({
         search, count: commands.get(`pick.${search.id}`).count,
@@ -477,6 +513,7 @@ export function createUI(host) {
   install(hud);
   install(sourcePack);
   install(codeScanningPack);
+  install(french, true);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   function minimapDiagnostics() {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
@@ -510,11 +547,12 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, french.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
+      if (name === "sound") commands.get("settings")?.refresh?.();
       if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {
         counts[name] = patch[name] = action?.count;
         schedule();

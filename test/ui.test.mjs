@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
+import { messages } from "../src/engine/ui/locales.js";
 import { economy, entities, eventState, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
@@ -71,6 +72,14 @@ test("town views only configure known contexts and cannot supply commands or dra
   assert.throws(() => check("navigation.groups", { kind: "memory", heading: " " }), TypeError);
   assert.throws(() => validate(manifest({ id: "save", point: "dialog.actions",
     dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
+});
+
+test("Buildings row templates accept only bounded text with known item facts", () => {
+  const check = row => validate(manifest({ id: "notes", point: "navigation.groups", view: { kind: "memory", row } }), new Set());
+  check("{itemBranch} · Files: {itemFiles}");
+  for (const row of [" ", "x".repeat(161), { field: "itemLabel" }, "{itemLabel", "{{itemId}}", "{itemLabel.trim()}", "{openIssues}", "{itemUnknown}"]) {
+    assert.throws(() => check(row), /view\.row/);
+  }
 });
 
 test("lot contributions accept only distinct districts and bounded terrain choices", () => {
@@ -236,6 +245,17 @@ test("inspector relations require the corresponding direct host field", () => {
   assert.throws(() => validate(manifest({ ...widget(field), point: "session.context" }), new Set()), TypeError);
 });
 
+test("saved search secondary templates allow only bounded text and inspector facts", () => {
+  const check = secondary => validate(manifest({
+    id: "search", point: "picker.views", view: { heading: "Search", filter: { kind: "issue" }, secondary },
+  }), new Set());
+  check({ template: "{itemState} · {itemAssignee}" });
+  for (const secondary of [
+    {}, { field: "itemLabel" }, { template: "text", extra: true }, { template: " " }, { template: "x".repeat(161) },
+    { template: "{itemId" }, { template: "{itemId.trim()}" }, { template: "{openIssues}" }, { template: "{itemUnknown}" },
+  ]) assert.throws(() => check(secondary), /view\.secondary/);
+});
+
 test("saved searches validate terms against the selected building kind, not current matches", () => {
   const check = (filter, options = {}) => validate(manifest(widget(), {
     id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
@@ -334,10 +354,50 @@ test("city bars require read-only queries, positive scales and ordered theme ban
   }
 });
 
+test("locale packs allow catalog text and preserve each binding's placeholders", () => {
+  const pack = (locale, messages, id = "language") => ({ id, point: "ui.locales", view: { locale, messages } });
+  const check = (...packs) => validate(manifest(...packs), new Set());
+  check(pack("en", messages));
+  const french = pack("fr-ca", { "counter.pulls.label.then": "Dont {drafts} brouillons" });
+  assert.throws(() => check(french, { ...french, id: "other", view: { ...french.view, locale: "fr-CA" } }), /duplicate locale/);
+  assert.throws(() => check(pack("invalid-tag-0", messages)), /invalid locale/);
+  for (const invalid of [{}, { "legend.label": " " }, { "issues.filter": "people" }, { "picker.filter": "{itemPrompt}" },
+    { "picker.viewLabel": "Voir" }, { "picker.viewLabel": "{value} {value}" }, { "map.listLabel": "{heading} {" }]) {
+    assert.throws(() => check(pack("fr", invalid)), TypeError);
+  }
+});
+
+test("settings controls bind hints only to preferences and never set values or commands", () => {
+  const control = view => ({ id: "audio", point: "settings.controls", view: { control: "music", ...view } });
+  const row = control({ hint: { when: { field: "soundEnabled" }, then: "{musicVolume}%", else: "Muted" } });
+  validate(manifest(row), new Set());
+  assert.throws(() => validate(manifest(row, { ...row, id: "second" }), new Set()), /duplicate setting/);
+  for (const view of [{}, { control: "unknown", label: "Test" }, { label: "Test", value: 99 },
+    { label: "Test", command: "sound" }, { hint: { field: "itemPrompt" } }, { hint: { template: "{openIssues}" } },
+    { hint: { aggregate: "count" } }, { hint: { pickerCount: "issues" } }]) {
+    assert.throws(() => validate(manifest(control(view)), new Set()), TypeError);
+  }
+});
+
+test("queue cards accept one subtitle bound only to crate facts", () => {
+  const card = { id: "waiting", point: "queue.cards", view: { subtitle: "Waiting" } };
+  const check = view => validate(manifest({ ...card, view }), new Set(["pick.issues"]));
+  check({ subtitle: { when: { field: "cratePosition", above: 1 }, then: "{crateTitle}", else: "{crateWorkflow}" } });
+  check({ subtitle: { field: "crateTarget" } });
+  for (const view of [{}, { ...card.view, title: "Other" }, { ...card.view, command: "session.create" },
+    { subtitle: { field: "itemTitle" } }, { subtitle: { template: "{running}" } },
+    { subtitle: { when: { field: "crateTarget" }, then: "{crateId}", else: "{itemPrompt}" } },
+    { subtitle: { pickerCount: "issues" } }, { subtitle: { aggregate: "count" } }]) {
+    assert.throws(() => check(view), TypeError);
+  }
+  assert.throws(() => validate(manifest(card, { ...card, id: "other" }), new Set()), /duplicate queue cards/);
+});
+
 test("crate, crafting and attention contributions cannot change host mechanics", () => {
   const check = entry => validate(manifest({ id: "custom", ...entry }), new Set());
   const tab = { target: "run", station: "jobs", title: "Tasks" };
-  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }]) {
+  check({ point: "crafting.tabs", view: { target: "run", station: "jobs", order: -0.5 } });
+  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }, { order: "5" }, { order: Infinity }]) {
     assert.throws(() => check({ point: "crafting.tabs", view: { ...tab, ...patch } }), TypeError);
   }
   for (const patch of [{ tone: "#abc" }, { when: "script" }, { reason: "{blocker}" }]) {

@@ -396,6 +396,71 @@ cityTest("crafting presentation updates both profiles without replacing the acti
   })()`), ["Access", "Access grid: pick a block up, then choose a slot", true, "Allowed", true, "Find", true, "missing-block", true, "Network"]);
 });
 
+cityTest("crafting tab order follows overrides without losing keyboard focus", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    const manifest = order => ({ version: 1, id: "order", contributes: [
+      { id: "network", point: "crafting.tabs", view: { target: "agent", station: "network", order } }
+    ] });
+    v.editWorkflow("aw-docs");
+    const agent = v.el.querySelector('[data-table="agent"]');
+    const state = () => ({
+      first: [...agent.querySelectorAll("[role=tab]")].slice(0, 3).map(t => t.dataset.tab),
+      selected: agent.querySelector('[role=tab][aria-selected=true]').dataset.tab,
+      focus: document.activeElement.dataset.tab
+    });
+    const ext = v.ui.install(manifest(5));
+    const installed = state();
+    const keys = ["Home", "ArrowLeft", "ArrowRight", "End", "Home"].map(key => {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      return state().focus;
+    });
+    ext.reload(manifest(10));
+    const tied = state();
+    ext.dispose();
+    const restored = state();
+    v.closeEditor();
+    return { installed, keys, tied, restored };
+  })()`);
+  assert.deepEqual(result, {
+    installed: { first: ["network", "craft", "engine"], selected: "craft", focus: "craft" },
+    keys: ["network", "md", "network", "md", "network"],
+    tied: { first: ["craft", "network", "engine"], selected: "network", focus: "network" },
+    restored: { first: ["craft", "engine", "network"], selected: "network", focus: "network" },
+  });
+});
+
+cityTest("waiting work subtitles reload in place and follow queue positions", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { queues: [{ id: "q", items: [
+      { id: "one", title: "First" }, { id: "two", title: "Second" }
+    ] }] }, { renderer: "none" });
+    try {
+      v.editQueue("q");
+      const table = box.querySelector('[data-table="queue"]');
+      const captions = () => [...table.querySelectorAll("[data-item] small")].map(el => el.textContent);
+      const first = table.querySelector("[data-item]");
+      const pack = subtitle => ({ version: 1, id: "coach", contributes: [
+        { id: "waiting", point: "queue.cards", view: { subtitle } }
+      ] });
+      const out = [captions()];
+      const ext = v.ui.install(pack({ template: "<b>{crateTitle}</b>" }));
+      out.push(captions(), !table.querySelector("b"));
+      ext.reload(pack({ when: { field: "cratePosition", above: 1 }, then: "Later", else: "Next" }));
+      out.push(captions(), first === document.activeElement, first.querySelector("strong").textContent);
+      table.querySelectorAll(".ccity-wf-foot button")[1].click();
+      out.push(captions());
+      ext.dispose();
+      out.push(captions());
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, [["1 · one", "2 · two"], ["<b>First</b>", "<b>Second</b>"], true,
+    ["Next", "Later"], true, "First", ["Next"], ["1 · two"]]);
+});
+
 cityTest("a queue without a configured workflow can cancel work but not dispatch it", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
@@ -675,12 +740,20 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       return out;
     };
     await v.ui.ready;
+    v.ui.install({ version: 1, id: "live.tabs", contributes: [
+      { id: "yaml", point: "crafting.tabs", view: { target: "run", station: "yaml", order: 5 } },
+      { id: "search", point: "crafting.tabs", view: { target: "run", station: "search", order: 1 } },
+      { id: "recipes", point: "crafting.tabs", view: { target: "agent", station: "recipes", order: 1 } }
+    ] });
     const out = { agent: v.editWorkflow("agent-1") && look("agent-1", "agent"), run: v.editActions("run-2") && look("run-2", "run"),
       legend: v.el.querySelector(".ccity-legend")?.textContent.includes("click to view its workflow"), errors: [...window.errors] };
     v.destroy(); box.remove();
     return out;
   })()`);
-  for (const [table, gh, tabs] of [["agent", 1, ["craft", "engine", "network", "permissions", "settings", "md"]], ["run", 2, readOnly.run.tabs]]) {
+  for (const [table, gh, tabs] of /** @type {const} */ ([
+    ["agent", 1, ["craft", "engine", "network", "permissions", "settings", "md"]],
+    ["run", 2, ["yaml", "jobs", "steps", "needs", "triggers", "runner", "permissions", "settings"]],
+  ])) {
     const t = readOnly[table];
     assert.equal(t.readonly, "true", `${table} table is read only`);
     assert.equal(t.link, `https://github.com/octo/live/actions/runs/${gh}`, `${table} table links to GitHub`);

@@ -27,7 +27,9 @@ with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
-the toolbar opens the music and sound controls directly.
+the toolbar opens [language](contributes.md#localize-the-ux), music and sound
+controls. Language changes apply without restarting. Choose **Default** to
+clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
 every feature enabled. In Creative, open **Settings > Creative features** to
 turn features on or off and choose **Town hall size**, then **Apply features**.
@@ -54,7 +56,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 }
 ```
 
-`data` replaces the sample [repository data](#data). `extensions` adds
+`data` replaces the sample [repository data](#data). `locale` selects a
+[language pack](contributes.md#localize-the-ux) instead of using the browser language. `extensions` adds
 [declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
@@ -1667,10 +1670,12 @@ buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alert
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
+[`ui.locales`](contributes.md#localize-the-ux) (viewer language packs),
+[`settings.controls`](contributes.md#customize-settings) (bound Settings rows),
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
-`session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
+`session.review` (completed work), [`queue.cards`, `queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
 [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
@@ -1769,8 +1774,12 @@ with `"checks": "failure"`. At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
-beside each result. Missing values fall back to state. Omit `secondary` to
-keep the default (state, or the number waiting for queues).
+beside each result. Missing preset values fall back to state. For any kind,
+`"secondary": { "template": "Owner: {itemAssignee} · {itemState}" }`
+shows plain text that the list filter also searches. Use up to 160 characters
+and only `inspectorField` placeholders; missing facts render as `—`.
+Omit `secondary` to keep the default (state, the number waiting for queues,
+or no extra text for people).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
 even without a counter. Escape returns focus to Clover or, if unavailable,
@@ -2016,8 +2025,8 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 44 picker views, 32 minimap layers
+only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
