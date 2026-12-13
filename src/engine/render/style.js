@@ -90,6 +90,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-minimap summary{cursor:pointer;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-minimap-layers{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;width:272px;max-height:80px;overflow:auto}.ccity .ccity-minimap-layers button{flex:1;min-height:24px;min-width:max-content;padding:2px 4px;border-radius:6px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:0;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity .ccity-minimap-layers button[aria-pressed=true]{color:var(--_cc-fg);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg))}
+.ccity-town-layer{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:4px 6px;border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);font-size:12px;cursor:pointer}.ccity-town-layer input{margin:0;accent-color:var(--_cc-accent)}
 .ccity-map canvas.ccity-minimap-view{position:static;display:block;width:272px;height:170px;max-height:220px;border-radius:8px;cursor:crosshair;touch-action:none}
 .ccity-minimap-footer{display:flex;align-items:center;gap:6px;margin-top:6px;width:272px}
 .ccity-minimap-footer button{flex:none}.ccity-minimap-footer button:disabled{cursor:default;color:var(--_cc-muted)}

@@ -564,6 +564,7 @@
     ] }},
     { "id": "attention", "point": "minimap.layers", "layer": {
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
+      "town": { "tint": 0.55, "levels": { "warn": 0.75 } },
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"
     }}
   ]

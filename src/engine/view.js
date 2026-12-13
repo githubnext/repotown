@@ -653,6 +653,7 @@ function view(container, input, options = {}) {
       return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
     });
   }
+  let townLayer = null;
   function buildStatic() {
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
@@ -700,6 +701,7 @@ function view(container, input, options = {}) {
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
+        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T, c);
         if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
         else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
         else drawFreeLot(lotCtx, x, z, r);
@@ -708,7 +710,8 @@ function view(container, input, options = {}) {
     const still = !local || reducedMotion();
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
-      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
@@ -739,6 +742,7 @@ function view(container, input, options = {}) {
           boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
+      if (townLayer) fx.c = townLayer.color(e.id, T, c);
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -747,6 +751,7 @@ function view(container, input, options = {}) {
         else flash.delete(e.id);
       }
     }
+    fx.c = c;
     const glow = !still && beaconState();
     if (glow) {
       // A column of light that rises and fades over the centred item.
@@ -872,6 +877,8 @@ function view(container, input, options = {}) {
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     if (!theme) theme = readTheme();
+    const layer = minimap?.townLayer() ?? null;
+    if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
     for (const [id, trip] of voyages) {
       trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
       if (!trip.at) { voyages.delete(id); staticDirty = true; }

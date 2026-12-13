@@ -296,6 +296,14 @@
         "query": { "type": "string", "maxLength": 512 },
         "list": { "type": "boolean" },
         "picker": { "$ref": "#/definitions/pickerId" },
+        "town": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "tint": { "type": "number", "minimum": 0, "maximum": 1 },
+            "dim": { "type": "number", "minimum": 0, "maximum": 1 },
+            "levels": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } }
+          }
+        },
         "tones": { "type": "object", "additionalProperties": {
           "enum": ["open", "ok", "warn", "fail", "info", "done", "agent", "run", "idle"]
         } }

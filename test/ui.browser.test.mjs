@@ -1621,6 +1621,38 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
   });
 });
 
+cityTest("minimap town layers tint matching buildings at configured levels and restore the scene", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, original = v.snapshot();
+    const reviews = { name: "Reviews", query: "SELECT kind AS status FROM pulls", tones: { pull: "fail" } };
+    const set = level => v.minimapLayers({ reviews: { ...reviews, town: { tint: 1, levels: { pull: level } } } });
+    set(1);
+    v.minimap(true);
+    v.el.querySelector('[data-layer="reviews"]').click();
+    const unchanged = v.snapshot() === original;
+    v.el.querySelector(".ccity-town-layer input").click();
+    const redness = async () => {
+      const image = new Image(); image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(image, 0, 0, 300, 150);
+      const pixels = ctx.getImageData(0, 0, 300, 150).data;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) sum += Math.max(0, pixels[i] - Math.max(pixels[i+1], pixels[i+2]));
+      return sum;
+    };
+    const full = await redness();
+    set(0.5); const half = await redness();
+    set(0); const gray = await redness();
+    v.minimapLayers({ reviews: { ...reviews, query: "SELECT kind AS status FROM pulls WHERE kind = 'issue'" } });
+    const empty = await redness();
+    v.minimap(false);
+    return { unchanged, full, half, gray, empty, restored: v.snapshot() === original };
+  })()`);
+  assert.ok(result.unchanged && result.restored);
+  assert.ok(result.full > result.half && result.half > result.gray, JSON.stringify(result));
+  assert.equal(result.empty, result.gray);
+});
+
 cityTest("minimap layers fit the map and respect the shared limit on reload", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer, panel = v.el.querySelector(".ccity-minimap");

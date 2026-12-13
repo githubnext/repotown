@@ -30,17 +30,39 @@ const toneOf = (status, tones) => {
 };
 const REFRESH = 300;
 
+function townColor(def, row, theme, pack) {
+  const { levels, tint, dim } = def.town;
+  const level = !row ? 0 : Object.hasOwn(levels, row.status) ? levels[row.status] : 1;
+  const tone = row && theme[toneOf(row.status, def.tones)];
+  return (rgb, alpha = 1, glow = 0) => {
+    const gray = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) * (1 - dim);
+    const active = tone ? mix(rgb, tone, tint) : rgb;
+    return pack(mix([gray, gray, gray], active, level), alpha, glow * level);
+  };
+}
+
 /** Only manifests supply a picker validator and can request a list. */
 function defineLayer(def, where, checkPicker = null) {
   if (!isObject(def)) fail(`${where} must be { name, query } or false`);
-  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty", "town"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
   if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
   for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
   if (def.tones != null) {
     if (!isObject(def.tones)) fail(`${where}.tones must map statuses to tones`);
     for (const [k, v] of Object.entries(def.tones)) if (!TONES.includes(v)) fail(`${where}.tones.${k} must be one of ${TONES.join(", ")}`);
   }
-  const layer = { name: def.name.trim(), hint: def.hint ?? "", tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show" };
+  const town = { tint: 0.35, dim: 0.35, levels: {}, ...def.town };
+  if (def.town !== undefined && !isObject(def.town)) fail(`${where}.town must be an object`);
+  for (const key of Object.keys(town)) if (!["tint", "dim", "levels"].includes(key)) fail(`${where}.town: unknown field ${key}`);
+  if (!isObject(town.levels)) fail(`${where}.town.levels must map statuses to numbers`);
+  const unit = (key, value) => {
+    if (!Number.isFinite(value) || value < 0 || value > 1) fail(`${where}.town.${key} must be between 0 and 1`);
+  };
+  unit("tint", town.tint);
+  unit("dim", town.dim);
+  for (const [key, value] of Object.entries(town.levels)) unit(`levels.${key}`, value);
+  town.levels = { ...town.levels };
+  const layer = { name: def.name.trim(), hint: def.hint ?? "", tones: def.tones ? { ...def.tones } : null, empty: def.empty ?? "Nothing to show", town };
   if (checkPicker && def.picker) {
     checkPicker(def.picker);
     return { ...layer, picker: def.picker };
@@ -120,7 +142,9 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
   const listButton = h("button", { type: "button", "data-control": "minimap.list", hidden: true, "aria-haspopup": "dialog" }, "View list");
-  const el = h("details", { class: "ccity-minimap", open }, group, canvas,
+  const apply = h("input", { type: "checkbox" });
+  const el = h("details", { class: "ccity-minimap", open }, group,
+    h("label", { class: "ccity-town-layer" }, apply, "Apply layer to town"), canvas,
     h("div", { class: "ccity-minimap-footer" }, caption, listButton));
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
@@ -177,6 +201,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   }
   on(group, "click", e => { if (e.target.dataset.layer) setLayer(e.target.dataset.layer); });
   on(el, "toggle", () => host.changed());
+  on(apply, "change", () => host.changed());
 
   // The active layer's rows, run again when the layer or the model changes and at most every REFRESH ms otherwise.
   function current() {
@@ -193,10 +218,34 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
           if (item) items.add(item);
         }
       }
-      result = { layer, model, at: now, rows: found, items: [...items], reasons, error: null };
+      const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
+      const hits = new Map();
+      let elsewhere = 0;
+      for (const row of found) {
+        const item = model.byId.get(row.id) ?? (typeof row.url === "string" ? byUrl.get(row.url.replace(/\/+$/, "")) : undefined);
+        if (!item) { elsewhere++; continue; }
+        if (!hits.has(item.id)) hits.set(item.id, row);
+      }
+      result = { layer, model, at: now, rows: found, items: [...items], reasons, hits, elsewhere, error: null };
     }
-    catch (error) { result = { layer, model, at: now, rows: [], items: [], error: error.message }; }
+    catch (error) { result = { layer, model, at: now, rows: [], items: [], hits: new Map(), elsewhere: 0, error: error.message }; }
     return result;
+  }
+
+  // Keep the static mesh when a timed refresh returns the same building statuses.
+  let applied = null, lastDrawn = null;
+  function townLayer() {
+    if (!apply.checked || !el.open || el.hidden) { applied = null; return null; }
+    const data = current(), def = layers.get(layer);
+    if (data.error) return null;
+    if (applied?.data === data) return applied;
+    if (applied?.def === def && applied.data.model === data.model && data.model.entities.every(({ id }) =>
+      applied.data.hits.has(id) === data.hits.has(id) && applied.data.hits.get(id)?.status === data.hits.get(id)?.status)) {
+      applied.data = data;
+      return applied;
+    }
+    applied = { data, def, color(id, theme, pack) { return townColor(def, this.data.hits.get(id), theme, pack); } };
+    return applied;
   }
 
   // Keep the list local to the original layer, not host replacements with the same id.
@@ -261,20 +310,13 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     }
     // The layer's rows, matched to buildings and people by id or else url. Matched buildings are drawn bright in their
     // status's tone, larger when the layer picks out only some of them; the others stay small and dim.
-    const previous = result;
-    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items } = current();
+    const previous = lastDrawn;
+    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items, hits, elsewhere } = current();
+    lastDrawn = result;
     // People can change activity between model updates.
     if (l.list && previous !== result &&
         (previous?.items.length !== items.length || (!items.length && !!previous?.rows.length !== !!found.length) ||
           items.some((item, i) => item !== previous.items[i]))) host.listChanged();
-    const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
-    const hits = new Map();
-    let elsewhere = 0;
-    for (const row of found) {
-      const item = model.byId.get(row.id) ?? (typeof row.url === "string" ? byUrl.get(row.url.replace(/\/+$/, "")) : undefined);
-      if (!item) { elsewhere++; continue; }
-      if (!hits.has(item.id)) hits.set(item.id, row);
-    }
     const subset = model.entities.some(e => !hits.has(e.id));
     const marks = [];
     for (const e of model.entities) {
@@ -379,7 +421,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 
   return {
-    el, canvas, draw, contribute, listButton,
+    el, canvas, draw, contribute, listButton, townLayer,
     setAttention(rules) {
       if (attentionRules === rules) return;
       const initial = !attentionRules;
