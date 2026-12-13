@@ -305,7 +305,32 @@ function view(container, input, options = {}) {
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
     zoom: f => zoom(f), changed: refreshMinimap,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
+  if (minimap) on(minimap.listButton, "click", () => {
+    if (minimap.picker) commands.get(`pick.${minimap.picker}`).run(minimap.listButton);
+  });
+  function refreshMapList() {
+    if (!minimap) return;
+    const { listButton, picker } = minimap;
+    const action = picker && commands.get(`pick.${picker}`);
+    if (!action && listButton.hidden) return;
+    const focused = doc.activeElement === listButton || pickAnchor === listButton && pickMenu.contains(doc.activeElement);
+    if (pickAnchor === listButton && (picker !== pickKey || !minimap.open || !action?.enabled)) closePick(false);
+    listButton.hidden = !action;
+    if (action) {
+      listButton.dataset.pick = picker;
+      listButton.disabled = !action.enabled;
+      listButton.setAttribute("aria-expanded", String(action.expanded()));
+      listButton.setAttribute("aria-label", `View list: ${VITALS[picker].heading}`);
+      listButton.title = action.enabled ? VITALS[picker].heading : "No matches";
+    } else delete listButton.dataset.pick;
+    if (focused && pickAnchor !== listButton) {
+      const target = !minimap.open ? minimap.el.querySelector("summary") :
+        action?.enabled ? listButton : minimap.el.querySelector("[aria-pressed=true]");
+      target?.focus({ preventScroll: true });
+    }
+  }
   function refreshMinimap() {
+    refreshMapList();
     hud.update(minimapState(minimap));
     if (minimap && toggleMap.pressed !== minimap.open) {
       toggleMap.pressed = minimap.open;
@@ -1148,7 +1173,10 @@ function view(container, input, options = {}) {
     refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
-      if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
+      if (action.count !== count) {
+        hud.command(name, { ...action, count, enabled: count > 0 });
+        if (key === minimap?.picker) refreshMapList();
+      }
     }
     if (pickKey) {
       const focused = pickMenu.contains(doc.activeElement);
@@ -1757,24 +1785,30 @@ function view(container, input, options = {}) {
     renderPick();
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
+    positionPick();
+    (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
+    sound?.ui("select", { id: "" });
+    schedule(); return true;
+  }
+  function positionPick() {
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
-    const x = (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
+    const beside = minimap && anchor === minimap.listButton && !minimap.el.hidden;
+    const edge = beside ? (minimap.el.getBoundingClientRect().left - rect.left) * sx - 8 : 0;
+    pickMenu.style.maxWidth = beside ? `${edge - 10}px` : "";
+    const x = beside ? edge - pickMenu.offsetWidth : (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
     const top = (r.top - rect.top) * sy - 6;
     const above = top > map.clientHeight - y;
     pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;
     pickMenu.style.left = `${clamp(x, 10, Math.max(10, map.clientWidth - pickMenu.offsetWidth - 10))}px`;
     pickMenu.style.top = `${clamp(above ? top - pickMenu.offsetHeight : y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
-    (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
-    sound?.ui("select", { id: "" });
-    schedule(); return true;
   }
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
-    if (restore) chipEl?.focus({ preventScroll: true });
+    if (restore) (minimap?.el.hidden && chipEl === minimap.listButton ? canvas : chipEl)?.focus({ preventScroll: true });
     schedule();
   }
   // Clover's /clover skill: the fixed searches and places valid right now. Searches and islands come first so a capped model prompt keeps them.
@@ -2026,6 +2060,7 @@ function view(container, input, options = {}) {
     for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
     if (minimap) minimap.el.hidden = width < 560 || height < 420;
+    if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
@@ -2060,8 +2095,9 @@ function view(container, input, options = {}) {
   for (const key of Object.keys(VITALS)) registerPicker(key);
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
+      const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
       closePick(false);
-      canvas.focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
     }
     for (const key of previous?.keys() ?? []) {
       delete VITALS[key];
@@ -2072,6 +2108,7 @@ function view(container, input, options = {}) {
       VITALS[key] = { heading, items: () => model.entities.filter(e => terms.every(([field, value]) => e[field] === value)) };
       registerPicker(key);
     }
+    refreshMapList();
   }
   commands.set("camera.left", { run: () => rotate(-1) });
   commands.set("camera.right", { run: () => rotate(1) });
