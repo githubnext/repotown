@@ -20,7 +20,7 @@ their personal crafting grid.
 **Level designers can lock NPC behavior** with `game.features.npcEditor: false`.
 Existing assignments keep running and players can still inspect progress.
 Catalog lessons are locked unless `npcEditor` is in their `features` list.
-In Creative, use **Settings > Creative features > Edit NPC behavior**.
+In Creative, use **Settings > Work > Edit NPC behavior**.
 
 Item clicks now centre the view before opening an editor or details. Click an
 already centred item to open it. Playbook tiles and editable residents open

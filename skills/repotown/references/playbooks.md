@@ -114,7 +114,7 @@ imports, templates and assignee changes.
 - **Standalone scenario:** editing is on by default. Set
   `"game": { "features": { "npcEditor": false } }` to lock it. Leave
   `people` and `pulls` on so residents and their work remain in the world.
-- **Creative:** toggle **Settings > Creative features > Edit NPC behavior**
+- **Creative:** toggle **Settings > Work > Edit NPC behavior**
   and choose **Apply features**. Applying restarts the scenario, not a
   saved game. Players in a catalog lesson cannot change its switches.
 

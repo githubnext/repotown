@@ -67,10 +67,16 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
     document.querySelector("button.settings").click();
-    const toggles = [...document.querySelectorAll("#feature-settings [data-feature]")];
+    const toggles = [...document.querySelectorAll("#settings [data-feature]")];
+    const seen = [];
+    for (const id of ["town", "work", "agents", "delivery"]) {
+      document.querySelector('#settings [data-tab="' + id + '"]').click();
+      if (!document.querySelector("#feature-settings").checkVisibility()) throw new Error("Missing Apply for " + id);
+      seen.push(...toggles.filter(toggle => toggle.checkVisibility()).map(toggle => toggle.dataset.feature));
+    }
     return {
-      visible: !document.querySelector("#feature-settings").hidden,
-      complete: toggles.length === Object.keys(RepoTown.features).length && toggles.length > 0,
+      visible: seen.length === toggles.length && seen.length === new Set(seen).size,
+      complete: Object.keys(RepoTown.features).every(key => seen.includes(key)) && seen.length === Object.keys(RepoTown.features).length,
       allOn: toggles.every(toggle => toggle.getAttribute("aria-pressed") === "true"),
     };
   })()`), { visible: true, complete: true, allOn: true });
@@ -81,7 +87,11 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
   })()`), "false");
   const applied = waitForNavigation();
   await evaluate(`document.querySelector('[data-feature="releases"]').click();
-    document.querySelector('[data-feature="npcEditor"]').click();
+    document.querySelector('#settings [data-tab="work"]').click();
+    const npcEditor = document.querySelector('[data-feature="npcEditor"]');
+    if (!npcEditor.checkVisibility()) throw new Error("Missing Edit NPC behavior in Work");
+    npcEditor.click();
+    document.querySelector('#settings [data-tab="town"]').click();
     document.querySelector("#town-hall").value = "city";
     document.querySelector("#feature-settings form").requestSubmit()`);
   await applied;
@@ -637,7 +647,7 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
     const v = town.viewer, labs = v.model.entities.filter(e => e.lab), lab = labs[0];
     return [labs.length, lab?.sessionPrompt, lab?.state, v.layout.lots.has(lab?.id), v.glowing() === lab?.id,
       document.querySelector(".clover-plan").hidden];
-  })()`), [1, plan, "running", true, true, true]);
+  })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
 cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {
@@ -730,6 +740,30 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
 });
 
+cityTest("Settings tabs filter by category and search returns one list across tabs", async ({ evaluate, navigate }) => {
+  await navigate("?creative");
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const d = document.querySelector("#settings"), search = d.querySelector("input[type=search]");
+    const tabs = d.querySelector("[role=tablist]");
+    const visible = () => [...d.querySelectorAll("[data-setting]")].filter(el => el.checkVisibility()).map(el => el.dataset.setting);
+    const find = value => { search.value = value; search.dispatchEvent(new Event("input")); };
+    const preferences = visible();
+    tabs.firstChild.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight", bubbles:true}));
+    const audio = [document.activeElement.dataset.tab, visible()];
+    find("  a  ");
+    const results = [tabs.checkVisibility(), visible().includes("language"), visible().includes("effects"),
+      visible().includes("townHall"), d.querySelector("#feature-settings").checkVisibility()];
+    find("MuSiC");
+    const music = [visible(), d.querySelector("#feature-settings").checkVisibility()];
+    find("not-a-setting");
+    const empty = [visible(), d.querySelector("[role=status]").innerText];
+    find("");
+    return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
+  })()`), [["language"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+    [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
+});
+
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
   await navigate("?creative");
   const state = await evaluate(`(async () => {
@@ -742,8 +776,11 @@ cityTest("Settings bind live controls and languages without losing focus or Crea
         hint:{when:{field:"soundEnabled"},then:"{musicVolume}%",else:"Muted"}}},
       {id:"es", point:"ui.locales", view:{locale:"es",messages:{"settings.title":"Ajustes"}}}
     ]});
+    d.querySelector('[data-tab="delivery"]').click();
     d.querySelector('[data-feature="releases"]').click();
+    d.querySelector('[data-tab="town"]').click();
     d.querySelector("#town-hall").value = "city";
+    d.querySelector('[data-tab="audio"]').click();
     v.setSound(false);
     const ext = v.ui.install(manifest(1));
     const row = music.closest("label"), first = () => d.querySelector("[data-setting]").dataset.setting;

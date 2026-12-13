@@ -132,7 +132,7 @@ small tutorial without changing all the switches:
 
 Use `"village"`, `"city"` or `"capital"`, or omit `townHall` for
 [automatic sizing](city.md#maps). In Creative, try the same choices in
-**Settings > Creative features > Town hall size**, then **Apply features**.
+**Settings > Town > Town hall size**, then **Apply features**.
 Check that the lesson's first action is available and the hall's CI icon
 opens repository details.
 

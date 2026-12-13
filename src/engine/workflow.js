@@ -25,7 +25,7 @@ function defineSessionHistory(value) {
   if (!Array.isArray(value)) fail("Session history must be an array");
   return value.slice(-MAX_SESSION_HISTORY).map(turn => ({
     prompt: defineSessionPrompt(turn?.prompt),
-    status: oneOf(turn.status, STATES.agent, "session status"),
+    status: oneOf(turn.status, [...STATES.agent, "pending"], "session status"),
   }));
 }
 const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, SCHEDULE_EVERY = 20, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
@@ -162,7 +162,7 @@ function toState(model) {
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
-    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "dispatchRole"]),
+    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "queuePosition", "dispatchRole"]),
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
@@ -195,7 +195,7 @@ function createRunner(host) {
   const enabled = feature => host.features?.[feature] !== false;
   const economy = host.economy || createEconomy(host, null);
   const quality = host.quality || QUALITY, rng = host.random || (() => 0.5);
-  const runs = new Map(), overrides = new Map(), createdBy = new Map(), sessionEnds = new Map();
+  const runs = new Map(), overrides = new Map(), createdBy = new Map(), taskAgents = new Map();
   // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
   // with their latest raw state so a data update that does not mention them carries them over.
   const owned = new Map();
@@ -425,7 +425,7 @@ function createRunner(host) {
   function breakAll() {
     for (const s of runs.values()) s.queue.length = 0;
     edit(state => {
-      for (const o of state.agents) if (!runs.get(o.id)?.run) o.status = "failure";
+      for (const o of state.agents) if (!o.lab && !runs.get(o.id)?.run) o.status = "failure";
       say(state, "Out of AI Credits: every agent factory is broken until next month");
     });
   }
@@ -470,12 +470,11 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
       id = uid(state, "session");
-      state.agents.push({ id, name, engine: "copilot", status: "running", lab: true, sessionPrompt: prompt });
+      state.agents.push({ id, name, engine: "copilot", status: "pending", lab: true, sessionPrompt: prompt });
       own(id, "agent", state);
       host.want(id, lot);
-      say(state, `Copilot started a simulated session: ${name}`);
+      say(state, `Queued a simulated session: ${name}`);
     });
-    sessionEnds.set(id, host.time + SESSION_SECONDS);
     return id;
   }
   function replySession(id, value) {
@@ -488,25 +487,48 @@ function createRunner(host) {
       // Retain the turn that created the lab along with the most recent follow-ups.
       if (history.length > MAX_SESSION_HISTORY) history.splice(1, 1);
       session.sessionPrompt = prompt;
-      session.status = "running";
+      if (session.status !== "running") session.status = "pending";
     });
-    sessionEnds.set(id, host.time + SESSION_SECONDS);
+    const worker = taskAgents.get(id);
+    if (worker?.until != null) worker.until = host.time + SESSION_SECONDS;
   }
   function tickSessions(now) {
-    for (const id of sessionEnds.keys()) {
+    const changes = new Map();
+    for (const [id, worker] of taskAgents) {
       const e = host.model.byId.get(id);
-      if (!e?.sessionPrompt || e.state !== "running") sessionEnds.delete(id);
+      if (!worker.agent.active || !e?.sessionPrompt || e.state !== (worker.until == null ? "pending" : "running")) {
+        worker.agent.release();
+        taskAgents.delete(id);
+      } else if (worker.until != null && now >= worker.until) {
+        changes.set(id, "success");
+        worker.agent.release();
+        taskAgents.delete(id);
+      } else if (worker.until == null && worker.agent.arrived) {
+        worker.until = now + SESSION_SECONDS;
+        changes.set(id, "running");
+      }
     }
-    const done = new Set();
-    for (const { id, sessionPrompt, state } of host.model.entities) {
-      if (!sessionPrompt || state !== "running") continue;
-      if (!sessionEnds.has(id)) sessionEnds.set(id, now + SESSION_SECONDS);
-      if (now >= sessionEnds.get(id)) done.add(id);
+    // Resume saved work before dispatching new agents. Travel reserves a slot too.
+    const waiting = [];
+    for (const e of host.model.entities) {
+      if (!e.sessionPrompt || taskAgents.has(e.id) || changes.has(e.id)) continue;
+      if (e.state === "pending" && e.queuePosition <= host.maxTaskAgents) waiting.push(e);
+      else if (e.state === "running") {
+        if (taskAgents.size >= host.maxTaskAgents) changes.set(e.id, "pending");
+        else taskAgents.set(e.id, { agent: host.taskAgent(e.id, true), until: now + SESSION_SECONDS });
+      }
     }
-    if (done.size) edit(state => {
-      for (const session of state.agents) if (done.has(session.id)) {
-        session.status = "success";
-        say(state, `Copilot finished a simulated session: ${session.name}`);
+    for (const e of waiting.sort((a, b) => a.queuePosition - b.queuePosition)) {
+      if (taskAgents.size >= host.maxTaskAgents) break;
+      taskAgents.set(e.id, { agent: host.taskAgent(e.id, false), until: null });
+    }
+    if (changes.size) edit(state => {
+      for (const session of state.agents) if (changes.has(session.id)) {
+        session.status = changes.get(session.id);
+        if (session.status !== "pending") {
+          delete session.queuePosition;
+          say(state, `Copilot ${session.status === "running" ? "started" : "finished"} a simulated session: ${session.name}`);
+        }
       }
     });
   }

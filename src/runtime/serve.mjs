@@ -195,6 +195,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   // Local extension files and edited agentic workflows belong only in the target repository's checkout.
   const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
   const clover = copilotSdk && await createClover({ cwd, env, checkout,
+    multiplayer: Boolean(sharedOptions || roomOptions),
     repo: parseRepo(repo || "githubnext/repotown"),
     open: typeof copilotSdk === "function" ? copilotSdk : undefined,
   });

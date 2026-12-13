@@ -28,12 +28,17 @@ with `npm run build` and rebuild after engine edits. Open
 `http://127.0.0.1:4329/` (or the printed URL with `--port 0`).
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
-the toolbar opens [language](contributes.md#localize-the-ux), music and sound
-controls. Language changes apply without restarting. Choose **Default** to
+the toolbar opens **Preferences** for [language](contributes.md#localize-the-ux)
+and **Audio** for music and sound. Search settings across all available tabs
+in one list. Clear the search to return to the selected tab.
+Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
 The landing page offers predefined levels or **Creative**, which starts with
-every feature enabled. In Creative, open **Settings > Creative features** to
-turn features on or off and choose **Town hall size**, then **Apply features**.
+every feature enabled. Creative adds four Settings tabs: **Town** for town hall
+size, maps, animation and sound; **Work** for issues, pull requests, people
+and [NPC behavior editing](playbooks.md#lock-npc-behavior);
+**Delivery** for workflows, checks and releases; and **Agents** for sessions,
+memory and AI credits. **Apply features** applies changes across all four tabs.
 Applying restarts the town; the choices are kept in the URL. Levels keep their predefined
 feature sets. The legend describes only enabled features.
 Click **RepoTown** at the bottom right to switch levels, change themes
@@ -271,6 +276,33 @@ results. Repository metadata and deployment summaries use fixed GitHub
 REST reads. Clover cannot change GitHub, run a shell, browse the web or
 read arbitrary files. Only the loopback preview offers chat, never hosted
 mode, shared join links or room phones.
+
+To add a **single-player data source**, put `.repotown/mcp.json` under
+the server's working directory and restart the preview with `--copilot-sdk`:
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp",
+      "tools": ["search", "get_page"]
+    }
+  }
+}
+```
+
+Use the Copilot SDK's `http` or `sse` configuration with an explicit
+tool list, not `*`. HTTPS is required except on loopback. Literal `headers`
+and a positive `timeout` in milliseconds are optional. Never commit secrets.
+Clover won't start commands from this file or replace built-in servers.
+Rooms (including the presenter), shared multiplayer and extensions-only
+mode ignore the file entirely.
+
+Only tools the server marks `readOnlyHint: true` can run. The SDK rejects
+writes and tools without that annotation. The annotation is a server claim,
+not a sandbox: review the file before launching, use trusted servers with
+read-only credentials, and remember that tool arguments go to those servers.
 
 To add a skill, put a declaration like this in
 `.repotown/skills/triage/SKILL.md` under the server's working directory:
@@ -598,6 +630,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   releases: [{ id, tag, name, state: "published" | "prerelease", publishedAt, assets, notes, url }],
   agents: [{ id, number, repo, name, engine, // see "Agentic workflows" for engine IDs
              status: "idle" | "running" | "success" | "failure", for, url,
+             lab, sessionPrompt, queuePosition, // simulated labs also accept "pending"
              memory,                      // optional stored memory entries, 0 to 8
              workflow: { on, tools, outputs, prompt } }], // optional, see "Agentic workflows"
   queues: [{ id, name, agent, items: [{ id, title, target }] }], // see "Work queues"
@@ -1410,11 +1443,17 @@ a centred plot there opens read-only details.
 
 Choose **Agent session** on any free lot in a local simulation to start
 Copilot work without filing an issue. Enter a prompt and select **Start
-session** to place a lab on that lot. Click the lab to open its chat.
+session** to place a pending lab on that lot. The lab and its chat show
+its position in the repository's first-in, first-out queue. Up to two
+task agents per repository walk from the plaza to labs and work there.
+Travel occupies a slot; work starts on arrival. Set `game.maxTaskAgents`
+to change the limit. Agentic workflows use separate capacity and credits.
+
+Click the lab to open its chat.
 Choose **Send** or press **Enter** to follow up, or **Shift+Enter** to
-start a new line. You can send a message while work is running or after
-it finishes. Each message restarts the lab's simulated work for a few
-seconds of game time. The city saves the current turn and up to 100 prior
+start a new line. A follow-up keeps a pending lab's place, restarts the
+four seconds of work for a running lab, or returns a finished lab to the
+back of the queue. The city saves queue order, the current turn and up to 100 prior
 turns with the lab. From code, use `world.startSession(prompt, lot)` to
 get the lab id and `world.replySession(id, prompt)` to follow up.
 
@@ -2628,6 +2667,7 @@ is either an id or an object of data options:
 | `defaultScript` | Script for everyone else (default: the game's) |
 | `map` | A [map](#maps) |
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
+| `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
