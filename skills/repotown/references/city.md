@@ -775,6 +775,12 @@ selection in a new tab. **Ctrl-click** an item on Windows or Linux
 (**⌘-click** on macOS) to read its
 details without changing the selection. The ID in the dialog title opens GitHub
 and the copy icon copies the link. Without a link, it copies the ID instead.
+When sessions are available, choose **Create agent session** to draft a task
+about the inspected item, even if a different item is selected. For example,
+click a sinking boat to draft a Dependabot fix with the alert number or link,
+package, ecosystem, reported versions and severity. Edit the prompt before
+choosing **Start session** (simulation) or **Start cloud task** (presenter).
+Opening the draft does not reserve a lot, spend credits or submit work.
 Press Escape or use Close to return to the city. On the map, Shift-click opens
 a link in a new window, middle-click in a new tab, and the context menu can
 copy or open its address. A plain click still selects, and a drag never follows
@@ -1543,9 +1549,9 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, or toolbar
 for a top-level `button`), `alerts` (a `badge` below the vital signs),
-`clover.searches` (read-only search phrases), `minimap.layers`,
-`entity.decorations`, `inspector.sections` and `panels`.
-The last four names are reserved; v1 reports unsupported targets rather than
+`clover.searches` (read-only search phrases),
+`inspector.sections` (item details), `minimap.layers`, `entity.decorations` and `panels`.
+The last three names are reserved; v1 reports unsupported targets rather than
 silently ignoring them. Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
@@ -1600,6 +1606,40 @@ calls the host without arguments. See the schema's `command` enum. Host
 availability, selection, disabled/pressed state, links and write confirmation
 remain authoritative; GitHub write button labels are not customizable.
 
+**Item details.** Add a top-level `field` (a labeled row), `section` (plain
+text with an optional heading), or a display widget to `inspector.sections`.
+Fields append to the definition list; other content follows it in registration
+order, before the actions. For example, add this manifest to `extensions`:
+
+```json
+{
+  "version": 1,
+  "id": "example.dependencies",
+  "contributes": [
+    {
+      "id": "fix",
+      "point": "inspector.sections",
+      "widget": {
+        "type": "section", "label": "Suggested fix",
+        "visible": { "field": "itemState", "equals": "alert" },
+        "value": { "template": "Check the patched range for {itemLabel} in {itemRepo} before updating the lockfile." }
+      }
+    }
+  ]
+}
+```
+
+Use the schema's `inspectorField` names, such as `itemKind`, `itemLabel`,
+`itemRef`, `itemState`, `itemVersion` and `itemSeverity`. These bindings
+follow the **inspected** item, not the selection. They're evaluated locally,
+never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
+bound directly to an absent item fact is omitted; zero is displayed. The
+dialog also accepts the regular world bindings. Its only command is the
+built-in `session.create` button. The host supplies its label, icon,
+availability, destination and editable prompt. Extensions cannot submit
+tasks or supply prompt text. The title, links, copy, stars, repo-memory file
+viewer, focus and dismissal stay under host control.
+
 **Hot reload.** For an editor, use the trusted host API instead of the startup
 array. The host supplies parsed JSON; no code from a manifest runs:
 
@@ -1630,8 +1670,9 @@ and the low-budget warning. The toolbar includes repository switching,
 island map, rotation, zoom, fit, fullscreen, sound, Merge, Run workflow,
 the selection link, Settings, level objective, players/invite and story
 advance when available. Existing theme, campaign, compact and overview
-styles apply to the same slots. Town Hall stars and CI, the legend, ticker,
-minimap and dialogs are outside the top HUD.
+styles apply to the same slots. The same manifest supplies the inspector
+rows, notes and session action. The legend, ticker, minimap and editors are
+outside the top HUD.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
 and `node --test test/ui.bench.mjs` with Chrome available. The opt-in
@@ -2202,7 +2243,7 @@ it never runs an agent or checks out the task branch locally.
 
 1. Click any empty lot or press **B**, choose **Agent session**,
    enter a prompt and select **Start cloud task**. No PR opens yet.
-   Alternatively, click an issue or PR and choose **New session**. Review
+   Alternatively, click an issue or PR and choose **Create agent session**. Review
    or edit the prompt referencing that item, then select **Start cloud task**
    to reserve the nearest free lot to that item. A Copilot courier
    carries the session from the issue or PR to that lot, where the R&D lab

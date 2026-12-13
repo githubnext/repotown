@@ -73,8 +73,42 @@ function conversation(h, octicon, cloud) {
   return { el, status, heading, log, prompt, error, send, form, mode, show };
 }
 
-function workflowPrompt(item, source) {
-  return `/agentic-workflows edit the ${JSON.stringify(item.label)} agentic workflow in ${item.repo}${source ? ` at ${source}` : ""}.`;
+function initialPrompt(item, live = null) {
+  const { kind, label, repo, number, state } = item;
+  if (kind === "agent" && !item.lab) {
+    const source = live?.data.agents?.find(a => a.id === item.id)?.source;
+    return `/agentic-workflows edit the ${JSON.stringify(label)} agentic workflow in ${repo}${source ? ` at ${source}` : ""}.`;
+  }
+  if (kind === "dependency") {
+    const request = state === "alert" ? "Fix the Dependabot security alert"
+      : state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
+    const guidance = state === "alert"
+      ? "Check the alert's affected range and patched versions. Update the dependency and lockfile as needed, then run relevant tests."
+      : state === "outdated" ? "Update to a suitable reported version, then run relevant tests."
+        : "Check whether an update is needed; avoid changing the dependency if it is already current.";
+    return [
+      `${request} for ${label} in ${repo}.`,
+      item.url ? `Dependabot details: ${item.url}` : number ? `Dependabot alert: #${number}` : "",
+      item.upstream ? `Upstream: ${item.upstream}` : "",
+      item.ecosystem ? `Package ecosystem: ${item.ecosystem}` : "",
+      item.version ? `Current version: ${item.version}` : "",
+      item.latest && item.latest !== item.version ? `Latest reported version: ${item.latest}` : "",
+      item.severity ? `Severity: ${item.severity}` : "",
+      guidance,
+    ].filter(Boolean).join("\n");
+  }
+  if (kind === "issue" || kind === "pull") {
+    const ref = number ? `${repo}#${number}` : `${JSON.stringify(label)} in ${repo}`;
+    return `Work on ${kind === "issue" ? "issue" : "pull request"} ${ref}.`;
+  }
+  const subject = {
+    hall: "CI on the default branch", run: "Actions run", deployment: "deployment to", feature: "feature",
+    release: "release", queue: "work queue", memory: "repo memory branch", person: "work assigned to", agent: "agent session",
+  }[kind];
+  const ref = kind === "run" && number ? ` #${number}` : item.tag && item.tag !== label ? ` (${item.tag})` : "";
+  const action = state === "failure" ? "Find the cause of the failure, fix it and run the relevant tests."
+    : "Identify any blockers and suggest the next steps.";
+  return `Investigate ${subject} ${JSON.stringify(label)}${ref} in ${repo}${state ? ` (state: ${state})` : ""}. ${action}`;
 }
 
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
@@ -108,28 +142,6 @@ function taskDialog(h, octicon, live, selected) {
       h("p", {}, details.join("\n")),
       ...(item.url ? [h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer" }, "View Dependabot alert \u2197")] : []));
     context.hidden = false;
-  }
-
-  function initialPrompt(item) {
-    if (item.kind === "agent") return workflowPrompt(item, live.data.agents?.find(a => a.id === item.id)?.source);
-    if (item.kind === "dependency") {
-      const request = item.state === "alert" ? "Fix the Dependabot security alert"
-        : item.state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
-      const guidance = item.state === "alert"
-        ? "Use the alert's vulnerable-version range and patched-version guidance to choose a safe update, then run relevant tests."
-        : item.state === "outdated" ? "Update to a suitable reported version, then run relevant tests."
-          : "Check whether an update is needed; avoid changing the dependency if it is already current.";
-      return [
-      `${request} for ${item.label} in ${item.repo || live.repo}.`,
-      item.url ? `Dependabot details: ${item.url}` : item.number ? `Dependabot alert: #${item.number}` : "",
-      item.ecosystem ? `Package ecosystem: ${item.ecosystem}` : "",
-      item.version ? `Current version: ${item.version}` : "",
-      item.latest && item.latest !== item.version ? `Latest reported version: ${item.latest}` : "",
-      item.severity ? `Severity: ${item.severity}` : "",
-      guidance,
-      ].filter(Boolean).join("\n");
-    }
-    return `Work on ${item.kind === "issue" ? "issue" : "pull request"} ${item.repo || live.repo}#${item.number}.`;
   }
 
   function render() {
@@ -197,11 +209,12 @@ function taskDialog(h, octicon, live, selected) {
     source = item?.id;
     error.textContent = "";
     showContext(item);
-    prompt.value = item ? initialPrompt(item) : draft;
+    prompt.value = item ? initialPrompt(item, live) : draft;
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
     if (!prompt.disabled) prompt.focus();
+    if (item) prompt.scrollTop = 0;
     return true;
   } };
 }
@@ -249,11 +262,12 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected }) {
   return { el, refresh, open(at, existing, item) {
     lot = at; id = existing;
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
-    prompt.value = item ? workflowPrompt(item) : "";
+    prompt.value = item ? initialPrompt(item) : "";
     log.replaceChildren(); mode(!!id);
     el.showModal();
     if (id) refresh();
     prompt.focus();
+    if (item) prompt.scrollTop = 0;
     return true;
   } };
 }

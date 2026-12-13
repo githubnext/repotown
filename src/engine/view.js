@@ -3,7 +3,7 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI } from "./ui/registry.js";
+import { createUI, tooltipFields } from "./ui/registry.js";
 import { repository, economy, polling, entities } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
@@ -90,6 +90,7 @@ function view(container, input, options = {}) {
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
+  const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
   // Inline Octicons and engine marks are decorative; the label carries the meaning.
@@ -1103,7 +1104,7 @@ function view(container, input, options = {}) {
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
-  let simulatedStar = null, starring = false, refreshHallDetails = null;
+  let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
   function refreshStars() {
     starButton.hidden = model.stars == null;
@@ -1140,7 +1141,7 @@ function view(container, input, options = {}) {
   function refreshHud() {
     const T = theme || readTheme();
     refreshStars();
-    if (details.open) refreshHallDetails?.();
+    if (details.open) refreshDetails?.();
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.rows();
@@ -1201,81 +1202,92 @@ function view(container, input, options = {}) {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;
   }
-  function itemFields(e) {
-    const fields = [];
-    if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else if (e.kind === "hall") fields.push(["Default branch", e.label], ["CI", stateText(e)]);
-    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" ? "Status" : "State", stateText(e)]);
+  function itemFacts(e) {
+    const facts = {
+      itemKind: e.kind, itemId: e.id, itemLabel: e.label, itemRef: itemRef(e), itemRepo: e.repo || model.name,
+      itemState: e.state, itemNumber: e.number || null, itemPrompt: e.workflow?.prompt || null, itemCommentMemory: e.commentMemory || null,
+    };
+    if (e.kind === "person") {
+      if (ENGINE_NAMES[e.avatar]) facts.itemCoder = who(e.avatar);
+      else facts.itemMascot = who(e.avatar);
+      facts.itemVisits = e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza";
+    } else if (e.kind === "hall") {
+      facts.itemBranch = e.label;
+      facts.itemCI = stateText(e);
+    } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = stateText(e);
+    else facts.itemCondition = stateText(e);
     if (e.kind === "deployment") {
-      fields.push(["Environment", e.environment]);
-      if (links && e.url) fields.push(["Site", new URL(e.url).host]);
+      facts.itemEnvironment = e.environment;
+      if (links && e.url) facts.itemSite = new URL(e.url).host;
     }
     if (e.kind === "release") {
-      if (e.publishedAt) fields.push(["Published", e.publishedAt]);
-      fields.push(["Assets", String(e.assets)]);
+      if (e.publishedAt) facts.itemPublished = e.publishedAt;
+      facts.itemAssets = e.assets;
+      if (e.notes) facts.itemNotes = e.notes;
     }
     const npc = e.kind === "person" && world.npc(e.id);
     if (npc) {
-      fields.push(["Script", npc.script]);
-      if (npc.seated) fields.push(["Sitting on", model.byId.get(npc.seated)?.label || npc.seated]);
-      if (npc.error) fields.push(["Error", short(npc.error, 80)]);
+      facts.itemScript = npc.script;
+      if (npc.seated) facts.itemSeat = model.byId.get(npc.seated)?.label || npc.seated;
+      if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
-      if (e.labels.length) fields.push(["Labels", e.labels.join(", ")]);
-      if (e.assignee) fields.push(["Assignee", who(e.assignee)]);
+      if (e.labels.length) facts.itemLabels = e.labels.join(", ");
+      if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
-      if (seated.length) fields.push(["Agent", seated.map(n => n.person.label).join(", ")]);
+      if (seated.length) facts.itemAgent = seated.map(n => n.person.label).join(", ");
     }
     if (e.kind === "pull") {
-      if (e.checks) fields.push(["Checks", e.checks]);
-      if (e.review) fields.push(["Review", e.review]);
-      if (e.health != null) fields.push(["Health", `${e.health}/100`]);
-      if (e.stack?.feature) fields.push(["Feature", `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`]);
-      if (e.stack?.conflict) fields.push(["Merge conflict", "merge the constructions below first"]);
-      else if (e.stack?.blocked) fields.push(["Blocked", "awaiting a developer's approval"]);
-      else if (e.stack?.ready) fields.push(["Ready", "approved, can merge"]);
-      fields.push(["Size", `${e.size.toLocaleString()} lines`]);
-      if (e.author) fields.push(["Author", who(e.author)]);
-      if (e.closes) fields.push(["Closes", model.byId.get(e.closes).label]);
+      if (e.checks) facts.itemChecks = e.checks;
+      if (e.review) facts.itemReview = e.review;
+      if (e.health != null) facts.itemHealth = `${e.health}/100`;
+      if (e.stack?.feature) facts.itemFeature = `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      if (e.stack?.conflict) facts.itemConflict = "merge the constructions below first";
+      else if (e.stack?.blocked) facts.itemBlocked = "awaiting a developer's approval";
+      else if (e.stack?.ready) facts.itemReady = "approved, can merge";
+      facts.itemSize = `${e.size.toLocaleString()} lines`;
+      if (e.author) facts.itemAuthor = who(e.author);
+      if (e.closes) facts.itemCloses = model.byId.get(e.closes).label;
     }
     if (e.kind === "feature") {
       const st = e.stack;
-      fields.push(["Floors", `${st.merged} occupied, ${st.open} open, ${st.draft} draft${st.closed ? `, ${st.closed} broke out` : ""}`]);
-      if (st.blocked) fields.push(["Blocked", `${st.blocked} PR${st.blocked === 1 ? "" : "s"} awaiting approval or earlier merges`]);
-      if (st.health != null) fields.push(["Health", `${st.health}/100`]);
+      facts.itemFloors = `${st.merged} occupied, ${st.open} open, ${st.draft} draft${st.closed ? `, ${st.closed} broke out` : ""}`;
+      if (st.blocked) facts.itemBlocked = `${st.blocked} PR${st.blocked === 1 ? "" : "s"} awaiting approval or earlier merges`;
+      if (st.health != null) facts.itemHealth = `${st.health}/100`;
     }
-    if (e.lab) fields.push(["Facility", e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D"]);
+    if (e.lab) facts.itemFacility = e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D";
     else if (e.kind === "agent") {
-      fields.push(["Engine", ENGINE_NAMES[e.engine]], ["Trigger", TRIGGERS[e.workflow.on][0]]);
-      if (e.workflow.tools.length) fields.push(["Tools", e.workflow.tools.map(t => TOOLS[t][0]).join(", ")]);
+      facts.itemEngine = ENGINE_NAMES[e.engine];
+      facts.itemTrigger = TRIGGERS[e.workflow.on][0];
+      if (e.workflow.tools.length) facts.itemTools = e.workflow.tools.map(t => TOOLS[t][0]).join(", ");
       const kept = e.workflow.tools.filter(t => MEMORY_TOOLS.includes(t));
-      if (kept.length) fields.push(["Memory", `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`]);
-      fields.push(["Outputs", e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none"]);
+      if (kept.length) facts.itemMemory = `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`;
+      facts.itemOutputs = e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none";
     }
     if (e.kind === "memory") {
-      fields.push(["Branch", e.branch], ["Files", String(e.files.length)]);
-      fields.push(["Written by", e.agents.map(id => model.byId.get(id)?.label || id).join(", ") || "no workflow in this city"]);
+      facts.itemBranch = e.branch;
+      facts.itemFiles = e.files.length;
+      facts.itemWriters = e.agents.map(id => model.byId.get(id)?.label || id).join(", ") || "no workflow in this city";
     }
-    if (e.kind === "queue") fields.push(["Waiting", String(e.count)]);
+    if (e.kind === "queue") facts.itemWaiting = e.count;
     if (e.kind === "dependency") {
-      if (e.upstream) fields.push(["Upstream", e.upstream]);
-      if (e.ecosystem) fields.push(["Ecosystem", e.ecosystem]);
-      if (e.version) fields.push(["Version", e.version]);
-      if (e.latest && e.latest !== e.version) fields.push(["Latest", e.latest]);
-      if (e.state === "alert") fields.push(["Dependabot", `${e.severity || "alert"}${e.severity ? " severity" : ""}: update it`]);
-      else if (e.state === "outdated") fields.push(["Update", "Newer version available"]);
+      if (e.upstream) facts.itemUpstream = e.upstream;
+      if (e.ecosystem) facts.itemEcosystem = e.ecosystem;
+      if (e.version) facts.itemVersion = e.version;
+      if (e.latest && e.latest !== e.version) facts.itemLatest = e.latest;
+      if (e.severity) facts.itemSeverity = e.severity;
     }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
-      fields.push(...(live ? [] : [["Jobs", e.workflow.jobs.map(j => j.id).join(", ")]]), ["On", e.workflow.on.join(", ")]);
+      if (!live) facts.itemJobs = e.workflow.jobs.map(j => j.id).join(", ");
+      facts.itemOn = e.workflow.on.join(", ");
     }
-    if ((e.kind === "run" || e.kind === "agent") && e.for) fields.push(["For", model.byId.get(e.for).label]);
+    if ((e.kind === "run" || e.kind === "agent") && e.for) facts.itemFor = model.byId.get(e.for).label;
     const inflows = model.flows.filter(f => f.to === e.id).length, outflows = model.flows.filter(f => f.from === e.id).length;
-    if (inflows + outflows) fields.push(["Flows", `${inflows} in / ${outflows} out`]);
-    return fields;
+    if (inflows + outflows) facts.itemFlows = `${inflows} in / ${outflows} out`;
+    return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  const canStartSession = e => chat && ["issue", "pull", "dependency"].includes(e?.kind);
   // A repo-memory branch's content pane: each file, the first open, its text as written (never parsed or run).
   function memoryFiles(e) {
     if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
@@ -1298,9 +1310,9 @@ function view(container, input, options = {}) {
     let previous;
     function render(e, label = e.label) {
       const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
-      status.textContent = "";
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
+      status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.textContent = label; return; }
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
@@ -1322,48 +1334,49 @@ function view(container, input, options = {}) {
   }
   function showDetails(e) {
     hideTooltip();
-    refreshHallDetails = null;
     const title = itemTitle(`${tooltip.id}-title`);
-    title.render(e, e.kind === "hall" ? model.name : e.label);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
+    const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    let icon;
+    refreshDetails = () => {
+      const item = model.byId.get(e.id);
+      if (item?.kind !== e.kind) { details.close(); return; }
+      title.render(item, item.kind === "hall" ? model.name : item.label);
+      icon?.remove();
+      icon = pickIcon(item);
+      bar.prepend(icon);
+      hud.inspect(itemFacts(item));
+    };
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
-      title.heading,
-      ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
-      fieldList(itemFields(e)),
-      ...(e.kind === "release" && e.notes ? [h("h3", {}, "Release notes"), h("p", {}, e.notes)] : []),
-      ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
+      bar, title.heading, detailFields, sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
-    if (e.kind === "hall") {
-      details.append(starButton);
-      refreshHallDetails = () => {
-        title.render(model.branch, model.name);
-        details.querySelector(".ccity-details-bar .ccity-oct").replaceWith(pickIcon(model.branch));
-        details.querySelector("dl").replaceWith(fieldList(itemFields(model.branch)));
-      };
-    }
+    if (e.kind === "hall") details.append(starButton);
     if (islands) details.append(...islands.links(e, () => details.close()));
-    if (canStartSession(e)) {
-      const start = h("button", { type: "button", class: "ccity-session" }, "New session");
-      start.addEventListener("click", () => {
-        const lot = nearestLot(plan.lots.get(e.id));
-        if (!lot) { title.status.textContent = "No empty lot available."; return; }
-        details.close();
-        closePick(false);
-        chat.open(lot, null, e);
-      });
-      details.append(start);
-    }
+    details.append(actions);
+    refreshDetails();
+    if (chat || simChat) hud.command("session.create", {
+      label: "Create agent session", icon: "copilot",
+      run() {
+        const item = model.byId.get(e.id);
+        if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
+      },
+    });
     details.showModal();
     details.scrollTop = 0;
   }
+  on(details, "close", () => {
+    if (details.open) return;
+    refreshDetails = null;
+    hud.inspect(null);
+    hud.command("session.create", null);
+  });
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = itemFields(e);
+    const fields = tooltipFields(itemFacts(e));
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -1623,11 +1636,13 @@ function view(container, input, options = {}) {
     }
     return best?.lot || null;
   }
-  function editWithAgent(e) {
+  function editWithAgent(e, status = info) {
     const lot = nearestLot(plan.lots.get(e.id));
-    if (!lot) { announceText("No empty lot available."); return; }
-    editor.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || model.name });
+    if (!lot) { status.textContent = "No empty lot available."; return; }
+    details.close();
+    closePick(false);
+    editor?.close();
+    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -1786,12 +1801,10 @@ function view(container, input, options = {}) {
       return simChat.open(null, e.id);
     }
     if (e?.kind === "dependency") {
-      closePick(false); editor?.close();
-      const lot = nearestLot(plan.lots.get(e.id));
-      if (!lot) { announceText("No empty lot available."); return true; }
-      return chat.open(lot, null, e);
+      editWithAgent(e);
+      return true;
     }
-    if (canStartSession(e)) { closePick(false); editor?.close(); showDetails(e); return true; }
+    if (chat && ["issue", "pull"].includes(e?.kind)) { closePick(false); editor?.close(); showDetails(e); return true; }
     const crafted = e?.kind === "agent" && agentTable || e?.kind === "run" && actionsTable || e?.kind === "queue" && queueTable;
     if (crafted || e?.kind === "issue" && editingIssues) closePick(false);
     if (crafted) { permit?.close(false); return editor.open(e.id); }
@@ -2018,7 +2031,7 @@ function view(container, input, options = {}) {
   commands.set("camera.in", { run: () => zoom(1.4) });
   commands.set("camera.fit", { run: fit });
   commands.set("fullscreen", fullCommand);
-  const hud = createUI({ doc, h, stats, head, bar, face, octicon, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const hud = createUI({ doc, h, stats, head, bar, fields: detailFields, sections, actions, face, octicon, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
