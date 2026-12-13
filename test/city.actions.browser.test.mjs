@@ -9,6 +9,76 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("recipe books review without running, invalidate stale previews and apply only to the chosen table", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, {
+      agents: [{ id: "a", engine: "copilot", workflow: { prompt: "Original", maxAic: 2, maxDailyAic: 8 } }],
+      runs: [{ id: "r", name: "CI", status: "success" }]
+    }, { renderer: "none" });
+    try {
+      const pack = prompt => ({ version: 1, id: "team", contributes: [
+        { id: "check", point: "craft.recipes", recipe: { title: "Check", agent: {
+          on: "workflow_dispatch", prompt, permissions: ["issues"], outputs: ["add-comment"] } } },
+        { id: "test", point: "craft.recipes", recipe: { title: "Test", actions: {
+          on: ["workflow_dispatch"], permissions: ["contents:read"], jobs: [{ id: "test" }] } } }
+      ] });
+      const handle = v.ui.install(pack("Review <b>this</b>"));
+      const wf = id => v.model.byId.get(id).workflow;
+      const state = () => ["a", "r"].map(id => v.model.byId.get(id).state);
+      const out = { before: state() };
+      v.editWorkflow("a");
+      let table = box.querySelector('[data-table="agent"]');
+      const find = selector => table.querySelector(selector);
+      const titles = () => [...table.querySelectorAll("[data-recipe] strong")].map(t => t.textContent);
+      const review = () => table.querySelectorAll("[data-recipe]")[titles().length - 1].click();
+      const apply = () => find('[data-act="apply-recipe"]').click();
+      find('[data-tab="recipes"]').click();
+      out.agents = titles();
+      review();
+      out.preview = find(".ccity-wf-review").innerText;
+      out.selected = find('[data-recipe][aria-pressed=true] strong').textContent;
+      out.book = titles();
+      find('[data-recipe="0"]').click();
+      out.switched = find(".ccity-wf-review h3").textContent;
+      find('[data-act="back-recipes"]').click();
+      review();
+      handle.reload(pack("Revised"));
+      out.reset = !find('[data-act="apply-recipe"]') && wf("a").prompt === "Original";
+      review();
+      apply();
+      out.agent = [wf("a").prompt, wf("a").maxAic, wf("a").maxDailyAic, document.activeElement.dataset.tab];
+      v.editActions("r");
+      table = box.querySelector('[data-table="run"]');
+      find('[data-tab="recipes"]').click();
+      out.runs = titles();
+      review();
+      out.actions = find(".ccity-wf-review").innerText;
+      apply();
+      out.jobs = wf("r").jobs.map(j => j.id);
+      find('[data-tab="recipes"]').click();
+      review();
+      handle.dispose();
+      out.removed = !find('[data-act="apply-recipe"]') && !titles().includes("Test");
+      out.after = state();
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result.agents, ["Issue triage", "Daily status", "CI doctor", "PR reviewer", "/plan command", "Docs updater", "Weekly research", "Check"]);
+  assert.match(result.preview, /From team.*Permissions: issues: read.*Safe outputs: add-comment.*Prompt: Review <b>this<\/b>/s);
+  assert.equal(result.selected, "Check");
+  assert.deepEqual(result.book, result.agents);
+  assert.equal(result.switched, "Issue triage");
+  assert.ok(result.reset);
+  assert.deepEqual(result.agent, ["Revised", 2, 8, "craft"]);
+  assert.deepEqual(result.runs, ["Node CI", "Release", "Pages deploy", "CodeQL", "Nightly e2e", "Container", "Test"]);
+  assert.match(result.actions, /Permissions: contents:read.*test: checkout/s);
+  assert.deepEqual(result.jobs, ["test"]);
+  assert.ok(result.removed);
+  assert.deepEqual(result.after, result.before);
+});
+
 cityTest("network ecosystem marks follow blocks from the inventory to the grid and search", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
@@ -297,6 +367,35 @@ cityTest("engine blocks show their factory marks from inventory to placement and
   assert.match(marks.markdown, /imports:\n {2}- github\/gh-aw\/\.github\/workflows\/shared\/opencode\.md@[a-f0-9]{40}\n/);
 });
 
+cityTest("crafting presentation updates both profiles without replacing the active grid", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    const manifest = title => ({ version: 1, id: "stations", contributes: [
+      { id: "network", point: "crafting.tabs", view: { target: "agent", station: "network", title, icon: "book", hint: "Review access" } },
+      { id: "search", point: "crafting.tabs", view: { target: "run", station: "search", tab: "Find", empty: "Try another block" } }
+    ] });
+    v.editWorkflow("aw-docs");
+    const agent = v.el.querySelector('[data-table="agent"]'), network = () => agent.querySelector('[data-tab="network"]');
+    network().click();
+    const grid = agent.querySelector('[data-station="network"]');
+    const ext = v.ui.install(manifest("Access"));
+    const out = [network().textContent, grid.getAttribute("aria-label"), agent.querySelector('[role=tabpanel]:not([hidden])').textContent.includes("Review access")];
+    ext.reload(manifest("Allowed"));
+    out.push(network().title, grid.isConnected);
+    v.closeEditor(); v.editActions(v.model.entities.find(e => e.kind === "run").id);
+    const run = v.el.querySelector('[data-table="run"]'), search = run.querySelector('[data-tab="search"]');
+    search.click();
+    const input = run.querySelector('[type="search"]');
+    input.value = "missing-block"; input.dispatchEvent(new Event("input", { bubbles: true }));
+    out.push(search.textContent, run.textContent.includes("Try another block"));
+    ext.dispose();
+    out.push(input.value, run.textContent.includes("No block matches"));
+    v.closeEditor(); v.editWorkflow("aw-docs");
+    out.push(network().title);
+    return out;
+  })()`), ["Access", "Access grid: pick a block up, then choose a slot", true, "Allowed", true, "Find", true, "missing-block", true, "Network"]);
+});
+
 cityTest("a queue without a configured workflow can cancel work but not dispatch it", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
@@ -307,12 +406,18 @@ cityTest("a queue without a configured workflow can cancel work but not dispatch
       box.querySelector('.ccity-sr [data-id="q"]').click();
       const table = box.querySelector('[data-table="queue"]');
       const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
+      const ext = v.ui.install({ version: 1, id: "coach", contributes: [
+        { id: "review", point: "queue.review", widget: { type: "section", value: { template: "Check <b>{crateId}</b>" } } }
+      ] });
+      const review = table.textContent.includes("Check <b>work</b>") && !table.querySelector("b");
+      const warning = table.textContent.includes("no workflow configured");
       const disabled = dispatch.disabled;
+      ext.dispose();
       cancel.click();
-      return { disabled, remaining: v.model.byId.get("q").count };
+      return { review, warning, disabled, remaining: v.model.byId.get("q").count };
     } finally { v.destroy(); box.remove(); }
   })()`);
-  assert.deepEqual(result, { disabled: true, remaining: 0 });
+  assert.deepEqual(result, { review: true, warning: true, disabled: true, remaining: 0 });
 });
 
 cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {

@@ -1,5 +1,6 @@
 import { formatValue } from "./bindings.js";
 import { sourceBrowser } from "./source-browser.js";
+import { shortcutHint, shortcuts } from "./shortcuts.js";
 
 // All elements, attributes, SVG geometry and event handlers belong to the host.
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
@@ -52,7 +53,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
     if (type === "minimap") {
       item = minimap.el;
-      el = h("summary", { "aria-keyshortcuts": "N" });
+      el = h("summary", { "aria-keyshortcuts": shortcuts[command].key });
       el.addEventListener("click", event => { event.preventDefault(); run(); });
       item.prepend(el);
     }
@@ -63,7 +64,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { item?.remove(); return; }
       if (type === "minimap") {
-        el.title = title;
+        el.title = shortcutHint(command, title);
         el.textContent = label;
       } else if (type === "legend") {
         if (!item) {
@@ -121,7 +122,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           if (!link) el.addEventListener("click", run);
           if (command === "settings" || command === "level" || command === "session.create") el.setAttribute("aria-haspopup", "dialog");
           if (command === "level") el.setAttribute("aria-live", "polite");
-          if (command === "islands.toggle") el.setAttribute("aria-keyshortcuts", "G");
+          const shortcut = shortcuts[command];
+          if (shortcut && !link) el.setAttribute("aria-keyshortcuts", shortcut.ariaKey ?? shortcut.key);
         }
         if (link) {
           el.hidden = !action.href;
@@ -132,7 +134,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         const text = action.label ?? label;
         el.classList.toggle("ccity-bar-icon", !!name && !text && command !== "settings");
         el.replaceChildren(...(name ? [icon(name, ink)] : []), String(text));
-        el.title = action.title || title || text || (link ? "" : command);
+        el.title = action.title || title || (shortcuts[command] ? shortcutHint(command) : text || (link ? "" : command));
         el.setAttribute("aria-label", el.title);
       } else if (type === "counter") {
         // Keep a button between pointerdown and pointerup, even across economy ticks.

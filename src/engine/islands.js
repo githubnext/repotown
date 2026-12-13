@@ -1,4 +1,5 @@
 import { roadAt } from "./layout.js";
+import { shortcutHint } from "./ui/shortcuts.js";
 import { textBox } from "./dictation/control.js";
 import { parseRepo, publicRepo } from "./github.js";
 import { emptyCity } from "./picker.js";
@@ -204,7 +205,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       viewer.el.append(dialog);
     }
     viewer.setCommand("islands.toggle", {
-      label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 Toggle repository map (G)`,
+      label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 ${shortcutHint("islands.toggle")}`,
       pressed: overview, run: () => show(!overview),
     });
     refresh(true, origin);

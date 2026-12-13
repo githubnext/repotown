@@ -6,6 +6,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipFields } from "./ui/registry.js";
 import { evaluate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { workDetails } from "./ui/dialog.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -79,7 +80,7 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, R to rotate, [ and ] to step through buildings, O to open the selected link, N to show or hide the minimap. Use the building list to navigate with a keyboard.` });
+  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.` });
   // Let the browser handle modified clicks and context menus on the underlying item link.
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
@@ -180,7 +181,9 @@ function view(container, input, options = {}) {
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
+  let issueTemplates, navigationGroups, lotActions;
   const permit = filing ? createIssueForm({
+    templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
@@ -348,7 +351,6 @@ function view(container, input, options = {}) {
   function refreshQueryList() {
     refreshMapList();
     if (minimap?.queryList && pickAnchor === minimap.listButton) {
-      pickHead.textContent = minimap.queryList.heading;
       renderPick();
       positionPick();
     }
@@ -1137,11 +1139,7 @@ function view(container, input, options = {}) {
     return s;
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
-  const VITALS = {
-    agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
-      items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
-  };
+  const VITALS = Object.create(null);
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1192,11 +1190,10 @@ function view(container, input, options = {}) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
       if (action.count !== count) {
         hud.command(name, { ...action, count, enabled: count > 0 });
-        if (key === minimap?.picker) refreshMapList();
       }
     }
     browser.refresh();
-    if (minimap?.queryList) refreshMapList();
+    if (minimap?.queryList || minimap?.picker) refreshMapList();
     if (pickKey) {
       const focused = pickMenu.contains(doc.activeElement);
       if (!renderPick()) {
@@ -1204,10 +1201,15 @@ function view(container, input, options = {}) {
         if (focused) canvas.focus({ preventScroll: true });
       }
     }
-    const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
-    list.replaceChildren(...groups.flatMap(([kind, heading]) => {
+    refreshBuildings();
+    tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
+  }
+  function refreshBuildings() {
+    const focused = list.contains(doc.activeElement) && doc.activeElement.dataset.id;
+    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading }) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
+      heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id }, describe(e));
         b.addEventListener("click", event => {
@@ -1220,7 +1222,7 @@ function view(container, input, options = {}) {
         return b;
       })];
     }));
-    tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
+    if (focused) [...list.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
   }
   function tickTicker(now, still) {
     const events = model.events;
@@ -1390,7 +1392,7 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
-  function actionButtons(place, item, beforeRun = () => {}) {
+  function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
     const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
@@ -1408,6 +1410,8 @@ function view(container, input, options = {}) {
         "data-action": `${action.extension}:${action.id}`, "data-id": item.id,
         title: `${action.extension} · ${action.command}${enabled ? "" : " (unavailable)"}`,
       }, duplicate ? `${label} (${action.extension}:${action.id})` : label);
+      if (query && !button.textContent.toLowerCase().includes(query) &&
+          !action.aliases?.some(alias => alias.toLowerCase().includes(query))) return [];
       button.onclick = () => {
         const current = model.byId.get(item.id);
         if (!enabled || !button.isConnected || !button.closest("dialog[open], .ccity-pick:not([hidden])") ||
@@ -1436,7 +1440,7 @@ function view(container, input, options = {}) {
     browser.refresh();
   }
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
-    (item, close) => actionButtons("clover", item, close), () => hud.ui.savedSearches,
+    (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
     key => openPick(key, host.querySelector(".clover-toggle") ?? canvas));
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
@@ -1504,7 +1508,6 @@ function view(container, input, options = {}) {
     details.append(inspectorActions, actions);
     refreshDetails();
     if (chat || simChat) hud.command("session.create", {
-      label: "Create agent session", icon: "copilot",
       run() {
         const item = model.byId.get(e.id);
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
@@ -1565,8 +1568,8 @@ function view(container, input, options = {}) {
   function itemLink(e) {
     if (!links || !e || e.sessionPrompt) return null;
     const t = linkOf(model, e);
-    if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: `Open ${t.title} (O)` };
-    if (t) return { ...t, site: false, hint: t.exact ? `Open ${e.ref || describe(e)} on GitHub (O)` : `Open ${t.title} on GitHub (O)` };
+    if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
+    if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
     if (model.host) return null;
     const name = e.ref || (e.kind === "person" ? who(e.avatar) : e.label), kind = KIND_NAMES[e.kind], repo = e.repo || model.repo;
     const url = new URL("fictional.html", assetBase);
@@ -1578,7 +1581,7 @@ function view(container, input, options = {}) {
       if (real) url.searchParams.set("real", real);
     }
     const title = `the fictional ${kind.toLowerCase()} ${name}`;
-    return { url: url.href, text: name, title, exact: true, fictional: true, site: false, hint: `Open ${title} (O)` };
+    return { url: url.href, text: name, title, exact: true, fictional: true, site: false, hint: shortcutHint("selection.open", `Open ${title}`) };
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
@@ -1830,18 +1833,9 @@ function view(container, input, options = {}) {
     editor?.close(); permit?.close(false); closePick(false);
     if (buildMenu.hidden) menuReturn = doc.activeElement;
     menuLot = lot;
-    const about = selected && model.byId.get(selected);
-    const items = kinds.map(kind => {
-      const text = kind === "task" ? "Agent session" : kind === "issue" ? (about && about.kind !== "hall" ? `Issue about ${about.label}` : "Issue") : "Agentic workflow";
-      const hint = kind === "task" ? (chat ? "Start a Copilot cloud session without opening a PR" : "Start a simulated Copilot session") : kind === "issue" ? "Stake out a zoned plot and file an issue" : "Build an agent factory and open its crafting table";
-      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: hint },
-        octicon(kind === "task" ? "copilot" : kind === "issue" ? "issue-opened" : "workflow", "currentColor"), h("span", {}, text));
-      on(b, "click", () => build(kind));
-      return b;
-    });
+    const items = renderBuildItems(kinds);
     const district = lot.district && plan.map?.districts?.[lot.district];
     buildHead.textContent = district ? `Empty lot \u00B7 ${district} district` : "Empty lot";
-    buildMenu.replaceChildren(buildHead, ...items);
     buildMenu.hidden = false;
     let at = point;
     if (!at) { const p = project(basis(), lot.x, 0, lot.z), r = canvas.getBoundingClientRect(); at = { x: r.left + p.x * (r.width / (width || 1)), y: r.top + p.y * (r.height / (height || 1)) }; }
@@ -1852,6 +1846,18 @@ function view(container, input, options = {}) {
     items[0].focus({ preventScroll: true });
     sound?.ui("select", { id: "" });
     schedule(); return true;
+  }
+  function renderBuildItems(kinds) {
+    const about = selected && model.byId.get(selected);
+    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
+      const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
+      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
+        octicon(icon, "currentColor"), h("span", {}, text));
+      on(b, "click", () => build(kind));
+      return b;
+    });
+    buildMenu.replaceChildren(buildHead, ...items);
+    return items;
   }
   function closeBuild(restore = true) {
     if (buildMenu.hidden) return;
@@ -1889,6 +1895,7 @@ function view(container, input, options = {}) {
   }
   function renderPick(switching = false) {
     const picker = pickerFor(pickKey, pickAnchor), items = picker.items(), q = pickFilter.value.trim().toLowerCase();
+    pickHead.textContent = picker.heading;
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const reasons = picker.reasons;
@@ -1924,7 +1931,6 @@ function view(container, input, options = {}) {
     const switching = pickKey !== key;
     if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
-    pickHead.textContent = picker.heading;
     renderPick(switching);
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
@@ -1968,10 +1974,10 @@ function view(container, input, options = {}) {
         if (t.viewer && t.slot !== islands.current) actions.push({ id: `island:${t.slot}`, label: `Visit ${t.viewer.model.name} (repository island)` });
       }
     }
-    for (const [key, vital] of Object.entries(VITALS)) {
-      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}` });
+    for (const { id, heading, aliases } of hud.ui.searches) {
+      actions.push({ id: `list:${id}`, label: `Search ${heading.toLowerCase()}`, ...(aliases && { keywords: aliases.join(" ") }) });
     }
-    for (const e of [...model.entities, ...model.people.filter(p => model.byId.has(p.id))]) {
+    for (const e of [...model.entities, ...VITALS.people.items()]) {
       actions.push({ id: `entity:${e.id}`, label: describe(e), keywords: `${BUILDINGS[e.kind] || ""} ${e.ref || ""}` });
     }
     return actions;
@@ -2235,15 +2241,6 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  function registerPicker(key) {
-    const count = VITALS[key].items().length;
-    commands.set(`pick.${key}`, {
-      count, enabled: count > 0,
-      expanded: () => pickKey === key,
-      run: source => pickKey === key ? closePick() : openPick(key, source),
-    });
-  }
-  for (const key of Object.keys(VITALS)) registerPicker(key);
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
       const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
@@ -2254,15 +2251,27 @@ function view(container, input, options = {}) {
       delete VITALS[key];
       commands.delete(`pick.${key}`);
     }
-    for (const [key, { heading, filter, secondary }] of next) {
+    for (const [key, { heading, headingWithLab, order, filter, secondary }] of next) {
       const { kind, state, review, checks, severity, ...stack } = filter;
       const terms = Object.entries({ state, review, checks, severity }).filter(([, value]) => value !== undefined)
         .map(([field, value]) => ({ field, values: [value].flat() }));
       const facts = Object.entries(stack);
-      VITALS[key] = { heading, secondary, items: () => model.entities.filter(e =>
-        e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
-        facts.every(([field, value]) => e.stack[field] === value)) };
-      registerPicker(key);
+      const title = () => headingWithLab && model.entities.some(e => e.lab) ? headingWithLab : heading;
+      const items = () => {
+        if (kind === "person") return model.people.filter(p => model.byId.has(p.id));
+        const matches = model.entities.filter(e =>
+          e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
+          facts.every(([field, value]) => e.stack[field] === value));
+        if (order === "runningFirst") matches.sort((a, b) => Number(b.state === "running") - Number(a.state === "running"));
+        return matches;
+      };
+      VITALS[key] = { get heading() { return title(); }, secondary, items };
+      const count = items().length;
+      commands.set(`pick.${key}`, {
+        count, enabled: count > 0, heading: title,
+        expanded: () => pickKey === key,
+        run: source => pickKey === key ? closePick() : openPick(key, source),
+      });
     }
     refreshMapList();
   }
@@ -2278,13 +2287,30 @@ function view(container, input, options = {}) {
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
-    defaultBranch: () => model.branch, browse: live?.browse,
+    defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
       return { mounted: !!buttons.length, visible: !!buttons.length, open: null,
         enabled: buttons.length ? buttons.some(b => !b.disabled) : null };
     },
     replaceActions, inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
+    replaceRecipes(recipes) {
+      agentTable?.setRecipes(recipes);
+      actionsTable?.setRecipes(recipes);
+    },
+    templatesChanged(templates) { issueTemplates = templates; },
+    lotActionsChanged(actions) {
+      lotActions = actions;
+      if (!buildMenu.hidden) {
+        const focus = buildMenu.contains(doc.activeElement) && doc.activeElement.dataset.kind;
+        const items = renderBuildItems(kindsHere(menuLot));
+        if (focus) items.find(b => b.dataset.kind === focus)?.focus({ preventScroll: true });
+      }
+    },
+    navigationChanged(groups) {
+      navigationGroups = groups;
+      if (list.childElementCount) refreshBuildings();
+    },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));

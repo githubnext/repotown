@@ -13,7 +13,37 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs"] },
+          "recipe": {
+            "type": "object", "additionalProperties": false, "required": ["title"],
+            "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
+            "properties": {
+              "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+              "icon": { "type": "string" }, "tone": { "$ref": "#/definitions/tone" },
+              "agent": {
+                "type": "object", "additionalProperties": false, "required": ["on", "prompt", "outputs"],
+                "properties": {
+                  "on": { "type": "string" }, "prompt": { "type": "string" },
+                  "tools": { "$ref": "#/definitions/blocks" }, "outputs": { "$ref": "#/definitions/blocks" },
+                  "permissions": { "$ref": "#/definitions/blocks" }, "network": { "$ref": "#/definitions/blocks" },
+                  "engine": { "type": "string" }, "model": { "type": "string" }, "reaction": { "type": "string" },
+                  "stopAfter": { "type": "string" }, "timeoutMinutes": { "type": "number" }
+                }
+              },
+              "actions": {
+                "type": "object", "additionalProperties": false, "required": ["on", "jobs"],
+                "properties": {
+                  "on": { "$ref": "#/definitions/blocks" }, "permissions": { "$ref": "#/definitions/blocks" },
+                  "runsOn": { "type": "string" }, "timeoutMinutes": { "type": "number" },
+                  "concurrency": { "type": "string" }, "cancelInProgress": { "type": "boolean" }, "cron": { "type": "string" },
+                  "jobs": { "type": "array", "minItems": 1, "maxItems": 9, "items": {
+                    "type": "object", "additionalProperties": false, "required": ["id"],
+                    "properties": { "id": { "type": "string" }, "needs": { "$ref": "#/definitions/blocks" }, "steps": { "$ref": "#/definitions/blocks" } }
+                  }}
+                }
+              }
+            }
+          },
           "lot": {
             "type": "object", "additionalProperties": false, "required": ["district"],
             "anyOf": [{ "required": ["tone"] }, { "required": ["pattern"] }, { "required": ["scenes"] }],
@@ -30,7 +60,10 @@
             "properties": {
               "target": { "enum": ["issue", "pull"] },
               "control": { "type": "string" },
-              "order": { "type": "number" }
+              "order": { "type": "number" },
+              "label": { "$ref": "#/definitions/caption" },
+              "placeholder": { "type": "string", "maxLength": 160 },
+              "guidance": { "type": "string", "maxLength": 512 }
             }
           },
           "view": { "type": "object" },
@@ -44,45 +77,84 @@
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
-          { "required": ["lot"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots" }, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
-          { "required": ["interaction"], "properties": { "lot": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "interactions" }, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
-          { "required": ["dialog"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.fields" },
+          { "required": ["recipe"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "craft.recipes" }, "lot": false, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "issue.templates" }, "view": { "$ref": "#/definitions/issueTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots.actions" }, "view": { "$ref": "#/definitions/lotAction" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "navigation.groups" }, "view": { "$ref": "#/definitions/navigationGroup" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["lot"], "properties": { "recipe": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots" }, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["interaction"], "properties": { "recipe": false, "lot": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "interactions" }, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.fields" },
             "dialog": { "properties": { "control": { "enum": ["title", "description", "comment"] } } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["dialog"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.users" },
-            "dialog": { "properties": { "control": { "const": "assignee" } } },
+          { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.users" },
+            "dialog": { "properties": { "control": { "const": "assignee" }, "label": false, "placeholder": false, "guidance": false } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["dialog"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.labels" },
-            "dialog": { "properties": { "control": { "const": "labels" } } },
+          { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.labels" },
+            "dialog": { "properties": { "control": { "const": "labels" }, "label": false, "placeholder": false, "guidance": false } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["dialog"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.timeline" },
-            "dialog": { "properties": { "control": { "const": "timeline" } } },
+          { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.timeline" },
+            "dialog": { "properties": { "control": { "const": "timeline" }, "label": false, "placeholder": false, "guidance": false } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["dialog"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.actions" },
-            "dialog": { "properties": { "control": { "enum": ["github", "cancel", "state", "submit"] } } },
+          { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.actions" },
+            "dialog": { "properties": { "control": { "enum": ["github", "cancel", "state", "submit"] }, "label": false, "placeholder": false, "guidance": false } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["view"], "properties": { "lot": false, "interaction": false, "point": { "const": "picker.views" }, "view": { "$ref": "#/definitions/pickerView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
-          { "required": ["view"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.views" }, "view": { "$ref": "#/definitions/dialogView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
-          { "required": ["widget"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review"] }, "widget": {
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "point": { "const": "picker.views" }, "view": { "$ref": "#/definitions/pickerView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.views" }, "view": { "$ref": "#/definitions/dialogView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "crafting.tabs" }, "view": { "$ref": "#/definitions/craftingTab" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "minimap.attention" }, "view": { "$ref": "#/definitions/attention" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review", "queue.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
           }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["widget"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
-          { "required": ["item"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "dialog": false, "widget": false, "layer": false, "view": false, "brand": false, "action": false } },
-          { "required": ["layer"], "properties": { "lot": false, "interaction": false,
+          { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
+          { "required": ["item"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "dialog": false, "widget": false, "layer": false, "view": false, "brand": false, "action": false } },
+          { "required": ["layer"], "properties": { "recipe": false, "lot": false, "interaction": false,
             "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "dialog": false, "widget": false, "item": false, "view": false, "brand": false, "action": false
           } },
-          { "required": ["brand"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "dialog": false, "widget": false, "item": false, "layer": false, "view": false, "action": false } },
-          { "required": ["action"], "properties": { "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "actions" }, "dialog": false, "widget": false, "item": false, "layer": false, "view": false, "brand": false } }
+          { "required": ["brand"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "dialog": false, "widget": false, "item": false, "layer": false, "view": false, "action": false } },
+          { "required": ["action"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "actions" }, "dialog": false, "widget": false, "item": false, "layer": false, "view": false, "brand": false } }
         ]
       }
     }
   },
   "definitions": {
+    "blocks": { "type": "array", "minItems": 0, "maxItems": 12, "uniqueItems": true, "items": { "type": "string" } },
+    "craftingTab": {
+      "type": "object", "additionalProperties": false, "required": ["target", "station"],
+      "anyOf": [{ "required": ["title"] }, { "required": ["tab"] }, { "required": ["icon"] }, { "required": ["hint"] }, { "required": ["empty"] }],
+      "oneOf": [
+        { "properties": { "target": { "const": "agent" }, "station": { "enum": ["craft", "engine", "network", "permissions", "settings", "recipes", "search", "md"] } } },
+        { "properties": { "target": { "const": "run" }, "station": { "enum": ["jobs", "steps", "needs", "triggers", "runner", "permissions", "settings", "recipes", "search", "yaml"] } } }
+      ],
+      "properties": {
+        "target": { "type": "string" }, "station": { "type": "string" },
+        "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+        "tab": { "type": "string", "pattern": "\\S", "maxLength": 24 },
+        "icon": { "type": "string" },
+        "hint": { "type": "string", "pattern": "\\S" },
+        "empty": { "type": "string", "pattern": "\\S" }
+      }
+    },
+    "attention": {
+      "type": "object", "additionalProperties": false, "required": ["rules"],
+      "properties": {
+        "rules": { "type": "array", "minItems": 1, "maxItems": 32, "items": {
+          "type": "object", "additionalProperties": false, "required": ["when", "tone", "reason"],
+          "properties": {
+            "when": { "enum": ["failing", "blocker", "conflict", "alert", "poorHealth", "blocked", "outdated", "lowHealth"] },
+            "kind": { "$ref": "#/definitions/buildingKind" },
+            "tone": { "$ref": "#/definitions/tone" },
+            "reason": { "type": "string", "pattern": "\\S", "maxLength": 128 }
+          }
+        } }
+      }
+    },
+    "aliases": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 64 } },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
     "action": {
       "type": "object", "additionalProperties": false, "required": ["title", "command", "placements"],
       "properties": {
         "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+        "aliases": { "$ref": "#/definitions/aliases" },
         "command": { "enum": ["session.create", "inspect.blockingPR", "inspect.closes", "inspect.feature"] },
         "placements": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "enum": ["clover", "picker", "inspector"] } },
         "when": { "$ref": "#/definitions/itemTest" },
@@ -114,6 +186,31 @@
       { "type": "string" },
       { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }
     ] },
+    "caption": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+    "townKind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "const": "person" }] },
+    "issueTemplate": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/definitions/townKind" }, "state": { "type": "string" },
+        "healthBelow": { "type": "number" }, "title": { "$ref": "#/definitions/caption" },
+        "labels": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 40 } },
+        "assignee": { "enum": ["avatar", "engine", "mona", "ducky", "copilot"] }
+      }
+    },
+    "lotAction": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["issue", "agent", "task"] }, "order": { "type": "number" },
+        "label": { "$ref": "#/definitions/caption" }, "aboutLabel": { "$ref": "#/definitions/caption" },
+        "icon": { "type": "string" }, "hint": { "$ref": "#/definitions/caption" }, "cloudHint": { "$ref": "#/definitions/caption" }
+      }
+    },
+    "navigationGroup": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/definitions/townKind" }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" }
+      }
+    },
     "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "memory", "queue"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
@@ -143,12 +240,14 @@
       "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
       "properties": {
         "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
-        "aliases": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 64 } },
+        "headingWithLab": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "order": { "const": "runningFirst" },
+        "aliases": { "$ref": "#/definitions/aliases" },
         "secondary": { "enum": ["checks", "review", "severity"] },
         "filter": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
           "properties": {
-            "kind": { "$ref": "#/definitions/buildingKind" },
+            "kind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "const": "person" }] },
             "state": { "$ref": "#/definitions/alternatives" },
             "checks": { "$ref": "#/definitions/alternatives" },
             "severity": { "$ref": "#/definitions/alternatives" },
@@ -201,7 +300,8 @@
         "itemPrompt", "itemNotes", "itemBody", "itemCommentMemory"
       ]
     },
-    "source": { "anyOf": [{ "$ref": "#/definitions/field" }, { "$ref": "#/definitions/inspectorField" }] },
+    "crateField": { "enum": ["crateId", "crateTitle", "crateTarget", "crateWorkflow"] },
+    "source": { "anyOf": [{ "$ref": "#/definitions/field" }, { "$ref": "#/definitions/inspectorField" }, { "$ref": "#/definitions/crateField" }, { "const": "initialState" }] },
     "tone": { "enum": ["open", "ok", "warn", "fail", "info", "accent", "done", "agent", "run", "idle"] },
     "command": {
       "enum": [

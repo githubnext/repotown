@@ -3,6 +3,8 @@ import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.j
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
+import { defineActions } from "../actions.js";
+import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
@@ -49,7 +51,7 @@ function error(rule, value, path) {
     const issues = rule.oneOf.map(r => error(r, value, path));
     if (issues.filter(issue => !issue).length !== 1) {
       // Contributions and widgets have tags; other variants use mutually exclusive keys.
-      const tag = rule.properties.point ? "point" : rule.properties.type ? "type" : null;
+      const tag = rule.properties.point ? "point" : rule.properties.type ? "type" : rule.properties.target ? "target" : null;
       if (!tag) {
         const keys = rule.oneOf.map(r => r.required[0]);
         const present = keys.filter(key => Object.hasOwn(value, key));
@@ -92,6 +94,10 @@ for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (con
 
 function checkPickerFilter(filter, path) {
   const { kind, review, checks, severity } = filter;
+  if (kind === "person") {
+    check(Object.keys(filter).length === 1, `${path}: person allows only kind`);
+    return;
+  }
   checkFilterState(filter, path);
   if (severity !== undefined) {
     check(kind === "dependency", `${path}.severity: requires kind dependency`);
@@ -145,12 +151,34 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  const dialogs = new Map(), lots = new Map();
+  const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
+  const groups = new Map(), lotActions = new Map(), templates = [];
+  let attention;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "navigation.groups" || point === "lots.actions") {
+      const entries = point === "navigation.groups" ? groups : lotActions;
+      check(!entries.has(view.kind), `${path}.view: duplicate ${point} kind ${view.kind}`);
+      if (point === "lots.actions") {
+        check(!view.aboutLabel || view.kind === "issue", `${path}.view.aboutLabel: requires issue`);
+        check(!view.cloudHint || view.kind === "task", `${path}.view.cloudHint: requires task`);
+        check(view.icon == null || view.icon === "copilot" || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown icon`);
+      }
+      entries.set(view.kind, view);
+      nodes++;
+    }
+    if (point === "issue.templates") {
+      check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
+      checkFilterState(view, `${path}.view`);
+      check(view.healthBelow == null || view.kind === "pull" && view.healthBelow > 0 && view.healthBelow <= 100, `${path}.view.healthBelow: expected a pull threshold in (0, 100]`);
+      check(view.assignee !== "avatar" || view.kind === "person", `${path}.view.assignee: avatar requires person`);
+      check(view.assignee !== "engine" || view.kind === "agent", `${path}.view.assignee: engine requires agent`);
+      templates.push(view);
+      nodes++;
+    }
     if (lot) {
       check(!lots.has(lot.district), `${path}: duplicate lot district ${lot.district}`);
       lots.set(lot.district, lot);
@@ -167,6 +195,9 @@ export function validate(input, picks) {
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `${path}.id: duplicate picker ${id}`);
       checkPickerFilter(view.filter, `${path}.view.filter`);
+      for (const field of ["headingWithLab", "order"]) {
+        if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
+      }
       if (view.secondary) {
         const kind = view.secondary === "severity" ? "dependency" : "pull";
         check(view.filter.kind === kind, `${path}.view.secondary: ${view.secondary} requires kind ${kind}`);
@@ -187,7 +218,8 @@ export function validate(input, picks) {
   }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
-    const inspector = point === "inspector.sections" || point === "dialog.views" || session;
+    const crate = point === "queue.review";
+    const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
     nodes++;
@@ -206,7 +238,7 @@ export function validate(input, picks) {
     check(!w.children || layout, `${path}.children: only layouts can contain children`);
     check(!w.series || w.type === "chart", `${path}.series: series requires a chart`);
     check(w.max == null || w.type === "progress", `${path}.max: max requires progress`);
-    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `${path}.icon: unknown icon`);
+    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || w.icon === "copilot" || camera.includes(w.icon), `${path}.icon: unknown icon`);
     for (const [i, { icon }] of (w.markers ?? []).entries()) {
       if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `${path}.markers[${i}].icon: unknown legend icon`);
     }
@@ -222,7 +254,7 @@ export function validate(input, picks) {
     }
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `${path}.command: invalid inspector command ${w.command}`);
-      check(w.label == null && w.title == null && w.icon == null, `${path}: Session labels belong to the host`);
+      for (const key of ["label", "title"]) check(w[key] == null || !error(schema.definitions.caption, w[key], path), `${path}.${key}: expected static session text`);
     } else if (w.type === "minimap") {
       check(!nested && !minimap, `${path}.type: expected one top-level minimap`);
       minimap = true;
@@ -240,16 +272,18 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(!session, `${from}.pickerCount: not allowed in ${point}`);
+        check(!session && !crate, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
-        const world = !session && fields.has(field);
-        check(world || inspector && isInspectorField(field), `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
+        const allowed = crate ? schema.definitions.crateField.enum.includes(field)
+          : session ? isInspectorField(field) || point === "session.review" && field === "initialState"
+          : fields.has(field) || inspector && isInspectorField(field);
+        check(allowed, `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(!session, `${at}.aggregate: not allowed in ${point}`);
+        check(!session && !crate, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
@@ -264,9 +298,40 @@ export function validate(input, picks) {
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
-  for (const [index, { id, point, widget, item, layer, action, dialog, view }] of manifest.contributes.entries()) {
-    if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots") continue;
+  for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
+    if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
+        point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
     const path = `extension.contributes[${index}]`;
+    if (recipe) {
+      const { title, icon = "book", tone = "info", agent, actions } = recipe;
+      check(Object.hasOwn(OCTICONS, icon), `${path}.recipe.icon: unknown icon`);
+      let spec;
+      try { spec = agent ? defineWorkflow(agent) : defineActions(actions); }
+      catch (err) { throw new TypeError(`${path}.recipe: ${err.message}`); }
+      check(spec.permissions.length <= 9, `${path}.recipe: too many permissions for the grid`);
+      check(!agent || spec.tools.length + spec.outputs.length <= 7, `${path}.recipe.agent: too many tools and outputs for the grid`);
+      recipes.push({ extension: manifest.id, id, kind: agent ? "agent" : "run", title, icon, tone, spec });
+      nodes++;
+      continue;
+    }
+    if (point === "crafting.tabs") {
+      const key = `${view.target}.${view.station}`;
+      check(!tabs.has(key), `${path}: duplicate crafting tab ${key}`);
+      check(view.icon == null || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown Octicon`);
+      tabs.set(key, view);
+      nodes++;
+      continue;
+    }
+    if (point === "minimap.attention") {
+      check(!attention, `${path}: duplicate attention rules`);
+      attention = view.rules;
+      for (const rule of attention) {
+        const token = { poorHealth: "{health}", lowHealth: "{health}", blocked: "{blocked}", blocker: "{blocker}" }[rule.when];
+        check(!/[{}]/.test(token ? rule.reason.replaceAll(token, "") : rule.reason), `${path}: invalid attention reason`);
+      }
+      nodes += attention.length;
+      continue;
+    }
     if (point === "dialog.views") {
       view.rows.forEach((row, i) => {
         const at = `${path}.view.rows[${i}]`;
@@ -301,5 +366,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention };
 }

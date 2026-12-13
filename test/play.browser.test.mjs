@@ -339,7 +339,14 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("p", "KeyP", 80, "p");
   await key("Enter", "Enter", 13, "\r");
   assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
-  assert.match(await command("controls"), /Page Up\/Down: scroll/);
+  const controls = await command("controls");
+  assert.match(controls, /Page Up\/Down: scroll/);
+  const canvas = await evaluate(`document.querySelector(".ccity-gl").getAttribute("aria-label")`);
+  for (const [shortcut, description] of [["[ and ]", "step through buildings"], ["O", "open the selected link"], ["N", "show or hide the minimap"]]) {
+    assert.ok(controls.includes(`${shortcut}: ${description}`));
+    assert.ok(canvas.includes(`${shortcut} to ${description}`));
+  }
+  assert.equal(await evaluate(`document.querySelector('.ccity-minimap summary').title`), "Minimap (N)");
   assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
   await evaluate("window.releaseClover()");
   const answer = await evaluate(`(async () => {

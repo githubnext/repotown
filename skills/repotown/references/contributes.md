@@ -16,6 +16,9 @@ payload. Combine entries only when the player needs both behaviors.
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
+| Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
+| Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading or order |
+| Suggest a new issue about an item | `issue.templates` | `view` with a `kind` and draft suggestions |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
@@ -24,7 +27,91 @@ payload. Combine entries only when the player needs both behaviors.
 | Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
+| Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
+| Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
+| Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
+| Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Review work and customize crafting tabs
+
+`queue.review` appends plain-text rows below the selected crate's title.
+Use `crateId`, `crateTitle`, `crateTarget` (reference and label) and
+`crateWorkflow` (factory label). A missing target or workflow has no value.
+The host owns warnings, eligibility, dispatch and cancellation.
+
+`crafting.tabs` changes presentation only. Set `target` to `agent` or `run`
+and use a `station` from that profile in `hud.json`. Set a full `title`,
+short `tab` label, Octicon `icon`, `hint` (search placeholder on Search)
+or `empty` message for inventory or search. Later extensions override only
+the fields they supply. Slots, editing rules and which tabs are available
+in live and read-only modes stay with the host.
+
+```json
+{
+  "version": 1, "id": "team.work",
+  "contributes": [
+    { "id": "confirm", "point": "queue.review", "widget": {
+      "type": "section", "visible": { "field": "crateWorkflow" },
+      "value": { "template": "Check the inputs for {crateWorkflow} before dispatch." }
+    } },
+    { "id": "access", "point": "crafting.tabs", "view": {
+      "target": "agent", "station": "network", "title": "Access", "icon": "globe"
+    } },
+    { "id": "jobs", "point": "crafting.tabs", "view": {
+      "target": "run", "station": "needs", "empty": "Add a second job first."
+    } }
+  ]
+}
+```
+
+## Add a crafting recipe
+
+Offer a starting point in the matching local **Recipes** tab:
+
+```json
+{
+  "version": 1, "id": "team.starters",
+  "contributes": [
+    { "id": "triage", "point": "craft.recipes", "recipe": {
+      "title": "Ask for details", "icon": "issue-opened", "tone": "open",
+      "agent": { "on": "issues", "tools": ["github"], "permissions": ["issues"],
+        "outputs": ["add-comment"], "prompt": "Ask for missing reproduction steps." }
+    }},
+    { "id": "checks", "point": "craft.recipes", "recipe": {
+      "title": "Manual checks",
+      "actions": { "on": ["workflow_dispatch"], "permissions": ["contents:read"],
+        "jobs": [{ "id": "build" }, { "id": "test", "needs": ["build"] }] }
+    }}
+  ]
+}
+```
+
+Use a title of up to 64 characters, an optional built-in Octicon and an optional
+theme tone. `agent` requires one `on` trigger, a `prompt` (up to 512 characters)
+and `outputs` (use `[]` for none). Tools and outputs share seven free slots.
+`actions` requires an `on` array and `jobs` with catalog IDs; `steps` and `needs`
+are optional ID arrays, not shell commands. The host checks workflow blocks,
+job dependencies and settings before installation.
+
+Selecting a card previews its source, permissions and proposed workflow.
+**Apply recipe** replaces every station except agent credit budgets. The
+player can edit the result before running it. Installation, review and
+application never dispatch work. Live and read-only tables omit recipes.
+
+## Prioritize Attention
+
+One `minimap.attention` entry replaces the ordered rule list for the SQL
+`attention` field and the built-in map list. The first matching rule wins;
+unmatched buildings get `null`. For example, to show only failing checks and
+runs, use `"view":{"rules":[{"when":"failing","kind":"pull","tone":"fail","reason":"Checks failed"},{"when":"failing","kind":"run","tone":"warn","reason":"Review logs"}]}`.
+
+Each of 1–32 rules requires a `when`, semantic `tone` and plain-text `reason`;
+`kind` is optional. Conditions are `failing`, `blocker` (conflict with a
+known PR reference), `conflict`, `alert`, `poorHealth` (below 50), `blocked`,
+`outdated` and `lowHealth` (below 75). Use `{blocker}`, `{blocked}` or
+`{health}` in the corresponding reason. The host computes these facts.
+The last installed list wins; disposing it restores the previous list.
 
 ## Theme lots
 
@@ -87,6 +174,37 @@ direct binding: `closes` with `itemCloses`, `feature` with `itemFeature`, or
 `blockingPR` with `itemBlockingPR`. Use `actions` for commands. Only built-in fields appear
 in hover tooltips; dialog rows don't change what clicking a building opens.
 
+## Customize town choices and new issues
+
+```json
+{
+  "version": 1, "id": "team.maintenance",
+  "contributes": [
+    { "id": "notes", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Shared notes", "order": 15 } },
+    { "id": "plan", "point": "lots.actions", "view": { "kind": "issue", "label": "Plan work", "aboutLabel": "Plan work on {label}", "icon": "issue-opened", "order": 5 } },
+    { "id": "failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Repair {label}", "labels": ["bug"], "assignee": "mona" } },
+    { "id": "goal", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10, "label": "Goal", "placeholder": "What should change?", "guidance": "Name the affected feature." } }
+  ]
+}
+```
+
+`navigation.groups` and `lots.actions` override individual properties by kind,
+once per kind per extension. Later extensions win; disposal restores earlier
+values. Lower `order` comes first, with ties in built-in order. Navigation
+includes each building kind and `person`, omits empty groups and keeps the
+town hall, agent and release headings dynamic unless overridden.
+Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
+`copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
+(cloud task). The host selects eligible actions and runs them.
+
+The first matching `issue.templates` entry wins, newest extension first,
+then manifest order. Match a building kind and optional `state`, a pull's
+`healthBelow` (exclusive), or `person`. Use `{label}` for literal item text
+in `title` or `aboutLabel`. Suggest up to eight `labels` and an `assignee`
+(`mona`, `ducky`, `copilot`, `avatar` for a person or `engine` for an agent).
+The permit filters unavailable repository choices. Only opening a new draft
+applies a template; reloads never rewrite drafts or existing issues.
+
 ## Arrange the issue dialog
 
 Move assignment and labels ahead of the timeline without redefining other
@@ -111,6 +229,8 @@ controls. RepoTown keeps the controls, shortcuts, validation and permissions.
 | `dialog.actions` | `github` 10, `cancel` 20, `state` 30, `submit` 40 |
 
 Body and footer sort separately, lowest first, with ties in built-in order.
+Issue `dialog.fields` may also set a plain-text `label`, `placeholder` and
+`guidance` linked to the input as its accessible description.
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
 `issue` targets the permit and editor. `pull` controls are reserved for a
@@ -177,6 +297,13 @@ draft, never starts work on selection, and does not append contributed text.
 Review rows appear in the source session when ready, not in a new prompt.
 For issues, `itemRelatedPRs` lists PR references that close the issue; it
 does not imply the agent authored them.
+Use `initialState` in a review row to retain the original criteria even
+when `itemState` has changed since the player started the session.
+
+For a `clover` placement, `action.aliases` adds up to eight distinct nonblank
+search terms (64 characters each) without changing the button or message.
+In **Actions and saved searches**, `debug` finds **Investigate failing checks**
+on a failing PR. Visible button text still matches by substring.
 
 To test locally, open `?demo&cityTime&diagnose`, choose **Extension preview**,
 paste the manifest and **Install preview**. Use synthetic PRs with failing,
@@ -256,7 +383,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   row stays disabled while there are no matches.
 - **Make the search findable:** put `"aliases":["inbox","needs review"]`
   alongside `heading`. Use **Clover → Browse** to find an installed search
-  even when it has zero matches. Aliases do not create slash commands.
+  even when it has zero matches. Aliases help both autocomplete and `/clover`
+  Town Guide ranking; they do not create slash commands.
+- **Find town residents:** reuse `people` for selectable people or `agents`
+  for running agents first. The latter reads **Agentic workflows** until
+  the town has a lab, then **Agents**. Both work with counters and map layers.
 - **List map query results:** add `"list":true` beside `query` on a
   [SQL minimap layer](city.md#minimap-layers) to open matching buildings
   and people with **View list**. A `picker` layer already has this button.
@@ -334,7 +465,7 @@ they don't apply.
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
    Inspect `hud.json`, `source.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD uses 23 of 39
+   that consume shared limits or reserve IDs. The bundled HUD uses 25 of 41
    picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.
