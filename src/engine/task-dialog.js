@@ -37,7 +37,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
     const { facts, intent } = source;
     const latest = resolveFacts(facts.itemId);
     const sameItem = latest && latest.itemKind === facts.itemKind && latest.itemRepo === facts.itemRepo && latest.itemNumber === facts.itemNumber;
-    showContext({ facts: sameItem ? latest : facts, intent }, true);
+    showContext({ facts: { ...(sameItem ? latest : facts), initialState: facts.itemState }, intent }, true);
   }
   function setContext(resolve) {
     rows = resolve;
@@ -122,10 +122,6 @@ function initialPrompt(item, live = null) {
   if (kind === "dependency") {
     const request = state === "alert" ? "Fix the Dependabot security alert"
       : state === "outdated" ? "Update the outdated dependency" : "Review the dependency";
-    const guidance = state === "alert"
-      ? "Check the alert's affected range and patched versions. Update the dependency and lockfile as needed, then run relevant tests."
-      : state === "outdated" ? "Update to a suitable reported version, then run relevant tests."
-        : "Check whether an update is needed; avoid changing the dependency if it is already current.";
     return [
       `${request} for ${label} in ${repo}.`,
       item.url ? `Dependabot details: ${item.url}` : number ? `Dependabot alert: #${number}` : "",
@@ -134,7 +130,6 @@ function initialPrompt(item, live = null) {
       item.version ? `Current version: ${item.version}` : "",
       item.latest && item.latest !== item.version ? `Latest reported version: ${item.latest}` : "",
       item.severity ? `Severity: ${item.severity}` : "",
-      guidance,
     ].filter(Boolean).join("\n");
   }
   if (kind === "issue" || kind === "pull") {
@@ -146,9 +141,7 @@ function initialPrompt(item, live = null) {
     release: "release", queue: "work queue", memory: "repo memory branch", person: "work assigned to", agent: "agent session",
   }[kind];
   const ref = kind === "run" && number ? ` #${number}` : item.tag && item.tag !== label ? ` (${item.tag})` : "";
-  const action = state === "failure" ? "Find the cause of the failure, fix it and run the relevant tests."
-    : "Identify any blockers and suggest the next steps.";
-  return `Investigate ${subject} ${JSON.stringify(label)}${ref} in ${repo}${state ? ` (state: ${state})` : ""}. ${action}`;
+  return `Investigate ${subject} ${JSON.stringify(label)}${ref} in ${repo}${state ? ` (state: ${state})` : ""}.`;
 }
 
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the

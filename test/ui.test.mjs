@@ -224,14 +224,31 @@ test("context actions accept only explicit placements and host commands, never t
   const review = { id: "check", point: "session.review", widget: { type: "section", forAction: "goal", value: "Check the result" } };
   const check = (...entries) => validate(manifest(...entries), new Set());
   check(review, goal);
+  check({ ...goal, action: { ...action, aliases: ["debug", "troubleshoot"] } });
   assert.throws(() => check(review), /widget.forAction/);
   assert.throws(() => check(review, { ...goal, action: { ...action, command: "inspect.closes" } }), /widget.forAction/);
   assert.throws(() => check({ ...goal, ...widget() }), TypeError);
   for (const patch of [
     { command: "github.merge" }, { prompt: "Do this" }, { submit: true }, { placements: [] },
+    { aliases: [" "] }, { aliases: ["debug", "debug"] }, { aliases: ["x".repeat(65)] },
     { placements: ["clover", "clover"] }, { when: { field: "openIssues" } },
     { enablement: { field: "itemNumber", equals: 1, above: 0 } },
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
+});
+
+test("crate, crafting and attention contributions cannot change host mechanics", () => {
+  const check = entry => validate(manifest({ id: "custom", ...entry }), new Set());
+  const tab = { target: "run", station: "jobs", title: "Tasks" };
+  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }]) {
+    assert.throws(() => check({ point: "crafting.tabs", view: { ...tab, ...patch } }), TypeError);
+  }
+  for (const patch of [{ tone: "#abc" }, { when: "script" }, { reason: "{blocker}" }]) {
+    const rules = [{ when: "failing", reason: "Failed", tone: "fail", ...patch }];
+    assert.throws(() => check({ point: "minimap.attention", view: { rules } }), TypeError);
+  }
+  for (const patch of [{ command: "session.create" }, { value: { field: "itemPrompt" } }, { value: { aggregate: "count" } }]) {
+    assert.throws(() => check({ point: "queue.review", widget: { type: "section", value: "Review", ...patch } }), TypeError);
+  }
 });
 
 for (const point of ["session.context", "session.review"]) test(`${point} only permits display rows bound to the source item`, () => {

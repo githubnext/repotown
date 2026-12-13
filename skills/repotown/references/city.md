@@ -1620,13 +1620,14 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), `session.context` (new session details),
-`session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks),
+`session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
+[`minimap.attention`](contributes.md#prioritize-attention), [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
 (`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
-Contributions append in registration and array order except dialog controls,
+Rows append in registration and array order except dialog controls,
 which use numeric order within the body or footer. Timeline, comment and state
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
@@ -1862,6 +1863,8 @@ characters), a `command` and one or more distinct `placements`: `clover`
 visibility; `enablement` can disable a visible action. Each tests one
 `inspectorField` with `field` and optionally `equals` or `above`. Missing
 facts fail the test. Conditions never override host availability.
+Optional `action.aliases` add up to eight search terms to the case-insensitive
+substring match on visible button text in **Actions and saved searches**.
 
 `inspect.blockingPR`, `inspect.closes` and `inspect.feature` follow a real
 PR relation with **Back to PR**. `session.create` opens a host draft titled
@@ -1901,6 +1904,7 @@ simulated session succeeds or a cloud task is ready. Both points accept
 `widget.forAction` to restrict a row to one `session.create` action in that
 manifest. Omit it for all item-based sessions. Review uses the latest facts
 for the original item, falling back to the captured facts if it disappears.
+The review-only `initialState` always refers to the captured source state.
 An issue's `itemRelatedPRs` lists the PRs that close it. The association
 lasts only for this viewer and task; it is not sent to GitHub or restored
 after a page reload. Review text never enters follow-up messages.
@@ -2085,7 +2089,8 @@ Each select compiles to one ghql root field with Hasura-style arguments:
 Building rows hold the item's own fields (`id`, `kind`, `label`, `state`,
 `url`, `number`, `checks`, `stack` and so on) plus `title` (its label), `tone`
 (its state colour's name), `busy` (running, building or writing, or a PR with
-checks running), `attention` (`"fail"`, `"warn"` or `null`, as the Attention
+checks running), `attention` (a [semantic tone](contributes.md#prioritize-attention)
+or `null`; by default `"fail"`, `"warn"` or `null`, as the Attention
 layer draws) and `health` (0–100 or `null`).
 
 ### Debugging

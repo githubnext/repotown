@@ -171,21 +171,30 @@ export function createUI(host) {
     update({ entities });
   }
   function rebuild(lotsChanged) {
-    const context = [], review = [];
+    const context = [], review = [], crates = [];
+    const tabs = new Map();
+    let attention;
     const controls = new Map();
     const lots = new Map();
     interactions = {};
-    for (const { manifest, dialogs, interactions: overrides, lots: styles } of extensions.values()) {
+    for (const { manifest, dialogs, interactions: overrides, lots: styles, tabs: stations, attention: rules } of extensions.values()) {
+      if (rules) attention = rules;
+      for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
       for (const { point, widget } of manifest.contributes) {
+        if (point === "queue.review") crates.push(widget);
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (attention) minimap?.setAttention(attention);
+    host.agentTable?.setTabs(tabs);
+    host.actionsTable?.setTabs(tabs);
+    host.queueTable?.setReview(facts => itemRows(crates, facts));
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
@@ -328,7 +337,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots") continue;
+        if (point.startsWith("minimap.") || point === "crafting.tabs" || point === "queue.review" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;

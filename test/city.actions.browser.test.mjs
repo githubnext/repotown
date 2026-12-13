@@ -297,6 +297,35 @@ cityTest("engine blocks show their factory marks from inventory to placement and
   assert.match(marks.markdown, /imports:\n {2}- github\/gh-aw\/\.github\/workflows\/shared\/opencode\.md@[a-f0-9]{40}\n/);
 });
 
+cityTest("crafting presentation updates both profiles without replacing the active grid", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    const manifest = title => ({ version: 1, id: "stations", contributes: [
+      { id: "network", point: "crafting.tabs", view: { target: "agent", station: "network", title, icon: "book", hint: "Review access" } },
+      { id: "search", point: "crafting.tabs", view: { target: "run", station: "search", tab: "Find", empty: "Try another block" } }
+    ] });
+    v.editWorkflow("aw-docs");
+    const agent = v.el.querySelector('[data-table="agent"]'), network = () => agent.querySelector('[data-tab="network"]');
+    network().click();
+    const grid = agent.querySelector('[data-station="network"]');
+    const ext = v.ui.install(manifest("Access"));
+    const out = [network().textContent, grid.getAttribute("aria-label"), agent.querySelector('[role=tabpanel]:not([hidden])').textContent.includes("Review access")];
+    ext.reload(manifest("Allowed"));
+    out.push(network().title, grid.isConnected);
+    v.closeEditor(); v.editActions(v.model.entities.find(e => e.kind === "run").id);
+    const run = v.el.querySelector('[data-table="run"]'), search = run.querySelector('[data-tab="search"]');
+    search.click();
+    const input = run.querySelector('[type="search"]');
+    input.value = "missing-block"; input.dispatchEvent(new Event("input", { bubbles: true }));
+    out.push(search.textContent, run.textContent.includes("Try another block"));
+    ext.dispose();
+    out.push(input.value, run.textContent.includes("No block matches"));
+    v.closeEditor(); v.editWorkflow("aw-docs");
+    out.push(network().title);
+    return out;
+  })()`), ["Access", "Access grid: pick a block up, then choose a slot", true, "Allowed", true, "Find", true, "missing-block", true, "Network"]);
+});
+
 cityTest("a queue without a configured workflow can cancel work but not dispatch it", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
@@ -307,12 +336,18 @@ cityTest("a queue without a configured workflow can cancel work but not dispatch
       box.querySelector('.ccity-sr [data-id="q"]').click();
       const table = box.querySelector('[data-table="queue"]');
       const [dispatch, cancel] = table.querySelectorAll(".ccity-wf-foot button");
+      const ext = v.ui.install({ version: 1, id: "coach", contributes: [
+        { id: "review", point: "queue.review", widget: { type: "section", value: { template: "Check <b>{crateId}</b>" } } }
+      ] });
+      const review = table.textContent.includes("Check <b>work</b>") && !table.querySelector("b");
+      const warning = table.textContent.includes("no workflow configured");
       const disabled = dispatch.disabled;
+      ext.dispose();
       cancel.click();
-      return { disabled, remaining: v.model.byId.get("q").count };
+      return { review, warning, disabled, remaining: v.model.byId.get("q").count };
     } finally { v.destroy(); box.remove(); }
   })()`);
-  assert.deepEqual(result, { disabled: true, remaining: 0 });
+  assert.deepEqual(result, { review: true, warning: true, disabled: true, remaining: 0 });
 });
 
 cityTest("city workers replicate changes, deliver shipments and support Actions and agent workflow editing", async ({ send, evaluate }) => {

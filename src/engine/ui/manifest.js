@@ -49,7 +49,7 @@ function error(rule, value, path) {
     const issues = rule.oneOf.map(r => error(r, value, path));
     if (issues.filter(issue => !issue).length !== 1) {
       // Contributions and widgets have tags; other variants use mutually exclusive keys.
-      const tag = rule.properties.point ? "point" : rule.properties.type ? "type" : null;
+      const tag = rule.properties.point ? "point" : rule.properties.type ? "type" : rule.properties.target ? "target" : null;
       if (!tag) {
         const keys = rule.oneOf.map(r => r.required[0]);
         const present = keys.filter(key => Object.hasOwn(value, key));
@@ -145,7 +145,8 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  const dialogs = new Map(), lots = new Map();
+  const dialogs = new Map(), lots = new Map(), tabs = new Map();
+  let attention;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -187,7 +188,8 @@ export function validate(input, picks) {
   }
   function node(w, point, path, nested = false) {
     const session = point === "session.context" || point === "session.review";
-    const inspector = point === "inspector.sections" || point === "dialog.views" || session;
+    const crate = point === "queue.review";
+    const inspector = point === "inspector.sections" || point === "dialog.views" || session || crate;
     if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
       `${path}.forAction: expected a local session.create action on a session row`);
     nodes++;
@@ -239,16 +241,18 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(!session, `${from}.pickerCount: not allowed in ${point}`);
+        check(!session && !crate, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
-        const world = !session && fields.has(field);
-        check(world || inspector && isInspectorField(field), `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
+        const allowed = crate ? schema.definitions.crateField.enum.includes(field)
+          : session ? isInspectorField(field) || point === "session.review" && field === "initialState"
+          : fields.has(field) || inspector && isInspectorField(field);
+        check(allowed, `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(!session, `${at}.aggregate: not allowed in ${point}`);
+        check(!session && !crate, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
@@ -266,6 +270,24 @@ export function validate(input, picks) {
   for (const [index, { id, point, widget, item, layer, action, dialog, view }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "crafting.tabs") {
+      const key = `${view.target}.${view.station}`;
+      check(!tabs.has(key), `${path}: duplicate crafting tab ${key}`);
+      check(view.icon == null || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown Octicon`);
+      tabs.set(key, view);
+      nodes++;
+      continue;
+    }
+    if (point === "minimap.attention") {
+      check(!attention, `${path}: duplicate attention rules`);
+      attention = view.rules;
+      for (const rule of attention) {
+        const token = { poorHealth: "{health}", lowHealth: "{health}", blocked: "{blocked}", blocker: "{blocker}" }[rule.when];
+        check(!/[{}]/.test(token ? rule.reason.replaceAll(token, "") : rule.reason), `${path}: invalid attention reason`);
+      }
+      nodes += attention.length;
+      continue;
+    }
     if (point === "dialog.views") {
       view.rows.forEach((row, i) => {
         const at = `${path}.view.rows[${i}]`;
@@ -300,5 +322,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, tabs, attention };
 }

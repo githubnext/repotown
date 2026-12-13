@@ -354,6 +354,22 @@ cityTest("one contextual action follows the picker row, inspector and Clover sel
   })()`), [false, false, true, true, false, false]);
 });
 
+cityTest("action aliases supplement visible text without changing the draft", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "octo/test", pulls: [{ id: "p", number: 7, checks: "failure" }] });
+    v.select("p"); v.browseActions();
+    const catalog = v.el.querySelector(".ccity-catalog"), input = catalog.querySelector("input");
+    const find = query => {
+      input.value = query; input.dispatchEvent(new Event("input"));
+      return catalog.querySelector('[data-action="repotown.hud:investigate-checks"]');
+    };
+    const visible = find("ailing che"), alias = find(" DeBuG ");
+    alias.click();
+    return [visible.textContent, alias.textContent, v.el.querySelector(".ccity-chat textarea").value];
+  })()`), ["Draft session: Investigate failing checks", "Draft session: Investigate failing checks", "Work on pull request octo/test#7."]);
+});
+
 cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, input = v.el.querySelector(".clover-line input");
@@ -617,7 +633,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "queue.review", "minimap.attention", "crafting.tabs"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -919,14 +935,14 @@ cityTest("every item inspector can draft a session without submitting or confusi
     el.querySelector(".ccity-sr [data-id=dep-axios]").click();
     const start = el.querySelector("dialog[open] .ccity-session");
     start.click();
-    const draft = prompt.value, before = v.model.entities.some(e => e.lab);
+    const draft = prompt.value, before = v.model.entities.some(e => e.lab), guidance = chat.querySelector(".ccity-task-context").textContent;
     prompt.value += " Include regression coverage.";
     chat.querySelector("form").requestSubmit();
     const box = document.body.appendChild(document.createElement("div"));
     const locked = RepoTown.view(box, { name: "octo/test" }, { renderer: "none", sessions: false, sound: false });
     try {
       box.querySelector(".ccity-sr [data-id=branch]").click();
-      return { drafts, draft, before, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
+      return { drafts, draft, before, guidance, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
         disabled: !box.querySelector("dialog[open] .ccity-session") };
     } finally { locked.destroy(); box.remove(); }
   })()`);
@@ -942,7 +958,8 @@ cityTest("every item inspector can draft a session without submitting or confusi
   assert.match(result.drafts.issue, /issue octo-org\/hello-city#101/);
   assert.match(result.draft, /Fix the Dependabot security alert for axios in octo-org\/hello-city\.\nDependabot alert: #3/);
   assert.match(result.draft, /npm\nCurrent version: 0\.21\.1\nLatest reported version: 1\.7\.9\nSeverity: high/);
-  assert.match(result.draft, /patched versions.*lockfile.*tests/);
+  assert.match(result.guidance, /patched versions.*lockfile.*tests/);
+  assert.doesNotMatch(result.draft, /patched versions|lockfile/);
   assert.equal(result.sent, `${result.draft} Include regression coverage.`);
 });
 
@@ -1148,13 +1165,22 @@ cityTest("Attention explains map matches and refreshes reasons for the same IDs"
     const before = reasons();
     const tones = Object.fromEntries(v.minimapQuery(v.minimapLayers().find(l => l.id === "attention").query).map(r => [r.id, r.status]));
     update("failure");
-    return [before, tones, reasons().top];
+    const failed = reasons().top;
+    const rules = [{ when: "blocker", tone: "info", reason: "Wait for {blocker}" },
+      { when: "failing", tone: "warn", reason: "Inspect logs" }];
+    const manifest = rules => ({ version: 1, id: "priority", contributes: [{ id: "order", point: "minimap.attention", view: { rules } }] });
+    const ext = v.ui.install(manifest(rules));
+    const custom = [reasons().top, v.minimapQuery("SELECT attention AS status FROM entities WHERE id = 'top'")[0].status];
+    ext.reload(manifest(rules.reverse()));
+    const changed = reasons().top;
+    ext.dispose();
+    return [before, tones, failed, custom, changed, reasons().top];
   })()`);
   assert.deepEqual(result, [
     { f: "2 blocked", base: "Needs approval", top: "Blocked by #12", weak: "Health 49/100", fair: "Health 50/100",
       run: "Failed", pkg: "Dependency alert", old: "Outdated" },
     { f: "warn", base: "warn", top: "fail", weak: "fail", fair: "warn", run: "fail", pkg: "fail", old: "warn" },
-    "Checks failed",
+    "Checks failed", ["Wait for #12", "info"], "Inspect logs", "Checks failed",
   ]);
 });
 

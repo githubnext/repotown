@@ -1392,7 +1392,7 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
-  function actionButtons(place, item, beforeRun = () => {}) {
+  function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
     const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
@@ -1410,6 +1410,8 @@ function view(container, input, options = {}) {
         "data-action": `${action.extension}:${action.id}`, "data-id": item.id,
         title: `${action.extension} · ${action.command}${enabled ? "" : " (unavailable)"}`,
       }, duplicate ? `${label} (${action.extension}:${action.id})` : label);
+      if (query && !button.textContent.toLowerCase().includes(query) &&
+          !action.aliases?.some(alias => alias.toLowerCase().includes(query))) return [];
       button.onclick = () => {
         const current = model.byId.get(item.id);
         if (!enabled || !button.isConnected || !button.closest("dialog[open], .ccity-pick:not([hidden])") ||
@@ -1438,7 +1440,7 @@ function view(container, input, options = {}) {
     browser.refresh();
   }
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
-    (item, close) => actionButtons("clover", item, close), () => hud.ui.savedSearches,
+    (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
     key => openPick(key, host.querySelector(".clover-toggle") ?? canvas));
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
@@ -2280,7 +2282,7 @@ function view(container, input, options = {}) {
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
-    defaultBranch: () => model.branch, browse: live?.browse,
+    defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
       return { mounted: !!buttons.length, visible: !!buttons.length, open: null,
