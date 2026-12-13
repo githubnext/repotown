@@ -184,6 +184,50 @@ test("deployment airports keep their lots, status and site links through world e
   assert.throws(() => C.normalize({ deployments: [{ id: "x", url: "javascript:bad" }] }), /http\(s\) URL/);
 });
 
+test("airport reserves six by two tiles, including cross streets, without taking the outer lots", () => {
+  const model = C.normalize({ deployments: [{ id: "prod" }], issues: [{ id: "north" }, { id: "south" }] });
+  const plan = C.layout(model, null, { grid: ["..N.", "H.A.", "..S."], pins: { A: "prod", N: "north", S: "south" } });
+  const lot = plan.lots.get("prod");
+  assert.deepEqual([lot.x, lot.z], [6, 0]);
+  for (const z of [-0.5, 0.5]) {
+    for (let x = 3.5; x < 9; x++) assert.equal(lotAt(plan, x, z), null);
+    for (const x of [2.5, 9.5]) assert.ok(lotAt(plan, x, z));
+  }
+  for (const [from, to] of [["north", "south"], ["south", "north"]]) {
+    const path = C.route(plan, from, to);
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      assert.ok(a.x === b.x || a.z === b.z);
+      if (Math.max(a.z, b.z) > -1 && Math.min(a.z, b.z) < 1) assert.ok(Math.abs(a.x - lot.x) > 3);
+    }
+  }
+  const expanded = C.layout({ deployments: [{ id: "test" }, { id: "prod" }] }, plan);
+  assert.deepEqual(expanded.lots.get("prod"), lot);
+  const other = expanded.lots.get("test");
+  assert.ok(Math.abs(other.x - lot.x) >= 6 || Math.abs(other.z - lot.z) >= 2);
+});
+
+test("the airport mesh has a full-width runway, one tower and two distinct gates", () => {
+  const solid = buffer(), T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  STRUCTURES.deployment({ T, solid, c: rgb => rgb, stateColor: () => [0, 1, 0] }, {}, { x: 0, z: 0 }, 0);
+  const data = solid.view(), surfaces = [];
+  for (let i = 0; i < data.length; i += 6 * STRIDE) {
+    if (data[i + 4] !== 1) continue;
+    const [x, y, z] = data.subarray(i, i + 3);
+    surfaces.push({ x, y, z, width: data[i + 2 * STRIDE] - x, depth: data[i + 2 * STRIDE + 2] - z });
+  }
+  assert.ok(surfaces.some(s => s.x === -3 && s.z === 0 && s.width === 6 && s.depth === 1));
+  const wide = surfaces.filter(s => s.width > 1);
+  const top = Math.max(...wide.map(s => s.y));
+  const roofs = wide.filter(s => s.y === top);
+  assert.equal(roofs.length, 2);
+  for (const [i, roof] of roofs.entries()) {
+    assert.ok(roof.x >= -2 + 2 * i && roof.x + roof.width <= 2 * i && roof.z + roof.depth <= 0);
+  }
+  const tower = surfaces.filter(s => s.y > 0.5);
+  assert.ok(tower.length && tower.every(s => s.x >= -3 && s.x + s.width <= -2 && s.z >= -1 && s.z + s.depth <= 0));
+});
+
 test("only the production airport flies with throughput, and outages ground its plane", () => {
   const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
   function draw(flight, { id = "prod", still = false, at = 0, time = 0, health = "healthy", weather = "clear", freeze = null, backlog = 0 } = {}) {
@@ -194,6 +238,11 @@ test("only the production airport flies with throughput, and outages ground its 
     return solid.view();
   }
   assert.notDeepEqual(draw(0.25), draw(0.75));
+  const aircraft = draw(0.5);
+  assert.ok(draw(0.99)[0] - draw(0)[0] > 5, "flights traverse the expanded runway");
+  const parked = [];
+  for (let i = 0; i < aircraft.length; i += STRIDE) if (aircraft[i + 2] < 0) parked.push(aircraft[i]);
+  assert.ok(parked.length && parked.every(x => x >= 2 && x <= 3), "parking occupies the last tile behind the runway");
   assert.deepEqual(draw(0.25), draw(0.25, { time: 100 }));
   assert.deepEqual(draw(0, { id: "test" }), draw(0.75, { id: "test" }));
   const outage = { health: "unavailable" };

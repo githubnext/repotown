@@ -689,8 +689,10 @@ The [experimental on-call playbook](contributes.md#on-call-coverage)
 drives one synthetic airport. See the [decision record](../../../spec/production-decision.md)
 for how deployment jobs differ from production traffic.
 
-Each deployment environment gets an airport. Choose **Deployments** to find
-one. Hover over an airport with an HTTPS site URL to preview it in a read-only
+Each deployment environment gets a 6×2 airport. The front row is one 6×1
+runway. Behind it are a one-tile control tower, two 2×1 gate buildings and
+one aircraft parking tile. Select any part to inspect the same deployment.
+Choose **Deployments** to find one. Hover over an airport with an HTTPS site URL to preview it in a read-only
 frame. Previews require a secure browser context with credentialless iframe
 support. The sandbox allows no exceptions. The browser contacts the site
 without reusing your existing cookies or sending a referrer. Sites and hosts
@@ -716,7 +718,7 @@ In a town with simulated production, inspect the first airport to see
 service health and version separately from the latest deployment status.
 The tower lights and floating icon show deployment status. Plane movement
 tracks successful requests; a cross on the runway means service is unavailable.
-Rain shows weather, waiting planes show retry backlog and a pause mark on the terminal
+Rain shows weather, waiting planes show retry backlog and a pause mark on a gate
 means ordinary deployments are frozen. Zoom in for the on-call developer’s
 avatar above the tower. With reduced motion, the plane stays
 on the runway and rain stands still.
@@ -2704,7 +2706,7 @@ The default legend is:
 | `i` | Issues |
 | `p` | Pull requests |
 | `r` | Actions runs |
-| `s` | Deployment airports (an existing `s` pin takes precedence) |
+| `s` | Airport centre (an existing `s` pin takes precedence). Leave a free block on either side; if the strip is obstructed the airport moves to open land. |
 | `a` | Agentic workflows |
 | `d` | Legacy dependency zone (boats always dock on the river) |
 | `q` | Work queues (an existing `q` pin takes precedence) |

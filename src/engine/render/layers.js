@@ -10,6 +10,7 @@ const ALWAYS = -1000;
 
 // End the trace at the curb, not underneath the centre of the building.
 function terminal(lot, toward) {
+  if (lot.airport) return { x: lot.x, z: lot.z - lot.airport.depth / 2 };
   const radius = lot.hall ? lot.hall.width / 2 : lot.kind === "release" || lot.kind === "dependency" ? 0.65 : 0.5;
   return { x: lot.x + Math.sign(toward.x - lot.x) * radius, z: lot.z + Math.sign(toward.z - lot.z) * radius };
 }

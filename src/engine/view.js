@@ -717,12 +717,12 @@ function view(container, input, options = {}) {
   function rebuildDistricts() {
     if (lotAction) actionLots = [...vacantLots()];
     const groups = {};
-    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
+    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind) && (b.kind !== "deployment" || b.airport)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
       // Label the district at its block nearest the zone's diagonal, on the road in front of it.
       const d = plan.map.zones[kind]; let best = bs[0];
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
-      return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
+      return { kind, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
     });
     const table = [...plan.blocks.values()].find(b => b.kind === "playbook");
     if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
@@ -775,6 +775,7 @@ function view(container, input, options = {}) {
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
       const style = lotStyles.get(block?.kind ?? "open");
       for (let slot = 0; slot < 4; slot++) {
+        if (plan.lots.get(block?.slots[slot])?.airport) continue;
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
@@ -801,7 +802,8 @@ function view(container, input, options = {}) {
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
       const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
-      const rx = lot.hall ? lot.hall.width * 0.41 : 0.4, rz = lot.hall ? lot.hall.depth * 0.41 : 0.4;
+      const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : 0.4;
+      const rz = lot.airport ? lot.airport.depth / 2 : lot.hall ? lot.hall.depth * 0.41 : 0.4;
       const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
@@ -825,7 +827,7 @@ function view(container, input, options = {}) {
       const sign = signOf(e);
       if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
         const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
-        if (avatar >= 0) addSprite(b, avatar, x - 0.29, 0.72, z - 0.24, 0.145, t0);
+        if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
       }
       if (!islands?.overview && sign && e.kind !== "agent") {
         const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
@@ -863,9 +865,10 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
-      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = 0.025;
+      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
       const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
-      const rx = (lot.hall ? lot.hall.width / 2 : r) + offset, rz = (lot.hall ? lot.hall.depth / 2 : r) + offset;
+      const footprint = lot.hall ?? lot.airport;
+      const rx = (footprint ? footprint.width / 2 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x + rx, lot.z - rz + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - rx, lot.z + rz - w, lot.x + rx, lot.z + rz, y, col, ALWAYS);
@@ -1287,6 +1290,13 @@ function view(container, input, options = {}) {
       const lot = lotOf(e.id);
       if (e.kind === "hall" || e.kind === "playbook") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
+      if (lot.airport) {
+        const { width, depth, towerX, towerZ, height } = lot.airport;
+        considerMarker(lot, signHeight(e, lot));
+        consider(lot, [[0, 0.43]], width / 2, depth / 2);
+        consider({ ...lot, x: lot.x + towerX, z: lot.z + towerZ }, [[0, height]], 0.32, 0.32);
+        continue;
+      }
       if (e.kind === "hall") {
         const { width, depth, eaves, height, tower } = lot.hall;
         consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
@@ -2951,7 +2961,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? 0.3 : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },

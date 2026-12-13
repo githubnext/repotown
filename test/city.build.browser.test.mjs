@@ -182,9 +182,16 @@ cityTest("hovering a deployment airport previews its site without changing the p
     window.preview = () => v.el.querySelector(".ccity-tip iframe");
     window.updateSite = url => v.update({ ...data, deployments: [{ ...data.deployments[0], url }, data.deployments[1]] });
     const p = v.locate("pages");
-    return { ...pointFor("pages"), hit: v.pick(p.x, p.y), href: v.el.querySelector(".ccity-gh").href, url: data.deployments[0].url };
+    const { zoom, yaw, pitch } = v.camera(), a = yaw * Math.PI / 180, tilt = pitch * Math.PI / 180;
+    const tiles = [];
+    for (const z of [-0.5, 0.5]) for (let x = -2.5; x <= 2.5; x++) {
+      tiles.push(v.pick(p.x + zoom * (x * Math.cos(a) - z * Math.sin(a)),
+        p.y + zoom * (x * Math.sin(a) + z * Math.cos(a)) * Math.sin(tilt)));
+    }
+    return { ...pointFor("pages"), hit: v.pick(p.x, p.y), tiles, href: v.el.querySelector(".ccity-gh").href, url: data.deployments[0].url };
   })()`);
   assert.equal(at.hit, "pages");
+  assert.deepEqual(at.tiles, Array(12).fill("pages"));
   assert.equal(at.href, at.url);
   const move = ({ x, y }) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await move(at);

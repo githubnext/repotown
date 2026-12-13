@@ -148,7 +148,7 @@ function createWorld(state, gameInput, options = {}) {
     else if (there) job.result = true;
     else {
       const from = plan.lots.get(n.lot);
-      const points = n.lot === id ? [standAt(id)] : routeBetween(from || plan.lots.get(HALL), to).slice(1, -1);
+      const points = n.lot === id ? [standAt(id)] : routeBetween(plan, from || plan.lots.get(HALL), to).slice(1, -1);
       if (from?.kind === "meeting" && n.lot !== id) points.unshift({ x: n.x, z: from.z });
       if (sit) points.push({ x: to.x, z: to.z });
       else if (seat) points.push({ x: to.x + seat.x, z: to.z }, { x: to.x + seat.x, z: to.z + seat.z });
@@ -321,7 +321,7 @@ function createWorld(state, gameInput, options = {}) {
     do id = `courier:${++courier}`; while (model.byId.has(id) || npcs.has(id));
     const n = spawn({ id, kind: "person", avatar: agent.engine, label: agent.label, visits: [] }, true);
     const r = runtime.get(id), from = plan.lots.get(agent.id), to = plan.lots.get(target);
-    const path = routeBetween(from, to), length = lengthOf(path);
+    const path = routeBetween(plan, from, to), length = lengthOf(path);
     n.x = n.px = from.x; n.z = n.pz = from.z;
     n.lot = null; n.walking = true; n.target = target;
     n.carrying = Object.freeze({ agent: agent.id, output, target, ...(item && { item: Object.freeze(item) }) });
@@ -470,7 +470,7 @@ function createWorld(state, gameInput, options = {}) {
       if (r.delivery) {
         const n = npcs.get(id), to = plan.lots.get(n.target), old = r.delivery.to;
         if (old.x !== to.x || old.z !== to.z) {
-          const path = routeBetween(old, to);
+          const path = routeBetween(plan, old, to);
           r.walk.path.push(...path.slice(1));
           r.walk.length = lengthOf(r.walk.path);
           r.delivery.to = to;
