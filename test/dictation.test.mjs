@@ -235,13 +235,39 @@ cityTest("/clover works without a model and treats no match and change requests 
     const change = log.lastElementChild.textContent;
     await say("/clover");
     const help = log.lastElementChild.textContent;
-    return { commands, picked, none, change, help, dialogs: document.querySelectorAll(".ccity-download[open]").length };
+    const manifest = phrase => ({ version: 1, id: "custom.searches", contributes: [
+      { id: "checks", point: "clover.searches", target: "pick.checksFailing", phrases: [phrase, "merge PRs"] },
+      { id: "empty", point: "clover.searches", target: "pick.failing", phrases: ["unavailable-picker"] },
+    ] });
+    const extension = town.viewer.ui.install(manifest("zebra signal"));
+    const aliases = [];
+    for (const phrase of ["zebra signal", "unavailable-picker", "merge PRs"]) {
+      await say(phrase);
+      aliases.push(log.lastElementChild.textContent);
+    }
+    extension.reload(manifest("walrus signal"));
+    for (const phrase of ["zebra signal", "walrus signal"]) {
+      await say(phrase);
+      aliases.push(log.lastElementChild.textContent);
+    }
+    extension.dispose();
+    await say("walrus signal");
+    aliases.push(log.lastElementChild.textContent);
+    return { commands, picked, none, change, help, aliases, dialogs: document.querySelectorAll(".ccity-download[open]").length };
   })()`), {
     commands: ["check:speech"],
     picked: ["Pull requests with failing checks", "<Clover> Search pull requests with failing checks"],
     none: "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
     change: "<Clover> I can only find things in town, not change them. Try a search such as failing checks.",
     help: "<Clover> Search GitHub activity in this town: failing checks, open PRs, workflows, and more. Try “/clover show me the PR with failing checks”. No model download is needed.",
+    aliases: [
+      "<Clover> Search pull requests with failing checks",
+      "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+      "<Clover> I can only find things in town, not change them. Try a search such as failing checks.",
+      "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+      "<Clover> Search pull requests with failing checks",
+      "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",
+    ],
     dialogs: 0,
   });
 });

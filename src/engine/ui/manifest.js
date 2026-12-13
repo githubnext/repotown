@@ -36,6 +36,7 @@ function error(rule, value, path) {
   }
   if (rule.oneOf && rule.oneOf.filter(r => !error(r, value, path)).length !== 1) return `${path}: expected exactly one valid variant`;
   if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) return `${path}: invalid value or binding`;
+  if (rule.not && !error(rule.not, value, path)) return `${path}: incompatible properties`;
 }
 
 function check(ok, message) {
@@ -87,6 +88,11 @@ export function validate(input, picks) {
   for (const item of manifest.contributes) {
     check(!ids.has(item.id), `duplicate contribution ${item.id}`);
     ids.add(item.id);
+    if (item.point === "clover.searches") {
+      check(picks.has(item.target), `unknown Clover search target ${item.target}`);
+      check(item.phrases.every(phrase => phrase.trim() && phrase.length <= 120), "Clover phrases must contain 1-120 characters");
+      continue;
+    }
     check(item.point === "hud.widgets" || item.point === "alerts" && item.widget.type === "badge", `unsupported contribution at ${item.point}`);
     widget(item.widget);
   }

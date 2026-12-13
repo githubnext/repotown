@@ -1734,7 +1734,7 @@ function view(container, input, options = {}) {
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
   }
-  // Clover's /clover skill: the fixed searches and places valid right now. Searches and islands come first so a capped model prompt keeps them.
+  // Clover lists only searches and places that are available in the current town.
   function guideActions() {
     const actions = [];
     if (islands) {
@@ -1743,8 +1743,9 @@ function view(container, input, options = {}) {
         if (t.viewer && t.slot !== islands.current) actions.push({ id: `island:${t.slot}`, label: `Visit ${t.viewer.model.name} (repository island)` });
       }
     }
-    for (const [key, vital] of Object.entries(VITALS)) {
-      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}` });
+    for (const [key, phrases] of hud.searches()) {
+      const vital = VITALS[key];
+      if (vital.items().length) actions.push({ id: `list:${key}`, label: `Search ${vital.heading.toLowerCase()}`, phrases });
     }
     for (const e of [...model.entities, ...model.people.filter(p => model.byId.has(p.id))]) {
       actions.push({ id: `entity:${e.id}`, label: describe(e), keywords: `${BUILDINGS[e.kind] || ""} ${e.ref || ""}` });

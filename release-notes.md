@@ -10,7 +10,8 @@ The Release workflow files these entries under the new version.
 
 Clover's console now appears in every town with the `clover` feature, without
 `--copilot-sdk`. **T** and **/** open it. Its on-device `/clover` skill searches
-the town with local keyword matching and needs no model download. It only finds
+the town with local keyword matching and needs no model download. Add phrases
+for existing read-only pickers with `clover.searches` UI contributions. It only finds
 things: requests to merge, close, rerun or otherwise change GitHub get a
 no-match reply. Copilot chat still
 requires `--copilot-sdk` and the private `clover:` link. Set

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "repotown.clover",
+  "contributes": [
+    { "id": "issues", "point": "clover.searches", "target": "pick.issues", "phrases": ["open issues"] },
+    { "id": "pulls", "point": "clover.searches", "target": "pick.pulls", "phrases": ["open PRs"] },
+    { "id": "merged", "point": "clover.searches", "target": "pick.merged", "phrases": ["merged PRs"] },
+    { "id": "features", "point": "clover.searches", "target": "pick.features", "phrases": ["features"] },
+    { "id": "blocked", "point": "clover.searches", "target": "pick.blocked", "phrases": ["blocked PRs"] },
+    { "id": "running", "point": "clover.searches", "target": "pick.running", "phrases": ["running builds"] },
+    { "id": "failing", "point": "clover.searches", "target": "pick.failing", "phrases": ["failing builds"] },
+    { "id": "deployments", "point": "clover.searches", "target": "pick.deployments", "phrases": ["deployments"] },
+    { "id": "releases", "point": "clover.searches", "target": "pick.releases", "phrases": ["releases"] },
+    { "id": "agents", "point": "clover.searches", "target": "pick.agents", "phrases": ["agentic workflows"] },
+    { "id": "dependencies", "point": "clover.searches", "target": "pick.dependencies", "phrases": ["dependencies"] },
+    { "id": "memories", "point": "clover.searches", "target": "pick.memories", "phrases": ["repo memory"] },
+    { "id": "queues", "point": "clover.searches", "target": "pick.queues", "phrases": ["work queues"] },
+    { "id": "alerts", "point": "clover.searches", "target": "pick.alerts", "phrases": ["Dependabot alerts"] },
+    { "id": "people", "point": "clover.searches", "target": "pick.people", "phrases": ["people"] },
+    { "id": "checks-failing", "point": "clover.searches", "target": "pick.checksFailing", "phrases": ["PRs with failing checks", "show me the PR with failing checks"] },
+    { "id": "checks-running", "point": "clover.searches", "target": "pick.checksRunning", "phrases": ["PRs with checks in progress"] },
+    { "id": "changes-requested", "point": "clover.searches", "target": "pick.changesRequested", "phrases": ["PRs with changes requested"] },
+    { "id": "awaiting-review", "point": "clover.searches", "target": "pick.awaitingReview", "phrases": ["PRs awaiting review"] },
+    { "id": "drafts", "point": "clover.searches", "target": "pick.drafts", "phrases": ["draft PRs"] },
+    { "id": "conflicts", "point": "clover.searches", "target": "pick.conflicts", "phrases": ["merge conflicts"] },
+    { "id": "agents-running", "point": "clover.searches", "target": "pick.agentsRunning", "phrases": ["running agentic workflows"] },
+    { "id": "agents-failing", "point": "clover.searches", "target": "pick.agentsFailing", "phrases": ["failing agentic workflows"] },
+    { "id": "outdated", "point": "clover.searches", "target": "pick.outdated", "phrases": ["outdated dependencies"] },
+    { "id": "closed-issues", "point": "clover.searches", "target": "pick.closedIssues", "phrases": ["closed issues"] }
+  ]
+}

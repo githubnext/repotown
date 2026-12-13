@@ -122,6 +122,7 @@ fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
 Searches use the town's current data and run locally without a model or
 download. Hold the dictation shortcut in Clover's input to speak a request.
+Add search phrases without editing code through the [`clover.searches` contribution](#ui-extensions).
 
 To chat about GitHub with Copilot, run `npm ci` in a source checkout, then
 `npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
@@ -1542,12 +1543,34 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, or toolbar
 for a top-level `button`), `alerts` (a `badge` below the vital signs),
-`minimap.layers`, `entity.decorations`, `inspector.sections` and `panels`.
+`clover.searches` (read-only search phrases), `minimap.layers`,
+`entity.decorations`, `inspector.sections` and `panels`.
 The last four names are reserved; v1 reports unsupported targets rather than
 silently ignoring them. Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
 local to the extension. Duplicates never overwrite anything.
+
+**Clover searches.** Add a contribution like the one below to the same
+`contributes` array. Pick a `target` from the
+[built-in search catalog](../../../src/engine/ui/clover.json). Each
+contribution takes 1–32 non-blank phrases, each up to 120 characters.
+
+```json
+{
+  "id": "needs-attention",
+  "point": "clover.searches",
+  "target": "pick.checksFailing",
+  "phrases": ["CI triage", "find PRs that need a green build"]
+}
+```
+
+Whole-phrase matches ignore case, extra whitespace and trailing sentence
+punctuation, and take priority over ordinary keyword ranking. If multiple
+available searches use the same phrase, the first registered target wins.
+Phrases do not create new filters, bypass write-request checks, or run
+arbitrary commands. A picker is eligible only when it has results.
+Reloading or disposing the extension also updates its phrases.
 
 **Bindings.** `viewer.ui.state` is a frozen snapshot of the current scalar
 facts. Use the schema's `field` enum for exact names: repository summary,
@@ -1592,7 +1615,7 @@ Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
 entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 widget
+only. Limits per viewer, **including the built-in extensions**: 64 extensions, 2,048 widget
 nodes and 4,096 binding references. Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.

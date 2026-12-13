@@ -18,8 +18,10 @@ const SYNONYMS = {
 function tokens(text) {
   return String(text).toLowerCase().replace(/\bagent factories\b/g, "agentic workflows")
     .replace(/#(\d+)/g, " $1 ").split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean).map(t => SYNONYMS[t] || t);
+    .filter(Boolean).map(t => Object.hasOwn(SYNONYMS, t) ? SYNONYMS[t] : t);
 }
+
+const phraseKey = text => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?]+$/, "");
 
 const same = (a, b) => a === b || (!/^\d+$/.test(a + b) && Math.min(a.length, b.length) >= 3 &&
   (a.startsWith(b) || b.startsWith(a) || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4))));
@@ -27,14 +29,17 @@ const same = (a, b) => a === b || (!/^\d+$/.test(a + b) && Math.min(a.length, b.
 /** Ranks actions ({ id, label, keywords }) for a request by shared words. Returns matches, best first. */
 export function rankCommands(request, actions, limit = 8) {
   const words = [...new Set(tokens(request).filter(t => !STOP.has(t)))];
-  if (!words.length) return [];
+  const phrase = phraseKey(request);
+  if (!phrase) return [];
   // On ties, prefer the search with the fewest extra terms over an arbitrary individual item.
   return actions.map(action => {
     const own = tokens(`${action.label} ${action.keywords || ""}`);
     const score = words.reduce((sum, w) => sum + (own.some(t => same(w, t)) ? (/^\d+$/.test(w) ? 3 : 1) : 0), 0);
     const searchLength = action.id.startsWith("list:") ? own.length : Number.MAX_SAFE_INTEGER;
-    return { action, score, searchLength };
-  }).filter(r => r.score > 0).sort((a, b) => b.score - a.score || a.searchLength - b.searchLength)
+    const exact = action.phrases?.some(text => phraseKey(text) === phrase) ?? false;
+    return { action, score, searchLength, exact };
+  }).filter(r => r.exact || r.score > 0).sort((a, b) => Number(b.exact) - Number(a.exact) ||
+    (a.exact && b.exact ? 0 : b.score - a.score || a.searchLength - b.searchLength))
     .slice(0, limit).map(r => r.action);
 }
 

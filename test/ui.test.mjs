@@ -35,6 +35,17 @@ test("world projections match the schema, omit entity content and never aggregat
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
 });
 
+test("Clover contributions accept only bounded phrases for registered read-only pickers", () => {
+  const search = { id: "review", point: "clover.searches", target: "pick.pulls", phrases: ["review queue"] };
+  const check = item => validate(manifest(item), new Set(["pick.pulls"]));
+  assert.equal(check(search).nodes, 0);
+  for (const item of [
+    { ...search, target: "github.merge" }, { ...search, target: "pick.unknown" },
+    { ...search, phrases: [" "] }, { ...search, phrases: ["x".repeat(121)] },
+    { ...search, widget: counter }, { ...search, point: "hud.widgets" },
+  ]) assert.throws(() => check(item), TypeError);
+});
+
 test("bindings evaluate only affected inputs, suppress unchanged outputs and recover from missing data", () => {
   const update = plan([
     { field: "wallet", format: "percent" }, { field: "wallet", above: 0, predicate: true },

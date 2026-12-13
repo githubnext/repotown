@@ -1,6 +1,7 @@
 import { points, validate } from "./manifest.js";
 import { renderer } from "./render.js";
 import hud from "./hud.json" with { type: "json" };
+import clover from "./clover.json" with { type: "json" };
 
 let worker, next = 0;
 const viewers = new Map();
@@ -170,6 +171,7 @@ export function createUI(host) {
       current = { manifest, subscriptions, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point } of manifest.contributes) {
+        if (point === "clover.searches") continue;
         const alert = point === "alerts";
         attach(current, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
@@ -199,8 +201,19 @@ export function createUI(host) {
     get metrics() { return { subscriptions: bindings.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(hud);
+  install(clover);
   return {
     ui, update, rows,
+    searches() {
+      const targets = new Map();
+      for (const ext of extensions.values()) for (const item of ext.manifest.contributes) {
+        if (item.point !== "clover.searches") continue;
+        const key = item.target.slice("pick.".length);
+        if (!targets.has(key)) targets.set(key, []);
+        targets.get(key).push(...item.phrases);
+      }
+      return targets;
+    },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
       for (const ext of extensions.values()) for (const node of ext.nodes) if (node.command === name) node.render();
