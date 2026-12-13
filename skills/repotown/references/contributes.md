@@ -127,7 +127,8 @@ Give the Issues district a blue grid and fill its vacant lots with trees:
 ```
 
 Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
-`deployment`, `dependency` or `open` (unzoned land). Set at least one field:
+`deployment`, `dependency` or `open` (unzoned land). Code scanning alerts
+(`scan`) build in the `issue` district. Set at least one field:
 
 - `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
   `run` or `idle`. The city and minimap use muted versions of the theme color.
@@ -144,7 +145,7 @@ building rules, Town Hall, parks, plazas or water.
 
 ## Assemble a details dialog
 
-The issue, pull request, dependency, deployment and release inspectors use `dialog.views`. Each
+The issue, pull request, dependency, code scanning alert, deployment and release inspectors use `dialog.views`. Each
 contribution groups rows for a single `target`. For example, add a reminder
 only when inspecting a prerelease:
 
@@ -164,7 +165,7 @@ only when inspecting a prerelease:
 }
 ```
 
-Choose `dependency`, `deployment`, `release`, `issue` or `pull`. Each view
+Choose `dependency`, `scan`, `deployment`, `release`, `issue` or `pull`. Each view
 adds 1–32 read-only rows to the inspector, not the edit form. `field` rows
 require a label and appear in the facts list; `section` rows follow it.
 Both take `value` and optional `title` and `visible` bindings. Missing values
@@ -363,7 +364,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   Use `"checks":["pending","running"]` for PRs with checks in progress
   (or reuse `checksRunning` for open and draft PRs). On dependencies, use
   `"severity":"high"` or `"severity":["high","critical"]`. Allowed severities
-  are `low`, `moderate`, `high` and `critical`. Each array must be nonempty
+  are `low`, `moderate`, `high` and `critical`. Code scanning alerts (`scan`)
+  allow `note`, `warning`, `error`, `low`, `medium`, `high` and `critical`. Each array must be nonempty
   and contain distinct values. Different fields must all match.
   Combine it with `"conflict":true` to find PRs waiting on earlier floors.
   `ready: true` requires an open, approved PR without a conflict and with
@@ -371,7 +373,7 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   conflict or without approval. Drafts can have conflicts but are never
   blocked or ready. At least one listed state must allow all the other
   terms, even if no current PR matches. Beside `filter`,
-  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
+  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies and code scanning alerts.
   The built-in **Blocked pull requests** and **Dependabot alerts** searches
   show review and severity respectively. A stack prerequisite takes precedence
   over review in **Blocked pull requests** (for example, **Blocked by #12**).
@@ -463,9 +465,9 @@ they don't apply.
 
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
-   Inspect `hud.json`, `source.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD uses 25 of 41
-   picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
+   Inspect `hud.json`, `source.json`, `code-scanning.json` and `brands.json` in the same directory for built-ins
+   that consume shared limits or reserve IDs. The bundled HUD and code scanning
+   pack use 28 of 44 picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.
 2. **If rejected**, check the startup console or `viewer.ui.diagnostics`

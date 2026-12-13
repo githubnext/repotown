@@ -132,6 +132,17 @@ function initialPrompt(item, live = null) {
       item.severity ? `Severity: ${item.severity}` : "",
     ].filter(Boolean).join("\n");
   }
+  if (kind === "scan") {
+    const request = state === "open" ? "Fix the code scanning alert" : `Review the ${state} code scanning alert`;
+    return [
+      `${request} ${JSON.stringify(label)} in ${repo}.`,
+      item.url ? `Code scanning details: ${item.url}` : number ? `Code scanning alert: #${number}` : "",
+      item.rule ? `Rule: ${item.rule}${item.tool ? ` (${item.tool})` : ""}` : "",
+      item.severity ? `Severity: ${item.severity}` : "",
+      item.path ? `Location: ${item.path}${item.line ? `:${item.line}` : ""}` : "",
+      item.message ? `Message: ${item.message}` : "",
+    ].filter(Boolean).join("\n");
+  }
   if (kind === "issue" || kind === "pull") {
     const ref = number ? `${repo}#${number}` : `${JSON.stringify(label)} in ${repo}`;
     return `Work on ${kind === "issue" ? "issue" : "pull request"} ${ref}.`;
@@ -225,7 +236,7 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
   }
   return { el, refresh, setContext, open(at, existing, { item = null, facts = null, draft = "", intent = null } = {}) {
     lot = at; id = existing; busy = false;
-    source = facts && { facts, intent, url: item?.kind === "dependency" && item.url };
+    source = facts && { facts, intent, url: (item?.kind === "dependency" || item?.kind === "scan") && item.url };
     error.textContent = "";
     showContext(source);
     prompt.value = item ? initialPrompt(item, live) : draft;

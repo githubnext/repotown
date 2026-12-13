@@ -1,6 +1,6 @@
 // GitHub references: link entities back to github.com (or GitHub Enterprise) and resolve "#12", "owner/repo#12" or a
 // GitHub URL to the building that shows it, so maps, scripts and viewer calls can name real issues, pulls, runs and
-// Dependabot alerts.
+// Dependabot and code scanning alerts.
 import { isPages } from "./deployments.js";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -10,12 +10,12 @@ const avatarURL = owner => typeof owner === "number"
   ? `https://avatars.githubusercontent.com/u/${owner}?s=96&v=4`
   : `https://avatars.githubusercontent.com/${owner}?s=96`;
 const validReleaseTag = tag => typeof tag === "string" && tag.length > 0 && tag.length <= 1024 && !/[\s\p{Surrogate}]|^\.{1,2}$/u.test(tag);
-const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot)\/(\d+))?\/?(?:[?#].*)?$/i;
-const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"] };
+const URL_PATH = /^https?:\/\/[^/?#]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(issues|pull|actions\/runs|security\/dependabot|security\/code-scanning)\/(\d+))?\/?(?:[?#].*)?$/i;
+const KIND_OF_PATH = { issues: ["issue"], pull: ["pull"], "actions/runs": ["run", "agent"], "security/dependabot": ["dependency"], "security/code-scanning": ["scan"] };
 
 /**
- * Parses a reference: "#12" and "owner/repo#12" name an issue or pull request; an issue, pull request, Actions run or
- * Dependabot alert URL names that item, and a repository URL names its default branch (the town hall). Anything else is an entity id.
+ * Parses a reference: "#12" and "owner/repo#12" name an issue or pull request; an issue, pull request, Actions run,
+ * Dependabot alert or code scanning alert URL names that item, and a repository URL names its default branch (the town hall). Anything else is an entity id.
  * Returns { repo, number, kinds } or { id }.
  */
 function parseRef(value) {
@@ -58,15 +58,15 @@ function urlOf(e, host, repo) {
   }
   if (e.kind === "hall" || e.kind === "memory") return e.label ? `${base}/tree/${e.label.split("/").map(encodeURIComponent).join("/")}` : base;
   if (!e.number) return "";
-  return `${base}/${e.kind === "issue" ? "issues" : e.kind === "pull" ? "pull" : e.kind === "dependency" ? "security/dependabot" : "actions/runs"}/${e.number}`;
+  return `${base}/${e.kind === "issue" ? "issues" : e.kind === "pull" ? "pull" : e.kind === "dependency" ? "security/dependabot" : e.kind === "scan" ? "security/code-scanning" : "actions/runs"}/${e.number}`;
 }
 
-/** The short label of a reference: "#12" in the city's repository, "owner/repo#12" elsewhere, "run 123" for runs and "alert 4" for Dependabot alerts. */
+/** The short label of a reference: "#12" in the city's repository, "owner/repo#12" elsewhere, "run 123" for runs and "alert 4" for Dependabot alerts and "code scanning 7" for code scanning alerts. */
 function refOf(e, repo) {
   if (e.kind === "release") return e.tag;
   if (!e.number) return "";
   if (e.kind === "issue" || e.kind === "pull") return `${e.repo && e.repo !== repo ? e.repo : ""}#${e.number}`;
-  return `${e.repo && e.repo !== repo ? `${e.repo} ` : ""}${e.kind === "dependency" ? "alert" : "run"} ${e.number}`;
+  return `${e.repo && e.repo !== repo ? `${e.repo} ` : ""}${e.kind === "dependency" ? "alert" : e.kind === "scan" ? "code scanning" : "run"} ${e.number}`;
 }
 
 /**
@@ -87,6 +87,7 @@ function linkOf(model, e) {
     const q = `repo:${repo} ${e.kind === "issue" ? "is:issue " : e.kind === "pull" ? "is:pr " : ""}"${e.label.replace(/"/g, "")}"`;
     return { url: `${model.host}/search?type=issues&q=${encodeURIComponent(q)}`, text: "Search", title: `a search for \u201C${e.label}\u201D in ${repo}`, exact: false };
   }
+  if (e.kind === "scan") return { url: `${base}/security/code-scanning`, text: "Code scanning", title: `${repo} code scanning alerts`, exact: false };
   if (e.kind === "run" || e.kind === "agent") return { url: `${base}/actions`, text: "Actions", title: `the ${repo} Actions tab`, exact: false };
   return { url: base, text: repo, title: repo, exact: false };
 }

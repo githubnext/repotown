@@ -4,6 +4,7 @@ import { renderer } from "./render.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
+import codeScanningPack from "./code-scanning.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = [];
@@ -11,7 +12,7 @@ const sessionButton = hud.contributes.find(c => c.widget?.command === "session.c
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
-for (const { point, widget, view } of hud.contributes) {
+for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.contributes]) {
   if (point === "dialog.views") {
     tooltipRows.push(...scopedRows(view).filter(row => row.type === "field"));
   } else if (point === "inspector.sections" && widget.type === "field") tooltipRows.push(widget);
@@ -309,7 +310,7 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 41) throw new RangeError("UI exceeds 41 picker views");
+        if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
@@ -419,6 +420,7 @@ export function createUI(host) {
   install(brandPack, true);
   install(hud);
   install(sourcePack);
+  install(codeScanningPack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
     ui, update, rows, inspect,
@@ -448,7 +450,7 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
           listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
     },

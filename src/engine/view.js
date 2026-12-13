@@ -435,7 +435,7 @@ function view(container, input, options = {}) {
   // The tone (a theme colour's name) a building's state is drawn in.
   const toneOf = (e) => {
     const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release") return SIGNS[signOf(e)][1];
+    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan") return SIGNS[signOf(e)][1];
     if (s === "closed") return "fail";
     if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
     if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
@@ -1136,6 +1136,7 @@ function view(container, input, options = {}) {
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
     if (e.kind === "deployment") s += ", stadium";
+    if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
   }
@@ -1329,6 +1330,13 @@ function view(container, input, options = {}) {
       if (e.version) facts.itemVersion = e.version;
       if (e.latest && e.latest !== e.version) facts.itemLatest = e.latest;
       if (e.severity) facts.itemSeverity = e.severity;
+    }
+    if (e.kind === "scan") {
+      if (e.tool) facts.itemTool = e.tool;
+      if (e.rule) facts.itemRule = e.rule;
+      if (e.severity) facts.itemSeverity = e.severity;
+      if (e.path) facts.itemLocation = `${e.path}${e.line ? `:${e.line}` : ""}`;
+      if (e.message) facts.itemMessage = e.message;
     }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
@@ -2007,7 +2015,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }

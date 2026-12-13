@@ -195,6 +195,43 @@ const STRUCTURES = {
     for (const [cx, cz] of [[0.36, 0], [0, 0.36], [-0.36, 0]]) pyramid(g, x + cx, z + cz, 0.03, 0.02, 0.11, cone, t0);
     box(g, x + 0.12, 0.02, z - 0.4, x + 0.36, 0.14, z - 0.28, c(mix(T.building, T.fg, 0.15)), t0, c(T.roof));
   },
+  // A code scanning alert is a hazard plot in the Issues district: its shield Octicon laid out on the ground. An open
+  // alert is fenced off with red and amber hazard barriers and warning beacons (taller for high and critical
+  // severities); a fixed one shows a green check in its shield, a dismissed one a grey cross, both with the fence gone.
+  scan(ctx, e, lot, t0) {
+    const { T, solid: g, c } = ctx, x = lot.x, z = lot.z, open = e.state === "open";
+    const mark = open ? T.fail : e.state === "fixed" ? T.done : T.idle;
+    box(g, x - 0.42, 0, z - 0.42, x + 0.42, 0.02, z + 0.42, c(open ? mix(T.road, T.fail, 0.18) : mix(T.park, mark, 0.12)), t0);
+    // Drawn in screen terms (u right, v down) for the default view, where right is (+x, -z).
+    const at = (u, v) => [x + (u + v) * Math.SQRT1_2, z + (v - u) * Math.SQRT1_2];
+    const line = (p, q, w = 0.05, col = c(mark, 1, open ? 0.5 : 0.2)) => bar(g, ...at(...p), ...at(...q), w, 0.02, 0.05, col, t0);
+    const shield = [[-0.25, -0.24], [0, -0.3], [0.25, -0.24], [0.25, 0.02], [0, 0.3], [-0.25, 0.02], [-0.25, -0.24]];
+    for (let i = 1; i < shield.length; i++) line(shield[i - 1], shield[i]);
+    if (open) { line([0, -0.16], [0, 0.04], 0.065); ring(g, ...at(0, 0.13), 0, 0.045, 0.02, 0.05, c(mark, 1, 0.5), t0); }
+    else if (e.state === "fixed") { line([-0.1, -0.01], [-0.03, 0.07], 0.06); line([-0.05, 0.07], [0.12, -0.1], 0.06); }
+    else { line([-0.09, -0.1], [0.09, 0.08], 0.06); line([0.09, -0.1], [-0.09, 0.08], 0.06); }
+    if (!open) return;
+    // Hazard barriers on each side: alternating red and amber blocks on two posts.
+    const post = c(mix(T.fg, T.bg, 0.3)), stripes = [c(T.fail, 1, 0.35), c(T.warn, 1, 0.3)];
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const px = x + sx * 0.39, pz = z + sz * 0.39;
+      box(g, px - 0.016, 0.02, pz - 0.016, px + 0.016, 0.17, pz + 0.016, post, t0);
+    }
+    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
+      for (let i = 0; i < 5; i++) {
+        const u0 = 0.39 * (-1 + (2 * i + 0.1) / 5), u1 = 0.39 * (-1 + (2 * i + 1.9) / 5);
+        const x0 = x + (ax === bx ? ax * 0.39 : u0), z0 = z + (az === bz ? az * 0.39 : u0);
+        const x1 = x + (ax === bx ? ax * 0.39 : u1), z1 = z + (az === bz ? az * 0.39 : u1);
+        box(g, Math.min(x0, x1) - 0.012, 0.11, Math.min(z0, z1) - 0.012, Math.max(x0, x1) + 0.012, 0.15, Math.max(z0, z1) + 0.012, stripes[i % 2], t0);
+      }
+    }
+    const severe = ["critical", "high", "error"].includes(e.severity), beacon = c(T.fail, 1, 0.9);
+    for (const [sx, sz] of [[-1, -1], [1, 1]]) {
+      const px = x + sx * 0.39, pz = z + sz * 0.39, top = severe ? 0.3 : 0.22;
+      box(g, px - 0.012, 0.17, pz - 0.012, px + 0.012, top, pz + 0.012, post, t0);
+      box(g, px - 0.035, top, pz - 0.035, px + 0.035, top + 0.06, pz + 0.035, beacon, t0);
+    }
+  },
   // A feature is a building: a lobby on its lot, its pull requests stacked on it as floors, a roof on top.
   feature(ctx, e, lot, t0) {
     const { T, solid: g, lines, c, stateColor } = ctx, x = lot.x, z = lot.z, top = e.stack.top;

@@ -1,5 +1,5 @@
 import schema from "./extension.schema.json" with { type: "json" };
-import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.js";
+import { BRANCH_STATES, CHECKS, REVIEWS, SCAN_SEVERITIES, SEVERITIES, STATES } from "../catalog.js";
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
@@ -100,15 +100,16 @@ function checkPickerFilter(filter, path) {
   }
   checkFilterState(filter, path);
   if (severity !== undefined) {
-    check(kind === "dependency", `${path}.severity: requires kind dependency`);
-    check([severity].flat().every(s => SEVERITIES.includes(s)), `${path}.severity: expected one of ${SEVERITIES.join(", ")}`);
+    check(kind === "dependency" || kind === "scan", `${path}.severity: requires kind dependency or scan`);
+    const allowed = kind === "scan" ? SCAN_SEVERITIES : SEVERITIES;
+    check([severity].flat().every(s => allowed.includes(s)), `${path}.severity: expected one of ${allowed.join(", ")}`);
   }
   for (const field of ["blocked", "conflict", "ready"]) {
     if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
   }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
-    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" ? "kind, state and severity" : "kind and state"}`);
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" || kind === "scan" ? "kind, state and severity" : "kind and state"}`);
     // Pulls without a review or checks use the empty string in the model.
     check([value].flat().every(v => v === "" || allowed.includes(v)), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
   }
@@ -199,8 +200,8 @@ export function validate(input, picks) {
         if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
       }
       if (view.secondary) {
-        const kind = view.secondary === "severity" ? "dependency" : "pull";
-        check(view.filter.kind === kind, `${path}.view.secondary: ${view.secondary} requires kind ${kind}`);
+        const kinds = view.secondary === "severity" ? ["dependency", "scan"] : ["pull"];
+        check(kinds.includes(view.filter.kind), `${path}.view.secondary: ${view.secondary} requires kind ${kinds.join(" or ")}`);
       }
       views.set(id, view);
       pickerCommands.add(`pick.${id}`);

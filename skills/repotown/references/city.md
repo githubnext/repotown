@@ -564,6 +564,9 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   dependencies: [{ id, name, version, latest, ecosystem, upstream, upstreamOwnerId, // see "Dependency boats"
                    severity: "low" | "moderate" | "high" | "critical", number, repo, url, // Dependabot alert
                    state: "healthy" | "outdated" | "alert" }], // optional, derived when left out
+  codeScanning: [{ id, title, rule, tool, path, line, message, // see "Code scanning hazard plots"
+                   severity: "note" | "warning" | "error" | "low" | "medium" | "high" | "critical",
+                   state: "open" | "fixed" | "dismissed", number, repo, url }], // state defaults to "open"
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
@@ -732,6 +735,29 @@ clears its alert and stops the leak. When the installed version changes or
 the dependency becomes healthy, the boat sails out, turns and returns to
 its berth. With reduced motion it stays docked. `summarize` counts `dependencies`,
 `outdated` and `alerts`, and the toolbar shows their chips when they are not 0.
+
+#### Code scanning hazard plots
+
+Each code scanning alert is a hazard plot in the Issues district, next to
+issues but drawn as a danger zone. An `open` alert has a red pad, a shield
+with an exclamation mark, striped barriers and flashing beacons. The beacons
+are taller for `critical`, `high` and `error` alerts. A `fixed` alert shows a
+shield check, and a `dismissed` alert shows a shield cross. Its map signs
+use the `shield`, `shield-check` and `shield-x` Octicons. `title` falls back
+to `rule`, and `tool` defaults to `CodeQL`.
+
+A `number` links to `security/code-scanning/<number>`, and
+`code scanning 7` or that URL [resolves](#github-references) to the plot.
+Clicking a plot opens its read-only details, never the issue editor. With a
+coding agent it drafts a fix task with the rule, severity, location and
+message. Code scanning has no `on: issues` trigger. `summarize` counts
+`scans` and `openScans`.
+
+The bundled `repotown.codescanning` extension provides the toolbar counter,
+legend row, **Code scanning alerts** pickers, navigation group, details rows
+and session context. Signed-in `gh` towns read open alerts with
+`repos/<repo>/code-scanning/alerts`. Anonymous public towns skip that read
+because GitHub requires a token. Without access, the town shows no plots.
 
 #### Work queues
 
@@ -1719,7 +1745,7 @@ Installation or reload rejects contradictory terms such as `"ready": true`
 with `"checks": "failure"`. At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
-for PRs, or `"secondary": "severity"` for dependencies, to show that value
+for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
 beside each result. Missing values fall back to state. Omit `secondary` to
 keep the default (state, or the number waiting for queues).
 Picker ids also allow uppercase letters after the first character.
@@ -1942,7 +1968,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 41 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 16 actions, 44 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates

@@ -8,6 +8,8 @@ const STATES = {
   agent: ["idle", "running", "success", "failure"],
   // Dependency boats carry external releases; a Dependabot alert sinks the bow.
   dependency: ["healthy", "outdated", "alert"],
+  // A code scanning alert is a hazard plot in the Issues district: open until fixed in code or dismissed.
+  scan: ["open", "fixed", "dismissed"],
   // A repo-memory branch's data center, derived: empty, stored (it holds files) or writing (a workflow using it runs).
   memory: ["empty", "stored", "writing"],
   queue: ["waiting", "empty"],
@@ -19,6 +21,8 @@ const REVIEWS = ["approved", "changes", "pending"];
 const BRANCH_STATES = ["success", "failure", "running", "pending"];
 // Dependabot alert severities, mildest first: a worse alert leaks more oil.
 const SEVERITIES = ["low", "moderate", "high", "critical"];
+// Code scanning alert severities, mildest first: rule severities (note to error), then security severities.
+const SCAN_SEVERITIES = ["note", "warning", "error", "low", "medium", "high", "critical"];
 // Offline catalog of import-based engines from github/gh-aw/.github/aw/engines.json.
 const DECLARATIVE_ENGINES = {
   aider: "Aider", crush: "Crush", cursor: "Cursor", "deepseek-harness": "DeepSeek Harness", factory: "Factory Droid",
@@ -34,12 +38,12 @@ const HALL = "branch";
 // Keep the dependency district for existing maps; boats and release docks ignore land zoning.
 const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
-const ZONE_OF = { feature: "pull", memory: "agent" };
+const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue" };
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", memory: "Repo memory", queue: "Work queue", person: "Person" };
-const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", memory: "data center", queue: "crate stack", person: "walker" };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person" };
+const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
@@ -58,6 +62,7 @@ const SIGNS = {
   "release:published": ["tag", "ok"], "release:prerelease": ["hourglass", "run"],
   "agent:idle": ["agent", "idle"], "agent:running": ["agent", "agent"], "agent:success": ["check-circle", "ok"], "agent:failure": ["x-circle", "fail"],
   "dependency:healthy": ["package", "ok"], "dependency:outdated": ["hourglass", "warn"], "dependency:alert": ["zap", "fail"],
+  "scan:open": ["shield", "fail"], "scan:fixed": ["shield-check", "done"], "scan:dismissed": ["shield-x", "idle"],
   "memory:empty": ["database", "idle"], "memory:stored": ["database", "info"], "memory:writing": ["sync", "agent"],
   "queue:waiting": ["stack", "warn"], "queue:empty": ["stack", "idle"],
 };
@@ -112,7 +117,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
 export {
-  STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
+  STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,
 };
