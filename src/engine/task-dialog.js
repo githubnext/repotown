@@ -1,4 +1,5 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
+import { textBox } from "./dictation/control.js";
 
 function conversation(h, octicon, cloud) {
   const close = h("button", { type: "button", "aria-label": cloud ? "Close conversation" : "Close session" }, octicon("x", "currentColor"));
@@ -37,7 +38,7 @@ function conversation(h, octicon, cloud) {
   const send = h("button", { type: "submit" }, label, octicon("arrow-right", "currentColor"));
   const hint = h("span", { class: "ccity-chat-hint" });
   const form = h("form", { class: "ccity-is-form" }, error,
-    h("div", { class: "ccity-chat-composer" }, prompt, h("div", { class: "ccity-chat-controls" }, hint, send)),
+    h("div", { class: "ccity-chat-composer" }, textBox(prompt), h("div", { class: "ccity-chat-controls" }, hint, send)),
     h("small", {}, cloud ? "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."
       : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },

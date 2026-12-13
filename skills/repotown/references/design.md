@@ -44,7 +44,7 @@ pass just its `extensions` array in the options to `RepoTown.view` or
         "id": "plots", "point": "minimap.layers",
         "layer": {
           "name": "Plots", "hint": "Open issue plots",
-          "query": "SELECT title, state AS status FROM issues WHERE state = 'open'",
+          "picker": "issues",
           "tones": { "open": "info" }, "empty": "No open issues"
         }
       },
@@ -69,7 +69,8 @@ Use a viewer at least 560 × 420 px with the `minimap` feature enabled.
 - Use [bindings and commands](city.md#ui-extensions), not JavaScript. Bind
   counts to facts or filtered aggregates; use `pick.issues` on a counter to
   open the issue picker, or `minimap.toggle` on a button to show or hide Map.
-- Keep layer names short. Select `status` in every branch of a
+- Use `picker` to highlight the same results as a counter. For richer
+  layers, select `status` in every branch of a
   [layer query](city.md#minimap-layers); `id` is automatic. Use semantic
   tones and pair colour with a clear name, hint and empty state.
 - Check the target runtime's `engine/modules/ui/extension.schema.json` and
