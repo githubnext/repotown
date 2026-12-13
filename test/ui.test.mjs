@@ -176,6 +176,11 @@ test("saved searches validate terms against the selected building kind, not curr
     id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
   }), new Set());
   check({ kind: "hall", state: "pending" });
+  check({ kind: "person" });
+  check({ kind: "agent" }, { order: "runningFirst", headingWithLab: "Agents" });
+  assert.throws(() => check({ kind: "person", state: "running" }), /person allows only kind/);
+  assert.throws(() => check({ kind: "issue" }, { order: "runningFirst" }), /requires kind agent/);
+  assert.throws(() => check({ kind: "person" }, { headingWithLab: "Guests" }), /requires kind agent/);
   check({ kind: "feature", state: "building" });
   check({ kind: "pull", state: "draft", review: "", checks: "" });
   check({ kind: "pull", state: ["open", "draft"], blocked: false, ready: false, conflict: true }, { secondary: "review" });

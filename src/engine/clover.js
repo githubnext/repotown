@@ -6,6 +6,7 @@ import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
 import { matchesSearch } from "./ui/action-browser.js";
+import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
@@ -70,7 +71,7 @@ export async function cloverConsole(viewer, key, footer) {
     ["/help", key
       ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Suggest a task.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
-    ["/controls", "T: chat · /: commands · Tab/Shift+Tab: complete · Enter: send · Esc: close\n↑/↓: history · Page Up/Down: scroll · B: build on a free lot · R: rotate"],
+    ["/controls", controls],
     ["/skills", [
       `On-device skill: ${GUIDE} ${GUIDE_SKILL}`,
       key && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
@@ -80,7 +81,7 @@ export async function cloverConsole(viewer, key, footer) {
     ].filter(Boolean).join("\n")],
   ]);
   const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills])];
-  const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: "Chat with Clover (T) or use a skill (/)", "aria-keyshortcuts": "T /" },
+  const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   footer.prepend(toggle);
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
@@ -90,7 +91,7 @@ export async function cloverConsole(viewer, key, footer) {
   const send = h("button", { type: "submit" }, "Send");
   const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
   const suggestions = h("div", { class: "clover-suggestions" });
-  const browse = h("button", { type: "button", title: "Actions and saved searches (Alt+K)", "aria-keyshortcuts": "Alt+K",
+  const browse = h("button", { type: "button", title: shortcutHint("browse"), "aria-keyshortcuts": shortcuts.browse.key,
     onclick() { viewer.browseActions(hide); } }, "Browse");
   const form = h("form", { hidden: true }, suggestions,
     h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), browse, send, close));

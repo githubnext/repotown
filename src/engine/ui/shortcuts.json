@@ -1,0 +1,23 @@
+{
+  "chat": { "key": "T", "description": "chat" },
+  "commands": { "key": "/", "description": "commands" },
+  "complete": { "key": "Tab/Shift+Tab", "description": "complete" },
+  "send": { "key": "Enter", "description": "send" },
+  "close": { "key": "Esc", "description": "close" },
+  "history": { "key": "↑/↓", "description": "history" },
+  "scroll": { "key": "Page Up/Down", "description": "scroll" },
+  "browse": { "key": "Alt+K", "description": "actions and saved searches" },
+  "build": { "key": "B", "description": "build on a free lot" },
+  "issue": { "key": "I", "description": "file an issue" },
+  "buildings": { "key": "[ and ]", "description": "step through buildings", "canvas": true },
+  "selection.open": { "key": "O", "description": "open the selected link", "canvas": true },
+  "minimap.toggle": { "key": "N", "description": "show or hide the minimap", "canvas": true },
+  "camera.right": { "key": "R", "description": "rotate right", "canvas": true },
+  "camera.left": { "key": "Shift+R", "description": "rotate left" },
+  "camera.out": { "key": "-", "description": "zoom out" },
+  "camera.in": { "key": "+", "ariaKey": "Plus", "description": "zoom in" },
+  "camera.fit": { "key": "0", "description": "fit the city" },
+  "fullscreen": { "key": "F", "description": "full screen" },
+  "sound": { "key": "M", "description": "sound" },
+  "islands.toggle": { "key": "G", "description": "toggle repository map" }
+}

@@ -7,6 +7,7 @@ import { mix, hex, DARK } from "./render/style.js";
 import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
+import { shortcuts } from "./ui/shortcuts.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
@@ -312,7 +313,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const parts = [buildings && plural(buildings, "building", "buildings"), crowd && plural(crowd, "person", "people"), elsewhere && `${elsewhere} off the map`].filter(Boolean);
     summary = error ? `query failed: ${error}` : parts.length ? parts.join(" \u00B7 ") : l.empty;
     caption.textContent = hoverText || `${l.name}: ${summary}`;
-    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, N to hide.`);
+    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, ${shortcuts["minimap.toggle"].key} to hide.`);
   }
 
   function dotAt(px, py) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
@@ -123,6 +124,7 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
     deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
     queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
+    agents: ["active", "failed"], people: ["visitor"],
   };
   const result = await evaluate(`(async () => {
     const v = town.viewer;
@@ -132,7 +134,8 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
       deployments: [{ id: "prod" }], releases: [{ id: "release", tag: "v1" }],
       dependencies: [{ id: "old", state: "outdated" }, { id: "alert", state: "alert" }],
       memories: [{ id: "memory/default" }], queues: [{ id: "queue", items: [{ id: "1" }, { id: "2" }] }],
-      agents: [{ id: "active", engine: "copilot", status: "running" }, { id: "failed", engine: "copilot", status: "failure" }]
+      people: [{ id: "visitor", avatar: "mona" }],
+      agents: [{ id: "failed", engine: "copilot", status: "failure" }, { id: "active", engine: "copilot", status: "running" }]
     });
     await v.ui.ready;
     const rows = {};
@@ -202,6 +205,29 @@ cityTest("Clover opens exact built-in PR and issue searches with the HUD's live 
   }, "3PRs (1 draft)", "1blocked PRs"]);
 });
 
+cityTest("agent headings follow labs in Clover and on the map; People excludes unselectable walkers", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    const update = lab => v.update({ name: "sample/test", agents: [{ id: "a", engine: "copilot", lab }],
+      people: [{ id: "visitor", avatar: "mona" }] });
+    update(false);
+    v.ui.install({ version: 1, id: "staff", contributes: [
+      { id: "staff", point: "minimap.layers", layer: { name: "Staff", picker: "agents" } }
+    ] });
+    v.minimap(true); v.minimapLayer("staff");
+    const list = v.el.querySelector(".ccity-minimap-footer button");
+    list.click();
+    const headings = () => [v.ui.searches.find(s => s.id === "agents").heading, list.title,
+      v.el.querySelector(".ccity-pick .ccity-build-head").textContent];
+    const before = headings();
+    update(true);
+    const after = headings();
+    v.model.people.push({ id: "walker", kind: "person", avatar: "ducky" });
+    v.el.querySelector('.ccity-stats [data-pick="people"]').click();
+    return [before, after, v.pickingVital(), [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id)];
+  })()`), [Array(3).fill("Agentic workflows"), Array(3).fill("Agents"), "people", ["visitor"]]);
+});
+
 cityTest("the bundled HUD leaves sixteen saved search slots across extensions", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const ui = town.viewer.ui;
@@ -216,7 +242,7 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 39 picker views", 8]);
+  })()`), ["UI exceeds 41 picker views", 8]);
 });
 
 cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
@@ -303,10 +329,12 @@ cityTest("Clover finds words and aliases, and Browse keeps empty searches visibl
     v.closeVital();
     el.querySelector(".clover-toggle").click();
     out.push(suggest("approv"), suggest("/clover sign off"));
+    const actions = v.guideActions();
     ext.dispose();
-    return out;
+    return { out, actions };
   })()`);
-  assert.deepEqual(result, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
+  assert.deepEqual(result.out, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
+  assert.equal(commandCandidates("show sign off", result.actions)[0]?.id, "list:waiting");
 });
 
 cityTest("one contextual action follows the picker row, inspector and Clover selection, with keyboard return", async ({ evaluate, send }) => {

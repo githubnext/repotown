@@ -92,6 +92,12 @@
     { "id": "checks.status", "point": "session.review", "widget": {
       "type": "field", "forAction": "investigate-checks", "label": "Source PR checks", "value": { "field": "itemChecks" }
     }},
+    { "id": "agents", "point": "picker.views", "view": {
+      "heading": "Agentic workflows", "headingWithLab": "Agents", "filter": { "kind": "agent" }, "order": "runningFirst"
+    }},
+    { "id": "people", "point": "picker.views", "view": {
+      "heading": "People", "filter": { "kind": "person" }
+    }},
     { "id": "checksRunning", "point": "picker.views", "view": {
       "heading": "Pull requests with checks in progress", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": ["pending", "running"] }
     }},
@@ -198,7 +204,7 @@
       "type": "counter", "icon": "tag", "tone": "ok", "picker": "releases", "visible": { "field": "releases" },
       "label": "releases", "title": "Shipyard: GitHub releases"
     }},
-    { "id": "agents", "point": "hud.widgets", "widget": {
+    { "id": "counter.agents", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
     }},
     { "id": "counter.queues", "point": "hud.widgets", "widget": {
@@ -219,7 +225,7 @@
       "type": "counter", "icon": "zap", "tone": "fail", "picker": "alerts", "visible": { "field": "alerts" },
       "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert"
     }},
-    { "id": "people", "point": "hud.widgets", "widget": {
+    { "id": "counter.people", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
     }},
     { "id": "credits", "point": "hud.widgets", "widget": {
@@ -420,13 +426,13 @@
 
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
-    { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},
-    { "id": "right", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.right", "icon": "rotate-right", "title": "Rotate right (R)" }},
-    { "id": "out", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.out", "icon": "zoom-out", "title": "Zoom out (-)" }},
-    { "id": "in", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.in", "icon": "zoom-in", "title": "Zoom in (+)" }},
-    { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center", "title": "Fit the city (0)" }},
-    { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶", "title": "Full screen (F)" }},
-    { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound", "title": "Sound (M)" }},
+    { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left" }},
+    { "id": "right", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.right", "icon": "rotate-right" }},
+    { "id": "out", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.out", "icon": "zoom-out" }},
+    { "id": "in", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.in", "icon": "zoom-in" }},
+    { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center" }},
+    { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶" }},
+    { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound" }},
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},
@@ -435,7 +441,7 @@
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
     { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
     { "id": "minimap", "point": "hud.widgets", "widget": {
-      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap (N)"
+      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},
     { "id": "status", "point": "minimap.layers", "layer": {
       "name": "Status", "hint": "Every building in its state colour",

@@ -94,6 +94,10 @@ for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (con
 
 function checkPickerFilter(filter, path) {
   const { kind, review, checks, severity } = filter;
+  if (kind === "person") {
+    check(Object.keys(filter).length === 1, `${path}: person allows only kind`);
+    return;
+  }
   checkFilterState(filter, path);
   if (severity !== undefined) {
     check(kind === "dependency", `${path}.severity: requires kind dependency`);
@@ -169,6 +173,9 @@ export function validate(input, picks) {
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `${path}.id: duplicate picker ${id}`);
       checkPickerFilter(view.filter, `${path}.view.filter`);
+      for (const field of ["headingWithLab", "order"]) {
+        if (field in view) check(view.filter.kind === "agent", `${path}.view.${field}: requires kind agent`);
+      }
       if (view.secondary) {
         const kind = view.secondary === "severity" ? "dependency" : "pull";
         check(view.filter.kind === kind, `${path}.view.secondary: ${view.secondary} requires kind ${kind}`);
