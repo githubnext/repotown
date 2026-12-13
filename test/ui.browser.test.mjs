@@ -1141,7 +1141,7 @@ cityTest("picker bindings follow count and membership changes independently", as
     const manifest = checks => ({ version: 1, id: "sample", contributes: [
       { id: "badge", point: "hud.widgets", widget: { type: "badge", title: "Check count", value: count,
         visible: { pickerCount: "checksFailing", above: 0 }, highlight: { when: { ...count, equals: 2 }, tone: "fail" } } },
-      { id: "hint", point: "inspector.sections", widget: { type: "section", visible: { itemInPicker: "failed" },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", title: "Check membership", visible: { itemInPicker: "failed" },
         value: { when: { itemInPicker: "checksFailing" }, then: "Checks failed", else: "Checks passed" } } },
       { id: "failed", point: "picker.views", view: { heading: "Check results", filter: { kind: "pull", checks } } }
     ] });
@@ -1151,8 +1151,9 @@ cityTest("picker bindings follow count and membership changes independently", as
     const snapshot = async () => {
       await ui.ready;
       const badge = v.el.querySelector('[title="Check count"]');
+      const membership = v.el.querySelector('.ccity-details[open] section[title="Check membership"] p');
       return [badge?.textContent ?? null, !!badge?.classList.contains("ccity-live-error"),
-        v.el.querySelector(".ccity-details[open] section")?.textContent ?? null];
+        membership?.textContent ?? null];
     };
     const out = [await snapshot()];
     update("two"); out.push(await snapshot());

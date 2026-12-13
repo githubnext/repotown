@@ -64,10 +64,22 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
     assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
     return result.value;
   };
+  const isNavigationError = error => error.message === "Runtime.evaluate: Inspected target navigated or closed";
+  const click = async expression => {
+    try {
+      await evaluate(expression);
+    } catch (error) {
+      if (!isNavigationError(error)) throw error;
+    }
+  };
   const waitFor = async (expression, timeout = 10000) => {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
-      if (await evaluate(expression)) return;
+      try {
+        if (await evaluate(expression)) return;
+      } catch (error) {
+        if (!isNavigationError(error)) throw error;
+      }
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.fail(`Timed out waiting for browser state: ${expression}`);
@@ -75,7 +87,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   await send("Page.navigate", { url });
   await waitFor("document.querySelector('a')?.textContent === 'Sign in with GitHub'");
   assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
-  await evaluate("document.querySelector('a').click()");
+  await click("document.querySelector('a').click()");
   await waitFor("document.querySelector('aside form')?.textContent.includes('Signed in as @octocat')");
   assert.equal(await evaluate("document.querySelector('aside form').textContent.includes('Signed in as @octocat')"), true);
   await waitFor("document.querySelector('#menu[open] h2')?.textContent === 'Choose a level'");
@@ -87,7 +99,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.json()).then(s => s.user.id)`), 42);
   assert.equal(await evaluate("document.cookie.includes('repotown-session')"), false);
   assert.equal(await evaluate("document.querySelector('[role=alert]')?.textContent || ''"), "");
-  await evaluate("document.querySelector('aside button').click()");
+  await click("document.querySelector('aside form button').click()");
   await waitFor("document.body.textContent.includes('Sign in with GitHub')");
   assert.match(await evaluate("document.body.textContent"), /Sign in with GitHub/);
   assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
