@@ -86,7 +86,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
-  const listButton = h("button", { type: "button", hidden: true, "aria-haspopup": "dialog" }, "View list");
+  const listButton = h("button", { type: "button", "data-control": "minimap.list", hidden: true, "aria-haspopup": "dialog" }, "View list");
   const el = h("details", { class: "ccity-minimap", open }, group, canvas,
     h("div", { class: "ccity-minimap-footer" }, caption, listButton));
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
@@ -396,7 +396,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     get layer() { return layer; },
     setLayer,
     get open() { return el.open; },
-    set open(value) { el.open = !!value; host.changed(); },
+    set open(value) {
+      if (!value && el.open && el.contains(el.ownerDocument.activeElement)) el.querySelector("summary")?.focus({ preventScroll: true });
+      el.open = !!value;
+      host.changed();
+    },
     /** Adds, replaces or (with false) removes SQL layers by id, then lists all layers. */
     layers(defs) {
       if (defs !== undefined) {
