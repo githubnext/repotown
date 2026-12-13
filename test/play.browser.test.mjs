@@ -171,6 +171,15 @@ cityTest("empty islands highlight across the tile and open on a direct click", a
     await send("Input.dispatchMouseEvent", { ...point, type, button: "left", clickCount: 1 });
   }
   assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
+  const headerOffset = await evaluate(`(() => {
+    const header = document.querySelector(".ccity-island-form[open] .ccity-details-bar");
+    const middle = selector => {
+      const { top, bottom } = header.querySelector(selector).getBoundingClientRect();
+      return (top + bottom) / 2;
+    };
+    return Math.abs(middle("h2") - middle("button"));
+  })()`);
+  assert.ok(headerOffset < 0.1, `Add repository heading and Cancel are ${headerOffset}px out of alignment`);
   await evaluate(`document.querySelector('.ccity-island-form').close(); town.viewer.rotate();
     document.querySelector('.ccity-empty-island').focus()`);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
