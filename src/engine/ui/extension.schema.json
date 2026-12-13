@@ -251,7 +251,7 @@
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "legend"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -277,6 +277,7 @@
         { "properties": { "type": { "const": "counter" }, "value": false, "command": false }, "required": ["picker", "label"] },
         { "properties": { "type": { "const": "field" } }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
+        { "properties": { "type": { "const": "sourceBrowser" }, "value": false, "command": false, "label": false, "title": false, "icon": false, "tone": false, "highlight": false, "relation": false, "max": false, "series": false, "children": false } },
         { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },

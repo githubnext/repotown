@@ -165,7 +165,10 @@ export default (() => {
       stars: 5800,
       // No host: the numbers are synthetic, so the city shows them without linking to github.com.
       host: false,
-      branch: { name: "main", status: sim.branch },
+      branch: { name: "main", status: sim.branch, files: [
+        { path: "README.md", content: "# Hello City\n\nRun `node src/hello.js` to greet the town." },
+        { path: "src/hello.js", content: 'console.log("Hello, city!");\n' },
+      ] },
       issues: sim.issues.map(i => ({ id: i.id, number: num(i.id), title: i.title, state: i.state, assignee: i.assignee || undefined, labels: ["synthetic"] })),
       pulls: sim.pulls.map(p => ({ id: p.id, number: num(p.id), title: p.title, state: p.state, size: p.size, checks: p.checks || undefined, review: p.review || undefined, author: p.author, closes: has(p.closes) })),
       runs: sim.runs.map(r => ({ id: r.id, number: num(r.id), name: r.name, status: r.status, for: has(r.for) })),

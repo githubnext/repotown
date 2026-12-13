@@ -226,6 +226,11 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   A custom `field` with `"relation":"closes"` must bind `value` directly
   to `{"field":"itemCloses"}`. Likewise, pair `feature` with `itemFeature`
   and `blockingPR` with `itemBlockingPR` for a stack prerequisite.
+- **Browse the default branch:** `repotown.source` contributes
+  `{"id":"branch.files","point":"inspector.sections","widget":{"type":"sourceBrowser","visible":{"field":"itemKind","equals":"hall"}}}`.
+  This top-level widget is already installed. Only `visible` is configurable.
+  The host owns navigation and read-only previews; manifests cannot choose
+  a repository, path or URL, or bind file contents to other widgets.
 - **Explain a new session:** `session.context` uses only source item facts
   captured when the dialog opens, not live selection, world or picker bindings.
   Rows are read-only, never part of the editable prompt, and absent from
@@ -274,7 +279,7 @@ they don't apply.
 
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
-   Inspect `hud.json` and `brands.json` in the same directory for built-ins
+   Inspect `hud.json`, `source.json` and `brands.json` in the same directory for built-ins
    that consume shared limits or reserve IDs. The bundled HUD uses 23 of 39
    picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point

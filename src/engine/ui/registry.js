@@ -3,6 +3,7 @@ import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
+import sourcePack from "./source.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = [];
@@ -66,7 +67,7 @@ export function createUI(host) {
   const mount = renderer({ ...host, legendItems });
   const extensions = new Map(), errors = [], state = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
-  let inspected = null, local = [];
+  let inspected = null, local = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
@@ -98,6 +99,14 @@ export function createUI(host) {
   // even when another selection or a worker update is in flight.
   function inspect(facts) {
     inspected = facts;
+    // Keep navigation across CI updates. This host-only input never enters the worker or manifest fields.
+    if (facts?.itemKind === "hall") {
+      const { label, files } = host.defaultBranch();
+      if (branchSource?.repo !== facts.itemRepo || branchSource.label !== label ||
+          branchSource.files !== files && JSON.stringify(branchSource.files) !== JSON.stringify(files)) {
+        branchSource = { repo: facts.itemRepo, label, files };
+      }
+    } else branchSource = null;
     if (!facts) {
       for (const binding of local) binding.value = undefined;
       return;
@@ -106,7 +115,7 @@ export function createUI(host) {
     drawInspector();
   }
   function drawInspector() {
-    const context = { ...state, ...counts, ...inspected, ...memberships };
+    const context = { ...state, ...counts, ...inspected, ...memberships, branchSource };
     const changes = [];
     local.forEach(({ spec, value }, i) => {
       const next = evaluate(spec, context, null);
@@ -196,7 +205,7 @@ export function createUI(host) {
         if (field.startsWith("pick.")) counts[field] = commands.get(field).count;
         if (field.startsWith("member.")) memberships[field] = false;
       }
-      (fields.some(field => isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
+      (fields.some(field => field === "branchSource" || isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
     }
     inspect(inspected);
     host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
@@ -215,8 +224,9 @@ export function createUI(host) {
       return () => node.bindings[i].value ?? missing;
     };
     const numeric = spec => read(spec?.format ? { ...spec, format: undefined } : spec);
-    const optional = w.type === "field" || w.type === "section";
-    const value = w.picker && w.type === "counter" ? () => commands.get(w.command).count :
+    const optional = w.type === "field" || w.type === "section" || w.type === "sourceBrowser";
+    const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
+      w.picker && w.type === "counter" ? () => commands.get(w.command).count :
       w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
     const title = read(w.title), label = read(w.label), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
@@ -372,6 +382,7 @@ export function createUI(host) {
   });
   install(brandPack, true);
   install(hud);
+  install(sourcePack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   return {
     ui, update, rows, inspect,
@@ -400,7 +411,7 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
           listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
     },

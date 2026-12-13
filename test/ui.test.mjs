@@ -30,6 +30,16 @@ test("dialog contributions validate controls by point and scope duplicates to th
   assert.throws(() => check({ ...widget(), dialog: entry.dialog }), TypeError);
 });
 
+test("source browsers are inspector-only and cannot supply a reader or bind private source data", () => {
+  const source = { type: "sourceBrowser" };
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
+  check(source);
+  assert.throws(() => validate(manifest(widget(source)), new Set()), /requires inspector.sections/);
+  assert.throws(() => check({ type: "row", children: [source] }), /requires inspector.sections/);
+  assert.throws(() => check({ ...source, value: "other/repo" }), TypeError);
+  assert.throws(() => check({ type: "text", value: { field: "branchSource" } }), TypeError);
+});
+
 test("picker counters resolve forward references without accepting arbitrary commands or conflicting counts", () => {
   const view = { heading: "Pending", filter: { kind: "pull", review: "pending" } };
   const entry = { point: "picker.views", id: "pending", view };

@@ -115,6 +115,16 @@ const CSS = `
 .ccity-details button.ccity-relation[hidden]{display:none}
 .ccity-details button.ccity-stars{display:inline-flex;margin-top:16px;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:999px}
 .ccity-details button.ccity-stars[hidden]{display:none}
+.ccity-source{width:100%;min-width:0;border:1px solid var(--_cc-line);border-radius:8px;overflow:hidden}
+.ccity-source button,.ccity-source-path{display:flex;align-items:center;gap:8px;padding:6px 10px;text-align:left;color:inherit;font-size:13px;font-weight:600}
+.ccity-source button{width:100%;border-radius:0}
+.ccity-source button .ccity-oct{flex:none}
+.ccity-source-path{border-bottom:1px solid var(--_cc-line);background:color-mix(in srgb,var(--_cc-fg) 5%,var(--_cc-bg))}
+.ccity-source-path button{width:auto;padding:0 6px;flex:none}
+.ccity-source-path .ccity-oct{transform:rotate(180deg)}
+.ccity-source [aria-live]{max-height:32dvh;overflow:auto;padding:6px 10px;font-size:13px}
+.ccity-source [aria-live] button{padding:4px;font-weight:500}
+.ccity-source pre{margin:0;font:12px/1.6 var(--mono,ui-monospace,monospace)}
 .ccity-details button.ccity-session{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
 .ccity-details button.ccity-session:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-inspector{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.ccity-inspector:empty{display:none}

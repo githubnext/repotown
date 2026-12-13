@@ -582,6 +582,14 @@ view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
 
+Choose **Browse source** in Town Hall to explore the default branch without
+leaving the town. Open a folder or file, then use **Back** to return to its
+parent. Public and live towns read GitHub contents on demand, not during
+polling. Previews are read-only UTF-8 text up to 64 KB. GitHub returns at
+most 1,000 entries per folder. Simulations show local files directly; set
+`branch.files` to an array such as `[{ path: "src/app.js", content: "..." }]`
+(up to 16 files, 4,000 characters each). No repository is contacted.
+
 The floating **CI** icon shows `branch.status`: a check for passing, a cross
 for failing, sync arrows for running or a clock for pending.
 Hover over it for the default branch name. For public and live repositories, it uses the
@@ -1782,6 +1790,9 @@ The one `minimap` widget is already installed. Its summary, **N** and any
 
 **Item details.** Add a top-level `field` (a labeled row), `section` (plain
 text with an optional heading), or a display widget to `inspector.sections`.
+The bundled `repotown.source` extension contributes a `sourceBrowser`
+to this point. It renders only for Town Hall and accepts an optional
+`visible` condition. File contents stay out of the binding worker.
 Fields append to the definition list; other content follows it in registration
 order, before the actions. For example, add this manifest to `extensions`:
 
@@ -1896,7 +1907,7 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
+only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
 2,048 nodes (widgets, legend items, up to 16 actions, 39 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,

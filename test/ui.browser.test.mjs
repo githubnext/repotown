@@ -747,6 +747,39 @@ cityTest("inspector Closes follows model IDs and restores focus without changing
     v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); dialog.open`), false);
 });
 
+cityTest("source contributions mount, reload and dispose without fetching or resetting another browser", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    const reads = [];
+    const client = RepoTown.live({ token: "t".repeat(32), fetch: async url => {
+      if (url.includes("contents?")) {
+        reads.push(url.split("?")[1]);
+        return Response.json(reads.length === 1 ? { entries: [{ name: "hello.js", type: "file" }] } : { content: "hello" });
+      }
+      return Response.json({ mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo", branch: { name: "dev" } } });
+    } });
+    await client.refresh();
+    const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
+    box.querySelector('[data-id="branch"]').click();
+    const browsers = () => box.querySelectorAll(".ccity-inspector .ccity-source");
+    const manifest = kind => ({ version: 1, id: "example.source", contributes: [
+      { id: "files", point: "inspector.sections", widget: { type: "sourceBrowser", visible: { field: "itemKind", equals: kind } } }
+    ] });
+    const ext = v.ui.install(manifest("hall"));
+    const out = [browsers().length, reads.length];
+    browsers()[0].querySelector("button").click(); await frames2();
+    browsers()[0].querySelector("button").click(); await frames2();
+    ext.reload(manifest("pull"));
+    out.push(browsers().length, browsers()[0].querySelector("pre").textContent);
+    ext.reload(manifest("hall"));
+    ext.dispose();
+    out.push(browsers().length, reads, "branchSource" in v.ui.state);
+    v.destroy(); box.remove();
+    return out;
+  })()`);
+  assert.deepEqual(result, [2, 0, 1, "hello", 1, ["path=", "path=hello.js"], false]);
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
