@@ -1771,7 +1771,8 @@ function view(container, input, options = {}) {
     const picker = pickerFor(pickKey, pickAnchor), items = picker.items(), q = pickFilter.value.trim().toLowerCase();
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
-    const secondary = e => picker.secondary ? e[picker.secondary] : "";
+    const reasons = picker.reasons;
+    const secondary = e => reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
     const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },

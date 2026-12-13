@@ -91,13 +91,29 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
 
   // The city's database: each building as a row of its own fields plus title, tone, busy, attention and health, and
   // each person with title, avatar, busy, error and tone. A table is a function of its where, order_by and limit.
-  function database() {
+  function database(reasons) {
     const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
+    function attentionFor(e, health) {
+      const mark = (tone, reason) => {
+        reasons?.set(e.id, reason);
+        return tone;
+      };
+      if (host.failing(e)) return mark("fail", e.kind === "pull" ? "Checks failed" : "Failed");
+      if (e.stack?.conflict) {
+        const ref = model.byId.get(e.stack.blockingPR)?.ref;
+        return mark("fail", ref ? `Conflict: ${ref}` : "Merge conflict");
+      }
+      if (e.kind === "dependency" && e.state === "alert") return mark("fail", "Dependency alert");
+      if (health != null && health < 50) return mark("fail", `Health ${health}/100`);
+      if (e.stack?.blocked) return mark("warn", e.kind === "pull" ? "Needs approval" : `${e.stack.blocked} blocked`);
+      if (e.kind === "dependency" && e.state === "outdated") return mark("warn", "Outdated");
+      if (health != null && health < 75) return mark("warn", `Health ${health}/100`);
+      return null;
+    }
     const entities = model.entities.map(e => {
       const health = host.health(e) ?? null;
       const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
-      const attention = host.failing(e) || e.stack?.conflict || (e.kind === "dependency" && e.state === "alert") || (health != null && health < 50) ? "fail"
-        : e.stack?.blocked || (e.kind === "dependency" && e.state === "outdated") || (health != null && health < 75) ? "warn" : null;
+      const attention = attentionFor(e, health);
       return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health };
     });
     const people = model.people.map(p => {
@@ -108,7 +124,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
     return root;
   }
-  const query = compiled => rows(compiled, database());
+  const query = (compiled, reasons) => rows(compiled, database(reasons));
 
   // The host API edits the default group; contributed groups retain their own lifetimes.
   function define(base, defs, where) {
@@ -167,8 +183,9 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (result && result.layer === layer && result.model === model && now - result.at < REFRESH) return result;
     const l = layers.get(layer);
     try {
-      const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled);
-      result = { layer, model, at: now, rows: found, error: null };
+      const reasons = l === attention ? new Map() : null;
+      const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled, reasons);
+      result = { layer, model, at: now, rows: found, reasons, error: null };
     }
     catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
     return result;
@@ -178,6 +195,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const attentionList = {
     key: "map:attention",
     get heading() { return attention.name; },
+    get reasons() { return current().reasons; },
     items() {
       const { model, rows } = current();
       return rows.map(row => model.byId.get(row.id));

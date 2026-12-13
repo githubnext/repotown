@@ -867,6 +867,34 @@ cityTest("minimap highlights follow picker membership across updates, reload and
   });
 });
 
+cityTest("Attention explains map matches and refreshes reasons for the same IDs", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = checks => v.update({ name: "sample/test", features: [{ id: "f", title: "Search" }],
+      pulls: [{ id: "base", number: 12, title: "Index", feature: "f", state: "open" },
+        { id: "top", number: 13, title: "Results", feature: "f", state: "open", checks },
+        { id: "weak", state: "merged", health: 49 }, { id: "fair", state: "merged", health: 50 },
+        { id: "good", state: "merged", health: 75 }],
+      runs: [{ id: "run", status: "failure" }],
+      dependencies: [{ id: "pkg", state: "alert" }, { id: "old", state: "outdated" }] });
+    update("success");
+    v.minimap(true); v.minimapLayer("attention"); await frames2();
+    v.el.querySelector(".ccity-minimap-footer button").click();
+    const reasons = () => Object.fromEntries([...v.el.querySelectorAll(".ccity-pick-items button")].map(b =>
+      [b.dataset.id, b.querySelector("small").textContent]));
+    const before = reasons();
+    const tones = Object.fromEntries(v.minimapQuery(v.minimapLayers().find(l => l.id === "attention").query).map(r => [r.id, r.status]));
+    update("failure");
+    return [before, tones, reasons().top];
+  })()`);
+  assert.deepEqual(result, [
+    { f: "2 blocked", base: "Needs approval", top: "Conflict: #12", weak: "Health 49/100", fair: "Health 50/100",
+      run: "Failed", pkg: "Dependency alert", old: "Outdated" },
+    { f: "warn", base: "warn", top: "fail", weak: "fail", fair: "warn", run: "fail", pkg: "fail", old: "warn" },
+    "Checks failed",
+  ]);
+});
+
 cityTest("Attention lists the current SQL matches and leaves other SQL layers alone", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
   await evaluate(`(async () => {

@@ -1912,7 +1912,10 @@ uses its label and its city tone as `status` (for example `fail`).
 Choose **View list** to open that same saved search beside the map. Escape
 returns focus to the button without changing the layer. The button is disabled
 when there are no matches. The built-in **Attention** layer also offers
-**View list**, using the same SQL result IDs as the map. When it reads
+**View list**, using the same SQL result IDs as the map. Each row explains
+why the building needs attention: a failure, a merge conflict (with the
+blocking pull request number when available), a dependency alert, low
+health, blocked work or an outdated dependency. When it reads
 **All clear**, the button is disabled. Other SQL layers, including host
 replacements for Attention, do not show the button.
 
