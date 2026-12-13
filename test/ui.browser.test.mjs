@@ -624,6 +624,32 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
+cityTest("formatted HUD bindings keep raw chart heights and progress ratios", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "one" }], pulls: [{ id: "a" }, { id: "b" }] });
+    const value = { pickerCount: "issues", format: "percent" };
+    const max = { aggregate: "count", filter: { kind: "pull" }, format: "percent" };
+    const missing = { field: "restRemaining", format: "number" };
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "metrics", point: "hud.widgets", widget: { type: "row", children: [
+        { type: "text", value },
+        { type: "chart", label: "Counts", series: [value, max, missing, 0] },
+        { type: "progress", label: value, value, max },
+        { type: "progress", label: "Unavailable", value: missing, max }
+      ] } }
+    ] });
+    await v.ui.ready;
+    const row = v.el.querySelector(".ccity-stats").lastElementChild;
+    const chart = row.querySelector(".ccity-ui-chart"), [bar, unavailable] = row.querySelectorAll("progress");
+    const percent = new Intl.NumberFormat(undefined, { style: "percent" });
+    return [[...chart.children].map(i => i.style.height), bar.value, bar.max, unavailable.hasAttribute("value"),
+      row.firstElementChild.textContent === percent.format(1), bar.getAttribute("aria-label") === percent.format(1),
+      chart.getAttribute("aria-label") === "Counts: " + percent.format(1) + ", " + percent.format(2) + ", \u2014, 0"];
+  })()`);
+  assert.deepEqual(result, [["50%", "100%", "0%", "0%"], 1, 2, false, true, true, true]);
+});
+
 cityTest("minimap highlights follow picker membership across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui, canvas = v.el.querySelector(".ccity-minimap canvas");

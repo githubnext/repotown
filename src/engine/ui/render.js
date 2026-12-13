@@ -1,3 +1,5 @@
+import { formatValue } from "./bindings.js";
+
 // All elements, attributes, SVG geometry and event handlers belong to the host.
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
 const paths = { "rotate-left": rotate, "rotate-right": rotate, "zoom-out": "M3 12h18", "zoom-in": "M3 12h18M12 3v18" };
@@ -164,7 +166,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         }
         if (type === "chart") {
           const peak = Math.max(1, ...series.map(n => Number(n) || 0));
-          const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${series.join(", ")}` });
+          const samples = series.map((n, i) => formatValue(n, widget.series[i].format));
+          const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${samples.join(", ")}` });
           for (const n of series) chart.append(h("i", { style: { background: ink, height: `${Math.max(0, Number(n) || 0) / peak * 100}%` } }));
           item.replaceChildren(chart);
         }

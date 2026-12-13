@@ -193,12 +193,14 @@ export function createUI(host) {
       const i = inputs.push(spec) - 1;
       return () => node.bindings[i].value ?? missing;
     };
+    const numeric = spec => read(spec?.format ? { ...spec, format: undefined } : spec);
     const optional = w.type === "field" || w.type === "section";
-    const value = w.picker && w.type === "counter" ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
-    const title = read(w.title), label = read(w.label), max = read(w.max);
+    const value = w.picker && w.type === "counter" ? () => commands.get(w.command).count :
+      w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
+    const title = read(w.title), label = read(w.label), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
-    const series = w.series?.map(sample => read(sample));
+    const series = w.series?.map(numeric);
     const node = {
       inputs, bindings: [], command: w.command, remove: view.remove,
       render() {

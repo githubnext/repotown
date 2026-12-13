@@ -44,8 +44,12 @@ export function evaluate(binding, state, missing = "\u2014") {
     }
   }
   if (value == null) return missing;
-  if (binding.format && typeof value === "number") return binding.format === "floor" ? Math.floor(value) : formats[binding.format].format(value);
-  return value;
+  return formatValue(value, binding.format);
+}
+
+export function formatValue(value, format) {
+  if (!format || typeof value !== "number") return value;
+  return format === "floor" ? Math.floor(value) : formats[format].format(value);
 }
 
 // One plan per viewer. A field delta invalidates only the bindings that read it.

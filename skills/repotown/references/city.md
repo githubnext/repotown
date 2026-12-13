@@ -1716,7 +1716,9 @@ Bindings follow changes automatically. `value`, `label`, `title`, `max` and
 chart samples take a literal number/string or a binding:
 
 - `{"field":"waiting","format":"compact"}` reads one field. Numeric formats
-  are `number`, `compact`, `floor` and `percent` (a fraction).
+  are `number`, `compact`, `floor` and `percent` (a fraction). Formats affect
+  text and accessible chart labels, not bar heights or progress `value` and
+  `max`. For example, a sample of `1` formatted as `100%` still plots as `1`.
 - `{"pickerCount":"failed-prs"}` reads the full result count, including
   zero, without opening a picker. Use a built-in or same-manifest picker id.
   Numeric formats work here too. For example, set `visible` to
