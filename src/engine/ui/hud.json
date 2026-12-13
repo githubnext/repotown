@@ -327,8 +327,8 @@
       "value": "Red cross: merge conflict; merge the constructions below first"
     }},
     { "id": "legend.health", "point": "legend.items", "item": {
-      "visible": { "field": "pullsEnabled" }, "markers": [{ "tone": "ok" }, { "tone": "warn" }, { "tone": "fail" }],
-      "value": "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "check-circle", "tone": "ok" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": "Health: the bar fills from 0 to 100. Open Map → Health → Data for exact readings."
     }},
     { "id": "legend.runs", "point": "legend.items", "item": {
       "visible": { "field": "runsEnabled" },
@@ -565,12 +565,17 @@
       "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},
     { "id": "status", "point": "minimap.layers", "layer": {
-      "name": "Status", "hint": "Every building in its state colour",
+      "name": "Status", "hint": "Every building by status. Open Data for individual readings.",
       "query": "SELECT title, url, tone AS status FROM entities", "empty": "No buildings"
     }},
     { "id": "activity", "point": "minimap.layers", "layer": {
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
+    }},
+    { "id": "health-map", "point": "minimap.layers", "layer": {
+      "name": "Health", "hint": "Health from 0 to 100. Open Data for exact values.",
+      "query": "SELECT title, health AS value FROM entities WHERE health IS NOT NULL",
+      "palette": { "name": "cividis", "min": 0, "max": 100 }, "empty": "No health readings"
     }},
     { "id": "health", "point": "city.bars", "view": {
       "query": "SELECT health AS value FROM entities WHERE health IS NOT NULL", "bands": [

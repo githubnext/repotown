@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Extension colors and map data.** Give logo foreground/background pairs
+at least 3:1 contrast, and replace blank chart, progress, icon or legend
+labels with meaningful text. The built-in Health map uses one of the 32
+layer slots. Existing status queries still work. See
+[accessible contribution examples](skills/repotown/references/contributes.md#accessible-colors-and-data).
+
 **Synthetic towns now track technical debt in remediation minutes.** Choose
 rapid delivery or refactoring on Code and Delegate playbooks. A shortcut
 can ship sooner; later work in the same region costs time and factory AI

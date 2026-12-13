@@ -357,7 +357,8 @@
     "layer": {
       "type": "object", "additionalProperties": false, "required": ["name"],
       "oneOf": [{ "required": ["query"] }, { "required": ["picker"] }],
-      "dependencies": { "list": ["query"] },
+      "dependencies": { "list": ["query"], "palette": ["query"] },
+      "not": { "required": ["tones", "palette"] },
       "properties": {
         "name": { "type": "string", "pattern": "\\S", "maxLength": 24 },
         "hint": { "type": "string", "maxLength": 120 },
@@ -374,9 +375,15 @@
             "levels": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } }
           }
         },
-        "tones": { "type": "object", "additionalProperties": {
-          "enum": ["open", "ok", "warn", "fail", "info", "done", "agent", "run", "idle"]
-        } }
+        "tones": { "type": "object", "additionalProperties": { "$ref": "#/definitions/tone" } },
+        "palette": {
+          "type": "object", "additionalProperties": false, "required": ["name", "min", "max"],
+          "properties": {
+            "name": { "enum": ["cividis", "balance"] },
+            "min": { "$ref": "#/definitions/bound" },
+            "max": { "$ref": "#/definitions/bound" }
+          }
+        }
       }
     },
     "field": {
@@ -411,6 +418,7 @@
     "crateField": { "enum": ["crateId", "crateTitle", "crateTarget", "crateWorkflow", "cratePosition"] },
     "settingField": { "enum": ["language", "soundAvailable", "soundEnabled", "musicVolume", "effectsVolume", "townHall", "enabledFeatures"] },
     "source": { "anyOf": [{ "$ref": "#/definitions/field" }, { "$ref": "#/definitions/inspectorField" }, { "$ref": "#/definitions/crateField" }, { "$ref": "#/definitions/settingField" }, { "const": "initialState" }] },
+    "bound": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
     "tone": { "enum": ["open", "ok", "warn", "fail", "info", "accent", "done", "agent", "run", "idle"] },
     "command": {
       "enum": [
@@ -458,11 +466,12 @@
       }
     },
     "value": { "anyOf": [{ "type": ["string", "number"] }, { "$ref": "#/definitions/binding" }] },
+    "accessibleValue": { "anyOf": [{ "type": "string", "pattern": "\\S" }, { "type": "number" }, { "$ref": "#/definitions/binding" }] },
     "legendItem": {
       "type": "object", "additionalProperties": false, "required": ["value", "markers"],
       "properties": {
         "picker": { "$ref": "#/definitions/pickerId" },
-        "value": { "$ref": "#/definitions/value" },
+        "value": { "$ref": "#/definitions/accessibleValue" },
         "visible": { "$ref": "#/definitions/test" },
         "markers": {
           "type": "array", "minItems": 1, "maxItems": 4,
@@ -495,6 +504,7 @@
         "relation": { "enum": ["closes", "feature", "blockingPR"] },
         "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },
+        "palette": { "const": "categorical" },
         "series": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/value" } },
         "trend": {
           "type": "object", "additionalProperties": false,
@@ -502,6 +512,7 @@
         },
         "children": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/widget" } }
       },
+      "dependencies": { "palette": { "properties": { "type": { "const": "chart" }, "tone": false, "highlight": false, "series": { "maxItems": 3 } } } },
       "anyOf": [{ "properties": { "picker": false } }, { "properties": { "type": { "enum": ["counter", "badge"] } } }],
       "oneOf": [
         { "properties": { "type": { "enum": ["text", "counter"] }, "picker": false }, "required": ["value"] },
@@ -510,14 +521,14 @@
         { "properties": { "type": { "const": "field" } }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
         { "properties": { "type": { "const": "sourceBrowser" }, "value": false, "command": false, "label": false, "title": false, "icon": false, "tone": false, "highlight": false, "relation": false, "max": false, "series": false, "children": false } },
-        { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
+        { "properties": { "type": { "const": "icon" }, "label": { "$ref": "#/definitions/accessibleValue" } }, "required": ["icon", "label"] },
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
         { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "goal" }, "command": { "const": "goal" }, "icon": false }, "required": ["label"] },
-        { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
-        { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
+        { "properties": { "type": { "const": "progress" }, "label": { "$ref": "#/definitions/accessibleValue" } }, "required": ["value", "max", "label"] },
+        { "properties": { "type": { "const": "chart" }, "label": { "$ref": "#/definitions/accessibleValue" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }
       ]
     }

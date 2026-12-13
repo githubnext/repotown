@@ -4,6 +4,7 @@ import { resolveRef } from "../refs.js";
 import { hash } from "../util.js";
 import { box, flat, ring, tri } from "./mesh.js";
 import { mix } from "./style.js";
+import { readable } from "./palette.js";
 
 const ALWAYS = -1000;
 
@@ -43,7 +44,8 @@ export function layerPaths(layer, model, plan) {
 }
 
 export function buildLayer({ solid, T, c }, paths, tone, selected, signals) {
-  const rim = c(T.bg), ink = c(T[tone], 1, 0.85), muted = c(mix(T.road, T[tone], 0.32));
+  const rim = c(T.bg, 1, 1), ink = c(T[tone], 1, 1);
+  const muted = c(readable(mix(T.road, T[tone], 0.32), T.bg, 3), 1, 1);
   const light = c(T[tone], 0.5, ink[4]);
   for (const { from, to, path, length } of paths) {
     const dim = selected && selected !== from && selected !== to;

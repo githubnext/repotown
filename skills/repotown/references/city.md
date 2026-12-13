@@ -2249,12 +2249,13 @@ river, roads, parks and plazas as dark tints. Each building is a dot in its
 state colour at full brightness, lifted to at least 7:1 contrast against the
 map and rimmed in black. Dots a layer does not call out
 turn small and gray. An outline marks the part of the city in view and turns
-as the camera rotates. Three built-in layers recolour the dots:
+as the camera rotates. Four built-in layers recolour the dots:
 
 | Layer | Shows |
 | --- | --- |
 | Status | Each item in its state colour, as on its tile |
 | Activity | Running builds and agents, PRs with checks running, and people (red when their script failed); the rest fade |
+| Health | Available readings from 0 to 100 on the sequential Cividis scale, with at least 3:1 contrast against the dark rim |
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
 Click open ground to glide the camera there, or drag to pan. Click a dot to
@@ -2266,6 +2267,13 @@ zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
+
+**Data** opens a keyboard-accessible list of the matched names and statuses,
+attention reasons or exact numeric readings, even for layers without a
+picker. Escape returns to Data. Reopen for a fresh snapshot. **Layers**
+lists connection endpoints; the Buildings list describes city bar percentages.
+Town tints are supplementary: opaque roof markers retain a contrasting rim
+when tinting would otherwise hide the reading.
 
 Open **Map** with **N**, select a layer and check **Apply layer to town**
 to highlight the same results on the town's lots and buildings. Uncheck it
@@ -2349,9 +2357,10 @@ viewer.minimapLayers({
 ```
 
 Layer ids are lowercase letters, digits and dashes. Every select must have a
-`status` column. A status resolves to a tone through the layer's `tones`, then
+`status` column, or `value` for a [numeric palette](contributes.md#accessible-colors-and-data).
+A status resolves to a tone through the layer's `tones`, then
 as a tone name itself (`ok`, `open`, `done`, `run`, `fail`, `warn`, `info`,
-`agent` or `idle`), then through common GitHub statuses in any case (`success`
+`agent`, `accent` or `idle`), then through common GitHub statuses in any case (`success`
 and `passing` are ok; `merged`, `completed` and `closed` are done; `failure`,
 `error`, `alert` and `conflict` are fail; `in_progress`, `pending` and `running`
 are run; `blocked` and `outdated` are warn; `draft`, `queued` and `cancelled`
@@ -3487,6 +3496,12 @@ The defaults are GitHub Primer state colours: green open, purple merged or
 closed, red failing, amber running and gray draft. Buildings carry the matching
 Octicon. Terrain and empty lots use muted tints so buildings and their status
 icons stand out in both light and dark themes.
+
+Night shift, Daylight, Dark dimmed and High contrast share these tokens.
+The viewer adjusts semantic inks toward black or white for contrast on the
+active opaque background. Numerical map scales keep the same dark rim
+in all skins. Use opaque surface tokens in embeds and check the actual
+composite; extensions inherit the host theme rather than selecting a skin.
 
 ## Source layout
 
