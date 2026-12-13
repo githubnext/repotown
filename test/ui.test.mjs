@@ -134,6 +134,21 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("trend history is configurable only on top-level HUD counters", () => {
+  const trend = { ...counter, trend: { samples: 8 } };
+  validate(manifest(widget(trend)), new Set());
+  validate(manifest(widget({ ...counter, trend: {} })), new Set());
+  assert.throws(() => validate(manifest(widget({ ...counter, trend: { samples: 1 } })), new Set()), TypeError);
+  assert.throws(() => validate(manifest(widget({ ...counter, trend: { samples: 2.5 } })), new Set()), /trend\.samples: expected integer/);
+  assert.throws(() => validate(manifest(widget({ ...counter, trend: { samples: 33 } })), new Set()), TypeError);
+  assert.throws(() => validate(manifest(widget({ type: "row", children: [trend] })), new Set()),
+    /trend: requires a top-level HUD counter/);
+  assert.throws(() => validate(manifest({ ...widget(trend), point: "inspector.sections" }), new Set()),
+    /trend: requires a top-level HUD counter/);
+  assert.throws(() => validate(manifest(widget({ type: "chart", label: "Trend", series: [1], trend: {} })), new Set()),
+    /trend: requires a top-level HUD counter/);
+});
+
 test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
   const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
   const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));

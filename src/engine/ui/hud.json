@@ -202,7 +202,7 @@
       "title": { "field": "liveHint" }
     }},
     { "id": "counter.issues", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
+      "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues", "trend": { "samples": 12 }
     }},
     { "id": "counter.pulls", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-pull-request", "tone": "open", "picker": "pulls",

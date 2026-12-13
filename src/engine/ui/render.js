@@ -10,6 +10,14 @@ const classes = {
   fullscreen: "ccity-full", "github.merge": "ccity-act", "github.run": "ccity-act",
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
+let nextTrendId = 0;
+
+function trendBars(h, series, ink, className) {
+  const low = Math.min(...series), high = Math.max(...series);
+  return h("span", { class: className }, ...series.map(value => h("i", {
+    style: { background: ink, height: `${high === low ? 50 : (value - low) / (high - low) * 100}%` },
+  })));
+}
 
 export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions, browse }) {
   function icon(name, tone) {
@@ -29,7 +37,9 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     const { type, command } = widget;
     const anchor = doc.createComment(type);
     parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
-    let item, el, count, caption, mark, previousInk, sourceKey;
+    let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip;
+    const trendSamples = [];
+    const trendId = widget.trend ? `repotown-trend-${++nextTrendId}` : null;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
       const action = commands.get(command);
@@ -149,14 +159,43 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
             h("span", { class: "ccity-chip", ...role });
           if (pick) el.addEventListener("click", run);
-          item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
+          if (widget.trend) {
+            item = h("span", { class: "ccity-trend ccity-chip-item", ...role });
+            trendTip = h("span", { id: trendId, class: "ccity-trend-tip", role: "tooltip" });
+            item.append(el, trendTip);
+            el.setAttribute("aria-describedby", trendId);
+            if (!pick) el.tabIndex = 0;
+          } else item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
           count = h("b");
           caption = h("span", { class: "ccity-chip-label" });
           el.append(count, caption);
+          if (widget.trend) {
+            spark = trendBars(h, [], ink, "ccity-ui-chart ccity-ui-spark");
+            spark.setAttribute("aria-hidden", "true");
+            el.append(spark);
+          }
           mark = null;
         }
         if (pick) el.setAttribute("aria-expanded", String(action.expanded()));
-        el.title = [label, title, pick && "Choose one to centre the view on it"].filter(Boolean).join(". ");
+        if (widget.trend) {
+          if (typeof value === "number" && Number.isFinite(value) && trendSamples.at(-1) !== value) {
+            trendSamples.push(value);
+            trendSamples.splice(0, trendSamples.length - (widget.trend.samples ?? 12));
+          }
+          el.removeAttribute("title");
+          const reading = trendSamples.map(n => formatValue(n, widget.value?.format)).join(", ");
+          const chartLabel = `${label || "Counter"} trend: ${reading || "waiting for a numeric reading"}`;
+          spark.replaceWith(trendBars(h, trendSamples, ink, "ccity-ui-chart ccity-ui-spark"));
+          spark = el.lastChild;
+          spark.setAttribute("aria-hidden", "true");
+          trendTip.replaceChildren(
+            h("strong", {}, label || "Trend"),
+            ...(title ? [h("span", { class: "ccity-trend-note" }, title)] : []),
+            h("span", { class: "ccity-trend-note" }, `${trendSamples.length} recent readings`),
+            trendBars(h, trendSamples, ink, "ccity-ui-chart ccity-ui-history"),
+            h("span", { class: "ccity-sr", role: "img", "aria-label": chartLabel }, chartLabel),
+          );
+        } else el.title = [label, title, pick && "Choose one to centre the view on it"].filter(Boolean).join(". ");
         if (widget.icon && (!mark || previousInk !== ink || widget.icon === "people")) {
           mark?.remove();
           mark = icon(widget.icon, ink);
