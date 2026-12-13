@@ -4,6 +4,7 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
+import { textBox } from "./dictation/control.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
 const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copilot", "Copilot"]];
@@ -34,14 +35,14 @@ function createIssueForm(env) {
   const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
   const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(MAX_TITLE), required: "", autocomplete: "off", placeholder: "What needs doing?" });
   const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(MAX_BODY), placeholder: "Add a description (Markdown supported)" });
-  const bodyField = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: body.id }, "Description"), body);
+  const bodyField = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: body.id }, "Description"), textBox(body));
   const stickers = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Labels" });
   const people = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Assignee" });
   const activity = h("section", { class: "ccity-is-timeline", "aria-label": "Timeline", hidden: true });
   const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(MAX_BODY), placeholder: "Write a comment (Markdown supported)" });
   const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
   const feedback = h("span", { role: "status" });
-  const composer = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: comment.id }, "Add a comment"), comment,
+  const composer = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: comment.id }, "Add a comment"), textBox(comment),
     h("div", { class: "ccity-is-comment-actions" }, feedback, post));
   const status = h("p", { class: "ccity-is-status", role: "status", "aria-live": "polite" });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
@@ -56,7 +57,7 @@ function createIssueForm(env) {
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
   const form = h("form", { class: "ccity-is-form", novalidate: "" },
-    h("label", { for: title.id }, "Title"), title,
+    h("label", { for: title.id }, "Title"), textBox(title),
     bodyField, activity, composer,
     h("h3", {}, "Labels"), stickers,
     h("h3", {}, "Assignee"), people,

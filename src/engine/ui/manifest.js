@@ -5,6 +5,7 @@ import { dependencies } from "./bindings.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
+export const MAX_BRANDS = 64;
 const fields = new Set(schema.definitions.field.enum);
 const inspectorFields = new Set(schema.definitions.inspectorField.enum);
 export const isInspectorField = name => inspectorFields.has(name);
@@ -50,15 +51,19 @@ function check(ok, message) {
 
 export function validate(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
-  function bound(value, depth) {
+  function bound(value, depth, svgPath = false) {
     check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
-    if (typeof value === "string") check(value.length <= 512, "string exceeds 512 characters");
-    else if (value && typeof value === "object") {
+    if (typeof value === "string") {
+      const max = svgPath ? schema.definitions.brandPath.maxLength : 512;
+      check(value.length <= max, `string exceeds ${max} characters`);
+    } else if (value && typeof value === "object") {
       check(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, "expected JSON objects");
       if (Array.isArray(value)) check(value.length <= 1024, "array exceeds 1024 items");
       for (const key of Object.keys(value)) {
         check(key.length <= 64, "property name too long");
-        bound(value[key], depth + 1);
+        const inBrandPath = depth === 2 ? key === "brand" && value.point === "brands" :
+          svgPath && (depth === 3 ? key === "paths" : depth === 4 && Array.isArray(value));
+        bound(value[key], depth + 1, inBrandPath);
       }
     } else check(value === null || Number.isFinite(value) || typeof value === "boolean", "expected JSON data");
   }
@@ -66,16 +71,25 @@ export function validate(input, picks) {
   const manifest = structuredClone(input);
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
-  const ids = new Set(), layers = new Map();
-  const views = new Map();
+  const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
   const pickerCommands = new Set(picks);
-  for (const { point, id, view } of manifest.contributes) {
-    if (point !== "picker.views") continue;
-    check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
-    views.set(id, view);
-    pickerCommands.add(`pick.${id}`);
-  }
   let minimap = false;
+  for (const { id, point, brand, view } of manifest.contributes) {
+    check(!ids.has(id), `duplicate contribution ${id}`);
+    ids.add(id);
+    if (point === "picker.views") {
+      check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
+      views.set(id, view);
+      pickerCommands.add(`pick.${id}`);
+      nodes++;
+      continue;
+    }
+    if (point !== "brands") continue;
+    if (brands.size >= MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
+    check(!Object.hasOwn(OCTICONS, id) && id !== "people" && !camera.includes(id), `reserved brand ${id}`);
+    brands.set(id, brand);
+    nodes++;
+  }
   function node(w, inspector, nested = false) {
     nodes++;
     if (w.type === "legend") {
@@ -91,9 +105,9 @@ export function validate(input, picks) {
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
     check(w.max == null || w.type === "progress", "max requires progress");
-    if (w.icon != null) check(Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
+    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
     for (const { icon } of w.markers ?? []) {
-      if (icon != null) check(Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
+      if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
     }
     if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
     if (inspector && w.command) {
@@ -119,9 +133,7 @@ export function validate(input, picks) {
     for (const child of w.children ?? []) node(child, inspector, true);
   }
   for (const { id, point, widget, item, layer } of manifest.contributes) {
-    check(!ids.has(id), `duplicate contribution ${id}`);
-    ids.add(id);
-    if (point === "picker.views") { nodes++; continue; }
+    if (point === "brands" || point === "picker.views") continue;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
@@ -132,5 +144,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
     node(item ?? widget, point === "inspector.sections");
   }
-  return { manifest, count: nodes, subscriptions, layers, views, minimap, legend };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }

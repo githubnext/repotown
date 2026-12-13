@@ -1,4 +1,5 @@
 import { elements } from "./dom.js";
+import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
@@ -89,7 +90,7 @@ export async function cloverConsole(viewer, key, footer) {
   const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
   const suggestions = h("div", { class: "clover-suggestions" });
   const form = h("form", { hidden: true }, suggestions,
-    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), input, send, close));
+    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), send, close));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
