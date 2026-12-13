@@ -5,6 +5,7 @@ import { findChrome, launch } from "./browser.mjs";
 
 const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
   actions | navigation       Discover destinations or inspect recent player steps
+  ui [ref] [action=ext:id]   Resolve prompt and tooltip rules without opening a draft
   offset=N                   Skip N matches in each list; ui also accepts customOnly=true
   --limit N                  Maximum list length (1-500, default 40)
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
@@ -44,7 +45,10 @@ export function cityQuery(args, limit) {
     const eq = arg.indexOf("=");
     if (eq < 0) { if (query.ref != null) throw new Error(`city: unexpected argument "${arg}".`); query.ref = arg; continue; }
     const key = arg.slice(0, eq), value = arg.slice(eq + 1);
-    if (what === "ui" && key === "customOnly") {
+    if (what === "ui" && key === "action") {
+      if (!value) throw new Error("city: action requires an extension:action ID");
+      query.action = value;
+    } else if (what === "ui" && key === "customOnly") {
       if (value !== "true" && value !== "false") throw new Error("city: customOnly must be true or false");
       query.customOnly = value === "true";
     } else if (key === "offset" || key === "after") {

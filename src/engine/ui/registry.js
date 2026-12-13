@@ -3,13 +3,14 @@ import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
 import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
+import { matchingSessionPrompts } from "../task-dialog.js";
 import hud from "./hud.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
 
-// Tooltips share the built-in inspector's rows, not third-party contributions.
+// Only built-in inspector rows double as tooltip fields.
 const tooltipRows = [];
 const sessionButton = hud.contributes.find(c => c.widget?.command === "session.create").widget;
 function scopedRows(view) {
@@ -23,16 +24,30 @@ for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.c
 function itemRows(widgets, facts) {
   const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
   const rows = [];
-  for (const { type, label, value, visible, title, target } of widgets) {
+  for (const { type, label, value, visible, title, target, extension, id } of widgets) {
     if (target && target !== facts.itemKind) continue;
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
     const text = read(value);
-    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
+    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title), extension, id });
   }
   return rows;
 }
-export function tooltipFields(facts) {
-  return itemRows(tooltipRows, facts).map(({ label, value }) => [label, value]);
+export function tooltipAdditions(facts, widgets) {
+  const fields = [];
+  const compact = (text, limit) => {
+    const line = String(text ?? "").trim().replace(/\s+/g, " ");
+    return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+  };
+  for (const { label, value, extension, id } of itemRows(widgets, facts)) {
+    const key = compact(label, 16), text = compact(value, 48);
+    if (!key || !text) continue;
+    fields.push({ extension, id, label: key, value: text });
+    if (fields.length === 3) break;
+  }
+  return fields;
+}
+export function tooltipFields(facts, widgets = []) {
+  return [...itemRows(tooltipRows, facts), ...tooltipAdditions(facts, widgets)].map(({ label, value }) => [label, value]);
 }
 
 let worker, next = 0;
@@ -82,7 +97,7 @@ export function createUI(host) {
   let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
-  let interactions;
+  let interactions, prompts = [];
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message, reason = "runtime", contribution = null) => {
@@ -224,11 +239,12 @@ export function createUI(host) {
       message = localized.message;
       host.localeChanged(message, localized.language);
     }
-    const context = [], review = [], crates = [], filters = [];
+    const context = [], review = [], crates = [], filters = [], tooltips = [];
     const tabs = new Map(), preferences = new Map();
     barViews = [];
     let attention, subtitle;
-    const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
+    const groups = new Map(), lotActions = new Map(), templates = [];
+    prompts = [];
     const controls = new Map();
     const lots = new Map();
     interactions = {};
@@ -246,15 +262,17 @@ export function createUI(host) {
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
-      for (const { point, widget, view } of manifest.contributes) {
+      for (const { point, widget, view, id } of manifest.contributes) {
         if (point === "notifications.filters") filters.push(view);
         if (point === "queue.review") crates.push(widget);
+        if (point === "tooltip.fields") tooltips.push({ ...widget, extension: manifest.id, id });
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (tooltips.length || previous?.manifest.contributes.some(c => c.point === "tooltip.fields")) host.tooltipsChanged(tooltips);
     if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
       barAttention = attention;
       watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
@@ -434,7 +452,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
+        if (point === "minimap.layers" || point === "queue.review" || point === "tooltip.fields" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
           attach(current, id, item, legendItems);
           continue;
@@ -523,6 +541,9 @@ export function createUI(host) {
   }
   return {
     ui, update, rows, inspect, cityBars, minimapDiagnostics,
+    promptMatches(item, intent) {
+      return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));
+    },
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
