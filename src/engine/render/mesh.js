@@ -61,6 +61,7 @@ function ring(g, x, z, r0, r1, y0, y1, col, born, n = 24) {
     const [ax, az] = at(r1, i), [bx, bz] = at(r1, i + 1), [ix, iz] = at(r0, i), [jx, jz] = at(r0, i + 1);
     if (r0 > 0) quad(g, [ix, y1, iz], [ax, y1, az], [bx, y1, bz], [jx, y1, jz], col, born);
     else tri(g, [x, y1, z], [ax, y1, az], [bx, y1, bz], col, born);
+    if (y0 === y1) continue;
     quad(g, [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], col, born, c);
     if (r0 > 0) quad(g, [ix, y0, iz], [jx, y0, jz], [jx, y1, jz], [ix, y1, iz], col, born, [ix * 2 - x, c[1], iz * 2 - z]);
   }

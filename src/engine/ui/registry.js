@@ -255,6 +255,9 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (changeLocale || previous?.cityLayers.length || next?.cityLayers.length) {
+      host.cityLayers.replace([...extensions.values()].flatMap(ext => ext.cityLayers), message);
+    }
     if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
       barAttention = attention;
       watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
@@ -367,6 +370,7 @@ export function createUI(host) {
         if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let cityLayers = checked.cityLayers.length;
         let barCount = checked.bars.length;
         let views = checked.views.size;
         let actionCount = checked.actions.length;
@@ -384,10 +388,12 @@ export function createUI(host) {
           }
           count += ext.count;
           layers += ext.layers.size;
+          cityLayers += ext.cityLayers.length;
           barCount += ext.bars.length;
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (cityLayers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} city layers`);
         if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
@@ -432,6 +438,10 @@ export function createUI(host) {
         if (dialog) {
           current.snapshots.set(id, () => host.dialogs[dialog.target]?.status(dialog) ??
             { mounted: false, visible: false, open: null, enabled: null });
+          continue;
+        }
+        if (point === "city.layers") {
+          current.snapshots.set(id, () => host.cityLayers.status(`${manifest.id}:${id}`));
           continue;
         }
         if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;

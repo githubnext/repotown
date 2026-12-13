@@ -364,6 +364,17 @@ test("context actions accept only explicit placements and host commands, never t
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
 });
 
+test("city layers accept bounded connection sources, not arbitrary styling or minimap queries", () => {
+  const check = layer => validate(manifest({ id: "wires", point: "city.layers", layer: { name: "Wires", ...layer } }), new Set());
+  const pair = { from: "#3", to: "build" };
+  check({ relations: ["closes", "blocks"], connections: [pair], flow: "dispatch-workflow", tone: "warn" });
+  for (const invalid of [{}, { query: "SELECT * FROM issues" }, { relations: ["unknown"] }, { relations: ["blocks", "blocks"] },
+    { flow: "dispatch", tone: "#ff0000" }, { flow: "dispatch", enabled: 1 }, { connections: [{ from: "a", to: "a" }] },
+    { connections: [pair], script: "run()" }, { connections: Array(101).fill(pair) }]) {
+    assert.throws(() => check(invalid), TypeError);
+  }
+});
+
 test("city bars require read-only queries, positive scales and ordered theme bands", () => {
   const query = "SELECT health AS value FROM pulls";
   const check = view => validate(manifest({ id: "rating", point: "city.bars", view: { query, bands: [], ...view } }), new Set());

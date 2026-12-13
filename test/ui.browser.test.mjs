@@ -1056,7 +1056,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -1195,6 +1195,61 @@ cityTest("work dialogs show state, branch direction and safe descriptions across
     d.querySelector("[data-relation=closes]").click();
     return [...out, state(), !d.querySelector(".ccity-work-meta code"), d.querySelector("article p").textContent];
   })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
+});
+
+cityTest("city layers draw independent street circuits and track extensions and town updates", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, panel = v.el.querySelector(".ccity-layers"), canvas = v.el.querySelector(".ccity-labels");
+    const update = include => v.update({ name: "demo/repo", issues: [{ id: "issue", number: 12 }],
+      pulls: [{ id: "fix", number: 14, closes: "issue" }], runs: include ? [{ id: "build" }] : [],
+      flows: [{ from: "branch", to: "issue", label: "publishes" }] });
+    const manifest = name => ({ version: 1, id: "team.delivery", contributes: [{
+      id: "publishing", point: "city.layers", layer: { name, tone: "info", enabled: true, flow: "publishes",
+        connections: [{ from: "#12", to: "build" }, { from: "branch", to: "issue" }] }
+    }] });
+    update(true);
+    v.el.querySelector('[title="Layers"]').click();
+    const input = key => panel.querySelector('[data-layer="' + key + '"]');
+    const builtIn = () => input("repotown.hud:layers.closes"), custom = () => input("team.delivery:publishing");
+    await frames2();
+    const baseline = v.snapshot(), labels = canvas.toDataURL();
+    const result = [panel.open, builtIn().checked, builtIn().parentElement.lastChild.textContent];
+    builtIn().click(); await frames2();
+    const single = v.snapshot();
+    if (canvas.toDataURL() !== labels) throw new Error("Street wires painted on top of the 3D scene");
+    const ext = v.ui.install(manifest("Publishing")); await frames2();
+    result.push(single !== baseline, custom().checked, custom().parentElement.lastChild.textContent, v.snapshot() !== single);
+    custom().click(); await frames2();
+    result.push(v.snapshot() === single);
+    ext.reload(manifest("Renamed")); await frames2();
+    result.push(!custom().checked, panel.innerText.includes("Renamed"));
+    custom().click(); update(false); await frames2();
+    result.push(custom().parentElement.lastChild.textContent);
+    ext.dispose(); update(true); await frames2();
+    result.push(!custom(), builtIn().checked);
+    builtIn().click(); panel.querySelector("button").click(); await frames2();
+    return [...result, !panel.open, v.snapshot() === baseline];
+  })()`), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
+});
+
+cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
+  assert.deepEqual(await evaluate(`
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    const update = links => v.update({ name: "octo/town", issues: [
+      { id: "bug", number: 1, title: "Fix navigation", related: links ? [{ relation: "blockedBy", ref: "#3" }] : [] },
+      { id: "prereq", number: 3, title: "Restore focus" }
+    ], pulls: [{ id: "pr", number: 2, title: "Patch", closes: "prereq", reviewers: ["mona"],
+      related: [{ relation: "mentions", ref: "other/town#1" }] }] });
+    const edge = name => dialog.querySelector('[data-edge="' + name + '"]');
+    const back = () => dialog.querySelector('[data-control="inspector.back"]');
+    update(true); v.inspect("bug"); edge("blockedBy").click(); edge("closedBy").click();
+    [dialog.querySelector("h2").textContent, dialog.innerText.includes("Mona"),
+      dialog.querySelector(".ccity-related a").href, dialog.scrollWidth === dialog.clientWidth]`),
+    ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
+  assert.equal(await evaluate(`back().click(); update(true); document.activeElement === edge("closedBy")`), true);
+  assert.equal(await evaluate(`back().click(); document.activeElement === edge("blockedBy")`), true);
+  assert.equal(await evaluate(`edge("blockedBy").click(); update(false); back().hidden && document.activeElement.title === "Close"`), true);
 });
 
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {

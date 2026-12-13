@@ -1,0 +1,91 @@
+import { fail } from "./util.js";
+import { parseRef } from "./refs.js";
+
+const inverse = {
+  closes: "closedBy", closedBy: "closes", blocks: "blockedBy", blockedBy: "blocks",
+  parent: "subIssue", subIssue: "parent", mentions: "mentionedBy", mentionedBy: "mentions",
+};
+export const relationLabels = {
+  closes: "Closes", closedBy: "Closing PR", blocks: "Blocks", blockedBy: "Blocked by",
+  parent: "Parent", subIssue: "Sub-issue", mentions: "Mentions", mentionedBy: "Mentioned by",
+};
+
+export function issueRef(issue, repo) {
+  const owner = issue.repository;
+  const name = owner?.nameWithOwner ?? (owner && `${owner.owner.login}/${owner.name}`);
+  return `${repo && name && name.toLowerCase() !== repo.toLowerCase() ? name : ""}#${issue.number}`;
+}
+
+// REST lists lack structured closing links. Only infer them for PRs targeting the default branch.
+export function bodyLinks(body, host, inferCloses = false) {
+  const links = new Map();
+  const prose = String(body ?? "").replace(/<!--[\s\S]*?-->|```[\s\S]*?```|`[^`\n]*`|^>.*$/gm, " ");
+  const pattern = /(?:^|[\s([{,:<])(?:(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+)?((?:[a-z0-9-]{1,39}\/[a-z0-9_.-]{1,100})?#[1-9]\d{0,14}|https?:\/\/[^/\s]+\/[a-z0-9-]{1,39}\/[a-z0-9_.-]{1,100}\/(?:issues|pull)\/[1-9]\d{0,14})\b/gi;
+  for (const [, keyword, ref] of prose.matchAll(pattern)) {
+    if (ref.includes("://") && (!host || !ref.toLowerCase().startsWith(`${host.toLowerCase()}/`))) continue;
+    if (/\/\.{1,2}[#/]/.test(ref)) continue;
+    const relation = keyword && inferCloses && !ref.includes("/pull/") ? "closes" : "mentions";
+    if (!links.has(ref) || relation === "closes") links.set(ref, { relation, ref });
+    if (links.size === 100) break;
+  }
+  return [...links.values()];
+}
+
+export function pullLinks(related, issueIds, repo, reviewers) {
+  let closes;
+  for (const link of related) {
+    if (link.relation !== "closes") continue;
+    const ref = parseRef(link.ref);
+    if (ref.repo && ref.repo !== repo.toLowerCase()) continue;
+    const id = `issue-${ref.number}`;
+    if (issueIds.has(id)) { closes = id; break; }
+  }
+  return { ...(closes && { closes }), ...(related.length && { related }),
+    ...(reviewers.length && { reviewers: [...new Set(reviewers)] }) };
+}
+
+/** Build both directions from the current snapshot, never retaining entity objects across refreshes. */
+export function linkWork({ entities, byId, repo, host }) {
+  const work = entities.filter(e => e.kind === "issue" || e.kind === "pull");
+  const numbers = new Map(), graph = new Map();
+  for (const item of work) {
+    if (item.number) numbers.set(`${(item.repo || repo).toLowerCase()}#${item.number}`, item);
+    graph.set(item.id, new Map());
+  }
+  function add(item, relation, id, ref, url = "") {
+    const edges = graph.get(item.id);
+    edges.set(JSON.stringify([relation, id, ref]), { relation, id, ref, url });
+  }
+  for (const item of work) {
+    if (!Array.isArray(item.related) || item.related.length > 512) fail(`${item.id} related must be an array of at most 512 links`);
+    const links = [...item.related, ...bodyLinks(item.body, host)];
+    if (item.closes) links.unshift({ relation: "closes", ref: item.closes });
+    if (item.stack?.blockingPR) links.push({ relation: "blockedBy", ref: item.stack.blockingPR });
+    for (const link of links) {
+      const { relation, ref } = link ?? {};
+      if (typeof relation !== "string" || !Object.hasOwn(inverse, relation) || typeof ref !== "string" || !ref || ref.length > 256) fail(`${item.id} invalid related link`);
+      const parsed = parseRef(ref);
+      const owner = parsed.repo || (item.repo || repo).toLowerCase();
+      const key = `${owner}#${parsed.number}`;
+      const target = byId.get(ref) || numbers.get(key);
+      if (target === item) continue;
+      if (target) {
+        if (!graph.has(target.id)) fail(`${item.id} related target ${ref} is not an issue or pull request`);
+        const type = relation === "closes" && target.kind === "pull" ? "mentions" : relation;
+        add(item, type, target.id, target.ref || target.id);
+        add(target, inverse[type], item.id, item.ref || item.id);
+      } else {
+        if (!parsed.kinds?.some(k => k === "issue" || k === "pull") || !Number.isSafeInteger(parsed.number) || parsed.number < 1)
+          fail(`${item.id} unknown related work ${ref}`);
+        const path = relation === "closedBy" || parsed.kinds[0] === "pull" ? "pull" : "issues";
+        add(item, relation, "", key, host && owner ? `${host}/${owner}/${path}/${parsed.number}` : "");
+      }
+    }
+  }
+  for (const item of work) {
+    const edges = [...graph.get(item.id).values()];
+    const closing = new Set(edges.filter(e => e.relation === "closes").map(e => e.ref));
+    const closedBy = new Set(edges.filter(e => e.relation === "closedBy").map(e => e.ref));
+    item.related = edges.filter(e => !(e.relation === "mentions" && closing.has(e.ref)) && !(e.relation === "mentionedBy" && closedBy.has(e.ref)));
+  }
+}

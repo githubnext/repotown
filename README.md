@@ -31,6 +31,7 @@ run checks on the fix.
 
 ## Where to next?
 
+- **Trace related work.** Open **Layers** in the camera toolbar to follow connections along town streets, or inspect an issue or PR to follow its links. [Add a custom layer](skills/repotown/references/contributes.md#connect-buildings-with-city-layers).
 - [Explore repository islands](https://githubnext.github.io/repotown/?islands) · Drop a GitHub URL on an empty tile or add a simulated town. Follow cargo boats between islands, press **Q** / **E** to switch towns, or **G** to see the map.
 - [Build a skyline](https://githubnext.github.io/repotown/?build) · Stack pull requests into feature towers, one floor at a time.
 - [Join Ducky's code review](https://githubnext.github.io/repotown/?review) · Step through Copilot's feedback and Mona's final review.
