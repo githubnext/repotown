@@ -92,10 +92,10 @@ const AW_OUTPUTS = {
 const OUTPUTS = { ...AW_OUTPUTS, enqueue: ["Enqueue work (City only)", "stack", "warn"] };
 // network: allowed ecosystem identifiers and read-only permissions: scopes (gh-aw writes only through safe outputs).
 const NETWORK = {
-  defaults: ["Defaults", "globe", "info"], github: ["GitHub", "workflow", "idle"], node: ["Node.js", "package", "ok"],
-  python: ["Python", "package", "info"], go: ["Go", "package", "open"], java: ["Java", "package", "warn"],
-  dotnet: [".NET", "package", "agent"], ruby: ["Ruby", "package", "fail"], rust: ["Rust", "package", "warn"],
-  containers: ["Containers", "container", "info"], playwright: ["Playwright", "browser", "idle"], "linux-distros": ["Linux distros", "terminal", "idle"],
+  defaults: ["Defaults", "globe", "info"], github: ["GitHub", "net-github", "idle"], node: ["Node.js", "net-node", "ok"],
+  python: ["Python", "net-python", "info"], go: ["Go", "net-go", "open"], java: ["Java", "net-java", "warn"],
+  dotnet: [".NET", "net-dotnet", "agent"], ruby: ["Ruby", "net-ruby", "fail"], rust: ["Rust", "net-rust", "warn"],
+  containers: ["Containers", "net-containers", "info"], playwright: ["Playwright", "net-playwright", "idle"], "linux-distros": ["Linux distros", "net-linux-distros", "idle"],
 };
 const PERMISSIONS = {
   contents: ["Contents", "file-code", "idle"], issues: ["Issues", "issue-opened", "open"], "pull-requests": ["Pull requests", "git-pull-request", "open"],

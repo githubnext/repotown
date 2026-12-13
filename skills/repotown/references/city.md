@@ -52,7 +52,7 @@ station clock playtest repository. For a custom scenario, encode an object like:
 ```
 
 `data` replaces the sample [repository data](#data). `extensions` adds
-[declarative HUD widgets, legend items and minimap layers](#ui-extensions). `game` accepts a built-in
+[declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
 game id or game options including a seed and map. Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
@@ -1084,6 +1084,10 @@ Real workflow drafts retain top-level `model:` or an existing nested
 `engine.model`, including surrounding comments. Ambiguous or unsupported
 model settings stay locked and are kept as written.
 
+The **Network** inventory, grid and search results show a distinct mark for
+each named ecosystem in the current theme's colors. **Defaults** keeps its
+globe, and each block retains its label and `network: allowed:` key.
+
 Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
 the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it
@@ -1568,13 +1572,46 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), `minimap.layers` (a [named query](#minimap-layers) under
-`layer` instead of `widget`), `inspector.sections` (item details) and
-`picker.views` (saved searches). Reserved names `entity.decorations` and
-`panels` are not listed or accepted. Contributions append in registration and array order.
+`layer` instead of `widget`), `inspector.sections` (item details), `brands`
+(SVG marks) and `picker.views` (saved searches). Reserved names
+`entity.decorations` and `panels` are not listed or accepted.
+Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension except for [layer ids](#minimap-layers) and picker ids, which are
-also used by the viewer API. Duplicates never overwrite anything.
+local to the extension except for [layer ids](#minimap-layers), picker ids and brand ids,
+which are unique per viewer. Duplicates never overwrite anything.
+
+**Brands.** A `brands` contribution registers a decorative mark by id. Reference
+that id as an `icon` in a widget or legend item in the same manifest.
+
+```json
+{
+  "id": "example-mark",
+  "point": "brands",
+  "brand": { "paths": ["M4 4h16v16H4z"] }
+}
+```
+
+Use 1–8 SVG path data strings on a `0 0 24 24` grid, up to 8,192 characters
+each. No SVG markup, URLs, or scripts are accepted. The surrounding UI
+supplies the mark's color and accessible label. The optional `bg` and `fg`
+hex colors (and `ring` with both present) style the badge when the id
+corresponds to a city atlas slot; a brand cannot add an engine or change game
+rules. Reload and disposal affect only the current viewer. The bundled
+`repotown.brands` manifest supplies the third-party engine and ecosystem marks;
+credits follow.
+
+**External brand credits.** Engine outlines: Claude, OpenAI/Codex, Cursor, DeepSeek, LangGraph, OpenCode
+and Pydantic from [Simple Icons](https://simpleicons.org/) (CC0 collection);
+Pi from [pi.dev](https://pi.dev/) and Antigravity from
+[antigravity.google](https://antigravity.google/), normalized to a 24-unit grid.
+Ecosystem outlines: [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0/icons),
+except [Java (6.23.0)](https://github.com/simple-icons/simple-icons/blob/6.23.0/icons/java.svg).
+The [Ruby logo](https://www.ruby-lang.org/en/about/logo/) is copyright 2006
+Yukihiro Matsumoto, [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
+The [Rust logo](https://rustfoundation.org/policy/rust-trademark-policy/) is
+from the Rust Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Individual marks belong to their respective owners.
 
 **Saved searches.** Add these entries to `contributes` to find open pull
 requests with failing checks. The counter and picker use the same matches.
@@ -1707,10 +1744,11 @@ Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
 entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 nodes
-(widgets, legend items, up to 32 picker views and up to 32 minimap layers) and 4,096 binding references.
+only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
+2,048 nodes (widgets, legend items, up to 32 picker views, 32 minimap layers
+and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
-24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
+24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
 
 **HUD inventory.** The reference manifest defines open issues, open/draft

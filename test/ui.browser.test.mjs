@@ -1,6 +1,41 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const { viewer } = town;
+    const { ui } = viewer;
+    const manifest = (path, id = "sample-mark", owner = "example.brands") => ({ version: 1, id: owner, contributes: [
+      { id: "sample-widget", point: "hud.widgets", widget: { type: "icon", icon: id, label: "Sample brand" } },
+      { id, point: "brands", brand: { paths: [path] } }
+    ] });
+    const a = "M2 2h20v20H2z", b = "M4 4h16v16H4z";
+    const path = () => [...viewer.el.querySelectorAll(".ccity-chip")].find(el => el.textContent === "Sample brand")
+      ?.querySelector("svg[aria-hidden=true] path")?.getAttribute("d") ?? null;
+    const box = document.createElement("div");
+    document.body.append(box);
+    const other = RepoTown.view(box, { name: "Other" }, { renderer: "none" });
+    const ext = ui.install(manifest(a));
+    const rejects = fn => { try { fn(); return false; } catch (e) { return e instanceof TypeError; } };
+    try {
+      const installed = path();
+      const collision = rejects(() => ui.install(manifest(b, "sample-mark", "example.other")));
+      const reserved = rejects(() => ui.install(manifest(b, "net-node", "example.other")));
+      const malformed = rejects(() => ext.reload(manifest("<svg/>")));
+      const unchanged = path();
+      ext.reload(manifest(b));
+      const reloaded = path();
+      other.ui.install(manifest(a, "sample-mark", "example.other"));
+      await other.ui.ready;
+      const independent = box.textContent.includes("Sample brand") && path() === b;
+      ext.dispose();
+      return { point: ui.points.includes("brands"), installed, collision, reserved, malformed, unchanged, reloaded, independent, disposed: path() };
+    } finally { ext.dispose(); other.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { point: true, installed: "M2 2h20v20H2z", collision: true, reserved: true, malformed: true,
+    unchanged: "M2 2h20v20H2z", reloaded: "M4 4h16v16H4z", independent: true, disposed: null });
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
@@ -33,7 +68,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
   });
