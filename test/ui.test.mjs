@@ -10,6 +10,26 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("detail views accept bound display rows but not commands or unknown facts", () => {
+  const check = row => validate(manifest({ id: "notes", point: "dialog.views", view: { target: "release", rows: [row] } }), new Set());
+  check({ type: "section", value: { field: "itemNotes" } });
+  assert.throws(() => check({ type: "button", command: "session.create" }), TypeError);
+  assert.throws(() => check({ type: "field", value: "unlabelled" }), TypeError);
+  assert.throws(() => check({ type: "section", value: { template: "{unknown}" } }), /unknown field/);
+});
+
+test("dialog contributions validate controls by point and scope duplicates to their target", () => {
+  const entry = { id: "owner", point: "dialog.users", dialog: { target: "issue", control: "assignee", order: 10 } };
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  check(entry, { ...entry, id: "other", dialog: { ...entry.dialog, target: "pull" } });
+  for (const dialog of [
+    { ...entry.dialog, target: "workflow" }, { ...entry.dialog, control: "labels" },
+    { ...entry.dialog, order: "first" }, { ...entry.dialog, command: "submit" },
+  ]) assert.throws(() => check({ ...entry, dialog }), TypeError);
+  assert.throws(() => check(entry, { ...entry, id: "second" }), /duplicate dialog control/);
+  assert.throws(() => check({ ...widget(), dialog: entry.dialog }), TypeError);
+});
+
 test("picker counters resolve forward references without accepting arbitrary commands or conflicting counts", () => {
   const view = { heading: "Pending", filter: { kind: "pull", review: "pending" } };
   const entry = { point: "picker.views", id: "pending", view };

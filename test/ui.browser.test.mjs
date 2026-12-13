@@ -480,6 +480,70 @@ cityTest("brand contributions are local, reloadable, and cannot replace shipped 
     unchanged: "M2 2h20v20H2z", reloaded: "M4 4h16v16H4z", independent: true, disposed: null });
 });
 
+cityTest("dialog views scope rows to the inspected kind and reload in place", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, d = v.el.querySelector(".ccity-details");
+    v.update({ name: "sample/test", dependencies: [{ id: "pkg", name: "lib", version: "1" }],
+      deployments: [{ id: "site", environment: "production", url: "https://example.org/" }],
+      releases: [{ id: "ship", tag: "v1", assets: 2, notes: "<b>Notes</b>" }] });
+    const manifest = target => ({ version: 1, id: "sample", contributes: [
+      { id: "hint", point: "dialog.views", view: { target, rows: [
+        { type: "field", label: "Inspecting", value: { field: "itemId" } },
+        { type: "section", value: "Check this item" }
+      ] } }
+    ] });
+    const ext = v.ui.install(manifest("dependency"));
+    function inspect(id) {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').click();
+      return d.textContent;
+    }
+    const pkg = inspect("pkg"), site = inspect("site"), ship = inspect("ship");
+    ext.reload(manifest("release"));
+    const reloaded = d.open && d.textContent.includes("Inspectingship") && !d.querySelector("b");
+    ext.dispose();
+    return { pkg, site, ship, reloaded, removed: !d.textContent.includes("Check this item") };
+  })()`);
+  assert.match(result.pkg, /Version1.*Inspectingpkg.*Check this item/);
+  assert.match(result.site, /Environmentproduction.*Siteexample\.org/);
+  assert.match(result.ship, /Assets2.*Release notes<b>Notes<\/b>/);
+  assert.doesNotMatch(result.site + result.ship, /Inspecting|Check this item|Version1/);
+  assert.ok(result.reloaded && result.removed);
+});
+
+cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.newIssue();
+    const form = v.el.querySelector(".ccity-is-form"), title = form.querySelector(".ccity-is-name");
+    title.value = "Keep this draft";
+    const layout = order => ({ version: 1, id: "sample", contributes: [
+      { id: "owner", point: "dialog.users", dialog: { target: "issue", control: "assignee", order } },
+      { id: "link", point: "dialog.actions", dialog: { target: "issue", control: "github", order: 50 } },
+      { id: "pr", point: "dialog.labels", dialog: { target: "pull", control: "labels", order: -1 } }
+    ] });
+    const order = () => [...form.querySelectorAll("h3")].map(el => el.textContent);
+    const labels = v.ui.install({ version: 1, id: "tags", contributes: [
+      { id: "tags", point: "dialog.labels", dialog: { target: "issue", control: "labels", order: 5 } },
+      { id: "history", point: "dialog.timeline", dialog: { target: "issue", control: "timeline", order: 70 } }
+    ] });
+    const ext = v.ui.install(layout(1));
+    const before = order(), footer = form.querySelector(".ccity-is-actions");
+    const moved = footer.lastElementChild.matches(".ccity-is-gh");
+    ext.reload(layout(15));
+    const after = order();
+    let rejected = false;
+    try { ext.reload(layout("bad")); } catch (err) { rejected = err instanceof TypeError; }
+    const retained = form.firstElementChild.textContent === "Labels" && form.querySelector(".ccity-is-timeline").nextElementSibling.matches(".ccity-is-status");
+    ext.dispose();
+    labels.dispose();
+    const restored = form.firstElementChild.textContent === "Title" && footer.lastElementChild.matches(".ccity-is-file");
+    const focused = document.activeElement === title;
+    v.closeIssue();
+    return { before, after, moved, rejected, retained, restored, focused, draft: title.value };
+  })()`), { before: ["Assignee", "Labels"], after: ["Labels", "Assignee"], moved: true,
+    rejected: true, retained: true, restored: true, focused: true, draft: "Keep this draft" });
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
@@ -524,7 +588,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

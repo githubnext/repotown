@@ -5,11 +5,22 @@ import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
-const tooltipRows = hud.contributes.filter(c => c.point === "inspector.sections" && c.widget.type === "field").map(c => c.widget);
+const detailTargets = new Set(), tooltipRows = [];
+function scopedRows(view) {
+  return view.rows.map(row => ({ ...row, target: view.target }));
+}
+for (const { point, widget, view } of hud.contributes) {
+  if (point === "dialog.views") {
+    detailTargets.add(view.target);
+    tooltipRows.push(...scopedRows(view).filter(row => row.type === "field"));
+  } else if (point === "inspector.sections" && widget.type === "field") tooltipRows.push(widget);
+}
+export const hasDetailView = kind => detailTargets.has(kind);
 function itemRows(widgets, facts) {
   const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
   const rows = [];
-  for (const { type, label, value, visible, title } of widgets) {
+  for (const { type, label, value, visible, title, target } of widgets) {
+    if (target && target !== facts.itemKind) continue;
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
     const text = read(value);
     if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
@@ -153,12 +164,17 @@ export function createUI(host) {
   }
   function rebuild() {
     const context = [], review = [];
-    for (const { manifest } of extensions.values()) {
+    const controls = new Map();
+    for (const { manifest, dialogs } of extensions.values()) {
+      for (const [key, control] of dialogs) controls.set(key, control);
       for (const { point, widget } of manifest.contributes) {
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
       }
+    }
+    for (const [target, dialog] of Object.entries(host.dialogs)) {
+      dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
     host.session?.setContext((facts, reviewing, intent) => itemRows((reviewing ? review : context).filter(row =>
       !row.forAction || (intent?.extension === row.extension && intent.id === row.forAction)), facts));
@@ -206,13 +222,14 @@ export function createUI(host) {
       w.type === "progress" ? numeric(w.value) : read(w.value, optional ? null : "\u2014");
     const title = read(w.title), label = read(w.label), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
+    const matches = read(w.target && { field: "itemKind", equals: w.target, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
     const series = w.series?.map(numeric);
     const node = {
       inputs, bindings: [], command: w.command, remove: view.remove,
       render() {
         if (node.bindings.some(b => b.value === undefined)) return;
-        const show = optional && value() == null ? false : visible();
+        const show = matches() === false || (optional && value() == null) ? false : visible();
         view.draw({ value: value(), title: title(), label: label(), max: max(), visible: show, highlight: highlight(), series: series?.map(get => get()) });
       },
     };
@@ -246,6 +263,9 @@ export function createUI(host) {
           views += ext.views.size;
           if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
           if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
+          if (ext.manifest.id !== hud.id) for (const key of checked.dialogs.keys()) {
+            if (ext.dialogs.has(key)) throw new TypeError(`duplicate dialog control ${key}`);
+          }
           count += ext.count;
           layers += ext.layers.size;
           subscriptions += ext.subscriptions;
@@ -276,7 +296,20 @@ export function createUI(host) {
       }));
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
-      for (const { id, widget, point, item } of manifest.contributes) {
+      for (const { id, widget, point, item, dialog, view } of manifest.contributes) {
+        if (point === "dialog.views") {
+          for (const row of scopedRows(view)) attach(current, null, row, row.type === "field" ? fields : sections, false, true);
+          current.snapshots.set(id, () => {
+            const open = inspected?.itemKind === view.target;
+            return { mounted: true, visible: open, open, enabled: null };
+          });
+          continue;
+        }
+        if (dialog) {
+          current.snapshots.set(id, () => host.dialogs[dialog.target]?.status(dialog) ??
+            { mounted: false, visible: false, open: null, enabled: null });
+          continue;
+        }
         if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);

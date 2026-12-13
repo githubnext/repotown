@@ -1594,10 +1594,14 @@ buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), `session.context` (new session details),
-`session.review` (completed work), `brands`
+`session.review` (completed work), [`dialog.views`](contributes.md#assemble-a-details-dialog)
+(kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
+(`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
-Contributions append in registration and array order.
+Contributions append in registration and array order except dialog controls,
+which use numeric order within the body or footer. Description, timeline, comment and state
+controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
 local to the extension except for [layer ids](#minimap-layers), picker ids and brand ids,

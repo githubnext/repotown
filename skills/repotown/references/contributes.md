@@ -16,10 +16,70 @@ payload. Combine entries only when the player needs both behaviors.
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
+| Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
+| Arrange the issue permit and editor | `dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions` | `dialog` with `target`, `control` and numeric `order` |
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Assemble a details dialog
+
+The dependency, deployment and release dialogs use `dialog.views`. Each
+contribution groups rows for a single `target`. For example, add a reminder
+only when inspecting a prerelease:
+
+```json
+{
+  "version": 1, "id": "team.shipping",
+  "contributes": [
+    { "id": "preview", "point": "dialog.views", "view": {
+      "target": "release",
+      "rows": [
+        { "type": "section", "label": "Before shipping",
+          "visible": { "field": "itemState", "equals": "prerelease" },
+          "value": { "template": "Check the {itemAssets} assets against the release notes." } }
+      ]
+    }}
+  ]
+}
+```
+
+Choose `dependency`, `deployment`, `release`, `issue` or `pull`. Each view
+adds 1–32 read-only rows to the inspector, not the edit form. `field` rows
+require a label and appear in the facts list; `section` rows follow it.
+Both take `value` and optional `title` and `visible` bindings. Missing values
+hide their rows. Use `actions` for commands. Only built-in fields appear
+in hover tooltips; extensions don't change what clicking a building opens.
+
+## Arrange the issue dialog
+
+Move assignment and labels ahead of the timeline without redefining other
+controls. RepoTown keeps the controls, shortcuts, validation and permissions.
+
+```json
+{
+  "version": 1, "id": "team.issues",
+  "contributes": [
+    { "id": "owner", "point": "dialog.users", "dialog": { "target": "issue", "control": "assignee", "order": 21 } },
+    { "id": "tags", "point": "dialog.labels", "dialog": { "target": "issue", "control": "labels", "order": 22 } }
+  ]
+}
+```
+
+| Point | Control and default order |
+| --- | --- |
+| `dialog.fields` | `title` 10, `description` 20, `comment` 40 |
+| `dialog.timeline` | `timeline` 30 |
+| `dialog.labels` | `labels` 50 |
+| `dialog.users` | `assignee` 60 |
+| `dialog.actions` | `github` 10, `cancel` 20, `state` 30, `submit` 40 |
+
+Body and footer sort separately, lowest first, with ties in built-in order.
+One extension per target and control may override the default. Removing it
+restores that control without closing the dialog or clearing drafts.
+`issue` targets the permit and editor. `pull` is reserved for a pull request
+dialog; those contributions stay unmounted until a host provides one.
 
 ## Design a human-directed agent handoff
 
