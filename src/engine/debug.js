@@ -5,7 +5,7 @@
 import { summarize } from "./model.js";
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "screenshot"]);
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "ui", "screenshot"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -138,10 +138,10 @@ function advanceTime(id, delta) {
 }
 
 /**
- * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit }): what is one of QUERIES;
+ * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -154,8 +154,24 @@ function read(entry, q) {
   if (!QUERIES.includes(what)) bad(`what must be one of ${QUERIES.join(", ")}`);
   if (what === "npcs" && q.state != null && !Object.hasOwn(NPC_STATES, q.state)) bad(`npcs state must be one of ${Object.keys(NPC_STATES).join(", ")}`);
   const { world } = entry, model = world.model, limit = limitOf(q.limit);
-  const page = list => ({ total: list.length, ...(list.length > limit && { more: list.length - limit }), items: list.slice(0, limit) });
+  const { customOnly = false, offset = 0 } = q;
+  if (what !== "ui" && (q.customOnly !== undefined || q.offset !== undefined)) bad("customOnly and offset require ui");
+  if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
+  if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
+  const end = offset + limit;
+  const page = list => ({ total: list.length, ...(list.length > end && { more: list.length - end }), items: list.slice(offset, end) });
   switch (what) {
+    case "ui": {
+      if (!entry.ui) bad(`UI unavailable for city ${entry.id}`);
+      const { builtins, extensions, contributions, pickers, diagnostics, minimap } = entry.ui();
+      const include = id => !customOnly || (id != null && !builtins.includes(id));
+      return { city: entry.id, minimap,
+        extensions: page(extensions.filter(id => include(id) && matches(q.match, id))),
+        contributions: page(contributions.filter(c => include(c.extension) && matches(q.match, c.extension, c.id, c.point))),
+        pickers: page(pickers.filter(p => include(p.extension) && matches(q.match, p.extension, p.id))),
+        // Rejected installs can have invalid IDs or collide with a built-in ID.
+        diagnostics: page(diagnostics.filter(d => (d.reason !== "runtime" || include(d.id)) && matches(q.match, d.id, d.contribution, d.reason, d.path))) };
+    }
     case "screenshot": {
       const dataUrl = entry.snapshot?.();
       if (!dataUrl?.startsWith("data:image/png;base64,")) bad(`screenshot unavailable for city ${entry.id}`);
@@ -232,7 +248,7 @@ function checkInput(input, { properties, required }) {
     const { type, minimum, maximum } = properties[key];
     if (type === "integer") {
       if (!Number.isInteger(value) || value < minimum || value > maximum) bad(`${key} must be an integer from ${minimum} to ${maximum}`);
-    } else if (typeof value !== "string") bad(`${key} must be a string`);
+    } else if (typeof value !== type) bad(`${key} must be a ${type}`);
   }
 }
 
@@ -252,7 +268,7 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, NPCs, buildings, recent events (newest first), script errors, economy or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Read state, NPCs, buildings, recent events (newest first), script errors, economy, ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },
@@ -262,6 +278,8 @@ async function registerTools(context, viewers, signal) {
         script: { type: "string", description: "NPC script name for npcs." },
         type: { type: "string", description: "Event type such as npc:arrived or a prefix ending in a colon, e.g. npc:." },
         match: { type: "string", description: "Case-insensitive substring of a list item's id, label or message." },
+        customOnly: { type: "boolean", description: "UI only: exclude built-in extensions, contributions, pickers and runtime diagnostics." },
+        offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "UI only: skip this many matches in each list (default 0)." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },
       }, ["what"]),
       run: ({ city = null, ...input }) => read(cityOf(city, viewers), input),

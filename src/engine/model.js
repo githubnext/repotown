@@ -11,8 +11,18 @@ import { STATES, SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAM
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
-// A pull request may merge once it is approved and its checks are not failing or still going.
-const green = pull => pull.checks === "" || pull.checks === "success";
+
+export function stackBlockerReason(model, pull) {
+  const ref = model.byId.get(pull.stack.blockingPR)?.ref;
+  return ref ? `Blocked by ${ref}` : "Merge conflict";
+}
+
+export function pullStatus({ state, review, checks }, hasBlocker) {
+  const conflict = hasBlocker && (state === "open" || state === "draft");
+  const blocked = state === "open" && (review !== "approved" || conflict);
+  const ready = state === "open" && !blocked && (checks === "" || checks === "success");
+  return { blocked, conflict, ready };
+}
 
 /**
  * Stacks every feature's pull requests into floors and marks what blocks each building. Merged pull requests are
@@ -28,22 +38,21 @@ function stack(entities, byId) {
   for (const e of entities) if (e.kind === "pull" && e.feature) floors.get(e.feature).push(e);
   for (const e of entities) {
     if (e.kind !== "pull" || e.feature) continue;
-    const blocked = e.state === "open" && e.review !== "approved";
-    e.stack = { feature: "", floor: e.state === "closed" ? -1 : 0, base: 0.05, top: e.state === "closed" ? 0.25 : 0.05 + constructionHeight(e), blocked, conflict: false,
-      ready: e.state === "open" && !blocked && green(e), last: true };
+    e.stack = { feature: "", floor: e.state === "closed" ? -1 : 0, base: 0.05, top: e.state === "closed" ? 0.25 : 0.05 + constructionHeight(e),
+      ...pullStatus(e, false), last: true };
   }
   for (const [id, pulls] of floors) {
     const feature = byId.get(id);
-    let y = LOBBY, floor = 0, below = true, broke = 0;
+    let y = LOBBY, floor = 0, blocker = null, broke = 0;
     const count = { merged: 0, open: 0, draft: 0, closed: 0, blocked: 0 };
     for (const p of pulls) {
       count[p.state]++;
       if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, blocked: false, conflict: false, ready: false, debris: broke++, last: false }; continue; }
-      const h = constructionHeight(p) + 0.08, conflict = !below && p.state !== "merged";
-      const blocked = p.state === "open" && (p.review !== "approved" || conflict);
-      if (blocked) count.blocked++;
-      p.stack = { feature: id, floor: floor++, base: y, top: y + h, blocked, conflict, ready: p.state === "open" && !blocked && green(p), last: false };
-      if (p.state !== "merged") below = false;
+      const h = constructionHeight(p) + 0.08;
+      p.stack = { feature: id, floor: floor++, base: y, top: y + h, ...pullStatus(p, blocker !== null), last: false };
+      if (p.stack.blocked) count.blocked++;
+      if (p.stack.conflict) p.stack.blockingPR = blocker;
+      if (p.state !== "merged") blocker ??= p.id;
       y += h;
     }
     const roof = pulls.filter(p => p.state !== "closed").pop();
@@ -140,6 +149,7 @@ function normalize(input) {
     const health = o.health == null ? null : Number(o.health);
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);
     add({ id, kind: "pull", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.pull, `${where} state`), size, health: health == null ? null : Math.round(health), ...commentMemory(o, where),
+      branch: text(o.branch, `${where} branch`, 255),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
   });

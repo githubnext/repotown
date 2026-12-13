@@ -1,3 +1,5 @@
+import { formatValue } from "./bindings.js";
+
 // All elements, attributes, SVG geometry and event handlers belong to the host.
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
 const paths = { "rotate-left": rotate, "rotate-right": rotate, "zoom-out": "M3 12h18", "zoom-in": "M3 12h18M12 3v18" };
@@ -6,7 +8,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -81,13 +83,14 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         item ??= h("div", {}, h("dt"), h("dd"));
         item.title = title;
         item.firstChild.textContent = label;
-        if (widget.relation === "closes") {
+        if (widget.relation) {
           if (!el) {
-            el = h("button", { type: "button", class: "ccity-relation" });
+            el = h("button", { type: "button", class: "ccity-relation", "data-relation": widget.relation });
             item.lastChild.append(el);
           }
           el.textContent = value;
-          el.setAttribute("aria-label", `Inspect issue: ${value}`);
+          const action = { closes: "Inspect issue", feature: "View feature", blockingPR: "View blocking PR" }[widget.relation];
+          el.setAttribute("aria-label", `${action}: ${value}`);
         } else item.lastChild.textContent = value;
       } else if (type === "section") {
         item ??= h("section");
@@ -163,13 +166,29 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         }
         if (type === "chart") {
           const peak = Math.max(1, ...series.map(n => Number(n) || 0));
-          const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${series.join(", ")}` });
+          const samples = series.map((n, i) => formatValue(n, widget.series[i].format));
+          const chart = h("span", { class: "ccity-ui-chart", role: "img", "aria-label": `${label}: ${samples.join(", ")}` });
           for (const n of series) chart.append(h("i", { style: { background: ink, height: `${Math.max(0, Number(n) || 0) / peak * 100}%` } }));
           item.replaceChildren(chart);
         }
       }
       if (!item.parentNode) anchor.before(item);
     }
-    return { draw, container: el, remove() { item?.remove(); anchor.remove(); } };
+    function diagnostics() {
+      const mounted = !!item?.isConnected;
+      const disclosure = type === "legend" || type === "minimap";
+      // Inspector hosts are detached until the first selection.
+      const inspector = parent === fields || parent === sections || parent === actions;
+      const container = disclosure ? item : inspector ? details : parent.closest("details, dialog");
+      // Counter wrappers and inspector fields use display: contents.
+      const box = type === "counter" ? el : type === "field" ? item?.firstElementChild : item;
+      const visible = mounted && (disclosure || container?.open !== false) && !item.closest("[hidden]") &&
+        box.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      const enabled = disclosure || command || widget.relation ?
+        mounted && (disclosure || !!el?.matches("button:enabled, a[href]")) : null;
+      return { mounted, visible, open: container?.open ?? null, enabled };
+    }
+    return { draw, container: el, diagnostics,
+      remove() { item?.remove(); anchor.remove(); } };
   };
 }

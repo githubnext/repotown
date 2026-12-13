@@ -41,6 +41,33 @@ test("picker bindings resolve only built-ins and local views; membership require
   }
 });
 
+test("picker diagnostics locate the contribution, nested binding and invalid scope", () => {
+  const check = (spec, message, point = "hud.widgets") => {
+    const entry = { ...widget(spec), point, id: "bad" };
+    assert.throws(() => validate(manifest(widget(), entry), new Set(["pick.issues"])),
+      { name: "TypeError", message: `extension.contributes[1].widget.${message}` });
+  };
+  check({ type: "counter", picker: "missing", label: "Count" }, "picker: unknown picker missing");
+  check({ type: "row", children: [counter, { type: "chart", label: "Trend", series: [1, { pickerCount: "missing" }] }] },
+    "children[1].series[1].pickerCount: unknown picker missing");
+  check({ ...counter, highlight: { when: { itemInPicker: "missing" }, tone: "ok" } },
+    "highlight.when.itemInPicker: unknown picker missing", "inspector.sections");
+  const member = { itemInPicker: "issues" };
+  check({ ...counter, visible: member }, "visible.itemInPicker: requires inspector.sections");
+  check({ type: "text", value: { when: member, then: "yes", else: "no" } }, "value.when.itemInPicker: requires inspector.sections");
+  check({ type: "section", value: { pickerCount: "issues" } }, "value.pickerCount: not allowed in session.context", "session.context");
+});
+
+test("variant diagnostics retain the binding failure without printing supplied values", () => {
+  const check = (spec, message) => assert.throws(() => validate(manifest(widget(spec)), new Set()),
+    { name: "TypeError", message: `extension.contributes[0].widget.${message}` });
+  check({ type: "text", value: { when: { itemInPicker: "issues", equals: "private text" }, then: "yes", else: "no" } },
+    "value.when.equals: expected boolean");
+  check({ ...counter, visible: { itemInPicker: "issues", above: 0 } }, "visible.above: not allowed");
+  check({ type: "text", value: { field: "private text" } }, "value.field: unknown field");
+  check({ ...counter, picker: "issues", label: "Count" }, "value: not allowed");
+});
+
 test("only alert badges and legend rows can add a picker to descriptive text", () => {
   const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
   const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
@@ -48,16 +75,20 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
   const check = (...entries) => validate(manifest(...entries), new Set(["pick.issues"]));
   check(alert, row, view);
   assert.throws(() => check(alert), /unknown picker pending/);
-  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /unknown picker other/);
+  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /extension\.contributes\[0\]\.item\.picker: unknown picker other/);
   assert.throws(() => check(widget(alert.widget), view), TypeError);
   assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
 });
 
-test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+test("inspector relations require the corresponding direct host field", () => {
   const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
   check(field);
+  check({ ...field, relation: "feature", value: { field: "itemFeature" } });
+  check({ ...field, relation: "blockingPR", value: { field: "itemBlockingPR" } });
+  assert.throws(() => check({ ...field, relation: "blockingPR" }), /contributes\[0\]\.widget\.relation: .*itemBlockingPR/);
   for (const patch of [
+    { relation: "feature" },
     { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
     { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
   ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
@@ -66,12 +97,38 @@ test("only direct inspector issue fields can navigate the host-defined closes re
 });
 
 test("saved searches validate terms against the selected building kind, not current matches", () => {
-  const check = filter => validate(manifest(widget(), {
-    id: "search", point: "picker.views", view: { heading: "Search", filter },
+  const check = (filter, options = {}) => validate(manifest(widget(), {
+    id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
   }), new Set());
   check({ kind: "hall", state: "pending" });
   check({ kind: "feature", state: "building" });
   check({ kind: "pull", state: "draft", review: "", checks: "" });
+  check({ kind: "pull", state: ["open", "draft"], blocked: false, ready: false, conflict: true }, { secondary: "review" });
+  check({ kind: "pull", state: ["closed", "open"], ready: true, checks: "" });
+  check({ kind: "pull", blocked: true, review: "approved" });
+  check({ kind: "pull", state: "open", blocked: false, ready: false, checks: "pending" });
+  check({ kind: "pull", state: "open", blocked: true, review: "", conflict: false });
+  check({ kind: "dependency", state: ["alert"] }, { secondary: "severity" });
+  check({ kind: "dependency", severity: "moderate" });
+  check({ kind: "dependency", severity: ["high", "critical"] });
+  check({ kind: "pull", ready: true, checks: ["pending", ""] });
+  for (const value of [[], [1], [["high"]], ["high", "high"], ["high", "unknown"], ""]) {
+    assert.throws(() => check({ kind: "dependency", severity: value }), /filter\.severity:/);
+  }
+  assert.throws(() => check({ kind: "pull", severity: "high" }), /requires kind dependency/);
+  for (const checks of [[], [1], [["pending"]], ["pending", "pending"], ["running", "unknown"]]) {
+    assert.throws(() => check({ kind: "pull", checks }), /filter\.checks:/);
+  }
+  for (const state of [[], ["open", "open"], ["open", "queued"], [1], [["open"]]]) {
+    assert.throws(() => check({ kind: "pull", state }), TypeError);
+  }
+  for (const field of ["blocked", "ready", "conflict"]) {
+    assert.throws(() => check({ kind: "issue", [field]: false }), TypeError);
+    assert.throws(() => check({ kind: "pull", [field]: "true" }), TypeError);
+  }
+  for (const [kind, secondary] of [["pull", "severity"], ["issue", "checks"], ["dependency", "review"], ["pull", "title"]]) {
+    assert.throws(() => check({ kind }, { secondary }), /contributes\[1\]\.view\.secondary:/);
+  }
   for (const [filter, message] of [
     [{ kind: "pull", review: "typo" }, "review: expected one of approved, changes, pending, \"\""],
     [{ kind: "pull", checks: "queued" }, "checks: expected one of success, failure, running, pending, \"\""],
@@ -80,6 +137,23 @@ test("saved searches validate terms against the selected building kind, not curr
     [{ kind: "issue", review: "pending" }, "review: requires kind pull; issue allows only kind and state"],
     [{ kind: "run", checks: "" }, "checks: requires kind pull; run allows only kind and state"],
   ]) assert.throws(() => check(filter), { name: "TypeError", message: `extension.contributes[1].view.filter.${message}` });
+  /** @type {[object, string, string][]} */
+  const contradictions = [
+    [{ ready: true, blocked: true }, "blocked", "false"],
+    [{ ready: true, conflict: true }, "conflict", "false"],
+    [{ ready: true, state: "draft" }, "state", '"open"'],
+    [{ ready: true, review: "" }, "review", '"approved"'],
+    [{ ready: true, checks: "failure" }, "checks", '"success", ""'],
+    [{ ready: true, checks: ["running", "pending"] }, "checks", '"success", ""'],
+    [{ blocked: true, state: ["merged", "draft"] }, "state", '"open"'],
+    [{ conflict: true, state: ["merged", "closed"] }, "state", '"draft", "open"'],
+    [{ conflict: true, blocked: false, state: "open" }, "state", '"draft"'],
+    [{ blocked: true, conflict: false, review: "approved" }, "review", '"changes", "pending", ""'],
+    [{ state: "open", blocked: false, ready: false, checks: "" }, "checks", '"failure", "running", "pending"'],
+  ];
+  for (const [terms, field, allowed] of contradictions) assert.throws(() => check({ kind: "pull", ...terms }), {
+    name: "TypeError", message: `extension.contributes[1].view.filter.${field}: incompatible with other PR filters; expected one of ${allowed}`,
+  });
 });
 
 test("session context only permits display rows bound to the source item", () => {
@@ -147,7 +221,10 @@ test("SQL minimap layers require a bounded, read-only query with a status per se
   const item = { id: "reviews", point: "minimap.layers", layer };
   const check = contribution => validate(manifest(contribution), new Set());
   assert.match(check(item).layers.get("reviews").compiled.ghql, /pulls \{ status: state id \}/);
+  assert.equal(check({ ...item, layer: { ...layer, list: true } }).layers.get("reviews").list, true);
   for (const invalid of [
+    { ...item, layer: { name: "Issues", picker: "issues", list: true } },
+    { ...item, layer: { ...layer, list: "true" } },
     { ...item, point: "hud.widgets" }, { ...item, widget: counter }, { ...item, id: "not.local" },
     ...[{ name: " " }, { name: "x".repeat(25) }, { hint: "x".repeat(121) }, { onclick: "run" },
       { tones: { draft: "pink" } }, { query: "SELECT state AS status FROM unknown" },
@@ -172,11 +249,35 @@ test("legend items require bounded, named markers and share widget binding valid
   ]) assert.throws(() => check(invalid), TypeError);
 });
 
+test("aggregate filters reject invalid terms at the nested binding path", () => {
+  const check = filter => validate(manifest(widget({ type: "row", children: [
+    { type: "chart", label: "Totals", series: [1, { aggregate: "sum", filter }] },
+  ] })), new Set());
+  for (const kind of ["", "issues", "constructor"]) {
+    assert.throws(() => check({ kind }), /^TypeError: extension\.contributes\[0\]\.widget\.children\[0\]\.series\[1\]\.filter\.kind:/);
+  }
+  for (const filter of [{ state: "" }, { state: "opne" }, { kind: "issue", state: "merged" }, { kind: "hall", state: "open" }]) {
+    assert.throws(() => check(filter), /^TypeError: extension\.contributes\[0\]\.widget\.children\[0\]\.series\[1\]\.filter\.state:/);
+  }
+});
+
+test("aggregate filters allow omitted terms, shared states and valid zero matches", () => {
+  const series = [
+    { aggregate: "count" }, { aggregate: "count", filter: {} }, { aggregate: "count", filter: { state: "open" } },
+    { aggregate: "count", filter: { kind: "hall", state: "pending" } }, { aggregate: "count", filter: { kind: "feature" } },
+    { aggregate: "sum", filter: { state: "waiting" } },
+  ];
+  validate(manifest(widget({ type: "chart", label: "Totals", series })), new Set());
+  assert.deepEqual(plan(series)({ entities: [
+    { kind: "issue", state: "open" }, { kind: "pull", state: "open" }, { kind: "hall", state: "pending" },
+  ] }), [[0, 3], [1, 3], [2, 2], [3, 1], [4, 0], [5, 0]]);
+});
+
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
-  const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
+  const model = { entities: [{ kind: "queue", state: "waiting", count: 4, label: "private" }], people: [] };
   const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null) };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
-  assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
+  assert.deepEqual(entities(model), [{ kind: "queue", state: "waiting", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
 });
 
@@ -184,11 +285,11 @@ test("bindings evaluate only affected inputs, suppress unchanged outputs and rec
   const update = plan([
     { field: "wallet", format: "percent" }, { field: "wallet", above: 0, predicate: true },
     { when: { field: "live", equals: true }, then: "{restRemaining} left", else: "offline" },
-    { aggregate: "count", filter: { kind: "queue" } }, { aggregate: "sum", filter: { state: "ready" } },
+    { aggregate: "count", filter: { kind: "queue" } }, { aggregate: "sum", filter: { state: "waiting" } },
   ]);
   assert.deepEqual(update({ live: false }), [[0, "\u2014"], [1, false], [2, "offline"], [3, "\u2014"], [4, "\u2014"]]);
   assert.deepEqual(update({ restRemaining: 12, wallet: 0.5 }), [[0, new Intl.NumberFormat(undefined, { style: "percent" }).format(0.5)], [1, true]]);
-  assert.deepEqual(update({ live: true, entities: [{ kind: "queue", state: "ready", count: 3 }, { kind: "queue", state: "empty", count: 0 }] }),
+  assert.deepEqual(update({ live: true, entities: [{ kind: "queue", state: "waiting", count: 3 }, { kind: "queue", state: "empty", count: 0 }] }),
     [[2, "12 left"], [3, 2], [4, 3]]);
   assert.deepEqual(update({ agents: 8, wallet: 0.5 }), []);
   assert.deepEqual(update({ wallet: null }), [[0, "\u2014"], [1, false]]);

@@ -18,6 +18,7 @@ import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/isl
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createMinimap } from "./minimap.js";
+import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
@@ -303,9 +304,50 @@ function view(container, input, options = {}) {
     },
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
-    zoom: f => zoom(f), changed: refreshMinimap,
+    zoom: f => zoom(f), changed: refreshMinimap, listChanged: refreshQueryList,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
+  if (minimap) on(minimap.listButton, "click", () => {
+    const { picker, queryList, listButton } = minimap;
+    if (picker) commands.get(`pick.${picker}`).run(listButton);
+    else if (queryList) {
+      if (pickKey === queryList.key) closePick();
+      else openPick(queryList.key, listButton);
+    }
+  });
+  function refreshMapList() {
+    if (!minimap) return;
+    const { listButton, picker, queryList } = minimap;
+    const key = queryList?.key ?? picker;
+    const list = queryList ?? (picker && VITALS[picker]);
+    if (!list && listButton.hidden) return;
+    const enabled = queryList ? queryList.items().length > 0 : picker && commands.get(`pick.${picker}`)?.enabled;
+    const focused = doc.activeElement === listButton || pickAnchor === listButton && pickMenu.contains(doc.activeElement);
+    if (pickAnchor === listButton && (key !== pickKey || !minimap.open || !enabled)) closePick(false);
+    listButton.hidden = !list;
+    if (list) {
+      listButton.dataset.pick = key;
+      listButton.disabled = !enabled;
+      listButton.setAttribute("aria-expanded", String(pickKey === key));
+      const empty = queryList && minimap.hasRows ? "No matching IDs" : "No matches";
+      listButton.setAttribute("aria-label", `View list: ${list.heading}${enabled ? "" : `: ${empty}`}`);
+      listButton.title = enabled ? list.heading : empty;
+    } else delete listButton.dataset.pick;
+    if (focused && pickAnchor !== listButton) {
+      const target = !minimap.open ? minimap.el.querySelector("summary") :
+        enabled ? listButton : minimap.el.querySelector("[aria-pressed=true]");
+      target?.focus({ preventScroll: true });
+    }
+  }
+  function refreshQueryList() {
+    refreshMapList();
+    if (minimap?.queryList && pickAnchor === minimap.listButton) {
+      pickHead.textContent = minimap.queryList.heading;
+      renderPick();
+      positionPick();
+    }
+  }
   function refreshMinimap() {
+    refreshQueryList();
     hud.update(minimapState(minimap));
     if (minimap && toggleMap.pressed !== minimap.open) {
       toggleMap.pressed = minimap.open;
@@ -1087,19 +1129,10 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
-    // Operational searches without a chip, for Clover's /clover skill.
-    checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
-    checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
-    changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
-    conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
-  function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
   let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
@@ -1148,8 +1181,12 @@ function view(container, input, options = {}) {
     refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
-      if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
+      if (action.count !== count) {
+        hud.command(name, { ...action, count, enabled: count > 0 });
+        if (key === minimap?.picker) refreshMapList();
+      }
     }
+    if (minimap?.queryList) refreshMapList();
     if (pickKey) {
       const focused = pickMenu.contains(doc.activeElement);
       if (!renderPick()) {
@@ -1217,22 +1254,25 @@ function view(container, input, options = {}) {
       if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
-      if (e.labels.length) facts.itemLabels = e.labels.join(", ");
+      if (e.labels.length) facts.itemLabels = e.labels.filter(Boolean).join(", ");
       if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
       if (seated.length) facts.itemAgent = seated.map(n => n.person.label).join(", ");
     }
     if (e.kind === "pull") {
+      if (e.branch) facts.itemBranch = e.branch;
       if (e.checks) facts.itemChecks = e.checks;
       if (e.review) facts.itemReview = e.review;
       if (e.health != null) facts.itemHealth = `${e.health}/100`;
-      if (e.stack?.feature) facts.itemFeature = `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      const feature = relatedItem(e, "feature"), blocker = relatedItem(e, "blockingPR");
+      if (feature) facts.itemFeature = `${feature.label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      if (blocker) facts.itemBlockingPR = pickText(blocker);
       if (e.stack?.conflict) facts.itemConflict = "merge the constructions below first";
       else if (e.stack?.blocked) facts.itemBlocked = "awaiting a developer's approval";
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
-      const issue = closingIssue(e);
+      const issue = relatedItem(e, "closes");
       if (issue) facts.itemCloses = issue.label;
     }
     if (e.kind === "feature") {
@@ -1318,20 +1358,23 @@ function view(container, input, options = {}) {
     const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
-  function closingIssue(pull) {
-    const issue = pull?.kind === "pull" && pull.closes && model.byId.get(pull.closes);
-    return issue?.kind === "issue" ? issue : null;
+  function relatedItem(pull, relation) {
+    if (pull?.kind !== "pull") return null;
+    const id = relation === "closes" ? pull.closes : pull.stack?.[relation];
+    const target = id && model.byId.get(id);
+    return target?.kind === { closes: "issue", feature: "feature", blockingPR: "pull" }[relation] ? target : null;
   }
   let inspectedPull = null;
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
-    const issue = closingIssue(model.byId.get(inspectedPull));
-    if (issue) showDetails(issue, { id: inspectedPull, button });
+    const relation = button.dataset.relation;
+    const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
+    if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
   function showDetails(e, origin = null) {
     hideTooltip();
-    inspectedPull = e.kind === "pull" ? e.id : null;
+    inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
@@ -1339,14 +1382,14 @@ function view(container, input, options = {}) {
     const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
     const source = () => {
       const pull = model.byId.get(origin.id);
-      return closingIssue(pull)?.id === e.id ? pull : null;
+      return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
     };
     if (back) {
       bar.insertBefore(back, title.status);
       back.addEventListener("click", () => {
         const pull = source();
         if (!pull || !details.open || !back.isConnected) return;
-        showDetails(pull);
+        showDetails(pull, origin.previous);
         if (origin.button.isConnected) origin.button.focus();
       });
     }
@@ -1378,7 +1421,7 @@ function view(container, input, options = {}) {
       },
     });
     if (!details.open) details.showModal();
-    else (back || close).focus();
+    else (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
@@ -1720,7 +1763,7 @@ function view(container, input, options = {}) {
   }
   on(doc, "pointerdown", e => { if (!buildMenu.hidden && !buildMenu.contains(e.target)) closeBuild(false); }, true);
   // ----- vital sign pickers -----
-  const pickChip = () => pickAnchor?.isConnected ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
+  const pickChip = () => pickAnchor?.isConnected && pickAnchor.dataset.pick ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
   const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref && e.ref !== e.label ? `${e.ref} ` : ""}${e.label}`;
   function pickIcon(e) {
     const T = theme || readTheme();
@@ -1728,52 +1771,72 @@ function view(container, input, options = {}) {
     const [name, tone] = SIGNS[signOf(e)] || SIGNS[`${e.kind}:${e.state}`] || [];
     return OCTICONS[name] ? octicon(name, hex(T[tone] || T.idle)) : swatch(hex(T.idle));
   }
-  function renderPick() {
-    const items = VITALS[pickKey].items(), q = pickFilter.value.trim().toLowerCase();
+  function pickerFor(key, source) {
+    if (minimap && source === minimap.listButton && minimap.queryList?.key === key) return minimap.queryList;
+    return Object.hasOwn(VITALS, key) && VITALS[key];
+  }
+  function renderPick(switching = false) {
+    const picker = pickerFor(pickKey, pickAnchor), items = picker.items(), q = pickFilter.value.trim().toLowerCase();
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
-    pickFilter.hidden = items.length <= 8;
-    const shown = q && !pickFilter.hidden ? items.filter(e => `${pickText(e)} ${describe(e)}`.toLowerCase().includes(q)) : items;
+    pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
+    const reasons = picker.reasons;
+    const secondary = e => pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
+      reasons?.get(e.id) ?? (picker.secondary ? e[picker.secondary] : "");
+    const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
-        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : e.state)]));
+        pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
-    if (items.length && (focused || pickFilter.hidden && doc.activeElement === pickFilter)) {
+    if (items.length && focused && !switching) {
       const buttons = [...pickItems.querySelectorAll("button")];
       (buttons.find(b => b.dataset.id === focused) ?? buttons[0] ?? pickFilter).focus({ preventScroll: true });
     }
     return items.length;
   }
-  /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
+  /** Opens a vital sign or map list; returns false with nothing to list. */
   function openPick(key, source = null) {
-    if (!Object.hasOwn(VITALS, key)) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
-    if (!VITALS[key].items().length) return false;
+    const picker = pickerFor(key, source);
+    if (!picker) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
+    if (!picker.items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
-    if (pickKey !== key) pickFilter.value = "";
+    const switching = pickKey !== key;
+    if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
-    pickHead.textContent = VITALS[key].heading;
-    renderPick();
+    pickHead.textContent = picker.heading;
+    renderPick(switching);
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
+    positionPick();
+    (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
+    sound?.ui("select", { id: "" });
+    schedule(); return true;
+  }
+  function positionPick() {
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
-    const x = (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
+    const panel = minimap && anchor === minimap.listButton && !minimap.el.hidden ? minimap.el.getBoundingClientRect() : null;
+    const left = panel ? (panel.left - rect.left) * sx : 0, right = panel ? (rect.right - panel.right) * sx : 0;
+    pickMenu.style.maxWidth = panel ? `${Math.max(left, right) - 18}px` : "";
+    const x = !panel ? (r.left - rect.left) * sx : left >= right ? left - 8 - pickMenu.offsetWidth : map.clientWidth - right + 8;
+    const y = (r.bottom - rect.top) * sy + 6;
     const top = (r.top - rect.top) * sy - 6;
     const above = top > map.clientHeight - y;
     pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;
     pickMenu.style.left = `${clamp(x, 10, Math.max(10, map.clientWidth - pickMenu.offsetWidth - 10))}px`;
     pickMenu.style.top = `${clamp(above ? top - pickMenu.offsetHeight : y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
-    (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
-    sound?.ui("select", { id: "" });
-    schedule(); return true;
   }
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
-    const chipEl = pickChip();
+    const chipEl = pickAnchor ?? pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
-    if (restore) chipEl?.focus({ preventScroll: true });
+    if (restore) {
+      const target = minimap?.el.hidden && chipEl === minimap.listButton ? canvas : chipEl;
+      target?.focus({ preventScroll: true });
+      if (!target || doc.activeElement !== target) canvas.focus({ preventScroll: true });
+    }
     schedule();
   }
   // Clover's /clover skill: the fixed searches and places valid right now. Searches and islands come first so a capped model prompt keeps them.
@@ -1802,7 +1865,7 @@ function view(container, input, options = {}) {
     else if (kind === "island") islands.choose(islands.tiles.find(t => String(t.slot) === value));
     else {
       if (islands?.overview) islands.key("Escape");
-      if (kind === "list") openPick(value);
+      if (kind === "list") openPick(value, host.querySelector(".clover-toggle") ?? canvas);
       else { choosePick(value); }
     }
     return action;
@@ -2025,6 +2088,7 @@ function view(container, input, options = {}) {
     for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
     if (minimap) minimap.el.hidden = width < 560 || height < 420;
+    if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
@@ -2059,18 +2123,25 @@ function view(container, input, options = {}) {
   for (const key of Object.keys(VITALS)) registerPicker(key);
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
+      const target = pickAnchor === minimap?.listButton ? pickAnchor : canvas;
       closePick(false);
-      canvas.focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
     }
     for (const key of previous?.keys() ?? []) {
       delete VITALS[key];
       commands.delete(`pick.${key}`);
     }
-    for (const [key, { heading, filter }] of next) {
-      const terms = Object.entries(filter);
-      VITALS[key] = { heading, items: () => model.entities.filter(e => terms.every(([field, value]) => e[field] === value)) };
+    for (const [key, { heading, filter, secondary }] of next) {
+      const { kind, state, review, checks, severity, ...stack } = filter;
+      const terms = Object.entries({ state, review, checks, severity }).filter(([, value]) => value !== undefined)
+        .map(([field, value]) => ({ field, values: [value].flat() }));
+      const facts = Object.entries(stack);
+      VITALS[key] = { heading, secondary, items: () => model.entities.filter(e =>
+        e.kind === kind && terms.every(({ field, values }) => values.includes(e[field])) &&
+        facts.every(([field, value]) => e.stack[field] === value)) };
       registerPicker(key);
     }
+    refreshMapList();
   }
   commands.set("camera.left", { run: () => rotate(-1) });
   commands.set("camera.right", { run: () => rotate(1) });
@@ -2083,7 +2154,7 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
     inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
@@ -2300,7 +2371,7 @@ function view(container, input, options = {}) {
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

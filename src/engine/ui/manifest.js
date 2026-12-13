@@ -1,5 +1,6 @@
 import schema from "./extension.schema.json" with { type: "json" };
-import { BRANCH_STATES, CHECKS, REVIEWS, STATES } from "../catalog.js";
+import { BRANCH_STATES, CHECKS, REVIEWS, SEVERITIES, STATES } from "../catalog.js";
+import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer } from "../minimap.js";
 import { dependencies } from "./bindings.js";
@@ -24,6 +25,7 @@ function error(rule, value, path) {
   if (rule.maxLength && value.length > rule.maxLength) return `${path}: exceeds ${rule.maxLength} characters`;
   if (rule.pattern && !new RegExp(rule.pattern).test(value)) return `${path}: invalid string`;
   if (rule.items) {
+    if (rule.uniqueItems && new Set(value).size !== value.length) return `${path}: duplicate items`;
     if (value.length < rule.minItems || value.length > rule.maxItems) return `${path}: expected ${rule.minItems}-${rule.maxItems} items`;
     for (const [i, item] of value.entries()) {
       const issue = error(rule.items, item, `${path}[${i}]`);
@@ -35,29 +37,86 @@ function error(rule, value, path) {
     if (Object.hasOwn(value, key) && required.some(k => !Object.hasOwn(value, k))) return `${path}: ${key} requires ${required}`;
   }
   if (rule.properties || rule.additionalProperties) for (const key of Object.keys(value)) {
-    const property = Object.hasOwn(rule.properties ?? {}, key) ? rule.properties[key] : rule.additionalProperties;
-    if (property === false) return `${path}: unknown property ${key}`;
-    if (property) {
+    const known = Object.hasOwn(rule.properties ?? {}, key);
+    const property = known ? rule.properties[key] : rule.additionalProperties;
+    if (!known && property === false) return `${path}: unknown property${/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) ? ` ${key}` : ""}`;
+    if (property !== undefined) {
       const issue = error(property, value[key], `${path}.${key}`);
       if (issue) return issue;
     }
   }
-  if (rule.oneOf && rule.oneOf.filter(r => !error(r, value, path)).length !== 1) return `${path}: expected exactly one valid variant`;
-  if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) return `${path}: invalid value or binding`;
+  if (rule.oneOf) {
+    const issues = rule.oneOf.map(r => error(r, value, path));
+    if (issues.filter(issue => !issue).length !== 1) {
+      // Contributions and widgets have tags; other variants use mutually exclusive keys.
+      const tag = rule.properties.point ? "point" : rule.properties.type ? "type" : null;
+      if (!tag) {
+        const keys = rule.oneOf.map(r => r.required[0]);
+        const present = keys.filter(key => Object.hasOwn(value, key));
+        if (present.length === 1) return issues[keys.indexOf(present[0])];
+        return `${path}: expected exactly one of ${keys.join(", ")}`;
+      }
+      const index = rule.oneOf.findIndex(r => !error(r.properties[tag], value[tag], path) &&
+        !(value.picker && r.properties.picker === false));
+      return issues[index] ?? `${path}: expected exactly one valid variant`;
+    }
+  }
+  if (rule.anyOf && !rule.anyOf.some(r => !error(r, value, path))) {
+    if (rule === schema.definitions.alternatives) return `${path}: expected a string or a nonempty array of distinct strings`;
+    if (rule === schema.definitions.value && type === "object") return error(schema.definitions.binding, value, path);
+    if (rule === schema.definitions.source) return `${path}: unknown field`;
+    if (rule === schema.definitions.widget) return `${path}.picker: requires a counter or badge`;
+    return `${path}: invalid value or binding`;
+  }
 }
 
 function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
-function checkPickerFilter({ kind, state, review, checks }, path) {
-  const states = kind === "hall" ? BRANCH_STATES : STATES[kind];
-  if (state !== undefined) check(states.includes(state), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+const buildingStates = { hall: BRANCH_STATES, ...STATES };
+const allStates = [...new Set(Object.values(buildingStates).flat())];
+
+function checkFilterState({ kind, state }, path) {
+  if (state === undefined) return;
+  const states = kind === undefined ? allStates : buildingStates[kind];
+  check([state].flat().every(s => states.includes(s)), `${path}.state: expected one of ${states.join(", ")} for ${kind ?? "any building"}`);
+}
+
+// Enumerate the model's possible PRs, not the current town's search results.
+const possiblePulls = [];
+for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (const checks of [...CHECKS, ""]) {
+  const pull = { state, review, checks };
+  for (const blocker of [false, true]) possiblePulls.push({ ...pull, ...pullStatus(pull, blocker) });
+}
+
+function checkPickerFilter(filter, path) {
+  const { kind, review, checks, severity } = filter;
+  checkFilterState(filter, path);
+  if (severity !== undefined) {
+    check(kind === "dependency", `${path}.severity: requires kind dependency`);
+    check([severity].flat().every(s => SEVERITIES.includes(s)), `${path}.severity: expected one of ${SEVERITIES.join(", ")}`);
+  }
+  for (const field of ["blocked", "conflict", "ready"]) {
+    if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
+  }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
-    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only kind and state`);
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" ? "kind, state and severity" : "kind and state"}`);
     // Pulls without a review or checks use the empty string in the model.
-    check(value === "" || allowed.includes(value), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+    check([value].flat().every(v => v === "" || allowed.includes(v)), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
+  }
+  if (kind !== "pull" || (filter.ready === undefined && filter.blocked === undefined && filter.conflict === undefined)) return;
+  let candidates = possiblePulls;
+  for (const field of ["ready", "blocked", "conflict", "state", "review", "checks"]) {
+    if (!(field in filter)) continue;
+    const values = [filter[field]].flat();
+    const matches = candidates.filter(pull => values.includes(pull[field]));
+    if (!matches.length) {
+      const allowed = new Set(candidates.map(pull => JSON.stringify(pull[field])));
+      throw new TypeError(`${path}.${field}: incompatible with other PR filters; expected one of ${[...allowed].join(", ")}`);
+    }
+    candidates = matches;
   }
 }
 
@@ -87,11 +146,16 @@ export function validate(input, picks) {
   const pickerCommands = new Set(picks);
   let minimap = false;
   for (const [index, { id, point, brand, view }] of manifest.contributes.entries()) {
-    check(!ids.has(id), `duplicate contribution ${id}`);
+    const path = `extension.contributes[${index}]`;
+    check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
     if (point === "picker.views") {
-      check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
-      checkPickerFilter(view.filter, `extension.contributes[${index}].view.filter`);
+      check(!picks.has(`pick.${id}`), `${path}.id: duplicate picker ${id}`);
+      checkPickerFilter(view.filter, `${path}.view.filter`);
+      if (view.secondary) {
+        const kind = view.secondary === "severity" ? "dependency" : "pull";
+        check(view.filter.kind === kind, `${path}.view.secondary: ${view.secondary} requires kind ${kind}`);
+      }
       views.set(id, view);
       pickerCommands.add(`pick.${id}`);
       nodes++;
@@ -99,79 +163,96 @@ export function validate(input, picks) {
     }
     if (point !== "brands") continue;
     if (brands.size >= MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
-    check(!Object.hasOwn(OCTICONS, id) && id !== "people" && !camera.includes(id), `reserved brand ${id}`);
+    check(!Object.hasOwn(OCTICONS, id) && id !== "people" && !camera.includes(id), `${path}.id: reserved brand ${id}`);
     brands.set(id, brand);
     nodes++;
   }
-  function checkPicker(key) {
-    check(pickerCommands.has(`pick.${key}`), `unknown picker ${key}`);
+  function checkPicker(key, path) {
+    check(pickerCommands.has(`pick.${key}`), `${path}: unknown picker ${key}`);
   }
-  function node(w, point, nested = false) {
+  function node(w, point, path, nested = false) {
     const inspector = point === "inspector.sections" || point === "session.context";
     nodes++;
     if (w.type === "legend") {
-      check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
-      check(Object.keys(w).every(key => ["type", "label", "visible"].includes(key)), "unsupported legend property");
+      check(!inspector && !nested && !legend, `${path}.type: the legend must be a single top-level HUD widget`);
+      for (const key of Object.keys(w)) check(["type", "label", "visible"].includes(key), `${path}.${key}: unsupported legend property`);
       legend = true;
     }
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
       check(point === "alerts" || point === "legend.items" || point === "hud.widgets" && w.type === "counter",
-        "picker requires a HUD counter, alert badge or legend item");
-      checkPicker(w.picker);
+        `${path}.picker: picker requires a HUD counter, alert badge or legend item`);
+      checkPicker(w.picker, `${path}.picker`);
     }
-    check(!w.children || layout, "only layouts can contain children");
-    check(!w.series || w.type === "chart", "series requires a chart");
-    check(w.max == null || w.type === "progress", "max requires progress");
-    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
-    for (const { icon } of w.markers ?? []) {
-      if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
+    check(!w.children || layout, `${path}.children: only layouts can contain children`);
+    check(!w.series || w.type === "chart", `${path}.series: series requires a chart`);
+    check(w.max == null || w.type === "progress", `${path}.max: max requires progress`);
+    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `${path}.icon: unknown icon`);
+    for (const [i, { icon }] of (w.markers ?? []).entries()) {
+      if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `${path}.markers[${i}].icon: unknown legend icon`);
     }
-    if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
+    if (w.type === "field" || w.type === "section") check(inspector && !nested, `${path}.type: ${w.type} requires an inspector section`);
     if (w.relation) {
-      check(w.type === "field" && w.value?.field === "itemCloses" && Object.keys(w.value).length === 1,
-        "closes requires an itemCloses field");
+      const field = { closes: "itemCloses", feature: "itemFeature", blockingPR: "itemBlockingPR" }[w.relation];
+      check(w.type === "field" && w.value?.field === field && Object.keys(w.value).length === 1,
+        `${path}.relation: ${w.relation} requires a direct ${field} field`);
     }
     if (inspector && w.command) {
-      check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
-      check(w.label == null && w.title == null && w.icon == null, "Session labels belong to the host");
+      check(!nested && w.type === "button" && w.command === "session.create", `${path}.command: invalid inspector command ${w.command}`);
+      check(w.label == null && w.title == null && w.icon == null, `${path}: Session labels belong to the host`);
     } else if (w.type === "minimap") {
-      check(!nested && !minimap, "expected one top-level minimap");
+      check(!nested && !minimap, `${path}.type: expected one top-level minimap`);
       minimap = true;
-    } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
-    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `unknown counter command ${w.command}`);
-    if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
-    for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
-      if (typeof b !== "object") continue;
+    } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `${path}.command: invalid toolbar command ${w.command}`);
+    else if (w.command) check(w.type === "counter" && pickerCommands.has(w.command), `${path}.command: unknown counter command ${w.command}`);
+    if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, `${path}: GitHub write labels belong to the host`);
+    function binding(b, at) {
+      if (typeof b !== "object") return;
       subscriptions++;
-      check(!("equals" in b && "above" in b), "ambiguous predicate");
-      check(!b.format || b.field || b.aggregate || b.pickerCount, "format requires a field, picker count or aggregate");
-      check(!b.when || !("equals" in b.when && "above" in b.when), "ambiguous conditional");
-      for (const text of [b.template, b.then, b.else]) {
-        if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
+      check(!("equals" in b && "above" in b), `${at}: ambiguous predicate`);
+      check(!b.format || b.field || b.aggregate || b.pickerCount, `${at}.format: format requires a field, picker count or aggregate`);
+      check(!b.when || !("equals" in b.when && "above" in b.when), `${at}.when: ambiguous conditional`);
+      const source = b.when ?? b, from = b.when ? `${at}.when` : at;
+      if (source.itemInPicker) {
+        check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
+        checkPicker(source.itemInPicker, `${from}.itemInPicker`);
+      } else if (source.pickerCount) {
+        check(point !== "session.context", `${from}.pickerCount: not allowed in session.context`);
+        checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
-      for (const field of dependencies(b)) {
-        if (field.startsWith("pick.") && point !== "session.context") checkPicker(field.slice(5));
-        else if (field.startsWith("member.") && point === "inspector.sections") checkPicker(field.slice(7));
-        else {
-          const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
-          check(world || inspector && isInspectorField(field), `unknown field ${field}`);
-        }
+      function checkField(field, location) {
+        const world = point !== "session.context" && fields.has(field);
+        check(world || inspector && isInspectorField(field), `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
+      }
+      if (source.field) checkField(source.field, `${from}.field`);
+      if (b.aggregate) {
+        check(point !== "session.context", `${at}.aggregate: not allowed in session.context`);
+        if (b.filter) checkFilterState(b.filter, `${at}.filter`);
+      }
+      for (const key of ["template", "then", "else"]) {
+        const template = b[key];
+        if (template == null) continue;
+        check(!/[{}]/.test(template.replace(/\{[a-zA-Z]+\}/g, "")), `${at}.${key}: invalid template`);
+        for (const field of dependencies({ template })) checkField(field, `${at}.${key}`);
       }
     }
-    for (const child of w.children ?? []) node(child, point, true);
+    for (const key of ["value", "label", "title", "max", "visible"]) binding(w[key], `${path}.${key}`);
+    binding(w.highlight?.when, `${path}.highlight.when`);
+    w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
+    w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
-  for (const { id, point, widget, item, layer } of manifest.contributes) {
+  for (const [index, { id, point, widget, item, layer }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views") continue;
+    const path = `extension.contributes[${index}]`;
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-      try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`, checkPicker)); }
+      try { layers.set(id, defineLayer(layer, `${path}.layer`, key => checkPicker(key, `${path}.layer.picker`))); }
       catch (err) { throw new TypeError(err.message); }
       nodes++;
       continue;
     }
-    if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
-    node(item ?? widget, point);
+    if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
+    node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
   return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }

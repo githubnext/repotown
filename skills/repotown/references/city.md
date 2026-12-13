@@ -117,7 +117,10 @@ you type another command. Typing `/clover` alone prepares the model.
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
 Type the beginning of a heading to narrow the suggestions, or cycle with
-**Tab** and **Shift+Tab**. You can still edit the request before sending.
+**Tab** and **Shift+Tab**. Duplicate headings show their picker ids.
+Submit a selected search unchanged to open that exact list without loading
+the model. If the search was replaced, removed or emptied, Clover tells you
+instead. Editing the completion or typing a heading yourself uses normal routing.
 Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
@@ -535,6 +538,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
   pulls: [{ id, number, repo, title, state: "draft" | "open" | "merged" | "closed", size, // lines changed: construction scale
+            branch,                       // optional PR head branch
             checks: "success" | "failure" | "running" | "pending",
             review: "approved" | "changes" | "pending", author, closes, url, commentMemory,
             feature,                      // optional feature id: stack in pulls[] dependency order
@@ -656,13 +660,15 @@ construction until it merges. A PR without `feature` stands alone with the
 same architectural library.
 
 An open pull request needs a developer's approval (`review: "approved"`) and
-green checks before it can merge. Until then it is blocked: it shows a barrier
-band and a blocked sign, and its feature's state is `blocked`. A PR can
+passing or absent checks before it can merge. Missing approval or a dependency
+conflict makes an open PR `blocked`; failing or pending checks alone prevent
+readiness but do not count as blocked. A PR can
 merge only once every construction below it has merged. Otherwise it has a
 simulated **merge conflict** (`stack.conflict`): a red cross, red barrier and
 conflict sign explain why it cannot merge even with approval and green checks.
 `world.merge(id)` returns `false` without changing its state; merging the earlier
-PRs clears the conflict. Drafts also show dependency conflicts, but only open
+PRs clears the conflict. During a conflict `stack.blockingPR` identifies the
+lowest unmerged floor, skipping closed PRs. Drafts also show dependency conflicts, but only open
 PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
@@ -1522,7 +1528,9 @@ WebGL the city falls back to the HUD and that list.
 The vital signs that count buildings or people (open issues, PRs, merged,
 features, blocked PRs, builds running, failing, agents and people) are
 buttons while they count something. Clicking one opens a picker that lists
-those items, with a filter when there are more than eight. Choosing one
+those items, with a filter when there are more than eight. If the list shrinks,
+the filter stays visible while it has text or focus. Switching searches clears
+the filter. Choosing an item
 selects it and centres the view on its tile. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
@@ -1637,16 +1645,36 @@ requests with failing checks. The counter, picker and map use the same matches.
 ```
 
 Use a nonblank heading of up to 80 characters. Filters match `kind` and
-any supplied `state`, `checks` and `review` exactly, on buildings only.
-Use a state valid for that kind (`hall` uses the default branch status).
+any supplied `state`, `checks`, `review` and `severity` exactly, on buildings only.
+Use a state valid for that kind (`hall` uses the default branch status),
+or a nonempty array of distinct states to match any of them.
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
 and `review` (`approved`, `changes`, `pending`). Use `""` to match a missing
-check or review, or omit the field to match any value. Invalid filters reject
-installation or reload; a valid filter can match no buildings.
+check or review, or omit the field to match any value. Only `dependency`
+accepts `severity` (`low`, `moderate`, `high`, `critical`). Like `state`,
+`checks` and `severity` accept nonempty arrays of distinct alternatives,
+such as `"checks":["pending","running"]` or `"severity":["high","critical"]`.
+PRs also accept
+`blocked`, `conflict` and `ready` booleans from the [stack model](#features-and-floors).
+All supplied terms must match. For example,
+`"filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }`
+includes draft conflicts even though drafts aren't counted as blocked.
+Reuse `pulls`, `checksFailing`, `checksRunning`, `changesRequested` and `conflicts` for searches
+that include both open and draft PRs. `blocked` uses the stack's blocked flag
+and excludes drafts. It shows the stack prerequisite (e.g. **Blocked by #12**)
+before falling back to review or state. `closedIssues` lists only closed issues.
+Installation or reload rejects contradictory terms such as `"ready": true`
+with `"checks": "failure"`. At least one combination of the alternatives
+must satisfy all terms. A valid filter can match no buildings.
+Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
+for PRs, or `"secondary": "severity"` for dependencies, to show that value
+beside each result. Missing values fall back to state. Omit `secondary` to
+keep the default (state, or the number waiting for queues).
 Picker ids also allow uppercase letters after the first character.
 Nonempty searches automatically appear in Clover's suggestions by heading
-even without a counter. `viewer.ui.searchHeadings` lists the current unique
-headings. Open a search by id with
+even without a counter. Escape returns focus to Clover or, if unavailable,
+the town canvas. `viewer.ui.searchHeadings` lists the current unique
+headings; `viewer.ui.searches` lists each nonempty `{ id, heading }`. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
 in either order. For counters, supply `label` and `picker` instead of `value` and `command`.
@@ -1659,6 +1687,9 @@ The alert announces the message separately from its **View** button.
 For a legend item the whole row becomes a button. Both stay disabled
 while there are no matches. Choose a building to centre it or press Escape
 to return to the button. Omit `picker` for a read-only message or row.
+The built-in **Red cross** and **Feature** rows open `conflicts` and
+`features`. **Barrier tape** is descriptive: missing approval isn't the
+same as an explicit pending review.
 
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
 a symbol, append a `legend.items` contribution to `contributes` rather than
@@ -1695,7 +1726,9 @@ Bindings follow changes automatically. `value`, `label`, `title`, `max` and
 chart samples take a literal number/string or a binding:
 
 - `{"field":"waiting","format":"compact"}` reads one field. Numeric formats
-  are `number`, `compact`, `floor` and `percent` (a fraction).
+  are `number`, `compact`, `floor` and `percent` (a fraction). Formats affect
+  text and accessible chart labels, not bar heights or progress `value` and
+  `max`. For example, a sample of `1` formatted as `100%` still plots as `1`.
 - `{"pickerCount":"failed-prs"}` reads the full result count, including
   zero, without opening a picker. Use a built-in or same-manifest picker id.
   Numeric formats work here too. For example, set `visible` to
@@ -1710,7 +1743,9 @@ chart samples take a literal number/string or a binding:
   test truthiness, strict `equals` or numeric `above`. Missing values display
   an em dash and missing predicates are false.
 - `aggregate` is `count` (entity rows) or `sum` (waiting items in queues).
-  Optional `filter` matches `kind` and/or `state` exactly. Only anonymous
+  Optional `filter` matches one `kind` and/or one `state` exactly. Omit a
+  term rather than using `""`. A state must be valid for the given building
+  kind, or for at least one building kind if `kind` is omitted. Only anonymous
   `{kind,state,count}` rows cross to the worker, only for aggregates.
 
 **Rendering and commands.** Use `text`, `counter`, `badge`, `icon`, `progress`,
@@ -1756,11 +1791,13 @@ never added to `viewer.ui.state` or sent to the worker. A `field` or `section`
 bound directly to an absent item fact is omitted; zero is displayed.
 
 For a linked issue, use `{ "type": "field", "label": "Closes", "value": { "field": "itemCloses" }, "relation": "closes" }`.
-The built-in **Closes** row already uses this relation. The host resolves
-the inspected PR's issue by model ID and offers **Back to PR** in the same
-dialog without changing selection. Missing links are omitted. Without
-`relation`, the field remains plain text. No other relation, command or
-URL is accepted on this row.
+The built-in **Closes** row uses this pair. **View feature** pairs `feature`
+with `itemFeature`; **View blocking PR** pairs `blockingPR` with `itemBlockingPR`
+only for a real stack prerequisite, not a missing approval. The host resolves
+each target by live model ID. **Back to PR** restores focus to the originating
+field without changing selection. Missing links are omitted. Without `relation`,
+the field remains plain text. Relations require the matching direct field,
+not a template, command or URL.
 
 The dialog also accepts the regular world bindings. Its only command is the
 built-in `session.create` button. The host supplies its label, icon,
@@ -1786,8 +1823,9 @@ example, add this entry to `contributes`:
 
 Bindings use only the source item's `inspectorField` facts captured at
 open, not world fields, aggregates or the current selection. Missing or
-empty values are omitted. The built-in rows show dependency details or
-pull request checks and review status when available. Blank sessions and
+empty values are omitted. The built-in rows show dependency details, issue
+labels and assignee, or a pull request's head branch, closing issue, checks
+and review status when available. Blank sessions and
 follow-ups have no context. Rows render as plain text, never as links,
 actions or prompt instructions. The host controls the Dependabot link,
 the initial draft and submission. Only the editable message is sent to
@@ -1805,11 +1843,14 @@ extension.dispose();              // remove only this extension
 ```
 
 Validation failures throw and appear in `viewer.ui.diagnostics` (last 32
-entries, each with `id` and `message`). Startup skips rejected manifests and
+entries, each with `id` and `message`). For example,
+`extension.contributes[1].widget.value.when.itemInPicker: requires inspector.sections`
+points to the second contribution's conditional binding. A failed reload
+leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 32 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 39 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -1874,13 +1915,30 @@ highlights the buildings in the built-in Failing builds picker. Use a built-in
 picker id or a `picker.views` id from the same manifest. The layer follows the
 full search as the town changes, not text typed into the picker. Each match
 uses its label and its city tone as `status` (for example `fail`).
+Choose **View list** to open that same saved search beside the map. Escape
+returns focus to the button without changing the layer. The button is disabled
+when there are no matches. The built-in **Attention** layer also offers
+**View list**, using the same SQL result IDs as the map. Each row explains
+why the building needs attention: a failure, a merge conflict (with the
+blocking pull request number when available), a dependency alert, low
+health, blocked work or an outdated dependency. When it reads
+**All clear**, the button is disabled. Host SQL layers, including replacements
+for Attention, do not show the button.
+
+On a contributed SQL layer, set `"list":true` to offer **View list**.
+Omit `list` or set it to `false` for a map only. The list uses the cached
+query results in order, keeping the first occurrence of each building or
+person ID. It skips unresolved IDs without trying `url` and disables the
+button when no IDs resolve (**No matching IDs** for nonempty results,
+**No matches** for zero rows). Picker layers already offer a list and do not
+accept `list`.
 
 For richer queries, use RepoTown's tiny SQL dialect. The minimap
 compiles the query to ghql (a read-only GraphQL subset), runs it on the city's database, matches each row
 to a building or a person by `id` (always selected) or else by `url`, and draws
 it in its status's tone. Rows that match nothing count as "off the map".
 
-For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls"}}`
+For scenarios, add `{"id":"reviews","point":"minimap.layers","layer":{"name":"Reviews","query":"SELECT state AS status FROM pulls","list":true}}`
 to a manifest's `contributes` array. See the [playable example](design.md#design-a-hud-extension).
 Use a unique id per viewer (a lowercase letter, then lowercase letters,
 digits or dashes, 24 characters total at most). `hint` and `empty` allow
@@ -1970,11 +2028,12 @@ code.
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit }`:
+  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset }`:
 
   | `what` | Result |
   |---|---|
   | `state` | The city summary. |
+  | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots and script memory. |
@@ -1986,6 +2045,30 @@ code.
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`.
+
+  For `ui` only, `customOnly: true` excludes built-in extensions, their
+  contributions and runtime errors, and pickers without a custom owner.
+  Rejected installs are still reported, even for invalid or duplicate IDs.
+  The active minimap is unchanged. Use `match` to narrow by
+  extension or contribution ID, point, picker ID, diagnostic reason or path.
+  Each filtered list independently skips `offset` matches (a non-negative
+  safe integer, default 0) and returns up to `limit` rows. `total` counts all
+  matches; when `more` is present it counts rows remaining after this page.
+  Add `limit` to `offset` to fetch the next page.
+
+  For each contribution, `mounted` means its root is connected to the DOM.
+  `visible` also requires rendered content outside hidden or collapsed
+  containers. A closed Legend can show its summary while its rows remain
+  mounted but invisible. Visibility does not measure clipping or occlusion.
+  `open` reports the disclosure itself or the enclosing details or dialog.
+  `enabled` reports whether the mounted control has an enabled action,
+  independently of visibility (an empty picker counter reports false).
+  Without a container or action the corresponding value is null. Points
+  without a rendered root, such as picker definitions, return four nulls.
+  Diagnostics are the latest 32 entries, newest first, with extension `id`,
+  `contribution` ID and validation `path` when available, and `reason`
+  (`invalid`, `duplicate`, `capacity` or `runtime`). They can outlive a
+  successful reload. The query omits manifest bodies, text and raw errors.
 
 #### WebMCP and agent access
 
@@ -2018,6 +2101,7 @@ Each command opens a fresh page, not an existing browser session:
 ```sh
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
 ```
 

@@ -1,0 +1,171 @@
+# Author a RepoTown `contributes` extension
+
+Start with a player action and an observable result. Extend the existing UI
+with JSON rather than copying the built-in HUD or editing the renderer.
+
+## Choose a point
+
+Each entry in `contributes` needs an `id`, a `point` and exactly one matching
+payload. Combine entries only when the player needs both behaviors.
+
+| Player goal | `point` | Payload |
+| --- | --- | --- |
+| Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
+| Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
+| See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
+| Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
+| Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
+| Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
+| Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Share one search across Clover, the HUD and Map
+
+Put this manifest in the top-level `extensions` array of a scenario or the
+options for `RepoTown.view` or `RepoTown.mount`, not inside `game`. See the
+[playable scenario](design.md#design-a-hud-extension) for the outer JSON and
+how to load it with `?config=`.
+
+```json
+{
+  "version": 1,
+  "id": "lesson.checks",
+  "contributes": [
+    {
+      "id": "lesson-passing", "point": "picker.views",
+      "view": {
+        "heading": "Open PRs with passing checks",
+        "filter": { "kind": "pull", "state": "open", "checks": "success" }
+      }
+    },
+    {
+      "id": "passing-count", "point": "hud.widgets",
+      "widget": { "type": "counter", "label": "Passing PRs", "picker": "lesson-passing" }
+    },
+    {
+      "id": "passing-map", "point": "minimap.layers",
+      "layer": { "name": "Passing", "picker": "lesson-passing", "empty": "No passing PRs" }
+    }
+  ]
+}
+```
+
+Try two open pull requests in synthetic `data.pulls`, one with `checks` set
+to `success` and one to `failure`. Click **Passing PRs**: expect a count of
+one and only the passing PR in the list. The **Passing** layer highlights
+that PR. Choose **View list** on the map to open the same search. Clover
+suggests the heading even without a counter. Change both to `failure`: expect
+zero, a noninteractive counter, an empty layer with **View list** disabled
+and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
+
+## Choose how to use the matches
+
+- **Narrow the list:** `"state":["open","draft"]` matches either state.
+  Use `"checks":["pending","running"]` for PRs with checks in progress
+  (or reuse `checksRunning` for open and draft PRs). On dependencies, use
+  `"severity":"high"` or `"severity":["high","critical"]`. Allowed severities
+  are `low`, `moderate`, `high` and `critical`. Each array must be nonempty
+  and contain distinct values. Different fields must all match.
+  Combine it with `"conflict":true` to find PRs waiting on earlier floors.
+  `ready: true` requires an open, approved PR without a conflict and with
+  passing or missing checks. `blocked: true` requires an open PR with a
+  conflict or without approval. Drafts can have conflicts but are never
+  blocked or ready. At least one listed state must allow all the other
+  terms, even if no current PR matches. Beside `filter`,
+  set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
+  The built-in **Blocked pull requests** and **Dependabot alerts** searches
+  show review and severity respectively. A stack prerequisite takes precedence
+  over review in **Blocked pull requests** (for example, **Blocked by #12**).
+  Rows without a secondary value otherwise show the state.
+- **Open the list:** on a HUD counter, use `picker` and `label` instead of
+  `value` and `command`. On an alert badge or legend item, keep the message
+  in `value` and add `picker`. The alert's **View** button or clickable legend
+  row stays disabled while there are no matches.
+- **List map query results:** add `"list":true` beside `query` on a
+  [SQL minimap layer](city.md#minimap-layers) to open matching buildings
+  and people with **View list**. A `picker` layer already has this button.
+  Keep the original `id`: URL matches can highlight a building but cannot
+  put it in the list. **No matching IDs** means rows exist but none resolve
+  by ID; **No matches** means there are no rows.
+- **Read the count:** use `{"pickerCount":"lesson-passing"}` as a value or
+  `{"pickerCount":"lesson-passing","above":0}` as a visibility condition.
+  Like a picker layer, this uses the full result set, not text typed into
+  the list. For a different metric, bind the appropriate field: `waiting`
+  counts queued jobs, while `pickerCount` for `queues` counts queues.
+- **Count without a list:** `{"aggregate":"count","filter":{"state":"open"}}`
+  counts open issues and open PRs. For `count` or `sum`, omit `filter` to
+  include all buildings, or specify a single `kind`, a single `state`, or
+  both. Use the same building kinds and states as saved searches. Empty
+  strings, unknown names and impossible pairs (like `issue` with `merged`)
+  reject the manifest; a valid filter with no matches returns zero.
+- **Explain one item:** in `inspector.sections`, set `visible` to
+  `{"itemInPicker":"lesson-passing"}` to show a hint only on matching PRs.
+  For linked issues, prefer the built-in **Closes** row and **Back to PR**.
+  A custom `field` with `"relation":"closes"` must bind `value` directly
+  to `{"field":"itemCloses"}`. Likewise, pair `feature` with `itemFeature`
+  and `blockingPR` with `itemBlockingPR` for a stack prerequisite.
+- **Explain a new session:** `session.context` uses only source item facts
+  captured when the dialog opens, not live selection, world or picker bindings.
+  Rows are read-only, never part of the editable prompt, and absent from
+  blank sessions and follow-ups.
+
+## Keep IDs and references consistent
+
+- Give the extension a stable ID unique to the viewer. Within it, use distinct
+  contribution IDs even across different points. Picker, layer and brand IDs
+  must also be unique across the viewer within their respective registries.
+- Start with a lowercase letter. Use lowercase letters, digits, dots and
+  hyphens, up to 64 characters total. Picker IDs also allow uppercase letters
+  after the first. Layer IDs allow no dots and at most 24 characters.
+- Reuse a built-in picker or declare one in the same manifest, in either
+  order. Use its exact ID, not `pick.<id>`, in `picker`, `pickerCount` and
+  `itemInPicker`. Likewise, keep a custom `brand` and its
+  `icon` references together. Don't rely on another extension's load order.
+
+## Check support and diagnose failures
+
+After `await viewer.ui.ready`, discover your additions without knowing their
+IDs with `RepoTown.query("town", { what: "ui", customOnly: true })` or WebMCP
+`repotown_city_query` with `{"city":"town","what":"ui","customOnly":true}`.
+If a list has `more`, repeat with `offset: 50`, then `100`, and so on
+(or advance by your chosen `limit`). To look up a known ID, run
+`RepoTown.query("town", { what: "ui", match: "lesson-passing" })` or call
+WebMCP `repotown_city_query` with `{"city":"town","what":"ui","match":"lesson-passing"}`.
+Substitute your viewer and picker or extension ID. Check `contributions.items`
+for an installed but hidden widget (`visible: false`), `pickers.items` for an
+empty search (`count: 0`), and `diagnostics.items` for rejections. Check
+`more` before concluding an ID is missing. The [query](city.md#debugging)
+doesn't open the picker or switch the map. `minimap.listCount` gives the
+active layer's list size (null without a list or cached result). Duplicate
+picker diagnostics identify the attempted contribution and its `.id` path.
+If `mounted` is true but `visible`
+is false, check `open` for a collapsed Legend or closed inspector. Check
+`enabled` separately for a disabled action. These flags are null where
+they don't apply.
+
+1. **Before authoring**, check `viewer.ui.points` and the target game's
+   `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
+   Inspect `hud.json` and `brands.json` in the same directory for built-ins
+   that consume shared limits or reserve IDs. The bundled HUD uses 23 of 39
+   picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
+   Prefer the target version's [v1 manual](city.md#ui-extensions); a point
+   name alone doesn't prove an older build implements it.
+2. **If rejected**, check the startup console or `viewer.ui.diagnostics`
+   for the extension ID and message. For a variant error, match the point
+   to its payload and remove conflicting properties. For unknown references,
+   check spelling, scope and the schema's allowed names. For a rejected
+   `view.filter`, use a valid `state` for its `kind`. Only `pull` supports
+   `checks` and `review`; omit either to match any value or use `""` to
+   match a missing value. A valid search can still be empty. In an embed,
+   `viewer.ui.install(manifest)` throws on rejection; use the returned
+   handle's `reload(editedManifest)` with the same ID after a successful
+   install. A rejected reload leaves the previous UI in place.
+3. **If accepted but missing or wrong**, await `viewer.ui.ready`. Check world
+   fields in `viewer.ui.state`, picker matches with `viewer.pickVital("lesson-passing")`
+   (substitute your ID), and item facts in the relevant dialog. Check `visible`
+   conditions and the level's enabled features,
+   and try both matching and empty data. Verify the player action, not just
+   the displayed label.
+
+If the required fact or action isn't supported, report the gap rather than
+inventing a field, injecting script or bypassing host confirmations.

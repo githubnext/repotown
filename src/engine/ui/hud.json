@@ -3,6 +3,27 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "checksRunning", "point": "picker.views", "view": {
+      "heading": "Pull requests with checks in progress", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": ["pending", "running"] }
+    }},
+    { "id": "pulls", "point": "picker.views", "view": {
+      "heading": "Open pull requests", "filter": { "kind": "pull", "state": ["open", "draft"] }
+    }},
+    { "id": "blocked", "point": "picker.views", "view": {
+      "heading": "Blocked pull requests", "filter": { "kind": "pull", "blocked": true }, "secondary": "review"
+    }},
+    { "id": "checksFailing", "point": "picker.views", "view": {
+      "heading": "Pull requests with failing checks", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": "failure" }
+    }},
+    { "id": "changesRequested", "point": "picker.views", "view": {
+      "heading": "Pull requests with changes requested", "filter": { "kind": "pull", "state": ["open", "draft"], "review": "changes" }
+    }},
+    { "id": "conflicts", "point": "picker.views", "view": {
+      "heading": "Pull requests with merge conflicts", "filter": { "kind": "pull", "state": ["open", "draft"], "conflict": true }
+    }},
+    { "id": "closedIssues", "point": "picker.views", "view": {
+      "heading": "Closed issues", "filter": { "kind": "issue", "state": "closed" }
+    }},
     { "id": "drafts", "point": "picker.views", "view": {
       "heading": "Draft pull requests", "filter": { "kind": "pull", "state": "draft" }
     }},
@@ -40,7 +61,7 @@
       "heading": "Work queues", "filter": { "kind": "queue" }
     }},
     { "id": "alerts", "point": "picker.views", "view": {
-      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }
+      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }, "secondary": "severity"
     }},
     { "id": "agentsRunning", "point": "picker.views", "view": {
       "heading": "Running agentic workflows", "filter": { "kind": "agent", "state": "running" }
@@ -59,9 +80,9 @@
     { "id": "counter.issues", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "issue-opened", "tone": "open", "picker": "issues", "label": "open issues"
     }},
-    { "id": "pulls", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "git-pull-request", "tone": "open", "value": { "field": "pulls" },
-      "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }, "command": "pick.pulls"
+    { "id": "counter.pulls", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "git-pull-request", "tone": "open", "picker": "pulls",
+      "label": { "when": { "field": "drafts" }, "then": "PRs ({drafts} draft)", "else": "PRs" }
     }},
     { "id": "counter.merged", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
@@ -69,9 +90,9 @@
     { "id": "counter.features", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "info", "picker": "features", "visible": { "field": "features" }, "label": "features"
     }},
-    { "id": "blocked", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "circle-slash", "tone": "warn", "value": { "field": "blocked" }, "visible": { "field": "blocked" },
-      "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge", "command": "pick.blocked"
+    { "id": "counter.blocked", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "circle-slash", "tone": "warn", "picker": "blocked", "visible": { "field": "blocked" },
+      "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge"
     }},
     { "id": "counter.running", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "label": "builds running"
@@ -147,6 +168,7 @@
       "value": { "when": { "field": "canEditIssues" }, "then": "Issue plot: open, completed or not planned (click to edit)", "else": "Issue plot: open, completed or not planned" }
     }},
     { "id": "legend.features", "point": "legend.items", "item": {
+      "picker": "features",
       "visible": { "field": "featuresEnabled" },
       "markers": [{ "icon": "stack", "tone": "idle" }, { "icon": "tools", "tone": "run" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "package", "tone": "done" }],
       "value": "Feature: architectural constructions stacked on supporting platforms in dependency order"
@@ -161,6 +183,7 @@
       "value": "Barrier tape: an open pull request awaiting a developer's approval blocks its building"
     }},
     { "id": "legend.conflict", "point": "legend.items", "item": {
+      "picker": "conflicts",
       "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "x-circle", "tone": "fail" }],
       "value": "Red cross: merge conflict; merge the constructions below first"
     }},
@@ -240,8 +263,9 @@
     { "id": "item.review", "point": "inspector.sections", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
     { "id": "item.floors", "point": "inspector.sections", "widget": { "type": "field", "label": "Floors", "value": { "field": "itemFloors" } }},
     { "id": "item.health", "point": "inspector.sections", "widget": { "type": "field", "label": "Health", "value": { "field": "itemHealth" } }},
-    { "id": "item.feature", "point": "inspector.sections", "widget": { "type": "field", "label": "Feature", "value": { "field": "itemFeature" } }},
+    { "id": "item.feature", "point": "inspector.sections", "widget": { "type": "field", "label": "View feature", "relation": "feature", "value": { "field": "itemFeature" } }},
     { "id": "item.conflict", "point": "inspector.sections", "widget": { "type": "field", "label": "Merge conflict", "value": { "field": "itemConflict" } }},
+    { "id": "item.blocking-pr", "point": "inspector.sections", "widget": { "type": "field", "label": "View blocking PR", "relation": "blockingPR", "value": { "field": "itemBlockingPR" } }},
     { "id": "item.blocked", "point": "inspector.sections", "widget": { "type": "field", "label": "Blocked", "value": { "field": "itemBlocked" } }},
     { "id": "item.ready", "point": "inspector.sections", "widget": { "type": "field", "label": "Ready", "value": { "field": "itemReady" } }},
     { "id": "item.size", "point": "inspector.sections", "widget": { "type": "field", "label": "Size", "value": { "field": "itemSize" } }},
@@ -290,6 +314,10 @@
     { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
     { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
     { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "session.labels", "point": "session.context", "widget": { "type": "field", "label": "Labels", "value": { "field": "itemLabels" } }},
+    { "id": "session.assignee", "point": "session.context", "widget": { "type": "field", "label": "Assignee", "value": { "field": "itemAssignee" } }},
+    { "id": "session.branch", "point": "session.context", "widget": { "type": "field", "label": "Branch", "value": { "field": "itemBranch" }, "visible": { "field": "itemKind", "equals": "pull" } }},
+    { "id": "session.closes", "point": "session.context", "widget": { "type": "field", "label": "Closes", "value": { "field": "itemCloses" } }},
     { "id": "session.checks", "point": "session.context", "widget": { "type": "field", "label": "Checks", "value": { "field": "itemChecks" } }},
     { "id": "session.review", "point": "session.context", "widget": { "type": "field", "label": "Review", "value": { "field": "itemReview" } }},
 

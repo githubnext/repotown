@@ -5,6 +5,7 @@ import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex, DARK } from "./render/style.js";
 import { compile, table, rows } from "./query.js";
+import { stackBlockerReason } from "./model.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
@@ -28,10 +29,10 @@ const toneOf = (status, tones) => {
 };
 const REFRESH = 300;
 
-/** Only manifests supply a picker validator; host-defined layers remain SQL-only. */
+/** Only manifests supply a picker validator and can request a list. */
 function defineLayer(def, where, checkPicker = null) {
   if (!isObject(def)) fail(`${where} must be { name, query } or false`);
-  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && k === "picker")) fail(`${where}: unknown field ${k}`);
+  for (const k of Object.keys(def)) if (!["name", "hint", "query", "tones", "empty"].includes(k) && !(checkPicker && (k === "picker" || k === "list"))) fail(`${where}: unknown field ${k}`);
   if (typeof def.name !== "string" || !def.name.trim() || def.name.length > 24) fail(`${where}.name must be a non-empty string of at most 24 characters`);
   for (const k of ["hint", "empty"]) if (def[k] != null && (typeof def[k] !== "string" || def[k].length > 120)) fail(`${where}.${k} must be a string of at most 120 characters`);
   if (def.tones != null) {
@@ -46,7 +47,7 @@ function defineLayer(def, where, checkPicker = null) {
   let compiled;
   try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
   for (const s of compiled.selects) if (!s.columns.includes("status")) fail(`${where}.query: select a status column from ${s.table} (for example tone AS status)`);
-  return { ...layer, query: def.query, compiled };
+  return { ...layer, query: def.query, compiled, list: def.list === true };
 }
 
 const HIT = 7;
@@ -80,21 +81,37 @@ function bright(c) {
 function createMinimap(h, on, host, { layer: wanted = "status", open = false, layers: custom } = {}) {
   const groups = new Map();
   let layers = new Map(), layer = wanted;
+  let attention;
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
-  const el = h("details", { class: "ccity-minimap", open }, group, canvas, caption);
+  const listButton = h("button", { type: "button", hidden: true, "aria-haspopup": "dialog" }, "View list");
+  const el = h("details", { class: "ccity-minimap", open }, group, canvas,
+    h("div", { class: "ccity-minimap-footer" }, caption, listButton));
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
   // The city's database: each building as a row of its own fields plus title, tone, busy, attention and health, and
   // each person with title, avatar, busy, error and tone. A table is a function of its where, order_by and limit.
-  function database() {
+  function database(reasons) {
     const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
+    function attentionFor(e, health) {
+      const mark = (tone, reason) => {
+        reasons?.set(e.id, reason);
+        return tone;
+      };
+      if (host.failing(e)) return mark("fail", e.kind === "pull" ? "Checks failed" : "Failed");
+      if (e.stack?.conflict) return mark("fail", stackBlockerReason(model, e));
+      if (e.kind === "dependency" && e.state === "alert") return mark("fail", "Dependency alert");
+      if (health != null && health < 50) return mark("fail", `Health ${health}/100`);
+      if (e.stack?.blocked) return mark("warn", e.kind === "pull" ? "Needs approval" : `${e.stack.blocked} blocked`);
+      if (e.kind === "dependency" && e.state === "outdated") return mark("warn", "Outdated");
+      if (health != null && health < 75) return mark("warn", `Health ${health}/100`);
+      return null;
+    }
     const entities = model.entities.map(e => {
       const health = host.health(e) ?? null;
       const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
-      const attention = host.failing(e) || e.stack?.conflict || (e.kind === "dependency" && e.state === "alert") || (health != null && health < 50) ? "fail"
-        : e.stack?.blocked || (e.kind === "dependency" && e.state === "outdated") || (health != null && health < 75) ? "warn" : null;
+      const attention = attentionFor(e, health);
       return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health };
     });
     const people = model.people.map(p => {
@@ -105,7 +122,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
     return root;
   }
-  const query = compiled => rows(compiled, database());
+  const query = (compiled, reasons) => rows(compiled, database(reasons));
 
   // The host API edits the default group; contributed groups retain their own lifetimes.
   function define(base, defs, where) {
@@ -124,6 +141,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   // Validate before replacing anything. Map insertion order keeps a reloaded extension in its slot.
   function contribute(owner, next) {
     const initial = !groups.size;
+    if (initial) attention = next.get("attention");
     if (initial && custom != null) next = define(next, custom, "options.minimap.layers");
     const previous = groups.get(owner);
     if (!initial && next) {
@@ -163,12 +181,28 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (result && result.layer === layer && result.model === model && now - result.at < REFRESH) return result;
     const l = layers.get(layer);
     try {
-      const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled);
-      result = { layer, model, at: now, rows: found, error: null };
+      const reasons = l === attention ? new Map() : null;
+      const found = l.picker ? host.picker(l.picker).map(e => ({ id: e.id, title: e.label, status: host.tone(e) })) : query(l.compiled, reasons);
+      const items = new Set();
+      if (l.list || l === attention) {
+        for (const { id } of found) {
+          const item = model.byId.get(id);
+          if (item) items.add(item);
+        }
+      }
+      result = { layer, model, at: now, rows: found, items: [...items], reasons, error: null };
     }
-    catch (error) { result = { layer, model, at: now, rows: [], error: error.message }; }
+    catch (error) { result = { layer, model, at: now, rows: [], items: [], error: error.message }; }
     return result;
   }
+
+  // Keep the list local to the original layer, not host replacements with the same id.
+  const attentionList = {
+    key: "map:attention",
+    get heading() { return attention.name; },
+    get reasons() { return current().reasons; },
+    items: () => current().items,
+  };
 
   // World (x, z) to minimap pixels: a flat, north-up 2D plan (the river along the top), scaled to fit the canvas.
   const toMap = (f, x, z) => ({ x: f.ox + (x - f.cx) * f.k, y: f.oy + (z - f.cz) * f.k });
@@ -220,7 +254,12 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     }
     // The layer's rows, matched to buildings and people by id or else url. Matched buildings are drawn bright in their
     // status's tone, larger when the layer picks out only some of them; the others stay small and dim.
-    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error } = current();
+    const previous = result;
+    const size = clamp(f.k * 0.95, 3, 7), sel = host.selected(), l = layers.get(layer), { rows: found, error, items } = current();
+    // People can change activity between model updates.
+    if (l.list && previous !== result &&
+        (previous?.items.length !== items.length || (!items.length && !!previous?.rows.length !== !!found.length) ||
+          items.some((item, i) => item !== previous.items[i]))) host.listChanged();
     const byUrl = new Map(model.entities.filter(e => e.url).map(e => [e.url.replace(/\/+$/, ""), e]));
     const hits = new Map();
     let elsewhere = 0;
@@ -328,7 +367,15 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 
   return {
-    el, canvas, draw, contribute,
+    el, canvas, draw, contribute, listButton,
+    get picker() { return layers.get(layer)?.picker; },
+    get listCount() { return this.queryList && result?.model === host.model() ? result.items.length : null; },
+    get hasRows() { return !!result?.rows.length; },
+    get queryList() {
+      const def = layers.get(layer);
+      if (attention && def === attention) return attentionList;
+      return def?.list ? { key: `map:${layer}`, heading: def.name, items: () => current().items } : null;
+    },
     start() { setLayer(wanted); },
     get layer() { return layer; },
     setLayer,

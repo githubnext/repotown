@@ -1,8 +1,96 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contributions without opening a picker", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const manifest = state => ({ version: 1, id: "probe", contributes: [
+      { id: "list", point: "picker.views", view: { heading: "Private heading", filter: { kind: "pull", state } } },
+      { id: "notice", point: "hud.widgets", widget: { type: "badge", value: "Private prompt", visible: { pickerCount: "list", above: 0 } } },
+      { id: "places", point: "minimap.layers", layer: { name: "Private layer", picker: "list" } }
+    ] });
+    v.update({ name: "sample/test", pulls: [] });
+    const ext = v.ui.install(manifest("open"));
+    v.minimap(true); v.minimapLayer("places");
+    const read = async () => {
+      await v.ui.ready;
+      const before = [v.minimap(), v.minimapLayer(), v.pickingVital(), RepoTown.query("town", "state").frame];
+      const data = RepoTown.query("town", { what: "ui", match: "PROBE" });
+      const after = [v.minimap(), v.minimapLayer(), v.pickingVital(), RepoTown.query("town", "state").frame];
+      if (JSON.stringify(before) !== JSON.stringify(after)) throw Error("query changed viewer");
+      return data;
+    };
+    const empty = await read();
+    v.update({ name: "sample/test", pulls: [{ id: "one", title: "Private title", state: "open" }] });
+    const updated = await read();
+    try { ext.reload(manifest("Private invalid input")); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+    const rejected = await read();
+    ext.reload(manifest("draft"));
+    const reloaded = await read();
+    ext.dispose();
+    return { empty, updated, rejected, reloaded, disposed: await read() };
+  })()`);
+  const { empty, updated, rejected, reloaded, disposed } = result;
+  assert.doesNotMatch(JSON.stringify(result), /Private|sample\/test/);
+  assert.deepEqual(empty.extensions.items, ["probe"]);
+  assert.deepEqual(empty.minimap, { open: true, layer: "places", picker: "list", listCount: 0 });
+  assert.equal(updated.minimap.listCount, 1);
+  assert.deepEqual(empty.contributions.items.map(c => [c.mounted, c.open, c.enabled]),
+    [[null, null, null], [false, null, null], [null, null, null]]);
+  assert.deepEqual(empty.contributions.items.map(c => [c.id, c.point, c.visible]),
+    [["list", "picker.views", null], ["notice", "hud.widgets", false], ["places", "minimap.layers", null]]);
+  assert.deepEqual([empty, updated, rejected, reloaded].map(data => [data.pickers.items[0].count, data.contributions.items[1].visible]),
+    [[0, false], [1, true], [1, true], [0, false]]);
+  assert.deepEqual(rejected.diagnostics.items, [{ id: "probe", contribution: "list", reason: "invalid", path: "extension.contributes[0].view.filter.state" }]);
+  assert.deepEqual([disposed.extensions.total, disposed.contributions.total, disposed.pickers.total], [0, 0, 0]);
+  assert.notEqual(disposed.minimap.layer, "places");
+});
+
+cityTest("ui diagnostics separate mounted roots, visible content and enabled actions", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = async issues => {
+      v.update({ name: "sample/test", issues });
+      await v.ui.ready;
+    };
+    v.ui.install({ version: 1, id: "probe", contributes: [
+      { id: "key", point: "legend.items", item: { markers: [{ tone: "ok" }], value: "Issues", picker: "issues" } },
+      { id: "total", point: "hud.widgets", widget: { type: "counter", label: "Issues", picker: "issues" } },
+      { id: "info", point: "inspector.sections", widget: { type: "field", label: "Kind", value: { field: "itemKind" } } }
+    ] });
+    const read = id => {
+      const { mounted, visible, open, enabled } = RepoTown.query("town", { what: "ui", match: id, limit: 500 })
+        .contributions.items.find(c => c.id === id);
+      return [mounted, visible, open, enabled];
+    };
+    await update([]);
+    const legend = v.el.querySelector(".ccity-legend");
+    legend.open = false;
+    const closed = [read("legend"), read("key"), read("total"), read("info")];
+    legend.open = true;
+    const empty = read("key");
+    await update([{ id: "one", title: "Issue", state: "open" }]);
+    const active = [read("key"), read("total")];
+    legend.style.display = "none";
+    const hidden = read("key");
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const inspected = read("info");
+    v.el.querySelector(".ccity-details").close();
+    const dismissed = read("info");
+    await update([]);
+    return { closed, empty, active, hidden, inspected, dismissed, inactive: read("total"), picker: v.pickingVital() };
+  })()`);
+  assert.deepEqual(result, {
+    closed: [[true, true, false, true], [true, false, false, false], [true, true, null, false], [false, false, false, null]],
+    empty: [true, true, true, false], active: [[true, true, true, true], [true, true, null, true]],
+    hidden: [true, false, true, true], inspected: [true, true, true, null], dismissed: [true, false, false, null],
+    inactive: [true, true, null, false], picker: null,
+  });
+});
+
 cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {
   const expected = {
+    pulls: ["pr"], blocked: ["pr"], closedIssues: ["closed"],
     issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
     deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
     queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
@@ -26,7 +114,110 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     const count = key => v.el.querySelector('[data-pick="' + key + '"] b').textContent;
     return [rows, v.ui.searchHeadings.length, count("queues"), count("agents")];
   })()`);
-  assert.deepEqual(result, [expected, 14, "2", "1/2"]);
+  assert.deepEqual(result, [expected, Object.keys(expected).length, "2", "1/2"]);
+});
+
+cityTest("built-in blocked PRs and alerts show review and severity or fall back to state", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test",
+      features: [{ id: "stack" }],
+      pulls: [{ id: "reviewed", review: "changes" }, { id: "unreviewed" },
+        { id: "base", number: 12, feature: "stack", review: "approved" },
+        { id: "top", number: 13, feature: "stack", review: "approved" }],
+      dependencies: [{ id: "lib", state: "alert", severity: "high" }, { id: "pkg", state: "alert" }]
+    });
+    await v.ui.ready;
+    return ["blocked", "alerts"].map(key => {
+      v.pickVital(key);
+      const rows = [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => [b.dataset.id, b.querySelector("small").textContent]);
+      v.closeVital();
+      return rows;
+    });
+  })()`);
+  assert.deepEqual(result, [
+    [["reviewed", "changes"], ["unreviewed", "open"], ["top", "Blocked by #12"]],
+    [["lib", "high"], ["pkg", "alert"]],
+  ]);
+});
+
+cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
+    const failed = { checks: "failure", review: "changes" };
+    v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "done", state: "closed" }],
+      features: [{ id: "stack" }], pulls: [
+        { id: "base", feature: "stack", review: "approved" },
+        { id: "top", feature: "stack", ...failed },
+        { id: "draft", feature: "stack", state: "draft", ...failed },
+        { id: "merged", state: "merged", ...failed }, { id: "closed", state: "closed", ...failed }
+      ] });
+    await v.ui.ready;
+    const out = {};
+    for (const heading of ["Open pull requests", "Blocked pull requests", "Pull requests with failing checks",
+      "Pull requests with changes requested", "Pull requests with merge conflicts", "Closed issues"]) {
+      el.querySelector(".clover-toggle").click();
+      input.value = "/clover " + heading;
+      input.dispatchEvent(new Event("input"));
+      el.querySelector(".clover-suggestions button").click();
+      input.form.requestSubmit();
+      await frames2();
+      out[v.pickingVital()] = [...el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+      v.closeVital();
+    }
+    return [out, ...["pulls", "blocked"].map(key => el.querySelector('[data-pick="' + key + '"]').textContent.trim())];
+  })()`);
+  assert.deepEqual(result, [{
+    pulls: ["base", "top", "draft"], blocked: ["top"], checksFailing: ["top", "draft"],
+    changesRequested: ["top", "draft"], conflicts: ["top", "draft"], closedIssues: ["done"],
+  }, "3PRs (1 draft)", "1blocked PRs"]);
+});
+
+cityTest("the bundled HUD leaves sixteen saved search slots across extensions", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const ui = town.viewer.ui;
+    const manifest = (id, n) => ({ version: 1, id, contributes: Array.from({ length: n }, (_, i) => ({
+      point: "picker.views", id: id + i, view: { heading: id + i, filter: { kind: "issue" } }
+    })) });
+    const a = ui.install(manifest("first", 8)), b = ui.install(manifest("second", 8));
+    try {
+      b.reload(manifest("second", 9));
+      throw new Error("accepted too many views");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
+    } finally { a.dispose(); b.dispose(); }
+  })()`), ["UI exceeds 39 picker views", 8]);
+});
+
+cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", dependencies: ["low", "high", "critical", "moderate"].map(severity =>
+      ({ id: severity, severity, state: "alert" })), pulls: [
+        { id: "waiting", checks: "pending" }, { id: "draft", state: "draft", checks: "running" },
+        { id: "done", state: "merged", checks: "running" }, { id: "closed", state: "closed", checks: "pending" },
+        { id: "passing", checks: "success" }, { id: "missing" }
+      ] });
+    v.ui.install({ version: 1, id: "risk", contributes: [
+      { point: "picker.views", id: "urgent", view: { heading: "Urgent alerts", filter: { kind: "dependency", severity: ["high", "critical"] } } },
+      { point: "minimap.layers", id: "risk", layer: { name: "Risk", picker: "urgent" } },
+      { point: "hud.widgets", id: "total", widget: { type: "badge", title: "Urgent", value: { pickerCount: "urgent" } } }
+    ] });
+    v.minimap(true); v.minimapLayer("risk"); await v.ui.ready; await frames2();
+    const rows = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const out = [v.ui.searches.find(s => s.id === "checksRunning"), v.el.querySelector("[title=Urgent]").textContent,
+      v.el.querySelector(".ccity-minimap-caption").textContent];
+    v.pickVital("checksRunning"); out.push(rows()); v.closeVital();
+    v.el.querySelector(".ccity-minimap-footer button").click(); out.push(rows()); v.closeVital();
+    return [...out, v.guide("list:urgent").label, rows()];
+  })()`), [{ id: "checksRunning", heading: "Pull requests with checks in progress" }, "2", "Risk: 2 buildings",
+    ["waiting", "draft"], ["high", "critical"], "Search urgent alerts", ["high", "critical"]]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement.matches(".clover-toggle")`));
+  await evaluate(`town.viewer.el.querySelector(".clover-toggle").remove(); town.viewer.guide("list:urgent")`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
 });
 
 cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
@@ -54,6 +245,126 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
     return out;
   })()`);
   assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
+});
+
+cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, input = v.el.querySelector(".clover-line input");
+    const manifest = { version: 1, id: "sample", contributes: ["one", "two"].map(id => ({
+      point: "picker.views", id, view: { heading: "Merge these", filter: { kind: id === "one" ? "issue" : "pull" } }
+    })) };
+    const ext = v.ui.install(manifest);
+    const type = text => { input.value = text; input.dispatchEvent(new Event("input")); };
+    const start = () => {
+      v.closeVital();
+      v.el.querySelector(".clover-toggle").click();
+      type("/clover merge th");
+      return [...v.el.querySelectorAll(".clover-suggestions button")];
+    };
+    const submit = async () => {
+      input.form.requestSubmit();
+      await frames2();
+      return [v.pickingVital(), v.el.querySelector(".clover-log").lastElementChild.textContent];
+    };
+    const buttons = start(), out = [buttons.map(b => b.textContent)];
+    buttons[1].click();
+    out.push((await submit())[0]);
+    start();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    out.push((await submit())[0]);
+    start()[0].click();
+    ext.reload(manifest);
+    out.push(await submit());
+    start()[1].click();
+    type(input.value + "now");
+    out.push(await submit());
+    start();
+    type("/clover Merge these");
+    out.push(await submit());
+    start()[1].click();
+    v.update({ name: "sample/test", issues: [{ id: "issue" }] });
+    out.push(await submit());
+    start()[0].click();
+    ext.dispose();
+    out.push(await submit());
+    return out;
+  })()`);
+  assert.deepEqual(result.slice(0, 3), [["Merge these (one)", "Merge these (two)"], "two", "one"]);
+  for (const [key, message] of [result[3], result[6], result[7]]) {
+    assert.equal(key, null);
+    assert.match(message, /no longer available/);
+  }
+  for (const [key, message] of result.slice(4, 6)) {
+    assert.equal(key, null);
+    assert.match(message, /not change them/);
+  }
+});
+
+cityTest("stack searches share live matches with legend, counts, inspector and map", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, el = v.el;
+    const update = state => v.update({ name: "sample/test", features: [{ id: "stack", title: "Search" }],
+      dependencies: [{ id: "pkg", severity: "high" }], pulls: [
+        { id: "base", feature: "stack", state, title: "Base", review: "approved" },
+        { id: "closed", feature: "stack", state: "closed" },
+        { id: "top", feature: "stack", title: "Top", state: "open", review: "approved", checks: "success" },
+        { id: "draft", feature: "stack", state: "draft" }
+      ] });
+    update("open");
+    const view = (id, filter, secondary) => ({ id, point: "picker.views", view: { heading: id, filter, secondary } });
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      view("cross", { kind: "pull", state: ["open", "draft"], conflict: true, ready: false }, "checks"),
+      view("blockedStack", { kind: "pull", blocked: true }, "review"),
+      view("green", { kind: "pull", blocked: false, ready: true }, "checks"),
+      view("risk", { kind: "dependency" }, "severity"),
+      { id: "count", point: "hud.widgets", widget: { type: "badge", title: "Conflicts", value: { pickerCount: "cross" } } },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", visible: { itemInPicker: "cross" }, value: "In conflict" } },
+      { id: "map", point: "minimap.layers", layer: { name: "Stack", picker: "cross" } }
+    ] });
+    v.minimap(true); v.minimapLayer("map");
+    await v.ui.ready; await frames2();
+    const legend = el.querySelector(".ccity-legend");
+    legend.open = true;
+    const rows = key => {
+      if (key === "features" || key === "conflicts") legend.querySelector('[data-pick=' + key + ']').click();
+      else v.pickVital(key);
+      const matches = [...el.querySelectorAll(".ccity-pick-items button")].map(b => [b.dataset.id, b.querySelector("small").textContent]);
+      const result = [v.pickingVital(), matches];
+      v.closeVital();
+      return result;
+    };
+    const out = ["features", "conflicts", "cross", "blockedStack", "green", "risk"].map(rows);
+    const dialog = el.querySelector(".ccity-details");
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const snapshot = () => [el.querySelector('[title=Conflicts]').textContent, dialog.innerText.includes("In conflict"),
+      el.querySelector(".ccity-minimap-caption").textContent];
+    out.push(snapshot());
+    const feature = dialog.querySelector("[data-relation=feature]"), blocker = dialog.querySelector("[data-relation=blockingPR]");
+    const back = () => dialog.querySelector(".ccity-details-bar .ccity-relation");
+    for (const button of [feature, blocker]) {
+      button.focus(); button.click();
+      out.push([dialog.querySelector("h2").textContent, document.activeElement === back()]);
+      back().click();
+      out.push(document.activeElement === button);
+    }
+    blocker.click();
+    update("merged");
+    await v.ui.ready; await frames2();
+    out.push([back().hidden, document.activeElement.title]);
+    dialog.close();
+    el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    out.push(snapshot(), !!dialog.querySelector("[data-relation=blockingPR]"));
+    return out;
+  })()`);
+  assert.deepEqual(result.slice(0, 6), [
+    ["features", [["stack", "blocked"]]], ["conflicts", [["top", "open"], ["draft", "draft"]]],
+    ["cross", [["top", "success"], ["draft", "draft"]]], ["blockedStack", [["top", "approved"]]],
+    ["green", [["base", "open"]]], ["risk", [["pkg", "high"]]],
+  ]);
+  assert.deepEqual(result[6], ["2", true, "Stack: 2 buildings"]);
+  assert.deepEqual(result.slice(7, 12), [["Search stack", true], true, ["Base base", true], true, [true, "Close"]]);
+  assert.deepEqual(result[12], ["1", false, "Stack: 1 building"]);
+  assert.equal(result[13], false);
 });
 
 cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
@@ -112,12 +423,18 @@ cityTest("saved searches share results with counters and Clover across updates, 
     update(2); await ui.ready;
     out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
     const invalid = manifest("open");
-    invalid.contributes[0].view.filter.review = "typo";
+    invalid.contributes[0].view.filter.ready = true;
     try { ext.reload(invalid); } catch (err) {
-      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message,
+      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message && err.message.includes(".view.filter.checks:"),
         chip.isConnected, v.pickingVital(), items()];
     }
-    try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }
+    const other = ui.install({ version: 1, id: "other", contributes: [
+      { id: "original", point: "picker.views", view: { heading: "Original", filter: { kind: "pull" } } }
+    ] });
+    try { other.reload({ ...manifest("draft"), id: "other" }); } catch (err) {
+      out.duplicate = [RepoTown.query("town", { what: "ui", match: "other" }).diagnostics.items[0],
+        ui.searches.some(s => s.id === "original"), v.pickingVital()];
+    }
     chip.click();
     out.focus = document.activeElement === chip;
     ext.reload(manifest("draft"));
@@ -132,7 +449,40 @@ cityTest("saved searches share results with counters and Clover across updates, 
     points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
-    duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
+    duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
+    focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
+  });
+});
+
+cityTest("live pickers keep filter text and focus across the eight-item threshold", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, filter = v.el.querySelector(".ccity-pick-filter");
+    const update = length => v.update({ name: "sample/test", pulls: [{ id: "pr", state: "draft" }],
+      issues: Array.from({ length }, (_, i) => ({ id: "issue" + i, title: "Report " + i })) });
+    const rows = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const type = value => { filter.value = value; filter.dispatchEvent(new Event("input")); };
+    update(9);
+    v.pickVital("issues");
+    update(8);
+    const out = { focused: !filter.hidden && document.activeElement === filter };
+    update(9);
+    type("Report 2");
+    key("ArrowDown");
+    update(8);
+    out.shrunk = [filter.hidden, rows(), document.activeElement.dataset.id];
+    key("ArrowUp");
+    type("Report 8");
+    out.empty = [document.activeElement === filter, v.el.querySelector(".ccity-pick-empty")?.textContent];
+    update(9);
+    out.grown = [filter.value, rows()];
+    v.pickVital("drafts");
+    out.switched = [filter.hidden, filter.value, document.activeElement.dataset.id];
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    focused: true, shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
+    grown: ["Report 8", ["issue8"]], switched: [true, "", "pr"],
   });
 });
 
@@ -188,7 +538,7 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
     ] });
     await v.ui.ready;
     v.el.querySelector(".ccity-legend").open = true;
-    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick]")];
+    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick=plots]")];
   })()`);
   assert.deepEqual(await evaluate(`[
     triggers[0].previousElementSibling.getAttribute("role"), triggers[0].previousElementSibling.textContent,
@@ -297,18 +647,24 @@ cityTest("session context stays with the source across selection changes and rel
     const manifest = template => ({ version: 1, id: "hint", contributes: [
       { id: "hint", point: "session.context", widget: { type: "section", value: { template }, visible: { field: "itemKind", equals: "pull" } } }
     ] });
-    v.update({ name: "octo/test", pulls: [{ id: "p", number: 9, title: "<a>source</a>", checks: "failure", review: "pending" }] });
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Repair clock", labels: ["bug", " ", "clock"], assignee: "mona" },
+      { id: "empty", labels: ["", " "] }],
+      pulls: [{ id: "p", number: 9, title: "<a>source</a>", branch: "fix/clock", closes: "i", checks: "failure", review: "pending" }] });
     const ext = v.ui.install(manifest("Display only: {itemLabel}"));
     const open = id => {
       v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
       v.el.querySelector("dialog[open] .ccity-session").click();
     };
-    open("branch");
+    const rows = () => Array.from(context.children, row => row.textContent);
+    open("i");
+    const issue = [rows(), prompt.value];
+    chat.close(); open("empty");
+    const empty = context.hidden;
+    chat.close(); open("branch");
     const hidden = context.hidden;
     chat.close(); open("p");
     v.select("branch"); await frames2();
-    const rows = () => Array.from(context.children, row => row.textContent);
-    const out = { hidden, rows: rows(), plain: !context.querySelector("a"), draft: prompt.value };
+    const out = { issue, empty, hidden, rows: rows(), plain: !context.querySelector("a, button"), draft: prompt.value };
     prompt.value += " Investigate.";
     ext.reload(manifest("Only in UI: {itemId}"));
     out.reloaded = rows().at(-1);
@@ -318,8 +674,9 @@ cityTest("session context stays with the source across selection changes and rel
     out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
     return out;
   })()`);
-  const statuses = ["Checks: failure", "Review: pending"];
-  assert.deepEqual(result, { hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
+  const statuses = ["Branch: fix/clock", "Closes: Repair clock", "Checks: failure", "Review: pending"];
+  assert.deepEqual(result, { issue: [["Labels: bug, clock", "Assignee: Mona"], "Work on issue octo/test#4."],
+    empty: true, hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
     draft: "Work on pull request octo/test#9.", reloaded: "Only in UI: p", remaining: statuses,
     sent: "Work on pull request octo/test#9. Investigate." });
 });
@@ -435,9 +792,14 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
       () => ui.install(manifest(counter)), () => ext.reload(manifest({ type: "text", value: { field: "unknown" } })),
       () => ext.reload(manifest({ type: "legend", label: "Second legend" })),
       () => ui.install({ ...manifest(counter), id: "repotown.hud" })
-    ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
+    ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid|unknown field/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
     out.diagnostics = ui.diagnostics.map(e => e.id);
-    out.retained = chip.isConnected;
+    try {
+      ext.reload(manifest({ type: "text", value: { aggregate: "count", filter: { kind: "issue", state: "merged" } } }));
+      throw new Error("accepted invalid aggregate");
+    } catch (e) { if (!e.message.includes(".widget.value.filter.state:")) throw e; }
+    await ui.ready;
+    out.retained = chip.isConnected && ui.metrics.subscriptions === base + 1;
     ext.reload(manifest({ type: "text", value: { template: "stale {merged}" } }));
     await Promise.resolve();
     ext.reload(manifest({ type: "row", children: [
@@ -460,6 +822,32 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
+cityTest("formatted HUD bindings keep raw chart heights and progress ratios", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "one" }], pulls: [{ id: "a" }, { id: "b" }] });
+    const value = { pickerCount: "issues", format: "percent" };
+    const max = { aggregate: "count", filter: { kind: "pull" }, format: "percent" };
+    const missing = { field: "restRemaining", format: "number" };
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "metrics", point: "hud.widgets", widget: { type: "row", children: [
+        { type: "text", value },
+        { type: "chart", label: "Counts", series: [value, max, missing, 0] },
+        { type: "progress", label: value, value, max },
+        { type: "progress", label: "Unavailable", value: missing, max }
+      ] } }
+    ] });
+    await v.ui.ready;
+    const row = v.el.querySelector(".ccity-stats").lastElementChild;
+    const chart = row.querySelector(".ccity-ui-chart"), [bar, unavailable] = row.querySelectorAll("progress");
+    const percent = new Intl.NumberFormat(undefined, { style: "percent" });
+    return [[...chart.children].map(i => i.style.height), bar.value, bar.max, unavailable.hasAttribute("value"),
+      row.firstElementChild.textContent === percent.format(1), bar.getAttribute("aria-label") === percent.format(1),
+      chart.getAttribute("aria-label") === "Counts: " + percent.format(1) + ", " + percent.format(2) + ", \u2014, 0"];
+  })()`);
+  assert.deepEqual(result, [["50%", "100%", "0%", "0%"], 1, 2, false, true, true, true]);
+});
+
 cityTest("minimap highlights follow picker membership across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui, canvas = v.el.querySelector(".ccity-minimap canvas");
@@ -475,8 +863,9 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     ] });
     const read = async () => {
       await ui.ready; await frames2();
-      const { picker } = v.minimapLayers().find(l => l.id === v.minimapLayer());
-      const ids = v.pickVital(picker) ? [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id) : [];
+      const button = v.el.querySelector(".ccity-minimap [data-pick]");
+      button.click();
+      const ids = button.disabled ? [] : [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
       v.closeVital();
       const caption = () => v.el.querySelector(".ccity-minimap-caption").textContent;
       const summary = caption(), r = canvas.getBoundingClientRect();
@@ -501,21 +890,182 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     out.updated = await read();
     ext.reload(manifest("success"));
     try { ext.reload({ ...manifest("success"), contributes: [layer("checks", "matching")] }); }
-    catch (err) { out.error = err.message; }
+    catch (err) { out.error = [err.message, ui.diagnostics.at(-1)]; }
     out.reloaded = await read();
     ext.dispose();
     out.disposed = [v.minimapLayer(), v.minimapLayers().some(l => l.id === "checks" || l.id === "draft-prs")];
     return out;
   })()`);
   assert.deepEqual(result, {
-    foreign: "unknown picker matching",
+    foreign: "extension.contributes[0].layer.picker: unknown picker matching",
     builtin: ["PRs: 1 building", ["draft"], ["Draft · fail"]],
     local: ["PRs: 1 building", ["first"], ["First · fail"]],
     updated: ["PRs: Clear", [], []],
-    error: "unknown picker matching",
+    error: ["extension.contributes[0].layer.picker: unknown picker matching",
+      { id: "reviews", message: "extension.contributes[0].layer.picker: unknown picker matching" }],
     reloaded: ["PRs: 2 buildings", ["first", "second"], ["First · ok", "Second · ok"]],
     disposed: ["status", false],
   });
+});
+
+cityTest("Attention explains map matches and refreshes reasons for the same IDs", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const update = checks => v.update({ name: "sample/test", features: [{ id: "f", title: "Search" }],
+      pulls: [{ id: "base", number: 12, title: "Index", feature: "f", state: "open" },
+        { id: "top", number: 13, title: "Results", feature: "f", state: "open", checks },
+        { id: "weak", state: "merged", health: 49 }, { id: "fair", state: "merged", health: 50 },
+        { id: "good", state: "merged", health: 75 }],
+      runs: [{ id: "run", status: "failure" }],
+      dependencies: [{ id: "pkg", state: "alert" }, { id: "old", state: "outdated" }] });
+    update("success");
+    v.minimap(true); v.minimapLayer("attention"); await frames2();
+    v.el.querySelector(".ccity-minimap-footer button").click();
+    const reasons = () => Object.fromEntries([...v.el.querySelectorAll(".ccity-pick-items button")].map(b =>
+      [b.dataset.id, b.querySelector("small").textContent]));
+    const before = reasons();
+    const tones = Object.fromEntries(v.minimapQuery(v.minimapLayers().find(l => l.id === "attention").query).map(r => [r.id, r.status]));
+    update("failure");
+    return [before, tones, reasons().top];
+  })()`);
+  assert.deepEqual(result, [
+    { f: "2 blocked", base: "Needs approval", top: "Blocked by #12", weak: "Health 49/100", fair: "Health 50/100",
+      run: "Failed", pkg: "Dependency alert", old: "Outdated" },
+    { f: "warn", base: "warn", top: "fail", weak: "fail", fair: "warn", run: "fail", pkg: "fail", old: "warn" },
+    "Checks failed",
+  ]);
+});
+
+cityTest("Attention lists the current SQL matches and leaves other SQL layers alone", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", runs: [{ id: "failed", status: "failure" }],
+      dependencies: [{ id: "old", state: "outdated" }, { id: "healthy", state: "healthy" }] });
+    v.minimap(true); v.minimapLayer("attention"); await frames2();
+    window.panel = v.el.querySelector(".ccity-minimap");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.button = panel.querySelector(".ccity-minimap-footer button");
+    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    button.focus();
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+  const expected = await evaluate(`town.viewer.minimapQuery(town.viewer.minimapLayers().find(l => l.id === "attention").query).map(r => r.id)`);
+  assert.deepEqual(expected.slice().sort(), ["failed", "old"]);
+  assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
+    menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
+  [expected, "View list: Attention", "true", true, true]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    button.click();
+    v.update({ name: "sample/test", dependencies: [{ id: "alert", state: "alert" }] });
+    const out = [ids(), document.activeElement.dataset.id];
+    v.update({ name: "sample/test" }); await frames2();
+    out.push(menu.hidden, button.disabled, document.activeElement.dataset.layer, panel.querySelector(".ccity-minimap-caption").textContent);
+    v.update({ name: "sample/test", dependencies: [{ id: "new", state: "outdated" }] });
+    button.click();
+    out.push(ids(), menu.hidden);
+    v.minimapLayer("activity");
+    out.push(button.hidden, menu.hidden);
+    v.minimapLayer("attention");
+    v.minimapLayers({ attention: { name: "Custom", query: "SELECT tone AS status FROM entities" } });
+    return [...out, button.hidden];
+  })()`), [["alert"], "alert", true, true, "attention", "Attention: All clear", ["new"], false, true, true, true]);
+});
+
+cityTest("contributed SQL lists follow ordered unique IDs, model updates and layer reloads", async ({ evaluate, send }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const query = "SELECT state AS status FROM issues ORDER BY id DESC UNION SELECT tone AS status FROM people " +
+      "UNION SELECT tone AS status FROM issues UNION SELECT title AS id, tone AS status FROM issues";
+    window.sqlLayer = (name, query, list) => ({ version: 1, id: "lesson.sql", contributes: [
+      { point: "minimap.layers", id: "work", layer: { name, query, list } }
+    ] });
+    v.update({ name: "sample/test", issues: [{ id: "a", title: "First" }, { id: "b", title: "Second" }],
+      people: [{ id: "visitor", avatar: "mona" }] });
+    window.ext = v.ui.install(sqlLayer("Work", query, false));
+    v.minimap(true); v.minimapLayer("work"); await frames2();
+    window.button = v.el.querySelector(".ccity-minimap-footer button");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    const hidden = button.hidden;
+    ext.reload(sqlLayer("Work", query, true));
+    button.click();
+    return [hidden, v.pickingVital(), ids(), document.activeElement.dataset.id];
+  })()`), [true, "map:work", ["b", "a", "visitor"], "b"]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, out = [menu.hidden, document.activeElement === button];
+    button.click();
+    const count = () => RepoTown.query("town", "ui").minimap.listCount;
+    out.push(count());
+    v.update({ name: "sample/test", issues: [{ id: "c", title: "Third", number: 3 }], pulls: [{ id: "pr" }] });
+    out.push(ids(), document.activeElement.dataset.id, count());
+    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    out.push(ids(), menu.querySelector(".ccity-build-head").textContent, document.activeElement.dataset.id);
+    ext.reload(sqlLayer("Missing", "SELECT title AS id, url, state AS status FROM issues", true));
+    await frames2();
+    out.push(v.el.querySelector(".ccity-minimap-caption").textContent);
+    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
+    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    button.click();
+    v.update({ name: "sample/test" });
+    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
+    v.update({ name: "sample/test", pulls: [{ id: "new" }] });
+    button.click();
+    ext.dispose();
+    return [...out, menu.hidden, button.hidden, document.activeElement.dataset.layer];
+  })()`), [true, true, 3, ["c"], "c", 1, ["pr"], "Reviews", "pr", "Missing: 1 building", 0, true, true, "No matching IDs", "work",
+    0, true, true, "No matches", "work", true, true, "status"]);
+});
+
+cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    window.panel = v.el.querySelector(".ccity-minimap");
+    window.menu = v.el.querySelector(".ccity-pick");
+    window.layer = picker => ({ version: 1, id: "lesson", contributes: [
+      { point: "minimap.layers", id: "plots", layer: { name: "Plots", picker } },
+      { point: "picker.views", id: "custom", view: { heading: "Open plots", filter: { kind: "issue", state: "open" } } }
+    ] });
+    window.ext = v.ui.install(layer("custom"));
+    v.minimap(true); v.minimapLayer("plots");
+    await v.ui.ready; await frames2();
+    window.openerButton = panel.querySelector("[data-pick]");
+    openerButton.focus();
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+  assert.deepEqual(await evaluate(`(() => {
+    const r = menu.getBoundingClientRect();
+    return [town.viewer.pickingVital(), openerButton.ariaLabel, openerButton.ariaExpanded,
+      menu.contains(document.activeElement), r.left >= 0 && r.right <= panel.getBoundingClientRect().left &&
+      r.top >= 0 && r.bottom <= innerHeight && menu.contains(document.elementFromPoint(r.left + 20, r.top + 20))];
+  })()`), ["custom", "View list: Open plots", "true", true, true]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === openerButton && openerButton.ariaExpanded === "false" &&
+    town.viewer.minimap() && town.viewer.minimapLayer() === "plots"`));
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    openerButton.click();
+    ext.reload(layer("issues"));
+    const out = [menu.hidden, openerButton.dataset.pick];
+    openerButton.click();
+    out.push(v.pickingVital());
+    v.minimapLayer("status");
+    out.push(menu.hidden, openerButton.hidden, document.activeElement.dataset.layer);
+    v.minimapLayer("plots");
+    openerButton.click();
+    v.update({ name: "sample/empty" });
+    out.push(menu.hidden, openerButton.disabled);
+    v.update({ name: "sample/test", issues: [{ id: "one" }] });
+    openerButton.click();
+    out.push(document.activeElement.dataset.id);
+    ext.dispose();
+    return [...out, menu.hidden, openerButton.hidden, v.minimapLayer()];
+  })()`), [true, "issues", "issues", true, true, "status", true, true, "one", true, true, "status"]);
 });
 
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {
