@@ -89,21 +89,37 @@ test("presence pill opens the join dialog and tracks who joined", { skip: !chrom
     await until("window.joinClosed", "the native dialog close event");
     assert.equal(await evaluate(`document.querySelector("dialog.crr-join").open`), false);
     // a linked window (same game path) opens and closes the same dialog, and hears local closes without echoes
-    assert.equal(await evaluate(`(async () => {
-      const peer = new BroadcastChannel("repotown-room:" + location.pathname), heard = [];
-      peer.onmessage = e => heard.push(e.data.open);
-      peer.postMessage({ t: "join", open: true });
-      await new Promise(r => setTimeout(r, 100));
-      const opened = document.querySelector("dialog.crr-join").open;
-      document.querySelector(".crr-close").click();
-      await new Promise(r => setTimeout(r, 100));
-      peer.postMessage({ t: "join", open: true });
-      await new Promise(r => setTimeout(r, 100));
-      peer.postMessage({ t: "join", open: false });
-      await new Promise(r => setTimeout(r, 100));
-      peer.close();
-      return JSON.stringify([opened, heard, document.querySelector("dialog.crr-join").open]);
-    })()`), JSON.stringify([true, [false], false]));
+    await evaluate(`{
+      window.joinPeer = new BroadcastChannel("repotown-room:" + location.pathname);
+      window.joinMessages = [];
+      window.joinSent = [];
+      window.originalPostMessage = BroadcastChannel.prototype.postMessage;
+      BroadcastChannel.prototype.postMessage = function (message) {
+        if (this !== joinPeer && this.name === joinPeer.name && message.t === "join") joinSent.push(message.open);
+        return originalPostMessage.call(this, message);
+      };
+      joinPeer.onmessage = e => joinMessages.push(e.data.open);
+      joinPeer.postMessage({ t: "join", open: true });
+    }`);
+    const isOpen = `document.querySelector("dialog.crr-join").open`;
+    await until(isOpen, "the peer to open the dialog");
+    await evaluate(`document.querySelector(".crr-close").click()`);
+    await until("joinMessages.includes(false)", "the peer to hear the local close");
+    await evaluate(`joinPeer.postMessage({ t: "join", open: true })`);
+    await until(isOpen, "the peer to reopen the dialog");
+    await evaluate(`{
+      window.joinClosed = false;
+      document.querySelector("dialog.crr-join").addEventListener("close", () => window.joinClosed = true, { once: true });
+      joinPeer.postMessage({ t: "join", open: false });
+    }`);
+    await until("window.joinClosed", "the peer to close the dialog");
+    assert.equal(await evaluate(isOpen), false);
+    // Inspect sends directly so an echo still queued for delivery cannot escape the assertion.
+    assert.deepEqual(await evaluate("joinSent"), [false]);
+    await evaluate(`{
+      BroadcastChannel.prototype.postMessage = originalPostMessage;
+      joinPeer.close();
+    }`);
 
     // New join code rotates the key and code: the dialog shows the new code and the old ones stop working
     await evaluate(`RepoTownRoom.openJoin()`);
