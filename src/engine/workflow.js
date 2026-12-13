@@ -152,6 +152,8 @@ function toState(model) {
   if (model.stars != null) out.stars = model.stars;
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory", "work"]);
+    if (e.explicitRelated?.length) base.related = e.explicitRelated.map(link => ({ ...link }));
+    if (e.reviewers?.length) base.reviewers = [...e.reviewers];
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),

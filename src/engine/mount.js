@@ -33,7 +33,7 @@ function mount(container, options = {}) {
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
-          playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
+          editor: options.editor, playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
         });
         options.onReady?.(neighbor);

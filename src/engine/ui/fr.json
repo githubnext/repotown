@@ -50,6 +50,7 @@
           "settings.feature.memories": "Mémoire du dépôt",
           "settings.feature.people": "Personnes",
           "settings.feature.editor": "Éditeur de workflow",
+          "settings.feature.npcEditor": "Modifier le comportement des PNJ",
           "settings.feature.sessions": "Sessions d’agent",
           "settings.feature.minimap": "Mini-carte",
           "settings.feature.links": "Liens GitHub",

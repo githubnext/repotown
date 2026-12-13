@@ -249,6 +249,28 @@ test("invalid or over-cap personal grids cannot partially bind residents or repl
   }
 });
 
+test("locking behavior rejects all edits but preserves a selected resident's travel, future claims and replay", () => {
+  const original = C.createWorld(five(), game());
+  original.playbooks.enable(short(triage), ["ducky"]);
+  ticks(original, 3);
+  const saved = json(saveOf(original));
+  let selected;
+  const locked = C.createWorld(saved.data, { ...game(), features: { npcEditor: false } }, {
+    lots: saved.lots, playbookState: saved.playbooks, get heldWalker() { return selected; },
+  });
+  selected = locked.npc("ducky");
+  const board = locked.playbooks;
+  assert.equal(board.status("ducky").doing.phase, "traveling");
+  for (const edit of [
+    () => board.pin(review), () => board.enable(review, both),
+    () => board.setAssignments("ducky", []), () => board.disable(triage.id),
+  ]) assert.throws(edit, /NPC behavior editing is locked/);
+  assert.deepEqual(json(board.save()), saved.playbooks);
+  ticks(locked, 190); ticks(original, 190);
+  assert.equal(board.snapshot().trace.filter(e => e.type === "completed").length, 2);
+  assert.deepEqual(json(board.save()), json(original.playbooks.save()));
+});
+
 test("playbook lots respect terrain, zoning, pins and repository lots without occupying the simulation", () => {
   const map = { grid: ".H.\n*Xi\n...\n...", pins: { X: "future" } };
   const w = C.createWorld(data({ issues: [{ id: "playbook:+" }] }), { ...game(), map });
@@ -368,6 +390,27 @@ test("qualified distinct humans are paid once per verdict; new heads cancel stal
   shortage.playbooks.enable(short(review), ["ducky"]);
   ticks(shortage, 100);
   assert.equal(shortage.playbooks.inspect("p").reason, "Not enough qualified reviewers");
+});
+
+test("playbook CI and reload retain requested reviewers and explicit links, not stale inferred edges", () => {
+  const input = data({
+    issues: [{ id: "task", number: 1, body: "See #2" }],
+    pulls: [{ id: "p", number: 2, health: 100, reviewers: ["team"], related: [{ relation: "blocks", ref: "#1" }] }],
+  });
+  const w = C.createWorld(input, game());
+  w.playbooks.enable(short(review), ["ducky"]);
+  w.step();
+  assert.equal(w.resolve("p").checks, "pending");
+  const copy = restore(json(saveOf(w)), game());
+  assert.deepEqual(copy.resolve("p").reviewers, ["team"]);
+  assert.deepEqual(copy.resolve("p").related.map(e => e.relation), ["mentionedBy", "blocks"]);
+  copy.editIssue("task", { body: "Updated" });
+  assert.deepEqual(copy.resolve("p").related.map(e => e.relation), ["blocks"]);
+  assert.deepEqual(copy.resolve("task").related.map(e => e.relation), ["blockedBy"]);
+  const filtered = C.createWorld(input, { ...game(), features: { issues: false } });
+  filtered.playbooks.enable(short(review), ["ducky"]);
+  filtered.step();
+  assert.deepEqual(filtered.resolve("p").related, []);
 });
 
 test("a changes request still blocks a quorate head when the floor below it merges", () => {

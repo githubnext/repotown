@@ -358,6 +358,7 @@ function withFeatures(model, features) {
   const ref = id => byId.has(id) ? id : "";
   for (const e of entities) {
     if (e.related) e.related = e.related.filter(link => !link.id || byId.has(link.id));
+    if (e.explicitRelated) e.explicitRelated = e.explicitRelated.filter(link => !model.byId.has(link.ref) || byId.has(link.ref));
     if (e.kind === "pull") { e.closes = ref(e.closes); e.feature = ref(e.feature); }
     if (e.kind === "agent" || e.kind === "run") e.for = ref(e.for);
     if (e.kind === "queue") {

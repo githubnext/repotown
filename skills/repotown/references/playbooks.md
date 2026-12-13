@@ -22,9 +22,9 @@ Start with the [crafting table](#try-two-developers-and-five-prs) or
 [formalization](#formalize-a-change) and [validation](#validate-in-layers).
 
 Use a **local synthetic town**. No playbook starts a real agent, writes to
-GitHub, runs user code, downloads a model or needs inference. The standalone
-game does not offer the table in levels, stories, history playback, hosted,
-live or multiplayer games.
+GitHub, runs user code, downloads a model or needs inference. Stories,
+history playback, hosted, live and multiplayer games do not offer playbooks.
+The workday demo and catalog lessons [lock editing](#lock-npc-behavior) by default.
 
 ## Try two developers and five PRs
 
@@ -99,6 +99,46 @@ Removing the last resident through their personal grid also disables it,
 but leaves the tile. Accepted jobs retain their terms unless invalidated.
 Enrolled PRs still require valid reviews. If they stall, inspect the PR and
 assign a suitable playbook rather than bypassing the requirement.
+
+### Lock NPC behavior
+
+Decide whether players should **change the rules** or **observe the results**.
+The `npcEditor` feature controls the whole town, independently of the
+workflow editor. It covers both personal grids and shared books, including
+imports, templates and assignee changes.
+
+- **Catalog lesson:** omit `npcEditor` from `features` to lock behavior.
+  Use `features: ["task", "merge", "npcEditor"]` to teach crafting. Add a
+  resident such as `{ id: "ducky", avatar: "ducky", script: "idle" }` to
+  `config.data.people`. The lesson's Mona is a guide, not an editable worker.
+- **Standalone scenario:** editing is on by default. Set
+  `"game": { "features": { "npcEditor": false } }` to lock it. Leave
+  `people` and `pulls` on so residents and their work remain in the world.
+- **Creative:** toggle **Settings > Creative features > Edit NPC behavior**
+  and choose **Apply features**. Applying restarts the scenario, not a
+  saved game. Players in a catalog lesson cannot change its switches.
+
+To start an embedded lesson with fixed assignments, prepare them in an
+editable world with the same data and game options. Save the board before
+the first step. For example, using `data`, `game` and `book` from the
+[Node example](#reproduce-the-decision-in-node):
+
+```js
+const setup = RepoTown.createWorld(data, game);
+setup.playbooks.enable(book, ["ducky"]);
+const locked = RepoTown.createWorld(data, {
+  ...game, features: { ...game.features, npcEditor: false }
+}, { playbookState: setup.playbooks.save() });
+locked.step();
+assert.equal(locked.playbooks.status("ducky").doing.target, "p0");
+```
+
+For `RepoTown.mount`, pass `playbookState` alongside `data` and `game`.
+In a locked world, existing assignments still generate claims and pay.
+Inspect a resident or PR to follow progress. The tables are absent,
+`viewer.editPlaybooks()` returns `false`, and `pin`, `enable`, `disable`
+and `setAssignments` throw without changing the board. Do not use the
+host option `playbooks: false` for a lock: it removes the simulation itself.
 
 ## Author a portable playbook
 
@@ -526,7 +566,9 @@ Expose the reason for waiting in the inspector, not just a new animation.
    invalid grid without changing either resident. Remove one binding mid-job
    and verify the accepted terms and the other person's priority survive.
    Inspect both a chosen and a rejected task. Distinguish waiting for someone,
-   money, checks, knowledge, a repair or adoption.
+   money, checks, knowledge, a repair or adoption. Resume the same board
+   with `npcEditor: false` and inspect a traveling resident. No editor should
+   open, and the completed jobs and payroll should match the unlocked run.
 
 From a source checkout with Node.js 24+, Chrome or Chromium (`CHROME_PATH`
 if needed), Java 17+ and the verified CI-pinned `tla2tools.jar` at the

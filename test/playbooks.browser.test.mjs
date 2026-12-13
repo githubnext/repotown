@@ -48,6 +48,13 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   await fixture(browser);
   const ids = await evaluate(`tables().map(t => t.id)`);
   assert.equal(ids.length, 6);
+  assert.deepEqual(await evaluate(`(async () => {
+    v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
+      { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
+    ] });
+    v.sync(); await v.ui.ready;
+    return [v.model.byId.get("lesson").kind, v.el.querySelector('.ccity-sr [data-id="playbook:+"]').textContent, tables().map(t => t.id)];
+  })()`), ["planetarium", "Rule: New playbook", ids]);
   assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 6);
   assert.ok(await evaluate(`v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
     v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))`));
@@ -439,8 +446,58 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
     locked:[true, true, true], warning:true, selected:"Nobody", source:true, simulation:null });
 });
 
-cityTest("static imports stay unbound and export portable JSON, not payroll or developer IDs", async ({ evaluate, send }) => {
+cityTest("lessons opt into NPC crafting independently of workflows and locked residents keep working in the inspector", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const { createLevels, levels } = await import("./levels.js");
+    const sample = levels[1], data = { ...${JSON.stringify(rows)}, runs:sample.adds.runs };
+    const config = { ...sample.config, data, game:{ ...sample.config.game, simulation:{ meetings:[] } } };
+    const [author, lesson] = createLevels(["npcEditor", "editor"].map(id => ({
+      ...sample, id, requires:[], config, features:["task", "merge", id]
+    })));
+    const box = document.body.appendChild(document.createElement("div"));
+    let app = RepoTown.mount(box, { ...author.config, renderer:"none" });
+    try {
+      const unlocked = app.viewer;
+      const edits = [unlocked.editActions("pages"), unlocked.editPlaybooks("mona"),
+        unlocked.editPlaybooks("ducky"), unlocked.editPlaybooks("town.triage")];
+      unlocked.world.playbooks.enable(RepoTown.playbooks[0], ["ducky"]);
+      unlocked.world.step();
+      const playbookState = unlocked.world.playbooks.save();
+      app.destroy();
+      app = RepoTown.mount(box, { ...lesson.config, id:"lesson", playbookState, renderer:"none" });
+      const v = app.viewer;
+      await v.ui.ready;
+      const actions = v.editActions("pages");
+      v.closeEditor();
+      v.pickVital("people");
+      box.querySelector('.ccity-pick button[data-id="ducky"]').click();
+      const picker = v.editing();
+      box.querySelector('.ccity-sr button[data-id="ducky"]').click();
+      const locked = [v.editPlaybooks(), v.editPlaybooks("ducky"), v.editPlaybooks("town.triage"),
+        !!box.querySelector("[data-control=playbooks], [data-table=person], [data-table=playbooks]"),
+        v.model.entities.some(e => e.kind === "playbook")];
+      const activity = () => box.querySelector(".ccity-details[open] .ccity-pb-activity").innerText;
+      const doing = activity(), target = v.world.playbooks.status("ducky").doing.target;
+      RepoTown.advanceTime("lesson", { game:140 });
+      const done = activity();
+      v.inspect(target);
+      return { edits, actions, picker, locked, doing, done, pull:activity(), errors:v.world.errors };
+    } finally { app.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result.edits, [false, false, true, true]);
+  assert.equal(result.actions, true);
+  assert.equal(result.picker, null);
+  assert.deepEqual(result.locked, [false, false, false, false, false]);
+  assert.match(result.doing, /Doing\s+investigate #/);
+  assert.match(result.done, /Last outcome\s+(investigated|blocked|inconclusive)/);
+  assert.match(result.pull, /checks still failing/);
+  assert.deepEqual(result.errors, []);
+});
+
+cityTest("static imports stay unbound and export portable JSON, not payroll or developer IDs", async browser => {
+  const { evaluate, send } = browser;
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+  await fixture(browser);
   const result = await evaluate(`(async () => {
     const v = town.viewer, board = v.world.playbooks;
     v.editPlaybooks();
@@ -450,7 +507,7 @@ cityTest("static imports stay unbound and export portable JSON, not payroll or d
     transfer.items.add(new File([JSON.stringify(book)], "review.json", { type: "application/json" }));
     file.files = transfer.files;
     file.dispatchEvent(new Event("change"));
-    for (let i=0; i<10 && v.editing() !== "playbook:library.review"; i++) await frames2();
+    for (let i=0; i<10 && v.editing() !== "playbook:library.review"; i++) await paint();
     const disabled = table.querySelector('[data-control="playbooks.enable"]').disabled;
     const selected = [...table.querySelectorAll(".ccity-is-chip[aria-pressed=true]")].map(b => b.textContent);
     const click = HTMLAnchorElement.prototype.click;

@@ -560,7 +560,11 @@ export function createPlaybooks(host, saved) {
       else record("disabled", { id });
     }
   }
+  function requireEditor() {
+    if (!host.game.features.npcEditor) fail("NPC behavior editing is locked in this town");
+  }
   function pin(input) {
+    requireEditor();
     const manifest = definePlaybook(input);
     if (!ctx) {
       if (!unassigned.has(manifest.id) && unassigned.size >= MAX_BOOKS) fail(`At most ${MAX_BOOKS} playbooks per town`);
@@ -574,14 +578,17 @@ export function createPlaybooks(host, saved) {
     catalogVersion++;
   }
   function enable(input, people) {
+    requireEditor();
     const view = current();
     apply(view, bind(view, entry(input, people)));
   }
   function setAssignments(id, assignments) {
+    requireEditor();
     const view = current();
     apply(view, withAssignments(view, id, assignments));
   }
   function disable(id) {
+    requireEditor();
     if (unassigned.has(id)) return;
     const book = ctx?.books.get(id);
     if (!book) fail(`Unknown playbook ${id}`);

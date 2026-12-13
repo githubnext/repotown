@@ -27,9 +27,13 @@ function town(grid, townHall) {
 }
 
 /**
- * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "minimap" | "clover"} Feature
+ * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
  * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
- * @typedef {ReturnType<typeof town> & {game: {features?: {clover?: boolean}}}} LevelConfig
+ * @typedef {ReturnType<typeof town> & {
+ *   data: {people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
+ *   game: {features?: {clover?: boolean}},
+ *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
+ * }} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
@@ -168,13 +172,13 @@ export function createLevels(definitions, host = window) {
     }
     const { map } = definition.config.game;
     const { data } = definition.config;
-    const people = "people" in data && Array.isArray(data.people) ? data.people.filter(person => person.id !== mona.id) : [];
+    const people = (data.people ?? []).filter(person => person.id !== mona.id);
     const featureCount = new Set(definition.features).size;
     const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
     const level = {
       ...definition, events, number: index + 1, enabled,
       config: {
-        ...definition.config, issues: enabled("issues"), editor: enabled("editor"),
+        ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
         data: { ...data, people: [mona, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
         game: {
@@ -185,7 +189,7 @@ export function createLevels(definitions, host = window) {
             issues: enabled("task") || enabled("issues"), pulls: enabled("merge"),
             runs: !!definition.adds?.runs, agents: !!definition.adds?.agents || enabled("sessions"),
             people: enabled("task"),
-            editor: enabled("editor"), sessions: enabled("sessions"), minimap: enabled("minimap"),
+            editor: enabled("editor"), npcEditor: enabled("npcEditor"), sessions: enabled("sessions"), minimap: enabled("minimap"),
             clover: enabled("clover"), sound: true, motion: true,
           },
         },

@@ -581,9 +581,10 @@ in that group. Use only `inspectorField` names such as `{itemLabel}`,
 name keeps the original description after the custom text. Omit `row` to
 show the original description alone.
 
-In editable local towns, `playbook` includes individual books (`enabled`
-or `disabled`) and the new-design table (`empty`). These are viewer items,
-not GitHub objects or issue targets.
+With [NPC editing](playbooks.md#lock-npc-behavior) enabled in a local town,
+`playbook` includes individual books (`enabled` or `disabled`) and the
+new-design table (`empty`). These are viewer items, not GitHub objects or
+issue targets. Navigation contributions cannot unlock editing.
 
 Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
 `copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
@@ -648,8 +649,8 @@ The bundled HUD contributes these defaults for all item kinds:
 ```
 
 `centerThenOpen` opens an item's editor or details when the camera already
-centres on it. Local playbook tiles and eligible residents open their
-crafting tables on the first click. Use `centerOnly` for navigation without opening.
+centres on it. With `npcEditor` enabled, local playbook tiles and eligible
+residents open their crafting tables on the first click. Use `centerOnly` for navigation without opening.
 `openLink` uses the item's existing link in a new tab (Ctrl-click or ⌘-click);
 `inspect` shows details instead. Alt-click always inspects. Each gesture can
 appear once per extension. The last installed contribution for that gesture

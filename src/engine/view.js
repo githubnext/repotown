@@ -70,15 +70,19 @@ function view(container, input, options = {}) {
   if (options.world != null && (input != null || options.game != null || options.map != null)) fail("pass either options.world or the data and game, not both");
   // options.live: a for-real client (see real.js) whose repository state the city follows; writes go to GitHub.
   const live = options.live ?? null;
+  const playbooks = !room && !options.playlist && options.playbooks !== false;
   let greeting = null;
   if (live && (options.world != null || typeof live.act !== "function" || typeof live.on !== "function" || !live.data)) fail("options.live must be a connected for-real client with data (await client.ready) and no options.world");
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
-    playbooks: !room && !options.playlist && options.playbooks !== false, playbookState: options.playbookState,
+    playbooks, playbookState: options.playbookState,
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const features = world.plan.features || {};
+  const board = playbooks ? world.playbooks : null;
+  // An embed can hide every crafting table; a game controls the two editors independently.
+  const npcEditor = options.editor !== false && features.npcEditor !== false;
   const visibleNpcs = () => features.people === false ? [] : world.npcs;
   options = { ...options };
   for (const key of ["issues", "editor", "sessions", "minimap", "links", "sound", "motion", "players"]) {
@@ -166,8 +170,7 @@ function view(container, input, options = {}) {
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
   const actionsTable = editing && features.runs !== false && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
   const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
-  const catalog = editing && world.playbooks && !room && !options.playlist && options.playbooks !== false ?
-    createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
+  const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
   const bookEnv = { ...tableEnv, catalog, face: avatar => face(avatar), entity: id => model.byId.get(id),
     selectTile(id) {
@@ -835,7 +838,7 @@ function view(container, input, options = {}) {
     const t = still ? 1 : world.alpha, walkers = visibleNpcs();
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (catalog?.tiles.size) for (const n of walkers) if (n.lot && !n.seated && model.byId.has(n.id)) {
+    if (board) for (const n of walkers) if (n.lot && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
@@ -918,11 +921,11 @@ function view(container, input, options = {}) {
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
     // A draft's projected shift changes with world time even before the board is activated.
-    if (playbookTable && (playbookTable.id || residentTable.id || details.open) && previewFrame !== world.frame && (manual || now >= boardAt)) {
+    if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
       boardAt = now + 0.25;
-      playbookTable.refresh();
-      residentTable.refreshPreview();
+      playbookTable?.refresh();
+      residentTable?.refreshPreview();
       if (details.open) refreshWork?.();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
@@ -1665,7 +1668,7 @@ function view(container, input, options = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
-    const activity = playbookTable && ["person", "issue", "pull"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
+    const activity = board && ["person", "issue", "pull"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
     refreshWork = !activity ? null : () => {
       const item = world.model.byId.get(e.id);
       const rows = item ? playbookDetails(world, item) : [];
@@ -1887,7 +1890,8 @@ function view(container, input, options = {}) {
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
-    greeting = e?.kind === "person" && AVATARS.includes(e.avatar) ? { npc: world.npc(id), spot: npcAt.get(id) } : null;
+    greeting = e?.kind === "person" && AVATARS.includes(e.avatar) && !canEditPlaybooks(e) ?
+      { npc: world.npc(id), spot: npcAt.get(id) } : null;
     if (e?.kind === "release") {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;

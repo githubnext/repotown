@@ -11,9 +11,10 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-They occasionally call out their destination. Select either walker to stop
-them for a greeting, then click again to open their details. Select something
-else or press Escape on the map to let them continue.
+They occasionally call out their destination. In the workday demo, select
+either walker to stop them for a greeting, then click again for details.
+Select something else or press Escape on the map to let them continue.
+In Creative, selecting an editable resident opens their [crafting grid](#npc-playbooks).
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
@@ -321,7 +322,9 @@ Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` describes the review
 and `adds` supplies the new buildings after merge. Opt into `issues`,
-`sessions`, `editor` and `minimap` individually for additional tools.
+`sessions`, `editor`, `npcEditor` and `minimap` individually for additional
+tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
+the lesson's guide stays on script.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
 Use `town(grid)` for
 a single repository without an economy or extra parkland beyond the minimum
@@ -1629,7 +1632,7 @@ call `attach(world)` and then `active(true)`.
 
   Its options are `label`, `motion: false`, `active`, `assets`,
   `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
-  `editor: false` (no crafting table), `playbooks: false` (no local
+  `editor: false` (hide all crafting tables), `playbooks: false` (no local
   [playbook board or tables](#npc-playbooks)), `onWorkflow(agent, spec)`,
   `onActions(run, spec)`,
   `onEditor(open)` (the crafting table opened or closed),
@@ -1685,8 +1688,9 @@ Click or tap an item to select it and centre the view, zooming in if needed.
 If the item is already centred, the click opens its editor, conversation or
 details instead. This also works after centring with a picker or the keyboard.
 Pan away and the next click centres it again. The same rule applies to map
-dots and pointer clicks in the building and picker lists. By default, eligible
-residents and playbook tiles open their crafting tables on the first click.
+dots and pointer clicks in the building and picker lists. With `npcEditor`
+enabled, eligible residents and playbook tiles open their crafting tables
+on the first click.
 Alt-click or press Alt+Enter in Buildings for details instead. Keyboard
 activation and the non-WebGL fallback list do not require a second click.
 When the click opens a crafting table or the issue permit, the
@@ -2186,7 +2190,7 @@ as the camera rotates. Three built-in layers recolour the dots:
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
 Click open ground to glide the camera there, or drag to pan. Click a dot to
-centre its item or open it if already centred. Playbook tables and eligible
+centre its item or open it if already centred. Playbook tables and editable
 residents open on the first click, just as in town. Hover a dot to see its tooltip;
 the caption under the map then names it, or names the district under the
 pointer. With nothing hovered, the caption summarizes the layer. The wheel
@@ -2632,8 +2636,8 @@ is either an id or an object of data options:
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `queues`, `deployments`, `releases`, `memories`, `people`,
-`editor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
+`dependencies`, `codeScanning`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 
 ```js
@@ -2715,9 +2719,15 @@ declaration and returns a frozen copy with defaults. Neither activates it.
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
 enabled, not live or replicated worlds. Pass `playbooks: false` in the
 third argument of `createWorld` or when creating a local world through
-the viewer to opt out. Tables also require the editor. The standalone game
-disables playbooks in hosted games, rooms, shared cities, levels, stories
-and playlists.
+the viewer to opt out. The standalone game disables playbooks in hosted
+games, rooms, shared cities, stories and playlists.
+
+Set `game.features.npcEditor` to `false` to [lock NPC behavior](playbooks.md#lock-npc-behavior)
+without stopping the simulation. The workday demo and catalog lessons
+default to locked. Existing assignments run and inspectors still show
+activity, but both editors disappear and the board rejects `pin`, `enable`,
+`disable` and `setAssignments`. `game.features.editor` controls workflows
+independently. A host can hide all crafting tables with `editor: false`.
 
 In an editable town with eligible residents, the viewer adds an empty **+**
 table and one table per starter, checkout, imported or pinned playbook.
