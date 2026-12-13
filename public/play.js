@@ -10,7 +10,7 @@ import { createLevels, levels, playLevel } from "./levels.js";
 window.RepoTown = RepoTown;
 window.citySim = citySim;
 
-(() => {
+(async () => {
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
@@ -95,6 +95,11 @@ window.citySim = citySim;
       return fresh;
     }
   }
+  async function inflate(text) {
+    const bytes = Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(stream).text();
+  }
   // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
@@ -120,15 +125,30 @@ window.citySim = citySim;
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       return data;
     }).catch(error => ({ manifests: [], diagnostics: [`Could not load checkout playbooks: ${error.message}`] })) : null;
-    const configured = params.has("config");
+    const configured = params.has("config") || params.has("configz");
     const creative = params.has("creative");
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
     const sampleGame = params.has("demo") && !creative ? { ...citySim.game, features: { npcEditor: false } } : citySim.game;
-    const config = configured ? JSON.parse(params.get("config")) : {};
+    // ?configz= carries the same JSON, deflate-raw compressed and base64url encoded, for scenarios too large for a URL.
+    const config = params.has("configz") ? JSON.parse(await inflate(params.get("configz"))) :
+      configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     for (const key of Object.keys(config)) {
-      if (key !== "data" && key !== "game" && key !== "extensions" && key !== "locale") throw new Error(`Unknown option: ${key}`);
+      if (!["data", "game", "extensions", "locale", "view", "playbooks"].includes(key)) throw new Error(`Unknown option: ${key}`);
     }
+    const initialView = config.view ?? {};
+    if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
+    for (const [key, value] of Object.entries(initialView)) {
+      if (key === "minimap") continue;
+      if (key === "motion" || key === "sound") {
+        if (value !== false) throw new Error(`view.${key}: only false is accepted`);
+        continue;
+      }
+      if (key !== "select" && key !== "focus") throw new Error(`Unknown view option: ${key}`);
+      if (typeof value !== "string") throw new Error(`view.${key}: expected an item id`);
+    }
+    const initialPlaybooks = config.playbooks ?? [];
+    if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
     const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
@@ -139,14 +159,14 @@ window.citySim = citySim;
     let active;
     /** @type {ReturnType<typeof playLevel>} */
     let mission;
-    let admission = false, steps, timer, unfollow;
+    let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
       if (live) return { live };
       if (shared) return null;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale };
+        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale, ...initialView };
       }
       if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -190,6 +210,7 @@ window.citySim = citySim;
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
       const query = new URLSearchParams(location.search);
       const map = { ...game.map, townHall: townHall || undefined };
+      query.delete("configz");
       query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
       location.search = query.toString();
     });
@@ -340,6 +361,14 @@ window.citySim = citySim;
         levelViewer = viewer;
         viewer.world.on("level:briefed", () => viewer.fit());
       }
+      // The URL's town author declares these assignments, so they start like an explicit enable on the board.
+      for (const { manifest, developers, ...rest } of seeded ? [] : initialPlaybooks) {
+        if (Object.keys(rest).length) throw new Error(`playbooks: unknown field ${Object.keys(rest)[0]}`);
+        const starter = typeof manifest === "string" && RepoTown.playbooks.find(book => book.id === manifest);
+        if (typeof manifest === "string" && !starter) throw new Error(`playbooks: unknown starter ${manifest}`);
+        viewer.world.playbooks.enable(starter || manifest, developers);
+      }
+      seeded = true;
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");
       const footer = document.createElement("footer");
