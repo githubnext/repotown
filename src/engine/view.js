@@ -1646,7 +1646,7 @@ function view(container, input, options = {}) {
     if (e.kind === "hall") details.append(starButton);
     if (extension) {
       const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
-        onclick() { details.close(); planetariums.edit(e.id); } }, "Edit with Clover");
+        onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
       details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }

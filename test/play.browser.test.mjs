@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
@@ -540,9 +541,11 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
     v.inspect(id);
     const dialog = document.querySelector(".ccity-details[open]");
     const heading = JSON.parse(dialog.querySelector("pre").textContent).contributes[0].view.heading;
-    dialog.querySelector(".ccity-memory-files button").click();
-    return [heading, document.activeElement.value];
-  })()`), ["Triage", "Update the Planetarium extension clover.planetarium: "]);
+    const edit = dialog.querySelector(".ccity-memory-files button");
+    const icon = edit.querySelector('svg[aria-hidden="true"] path').getAttribute("d");
+    edit.click();
+    return [heading, icon, document.activeElement.value];
+  })()`), ["Triage", OCTICONS.clover[0], "Update the Planetarium extension clover.planetarium: "]);
   assert.equal((await propose("Issues to fix"))[0], "Reload extension");
   assert.deepEqual(await installed(), ["Triage"]);
   await decide(true);
