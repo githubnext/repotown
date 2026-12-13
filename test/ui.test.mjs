@@ -24,6 +24,79 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
+  const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
+  const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));
+  const badge = { type: "badge", value: { pickerCount: "pending", format: "number" }, visible: { pickerCount: "issues" } };
+  check(badge);
+  const member = { itemInPicker: "pending" };
+  check({ ...badge, visible: member }, "inspector.sections");
+  for (const spec of [
+    { ...badge, visible: member }, { ...badge, value: { when: member, then: "yes", else: "no" } },
+    { ...badge, value: { pickerCount: "other" } }, { ...badge, visible: { pickerCount: "issues", field: "running" } },
+    { ...badge, highlight: { when: { pickerCount: "other" }, tone: "warn" } },
+  ]) assert.throws(() => check(spec), TypeError);
+  for (const visible of [{ itemInPicker: "missing" }, { ...member, above: 0 }, { ...member, equals: 1 }, { ...member, pickerCount: "issues", equals: true }]) {
+    assert.throws(() => check({ ...badge, visible }, "inspector.sections"), TypeError);
+  }
+});
+
+test("only alert badges and legend rows can add a picker to descriptive text", () => {
+  const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
+  const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
+  const view = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull" } } };
+  const check = (...entries) => validate(manifest(...entries), new Set(["pick.issues"]));
+  check(alert, row, view);
+  assert.throws(() => check(alert), /unknown picker pending/);
+  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /unknown picker other/);
+  assert.throws(() => check(widget(alert.widget), view), TypeError);
+  assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
+});
+
+test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+  const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
+  check(field);
+  for (const patch of [
+    { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
+    { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
+  ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
+  assert.throws(() => validate(manifest(widget(field)), new Set()), TypeError);
+  assert.throws(() => validate(manifest({ ...widget(field), point: "session.context" }), new Set()), TypeError);
+});
+
+test("saved searches validate terms against the selected building kind, not current matches", () => {
+  const check = filter => validate(manifest(widget(), {
+    id: "search", point: "picker.views", view: { heading: "Search", filter },
+  }), new Set());
+  check({ kind: "hall", state: "pending" });
+  check({ kind: "feature", state: "building" });
+  check({ kind: "pull", state: "draft", review: "", checks: "" });
+  for (const [filter, message] of [
+    [{ kind: "pull", review: "typo" }, "review: expected one of approved, changes, pending, \"\""],
+    [{ kind: "pull", checks: "queued" }, "checks: expected one of success, failure, running, pending, \"\""],
+    [{ kind: "issue", state: "merged" }, "state: expected one of open, closed for issue"],
+    [{ kind: "hall", state: "open" }, "state: expected one of success, failure, running, pending for hall"],
+    [{ kind: "issue", review: "pending" }, "review: requires kind pull; issue allows only kind and state"],
+    [{ kind: "run", checks: "" }, "checks: requires kind pull; run allows only kind and state"],
+  ]) assert.throws(() => check(filter), { name: "TypeError", message: `extension.contributes[1].view.filter.${message}` });
+});
+
+test("session context only permits display rows bound to the source item", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set(["pick.issues"]));
+  const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
+  check(field);
+  check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });
+  for (const spec of [
+    { type: "button", command: "session.create" }, { ...field, command: "selection.open" },
+    { ...field, prompt: "Override" }, { ...field, href: "https://example.org" },
+    { ...field, label: { template: "{openPulls}" } }, { ...field, value: { aggregate: "count" } },
+    { ...field, value: { pickerCount: "issues" } }, { ...field, visible: { itemInPicker: "issues" } },
+    { ...field, value: { when: { pickerCount: "issues" }, then: "{itemLabel}", else: "" } },
+    { type: "row", children: [field] },
+  ]) assert.throws(() => check(spec), TypeError);
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };
@@ -57,7 +130,19 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
   assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
 });
 
-test("minimap layers require a bounded, read-only query with a status per select", () => {
+test("minimap layers accept exactly one SQL query or in-scope picker", () => {
+  const layer = source => ({ id: "builds", point: "minimap.layers", layer: { name: "Builds", ...source } });
+  const view = { id: "failedRuns", point: "picker.views", view: { heading: "Failures", filter: { kind: "run", state: "failure" } } };
+  const check = (...items) => validate(manifest(...items), new Set(["pick.failing"]));
+  check(layer({ picker: "failing" }));
+  check(layer({ picker: "failedRuns" }), view);
+  for (const source of [{}, { picker: "failedRuns" }, { picker: "" }, { picker: "pick.failing" },
+    { picker: "failing", query: "SELECT state AS status FROM runs" }]) {
+    assert.throws(() => check(layer(source)), TypeError);
+  }
+});
+
+test("SQL minimap layers require a bounded, read-only query with a status per select", () => {
   const layer = { name: "Reviews", query: "SELECT state AS status FROM pulls", tones: { draft: "warn" } };
   const item = { id: "reviews", point: "minimap.layers", layer };
   const check = contribution => validate(manifest(contribution), new Set());

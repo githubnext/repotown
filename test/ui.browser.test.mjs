@@ -1,6 +1,61 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("built-in saved searches retain their picker keys and special HUD totals", async ({ evaluate }) => {
+  const expected = {
+    issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
+    deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
+    queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
+  };
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "closed", state: "closed" }],
+      pulls: [{ id: "merged", state: "merged" }, { id: "pr" }], features: [{ id: "feature" }],
+      runs: [{ id: "build", status: "running" }, { id: "failure", status: "failure" }],
+      deployments: [{ id: "prod" }], releases: [{ id: "release", tag: "v1" }],
+      dependencies: [{ id: "old", state: "outdated" }, { id: "alert", state: "alert" }],
+      memories: [{ id: "memory/default" }], queues: [{ id: "queue", items: [{ id: "1" }, { id: "2" }] }],
+      agents: [{ id: "active", engine: "copilot", status: "running" }, { id: "failed", engine: "copilot", status: "failure" }]
+    });
+    await v.ui.ready;
+    const rows = {};
+    for (const key of ${JSON.stringify(Object.keys(expected))}) {
+      if (v.pickVital(key)) rows[key] = [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+      v.closeVital();
+    }
+    const count = key => v.el.querySelector('[data-pick="' + key + '"] b').textContent;
+    return [rows, v.ui.searchHeadings.length, count("queues"), count("agents")];
+  })()`);
+  assert.deepEqual(result, [expected, 14, "2", "1/2"]);
+});
+
+cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, input = v.el.querySelector(".clover-line input");
+    v.el.querySelector(".clover-toggle").click();
+    const type = text => {
+      input.value = text;
+      input.dispatchEvent(new Event("input"));
+      return [...v.el.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
+    };
+    const manifest = state => ({ version: 1, id: "sample", contributes: [
+      { point: "picker.views", id: "triage", view: { heading: "Triage inbox", filter: { kind: "pull", state } } }
+    ] });
+    const ext = v.ui.install(manifest("open"));
+    const out = [type("opEN i"), type("/clover triage i")];
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    out.push(input.value, document.activeElement === input);
+    ext.reload(manifest("draft"));
+    out.push(type("tri"));
+    ext.reload(manifest("open"));
+    out.push(type("tri"));
+    ext.dispose();
+    out.push(type("tri"));
+    return out;
+  })()`);
+  assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
+});
+
 cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const { viewer } = town;
@@ -56,6 +111,12 @@ cityTest("saved searches share results with counters and Clover across updates, 
     chip.click();
     update(2); await ui.ready;
     out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
+    const invalid = manifest("open");
+    invalid.contributes[0].view.filter.review = "typo";
+    try { ext.reload(invalid); } catch (err) {
+      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message,
+        chip.isConnected, v.pickingVital(), items()];
+    }
     try { ui.install({ ...manifest("draft"), id: "other" }); } catch (err) { out.duplicate = err.message; }
     chip.click();
     out.focus = document.activeElement === chip;
@@ -68,10 +129,130 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items", "brands"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
+    retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: "duplicate picker failed", focus: true, empty: true, guide: ["Search failed prs", ["open0", "open1"]], removed: true,
   });
+});
+
+cityTest("picker bindings follow count and membership changes independently", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    const update = (...failed) => v.update({ name: "sample/test", pulls: ["one", "two"].map(id =>
+      ({ id, state: "open", checks: failed.includes(id) ? "failure" : "success" })) });
+    const count = { pickerCount: "failed" };
+    const manifest = checks => ({ version: 1, id: "sample", contributes: [
+      { id: "badge", point: "hud.widgets", widget: { type: "badge", title: "Check count", value: count,
+        visible: { pickerCount: "checksFailing", above: 0 }, highlight: { when: { ...count, equals: 2 }, tone: "fail" } } },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", visible: { itemInPicker: "failed" },
+        value: { when: { itemInPicker: "checksFailing" }, then: "Checks failed", else: "Checks passed" } } },
+      { id: "failed", point: "picker.views", view: { heading: "Check results", filter: { kind: "pull", checks } } }
+    ] });
+    update("one");
+    const ext = ui.install(manifest("failure"));
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const snapshot = async () => {
+      await ui.ready;
+      const badge = v.el.querySelector('[title="Check count"]');
+      return [badge?.textContent ?? null, !!badge?.classList.contains("ccity-live-error"),
+        v.el.querySelector(".ccity-details[open] section")?.textContent ?? null];
+    };
+    const out = [await snapshot()];
+    update("two"); out.push(await snapshot());
+    update("one", "two"); out.push(await snapshot());
+    update(); out.push(await snapshot());
+    ext.reload(manifest("success")); out.push(await snapshot());
+    update("two"); out.push(await snapshot());
+    ext.dispose(); out.push(await snapshot());
+    return out;
+  })()`);
+  assert.deepEqual(result, [
+    ["1", false, "Checks failed"], ["1", false, null], ["2", true, "Checks failed"], [null, false, null],
+    [null, false, "Checks passed"], ["1", false, "Checks passed"], [null, false, null],
+  ]);
+});
+
+cityTest("alert and legend pickers retain their labels, keyboard focus and live matches", async ({ evaluate, send }) => {
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    window.changeIssues = async (...ids) => {
+      v.update({ name: "sample/test", issues: ids.map(id => ({ id, title: id })) });
+      await v.ui.ready;
+    };
+    await changeIssues("first", "second");
+    v.ui.install({ version: 1, id: "lesson", contributes: [
+      { id: "notice", point: "alerts", widget: { type: "badge", value: { template: "Open: {openIssues}" }, picker: "issues" } },
+      { id: "key", point: "legend.items", item: { markers: [{ tone: "ok" }], value: "Issue plots", picker: "plots" } },
+      { id: "plots", point: "picker.views", view: { heading: "Issue plots", filter: { kind: "issue" } } }
+    ] });
+    await v.ui.ready;
+    v.el.querySelector(".ccity-legend").open = true;
+    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick]")];
+  })()`);
+  assert.deepEqual(await evaluate(`[
+    triggers[0].previousElementSibling.getAttribute("role"), triggers[0].previousElementSibling.textContent,
+    !!triggers[0].closest("[role=alert]"), triggers[1].textContent
+  ]`), ["alert", "Open: 2", false, "Issue plots"]);
+  for (const i of [0, 1]) {
+    await evaluate(`triggers[${i}].focus()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+    assert.deepEqual(await evaluate(`[town.viewer.pickingVital(), triggers[${i}].ariaExpanded, document.activeElement.dataset.id]`),
+      [i ? "plots" : "issues", "true", "first"]);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+    assert.ok(await evaluate(`document.activeElement === triggers[${i}] && triggers[${i}].ariaExpanded === "false"`));
+  }
+  assert.deepEqual(await evaluate(`(async () => {
+    triggers[1].click();
+    await changeIssues("second");
+    const focused = document.activeElement.dataset.id;
+    document.activeElement.click();
+    triggers[0].click();
+    const selected = document.querySelector(".ccity-pick-items [aria-pressed=true]")?.dataset.id;
+    await changeIssues();
+    const empty = [town.viewer.pickingVital(), ...triggers.map(b => b.disabled), triggers[0].previousElementSibling.textContent];
+    await changeIssues("third");
+    return [focused, selected, empty, ...triggers.map(b => b.isConnected && !b.disabled)];
+  })()`), ["second", "second", [null, true, true, "Open: 0"], true, true]);
+});
+
+cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
+  const enter = async () => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  };
+  await evaluate(`
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    const update = closes => v.update({ name: "sample/test", issues: [
+      { id: "first", title: "Same title", number: 7 }, { id: "second", title: "Same title", number: 9 }
+    ], pulls: [{ id: "patch", title: "Fix", number: 8, closes }] });
+    update("first");
+    v.select("branch");
+    const field = { type: "field", label: "Issue", value: { field: "itemCloses" } };
+    v.ui.install({ version: 1, id: "sample", contributes: [
+      { id: "plain", point: "inspector.sections", widget: field },
+      { id: "link", point: "inspector.sections", widget: { ...field, relation: "closes" } }
+    ] });
+    v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const links = () => [...dialog.querySelectorAll("dd button")];
+    const builtIn = links()[0];
+    builtIn.focus();
+    update("second");
+  `);
+  assert.deepEqual(await evaluate(`[links().length, document.activeElement === builtIn,
+    [...dialog.querySelectorAll("dd")].filter(d => d.textContent === "Same title" && !d.children.length).length]`), [2, true, 1]);
+  await enter();
+  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement.textContent,
+    v.el.querySelector(".ccity-sr [aria-pressed=true]").dataset.id]`),
+    ["Same title #9", "Back to PR", "branch"]);
+  await enter();
+  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement === builtIn]`), ["Fix #8", true]);
+  assert.deepEqual(await evaluate(`links()[1].click(); update(null);
+    [dialog.open, !!dialog.querySelector(".ccity-details-bar .ccity-relation:not([hidden])"), document.activeElement.title]`),
+    [true, false, "Close"]);
+  assert.deepEqual(await evaluate(`dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    [links().length, dialog.innerText.includes("Closes")]`), [0, false]);
+  assert.equal(await evaluate(`update("first"); links()[0].click();
+    v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); dialog.open`), false);
 });
 
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
@@ -107,6 +288,40 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
   })()`);
   assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
     updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
+});
+
+cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const context = chat.querySelector(".ccity-task-context");
+    const manifest = template => ({ version: 1, id: "hint", contributes: [
+      { id: "hint", point: "session.context", widget: { type: "section", value: { template }, visible: { field: "itemKind", equals: "pull" } } }
+    ] });
+    v.update({ name: "octo/test", pulls: [{ id: "p", number: 9, title: "<a>source</a>", checks: "failure", review: "pending" }] });
+    const ext = v.ui.install(manifest("Display only: {itemLabel}"));
+    const open = id => {
+      v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      v.el.querySelector("dialog[open] .ccity-session").click();
+    };
+    open("branch");
+    const hidden = context.hidden;
+    chat.close(); open("p");
+    v.select("branch"); await frames2();
+    const rows = () => Array.from(context.children, row => row.textContent);
+    const out = { hidden, rows: rows(), plain: !context.querySelector("a"), draft: prompt.value };
+    prompt.value += " Investigate.";
+    ext.reload(manifest("Only in UI: {itemId}"));
+    out.reloaded = rows().at(-1);
+    ext.dispose();
+    out.remaining = rows();
+    chat.querySelector("form").requestSubmit();
+    out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
+    return out;
+  })()`);
+  const statuses = ["Checks: failure", "Review: pending"];
+  assert.deepEqual(result, { hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
+    draft: "Work on pull request octo/test#9.", reloaded: "Only in UI: p", remaining: statuses,
+    sent: "Work on pull request octo/test#9. Investigate." });
 });
 
 cityTest("every item inspector can draft a session without submitting or confusing the current selection", async ({ evaluate }) => {
@@ -205,12 +420,12 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     const v = town.viewer, ui = v.ui, stats = v.el.querySelector(".ccity-stats");
     const base = ui.metrics.subscriptions, original = stats.querySelector('[data-pick="issues"]');
     const manifest = widget => ({ version: 1, id: "user.builds", contributes: [{ id: "issues", point: "hud.widgets", widget }] });
-    const counter = { type: "counter", command: "pick.issues", value: { field: "openIssues" }, label: "<em>issues</em>" };
+    const counter = { type: "counter", command: "pick.issues", value: { field: "openIssues" }, title: { field: "openIssues" }, label: "<em>issues</em>" };
     const ext = ui.install(manifest(counter));
     counter.label = "mutated";
     await ui.ready;
     const chip = stats.lastElementChild.querySelector("button");
-    const out = { dedup: ui.metrics.subscriptions === base, safe: !chip.querySelector("em") && chip.textContent.endsWith("<em>issues</em>"),
+    const out = { dedup: ui.metrics.subscriptions === base + 1, safe: !chip.querySelector("em") && chip.textContent.endsWith("<em>issues</em>"),
       frozen: Object.isFrozen(ui.state), count: ui.state.openIssues === Number(chip.querySelector("b").textContent) };
     chip.click();
     out.pick = v.pickingVital();
@@ -243,6 +458,64 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
   })()`);
   assert.deepEqual(result, { dedup: true, safe: true, frozen: true, count: true, pick: "issues", restored: true,
     diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
+});
+
+cityTest("minimap highlights follow picker membership across updates, reload and removal", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui, canvas = v.el.querySelector(".ccity-minimap canvas");
+    const layer = (id, picker) => ({ id, point: "minimap.layers", layer: { name: "PRs", picker, empty: "Clear" } });
+    const manifest = checks => ({ version: 1, id: "reviews", contributes: [
+      layer("checks", "matching"), layer("draft-prs", "drafts"),
+      { id: "matching", point: "picker.views", view: { heading: "Matches", filter: { kind: "pull", state: "open", checks } } }
+    ] });
+    const update = checks => v.update({ name: "sample/test", pulls: [
+      { id: "first", title: "First", state: "open", checks },
+      { id: "second", title: "Second", state: "open", checks: "success" },
+      { id: "draft", title: "Draft", state: "draft", checks: "failure" }
+    ] });
+    const read = async () => {
+      await ui.ready; await frames2();
+      const { picker } = v.minimapLayers().find(l => l.id === v.minimapLayer());
+      const ids = v.pickVital(picker) ? [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id) : [];
+      v.closeVital();
+      const caption = () => v.el.querySelector(".ccity-minimap-caption").textContent;
+      const summary = caption(), r = canvas.getBoundingClientRect();
+      const labels = ids.map(id => {
+        const p = v.minimapLocate(id);
+        canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: r.x + p.x, clientY: r.y + p.y }));
+        return caption();
+      });
+      canvas.dispatchEvent(new PointerEvent("pointerleave"));
+      return [summary, ids, labels];
+    };
+    update("failure");
+    const ext = ui.install(manifest("failure"));
+    const out = {};
+    try { ui.install({ version: 1, id: "other", contributes: [layer("other-map", "matching")] }); }
+    catch (err) { out.foreign = err.message; }
+    v.minimap(true); v.minimapLayer("draft-prs");
+    out.builtin = await read();
+    v.minimapLayer("checks");
+    out.local = await read();
+    update("success");
+    out.updated = await read();
+    ext.reload(manifest("success"));
+    try { ext.reload({ ...manifest("success"), contributes: [layer("checks", "matching")] }); }
+    catch (err) { out.error = err.message; }
+    out.reloaded = await read();
+    ext.dispose();
+    out.disposed = [v.minimapLayer(), v.minimapLayers().some(l => l.id === "checks" || l.id === "draft-prs")];
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    foreign: "unknown picker matching",
+    builtin: ["PRs: 1 building", ["draft"], ["Draft · fail"]],
+    local: ["PRs: 1 building", ["first"], ["First · fail"]],
+    updated: ["PRs: Clear", [], []],
+    error: "unknown picker matching",
+    reloaded: ["PRs: 2 buildings", ["first", "second"], ["First · ok", "Second · ok"]],
+    disposed: ["status", false],
+  });
 });
 
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {

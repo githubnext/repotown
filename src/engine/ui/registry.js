@@ -6,14 +6,18 @@ import brandPack from "./brands.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = hud.contributes.filter(c => c.point === "inspector.sections" && c.widget.type === "field").map(c => c.widget);
-export function tooltipFields(facts) {
-  const fields = [];
-  for (const { label, value, visible } of tooltipRows) {
+function itemRows(widgets, facts) {
+  const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
+  const rows = [];
+  for (const { type, label, value, visible, title } of widgets) {
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
-    const text = typeof value === "object" ? evaluate(value, facts, null) : value;
-    if (text != null) fields.push([label, text]);
+    const text = read(value);
+    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
   }
-  return fields;
+  return rows;
+}
+export function tooltipFields(facts) {
+  return itemRows(tooltipRows, facts).map(({ label, value }) => [label, value]);
 }
 
 let worker, next = 0;
@@ -54,6 +58,8 @@ export function createUI(host) {
   const extensions = new Map(), errors = [], state = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
   let inspected = null, local = [];
+  let counts = Object.create(null);
+  let memberships = Object.create(null);
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message) => {
@@ -87,7 +93,11 @@ export function createUI(host) {
       for (const binding of local) binding.value = undefined;
       return;
     }
-    const context = { ...state, ...facts };
+    for (const field of Object.keys(memberships)) memberships[field] = host.inPicker(field.slice(7), facts.itemId);
+    drawInspector();
+  }
+  function drawInspector() {
+    const context = { ...state, ...counts, ...inspected, ...memberships };
     const changes = [];
     local.forEach(({ spec, value }, i) => {
       const next = evaluate(spec, context, null);
@@ -110,10 +120,10 @@ export function createUI(host) {
   function flush() {
     if (sending || closed) return;
     if (!dirty && !Object.keys(patch).length) { settle(); return; }
-    if (inspected) inspect(inspected);
+    if (inspected) drawInspector();
     try {
       channel ??= connect(receive, fail);
-      channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? state : patch });
+      channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? { ...state, ...counts } : patch });
       patch = Object.create(null);
       dirty = false;
       sending = true;
@@ -142,6 +152,11 @@ export function createUI(host) {
     update({ entities });
   }
   function rebuild() {
+    const context = [];
+    for (const { manifest } of extensions.values()) {
+      for (const { point, widget } of manifest.contributes) if (point === "session.context") context.push(widget);
+    }
+    host.session?.setContext(facts => itemRows(context, facts));
     const unique = new Map();
     for (const ext of extensions.values()) for (const node of ext.nodes) {
       node.bindings = node.inputs.map(spec => {
@@ -154,8 +169,15 @@ export function createUI(host) {
       if (!node.inputs.length) node.render();
     }
     bindings = []; local = [];
+    counts = Object.create(null);
+    memberships = Object.create(null);
     for (const binding of unique.values()) {
-      (dependencies(binding.spec).some(isInspectorField) ? local : bindings).push(binding);
+      const fields = dependencies(binding.spec);
+      for (const field of fields) {
+        if (field.startsWith("pick.")) counts[field] = commands.get(field).count;
+        if (field.startsWith("member.")) memberships[field] = false;
+      }
+      (fields.some(field => isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
     }
     inspect(inspected);
     dirty = true;
@@ -172,7 +194,7 @@ export function createUI(host) {
       return () => node.bindings[i].value ?? missing;
     };
     const optional = w.type === "field" || w.type === "section";
-    const value = w.picker ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
+    const value = w.picker && w.type === "counter" ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
     const title = read(w.title), label = read(w.label), max = read(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
@@ -232,7 +254,7 @@ export function createUI(host) {
       current = { ...checked, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point, item } of manifest.contributes) {
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
         if (point === "legend.items") {
           attach(current, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -273,6 +295,13 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get searchHeadings() {
+      const headings = new Set();
+      for (const ext of extensions.values()) for (const [key, view] of ext.views) {
+        if (commands.get(`pick.${key}`).count) headings.add(view.heading.trim());
+      }
+      return [...headings];
+    },
     /** @returns {import("./state.js").WorldState} */
     get state() {
       const { entities: _rows, ...facts } = state;
@@ -289,6 +318,10 @@ export function createUI(host) {
     ui, update, rows, inspect,
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
+      if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {
+        counts[name] = patch[name] = action?.count;
+        schedule();
+      }
       for (const ext of extensions.values()) for (const node of ext.nodes) if (node.command === name) node.render();
     },
     refresh() {

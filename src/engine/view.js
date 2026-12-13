@@ -25,7 +25,7 @@ import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
-import { dictation } from "./dictation/control.js";
+import { dictation, textBox } from "./dictation/control.js";
 import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
@@ -267,7 +267,7 @@ function view(container, input, options = {}) {
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
-  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
+  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
   const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
@@ -291,6 +291,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     theme: () => theme || readTheme(), plan: () => plan, model: () => model,
+    picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
     at: e => lotOf(e.id) ?? null,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -1086,30 +1087,16 @@ function view(container, input, options = {}) {
   }
   // Vital signs that list buildings: clicking one opens a picker of them (openPick).
   const VITALS = {
-    issues: { heading: "Open issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state === "open") },
     pulls: { heading: "Open pull requests", items: () => model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")) },
-    merged: { heading: "Merged pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "merged") },
-    features: { heading: "Features", items: () => model.entities.filter(e => e.kind === "feature") },
     blocked: { heading: "Blocked pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.stack?.blocked) },
-    running: { heading: "Builds running", items: () => model.entities.filter(e => e.kind === "run" && e.state === "running") },
-    failing: { heading: "Failing builds", items: () => model.entities.filter(e => e.kind === "run" && e.state === "failure") },
-    deployments: { heading: "Deployments", items: () => model.entities.filter(e => e.kind === "deployment") },
-    releases: { heading: "Shipyard releases", items: () => model.entities.filter(e => e.kind === "release") },
     agents: { get heading() { return model.entities.some(e => e.lab) ? "Agents" : "Agentic workflows"; },
       items: () => model.entities.filter(e => e.kind === "agent").sort((a, b) => Number(b.state === "running") - Number(a.state === "running")) },
-    dependencies: { heading: "Dependencies", items: () => model.entities.filter(e => e.kind === "dependency") },
-    memories: { heading: "Repo memory", items: () => model.entities.filter(e => e.kind === "memory") },
-    queues: { heading: "Work queues", items: () => model.entities.filter(e => e.kind === "queue") },
-    alerts: { heading: "Dependabot alerts", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "alert") },
     people: { heading: "People", items: () => model.people.filter(p => model.byId.has(p.id)) },
     // Operational searches without a chip, for Clover's /clover skill.
     checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
     checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
     changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
     conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
-    agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
-    agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
-    outdated: { heading: "Outdated dependencies", items: () => model.entities.filter(e => e.kind === "dependency" && e.state === "outdated") },
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
@@ -1163,7 +1150,13 @@ function view(container, input, options = {}) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
       if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
     }
-    if (pickKey && !renderPick()) closePick(false);
+    if (pickKey) {
+      const focused = pickMenu.contains(doc.activeElement);
+      if (!renderPick()) {
+        closePick(false);
+        if (focused) canvas.focus({ preventScroll: true });
+      }
+    }
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1239,7 +1232,8 @@ function view(container, input, options = {}) {
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
-      if (e.closes) facts.itemCloses = model.byId.get(e.closes).label;
+      const issue = closingIssue(e);
+      if (issue) facts.itemCloses = issue.label;
     }
     if (e.kind === "feature") {
       const st = e.stack;
@@ -1324,12 +1318,38 @@ function view(container, input, options = {}) {
     const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
-  function showDetails(e) {
+  function closingIssue(pull) {
+    const issue = pull?.kind === "pull" && pull.closes && model.byId.get(pull.closes);
+    return issue?.kind === "issue" ? issue : null;
+  }
+  let inspectedPull = null;
+  on(detailFields, "click", event => {
+    const button = event.target.closest("button.ccity-relation");
+    if (!button || !details.open) return;
+    const issue = closingIssue(model.byId.get(inspectedPull));
+    if (issue) showDetails(issue, { id: inspectedPull, button });
+  });
+  function showDetails(e, origin = null) {
     hideTooltip();
+    inspectedPull = e.kind === "pull" ? e.id : null;
     const title = itemTitle(`${tooltip.id}-title`);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const back = origin && h("button", { type: "button", class: "ccity-relation" }, "Back to PR");
+    const source = () => {
+      const pull = model.byId.get(origin.id);
+      return closingIssue(pull)?.id === e.id ? pull : null;
+    };
+    if (back) {
+      bar.insertBefore(back, title.status);
+      back.addEventListener("click", () => {
+        const pull = source();
+        if (!pull || !details.open || !back.isConnected) return;
+        showDetails(pull);
+        if (origin.button.isConnected) origin.button.focus();
+      });
+    }
     let icon;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
@@ -1338,7 +1358,10 @@ function view(container, input, options = {}) {
       icon?.remove();
       icon = pickIcon(item);
       bar.prepend(icon);
+      const focused = doc.activeElement;
+      if (back) back.hidden = !source();
       hud.inspect(itemFacts(item));
+      if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
       bar, title.heading, detailFields, sections,
@@ -1354,12 +1377,14 @@ function view(container, input, options = {}) {
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
       },
     });
-    details.showModal();
+    if (!details.open) details.showModal();
+    else (back || close).focus();
     details.scrollTop = 0;
   }
   on(details, "close", () => {
     if (details.open) return;
     refreshDetails = null;
+    inspectedPull = null;
     hud.inspect(null);
     hud.command("session.create", null);
   });
@@ -1638,7 +1663,8 @@ function view(container, input, options = {}) {
     details.close();
     closePick(false);
     editor?.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
+    const item = { ...e, repo: e.repo || live?.repo || model.name };
+    (chat || simChat).open(lot, null, { item, facts: itemFacts(item) });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -1713,7 +1739,10 @@ function view(container, input, options = {}) {
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
-    if (focused) [...pickItems.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
+    if (items.length && (focused || pickFilter.hidden && doc.activeElement === pickFilter)) {
+      const buttons = [...pickItems.querySelectorAll("button")];
+      (buttons.find(b => b.dataset.id === focused) ?? buttons[0] ?? pickFilter).focus({ preventScroll: true });
+    }
     return items.length;
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
@@ -1726,13 +1755,15 @@ function view(container, input, options = {}) {
     pickHead.textContent = VITALS[key].heading;
     renderPick();
     pickMenu.hidden = false;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
-    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, bottom: rect.top + 50 };
+    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
     const x = (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
-    pickMenu.style.maxHeight = `${Math.max(120, map.clientHeight - y - 10)}px`;
+    const top = (r.top - rect.top) * sy - 6;
+    const above = top > map.clientHeight - y;
+    pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;
     pickMenu.style.left = `${clamp(x, 10, Math.max(10, map.clientWidth - pickMenu.offsetWidth - 10))}px`;
-    pickMenu.style.top = `${clamp(y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
+    pickMenu.style.top = `${clamp(above ? top - pickMenu.offsetHeight : y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
     (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
     sound?.ui("select", { id: "" });
     schedule(); return true;
@@ -1741,7 +1772,7 @@ function view(container, input, options = {}) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
   }
@@ -2052,7 +2083,8 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+    inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -2186,7 +2218,7 @@ function view(container, input, options = {}) {
     createSession: simChat || chat ? prompt => {
       const lot = nearestLot();
       if (!lot) fail("No empty lot available.");
-      if (chat) chat.open(lot, null, null, prompt);
+      if (chat) chat.open(lot, null, { draft: prompt });
       else sessionStarted(world.startSession(prompt, lot));
     } : null,
     /**
@@ -2208,7 +2240,7 @@ function view(container, input, options = {}) {
     minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
-     * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
+     * then lists every layer as { id, name, hint, query, ghql } or { id, name, hint, picker }; [] with options.minimap false.
      */
     minimapLayers: defs => minimap?.layers(defs) ?? [],
     /** Runs a query in the minimap's SQL dialect on the city's database and returns its rows; [] with options.minimap false. */
