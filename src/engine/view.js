@@ -1150,7 +1150,13 @@ function view(container, input, options = {}) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
       if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
     }
-    if (pickKey && !renderPick()) closePick(false);
+    if (pickKey) {
+      const focused = pickMenu.contains(doc.activeElement);
+      if (!renderPick()) {
+        closePick(false);
+        if (focused) canvas.focus({ preventScroll: true });
+      }
+    }
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1733,7 +1739,10 @@ function view(container, input, options = {}) {
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
-    if (focused) [...pickItems.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
+    if (items.length && (focused || pickFilter.hidden && doc.activeElement === pickFilter)) {
+      const buttons = [...pickItems.querySelectorAll("button")];
+      (buttons.find(b => b.dataset.id === focused) ?? buttons[0] ?? pickFilter).focus({ preventScroll: true });
+    }
     return items.length;
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
@@ -1746,13 +1755,15 @@ function view(container, input, options = {}) {
     pickHead.textContent = VITALS[key].heading;
     renderPick();
     pickMenu.hidden = false;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     const anchor = pickChip(), rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
-    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, bottom: rect.top + 50 };
+    const r = anchor ? anchor.getBoundingClientRect() : { left: rect.left + 10, top: rect.top, bottom: rect.top + 50 };
     const x = (r.left - rect.left) * sx, y = (r.bottom - rect.top) * sy + 6;
-    pickMenu.style.maxHeight = `${Math.max(120, map.clientHeight - y - 10)}px`;
+    const top = (r.top - rect.top) * sy - 6;
+    const above = top > map.clientHeight - y;
+    pickMenu.style.maxHeight = `${Math.max(120, (above ? top : map.clientHeight - y) - 10)}px`;
     pickMenu.style.left = `${clamp(x, 10, Math.max(10, map.clientWidth - pickMenu.offsetWidth - 10))}px`;
-    pickMenu.style.top = `${clamp(y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
+    pickMenu.style.top = `${clamp(above ? top - pickMenu.offsetHeight : y, 10, Math.max(10, map.clientHeight - pickMenu.offsetHeight - 10))}px`;
     (pickFilter.hidden ? pickItems.querySelector("button") : pickFilter)?.focus({ preventScroll: true });
     sound?.ui("select", { id: "" });
     schedule(); return true;
@@ -1761,7 +1772,7 @@ function view(container, input, options = {}) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
     pickMenu.hidden = true; pickKey = null; pickAnchor = null;
-    for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
+    for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
   }

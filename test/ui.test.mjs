@@ -41,6 +41,18 @@ test("picker bindings resolve only built-ins and local views; membership require
   }
 });
 
+test("only alert badges and legend rows can add a picker to descriptive text", () => {
+  const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
+  const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
+  const view = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull" } } };
+  const check = (...entries) => validate(manifest(...entries), new Set(["pick.issues"]));
+  check(alert, row, view);
+  assert.throws(() => check(alert), /unknown picker pending/);
+  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /unknown picker other/);
+  assert.throws(() => check(widget(alert.widget), view), TypeError);
+  assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
+});
+
 test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
   const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());

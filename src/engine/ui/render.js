@@ -29,10 +29,22 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     const run = () => {
       const action = commands.get(command);
       if (action && !action.disabled) {
-        if (type === "counter") action.run(el);
+        if (type === "counter" || widget.picker) action.run(el);
         else action.run();
       }
     };
+    function pickerButton(action, value) {
+      if (!el) {
+        el = h("button", { type: "button", "data-pick": widget.picker, "aria-haspopup": "dialog" });
+        el.addEventListener("click", run);
+        item.append(el);
+      }
+      el.disabled = !action.enabled;
+      el.setAttribute("aria-expanded", String(action.expanded()));
+      el.setAttribute("aria-label", `View ${value}`);
+      el.title = action.enabled ? "Choose one to centre the view on it" : "No matches";
+      return el;
+    }
     const layout = type === "row" || type === "column";
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
     if (type === "minimap") {
@@ -63,7 +75,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           if (!icon) return swatch(color(tone));
           return octicon(icon, tone ? color(tone) : "currentColor");
         });
-        item.replaceChildren(h("span", { class: "ccity-icons" }, ...markers), String(value));
+        const row = widget.picker ? pickerButton(action, value) : item;
+        row.replaceChildren(h("span", { class: "ccity-icons" }, ...markers), String(value));
       } else if (type === "field") {
         item ??= h("div", {}, h("dt"), h("dd"));
         item.title = title;
@@ -127,11 +140,15 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
         if (caption.textContent !== String(label)) caption.textContent = label;
         if (!widget.icon) el.style.borderColor = tone ? ink : "";
       } else if (type === "badge") {
-        item ??= h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
+        if (!item) {
+          caption = h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });
+          item = widget.picker ? h("span", { class: "ccity-alert-action" }, caption) : caption;
+        }
+        if (widget.picker) pickerButton(action, value).textContent = "View";
         item.title = title;
-        item.style.color = ink;
+        caption.style.color = ink;
         item.classList.toggle("ccity-live-error", !alert && tone === "fail");
-        if (item.textContent !== String(value)) item.textContent = value;
+        if (caption.textContent !== String(value)) caption.textContent = value;
       } else {
         item ??= h("span", { class: "ccity-chip", ...role });
         item.title = title;

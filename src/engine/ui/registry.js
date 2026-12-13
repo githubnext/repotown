@@ -194,7 +194,7 @@ export function createUI(host) {
       return () => node.bindings[i].value ?? missing;
     };
     const optional = w.type === "field" || w.type === "section";
-    const value = w.picker ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
+    const value = w.picker && w.type === "counter" ? () => commands.get(w.command).count : read(w.value, optional ? null : "\u2014");
     const title = read(w.title), label = read(w.label), max = read(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
