@@ -23,6 +23,12 @@ script, or changing the renderer requires modifying the source.
 
 ### Level features and town hall
 
+To explain a scenario-specific symbol, add a
+[`legend.items` contribution](city.md#ui-extensions) to a scenario's
+`extensions` array. Pair each icon or swatch with plain language. Gate the
+row on the corresponding feature, not a count, so players can learn the
+symbol before the first building appears.
+
 For a [catalog lesson](city.md#levels), `features` is an allowlist.
 Start with `["task", "merge"]` for a first pull request. Add tools only
 as you teach them.

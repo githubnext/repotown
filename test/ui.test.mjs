@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan } from "../src/engine/ui/bindings.js";
 import { validate } from "../src/engine/ui/manifest.js";
-import { economy, entities, polling, repository } from "../src/engine/ui/state.js";
+import { economy, entities, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 
 const counter = { type: "counter", value: { field: "running" } };
@@ -16,6 +16,7 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
     { ...manifest(widget()), version: 2 }, manifest(widget(), widget()), manifest({ ...widget(), point: "minimap.layers" }),
     manifest(widget({ ...counter, onclick: "alert()" })), manifest(widget({ ...counter, value: () => 1 })),
     manifest(widget({ type: "button", command: "eval" })), manifest(widget({ type: "button", command: "github.run", label: "Help" })),
+    manifest(widget({ type: "row", children: [{ type: "legend", label: "Nested" }] })),
     manifest(widget({ ...counter, icon: "constructor" })), manifest(widget({ ...counter, value: { template: "{unknown}" } })),
     manifest(widget({ ...counter, value: { field: "running", when: { field: "live" } } })),
     manifest(widget({ ...counter, value: { aggregate: "count", filter: { js: "true" } } })),
@@ -27,9 +28,23 @@ test("v1 rejects executable, conflicting, unsupported and unbounded contribution
   assert.throws(() => check(manifest(widget(cyclic))), /deeply nested/);
 });
 
+test("legend items require bounded, named markers and share widget binding validation", () => {
+  const item = { markers: [{ icon: "zap", tone: "fail" }], value: { template: "{hallName}: {failing}" }, visible: { field: "runsEnabled" } };
+  const row = { id: "checks", point: "legend.items", item };
+  const check = entry => validate(manifest(entry), new Set());
+  assert.equal(check(row).subscriptions, 2);
+  for (const invalid of [
+    { ...row, point: "hud.widgets" }, { ...row, widget: counter }, { ...widget(), point: row.point },
+    ...[{ markers: [] }, { markers: Array(5).fill({ tone: "ok" }) }, { markers: [{}] },
+      { markers: [{ icon: "constructor" }] }, { markers: [{ tone: "red" }] }, { markers: [{ icon: "zap", url: "x" }] },
+      { command: "github.run" }, { value: { template: "{secret}" } }, { visible: { field: "runsEnabled", equals: true, above: 0 } }]
+      .map(change => ({ ...row, item: { ...item, ...change } })),
+  ]) assert.throws(() => check(invalid), TypeError);
+});
+
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
   const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
-  const facts = { ...repository(model), ...economy(null), ...polling(null, {}, false, false) };
+  const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false) };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
   assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);

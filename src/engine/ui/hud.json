@@ -87,6 +87,88 @@
       "value": { "template": "{graphqlRemaining}/{graphqlLimit}" }, "label": "GraphQL", "title": { "template": "GitHub GraphQL points left; resets at {graphqlReset}" }
     }},
     { "id": "budget", "point": "alerts", "widget": { "type": "badge", "tone": "fail", "visible": { "field": "live" }, "value": { "field": "warning" } }},
+    { "id": "legend", "point": "hud.widgets", "widget": { "type": "legend", "label": "Legend" }},
+    { "id": "legend.hall", "point": "legend.items", "item": {
+      "markers": [{ "icon": "clock", "tone": "idle" }, { "icon": "sync", "tone": "run" }, { "icon": "check-circle", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": { "template": "{hallName}: default-branch CI (click for repository stars and details)" }
+    }},
+    { "id": "legend.issues", "point": "legend.items", "item": {
+      "visible": { "field": "issuesEnabled" },
+      "markers": [{ "icon": "issue-opened", "tone": "open" }, { "icon": "issue-closed", "tone": "done" }, { "icon": "circle-slash", "tone": "idle" }],
+      "value": { "when": { "field": "canEditIssues" }, "then": "Issue plot: open, completed or not planned (click to edit)", "else": "Issue plot: open, completed or not planned" }
+    }},
+    { "id": "legend.features", "point": "legend.items", "item": {
+      "visible": { "field": "featuresEnabled" },
+      "markers": [{ "icon": "stack", "tone": "idle" }, { "icon": "tools", "tone": "run" }, { "icon": "circle-slash", "tone": "warn" }, { "icon": "package", "tone": "done" }],
+      "value": "Feature: architectural constructions stacked on supporting platforms in dependency order"
+    }},
+    { "id": "legend.pulls", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" },
+      "markers": [{ "icon": "git-pull-request-draft", "tone": "idle" }, { "icon": "git-pull-request", "tone": "open" }, { "icon": "git-merge", "tone": "done" }, { "icon": "git-pull-request-closed", "tone": "fail" }],
+      "value": "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model"
+    }},
+    { "id": "legend.approval", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "circle-slash", "tone": "warn" }],
+      "value": "Barrier tape: an open pull request awaiting a developer's approval blocks its building"
+    }},
+    { "id": "legend.conflict", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "icon": "x-circle", "tone": "fail" }],
+      "value": "Red cross: merge conflict; merge the constructions below first"
+    }},
+    { "id": "legend.health", "point": "legend.items", "item": {
+      "visible": { "field": "pullsEnabled" }, "markers": [{ "tone": "ok" }, { "tone": "warn" }, { "tone": "fail" }],
+      "value": "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks"
+    }},
+    { "id": "legend.runs", "point": "legend.items", "item": {
+      "visible": { "field": "runsEnabled" },
+      "markers": [{ "icon": "clock", "tone": "idle" }, { "icon": "sync", "tone": "run" }, { "icon": "check-circle", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": { "template": "Factory: Actions run (smoke = in progress){actionsHint}" }
+    }},
+    { "id": "legend.deployments", "point": "legend.items", "item": {
+      "visible": { "field": "deploymentsEnabled" },
+      "markers": [{ "icon": "sync", "tone": "run" }, { "icon": "rocket", "tone": "ok" }, { "icon": "x-circle", "tone": "fail" }],
+      "value": "Stadium: deployment environment (running, deployed or failed)"
+    }},
+    { "id": "legend.releases", "point": "legend.items", "item": {
+      "visible": { "field": "releasesEnabled" }, "markers": [{ "icon": "tag", "tone": "ok" }, { "icon": "hourglass", "tone": "run" }],
+      "value": "Shipyard: release or prerelease, one crate per asset up to four"
+    }},
+    { "id": "legend.agents", "point": "legend.items", "item": {
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "agent", "tone": "agent" }],
+      "value": { "template": "Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs{agentHint}" }
+    }},
+    { "id": "legend.farm", "point": "legend.items", "item": {
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "clock", "tone": "run" }, { "icon": "agent", "tone": "agent" }],
+      "value": "Farm: a daily agentic workflow that creates issues or pull requests"
+    }},
+    { "id": "legend.dependencies", "point": "legend.items", "item": {
+      "visible": { "field": "dependenciesEnabled" }, "markers": [{ "icon": "package", "tone": "ok" }, { "icon": "hourglass", "tone": "warn" }, { "icon": "zap", "tone": "fail" }],
+      "value": "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back."
+    }},
+    { "id": "legend.memories", "point": "legend.items", "item": {
+      "visible": { "field": "memoriesEnabled" }, "markers": [{ "icon": "database", "tone": "info" }],
+      "value": "Data center: repo memory stored on a workflow's memory branch"
+    }},
+    { "id": "legend.queues", "point": "legend.items", "item": {
+      "visible": { "field": "queuesEnabled" }, "markers": [{ "icon": "stack", "tone": "warn" }],
+      "value": "Crate stack: work queue, one crate per waiting item up to six"
+    }},
+    { "id": "legend.build", "point": "legend.items", "item": {
+      "visible": { "field": "canBuild" }, "markers": [{ "tone": "accent" }],
+      "value": "Empty lot: hover to highlight it, click (or B) to open the build menu"
+    }},
+    { "id": "legend.lab", "point": "legend.items", "item": {
+      "visible": { "field": "simulatedSessions" }, "markers": [{ "icon": "copilot", "tone": "agent" }],
+      "value": "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat."
+    }},
+    { "id": "legend.cloud", "point": "legend.items", "item": {
+      "visible": { "field": "cloudSessions" }, "markers": [{ "tone": "agent" }],
+      "value": "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat."
+    }},
+    { "id": "legend.people", "point": "legend.items", "item": {
+      "visible": { "field": "peopleEnabled" }, "markers": [{ "icon": "people" }],
+      "value": "Mona and Ducky: people (mascots, not real users)"
+    }},
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
     { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},

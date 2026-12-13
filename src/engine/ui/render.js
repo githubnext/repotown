@@ -6,7 +6,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level",
 };
 
-export function renderer({ doc, h, face, octicon, color, commands }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -23,7 +23,7 @@ export function renderer({ doc, h, face, octicon, color, commands }) {
   return function mount(parent, widget, alert, nested, before) {
     const { type, command } = widget;
     const anchor = doc.createComment(type);
-    parent.insertBefore(anchor, before);
+    parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
     let item, el, count, caption, mark, previousInk;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
@@ -41,7 +41,21 @@ export function renderer({ doc, h, face, octicon, color, commands }) {
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { item?.remove(); return; }
-      if (type === "button") {
+      if (type === "legend") {
+        if (!item) {
+          caption = h("summary");
+          item = h("details", { class: "ccity-legend" }, caption, legendItems);
+        }
+        if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "legend-item") {
+        item ??= h("li");
+        const markers = widget.markers.map(({ icon, tone }) => {
+          if (icon === "people") return [face("mona"), face("ducky")];
+          if (!icon) return swatch(color(tone));
+          return octicon(icon, tone ? color(tone) : "currentColor");
+        });
+        item.replaceChildren(h("span", { class: "ccity-icons" }, ...markers), String(value));
+      } else if (type === "button") {
         const link = command === "selection.open";
         if (!el) {
           item = el = link ? h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer" }) :
