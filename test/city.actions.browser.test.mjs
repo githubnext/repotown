@@ -1,8 +1,49 @@
 import assert from "node:assert/strict";
-import { DECLARATIVE_ENGINES, ENGINES } from "../src/engine/catalog.js";
+import { DECLARATIVE_ENGINES, ENGINES, NETWORK } from "../src/engine/catalog.js";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { icons } from "../src/engine/render/brands.js";
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
+
+cityTest("network ecosystem marks follow blocks from the inventory to the grid and search", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const v = RepoTown.view(box, { agents: [{ id: "a", engine: "copilot", workflow: { network: ["defaults"] } }] }, { renderer: "none" });
+    try {
+      v.editWorkflow("a");
+      const dialog = box.querySelector('[data-table="agent"]');
+      const tab = id => dialog.querySelector('[data-tab="' + id + '"]').click();
+      const path = el => el.querySelector("svg path").getAttribute("d");
+      tab("network");
+      const inventory = Object.fromEntries([...dialog.querySelectorAll('[data-key^="inv:net:"]')]
+        .map(el => [el.dataset.inv.slice(4), path(el)]));
+      const node = dialog.querySelector('[data-key="inv:net:node"]');
+      const svg = node.querySelector("svg");
+      const decorative = svg.getAttribute("aria-hidden") === "true" && svg.getAttribute("fill") === "currentColor";
+      const label = node.getAttribute("aria-label");
+      node.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      const placed = path(dialog.querySelector('[data-station="network"] [data-block="net:node"]'));
+      tab("search");
+      const search = dialog.querySelector('[type="search"]');
+      search.value = "network: allowed";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      const found = Object.fromEntries([...dialog.querySelectorAll('[data-key^="find:net:"]')]
+        .map(el => [el.dataset.inv.slice(4), path(el)]));
+      return { inventory, placed, found, label, decorative };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+
+  assert.deepEqual(Object.keys(result.inventory).sort(), Object.keys(NETWORK).sort());
+  assert.equal(result.inventory.defaults, OCTICONS.globe[0]);
+  const paths = Object.values(result.inventory);
+  assert.equal(new Set(paths).size, paths.length);
+  assert.ok(paths.every(path => path !== OCTICONS.package[0]));
+  assert.equal(result.placed, result.inventory.node);
+  assert.deepEqual(result.found, result.inventory);
+  assert.equal(result.label, "network: allowed: node \u00B7 Node.js");
+  assert.equal(result.decorative, true);
+});
 
 cityTest("the Engine table crafts engine and model blocks in separate slots in both themes", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {

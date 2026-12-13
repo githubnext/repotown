@@ -1072,6 +1072,10 @@ Real workflow drafts retain top-level `model:` or an existing nested
 `engine.model`, including surrounding comments. Ambiguous or unsupported
 model settings stay locked and are kept as written.
 
+The **Network** inventory, grid and search results show a distinct mark for
+each named ecosystem in the current theme's colors. **Defaults** keeps its
+globe, and each block retains its label and `network: allowed:` key.
+
 Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
 the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it

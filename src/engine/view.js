@@ -92,7 +92,7 @@ function view(container, input, options = {}) {
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
-  // Inline Octicons and engine marks are decorative; the label carries the meaning.
+  // Inline Octicons and brand marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
     const mark = icons[name];
     const svg = octiconSvg(doc, mark ?? OCTICONS[name], color);
