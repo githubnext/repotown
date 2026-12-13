@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+`picker.views` now rejects impossible filters instead of silently matching
+nothing. Use a `state` valid for the selected `kind` and specify `review`
+and `checks` only for `pull`. See `viewer.ui.diagnostics` for the offending
+field and allowed values.
+
 The built-in HUD now uses 16 of the 32 `picker.views` slots, leaving 16
 for extensions. If your town exceeds that limit, reuse built-in picker ids
 for equivalent searches or remove unused views. Existing `pick.*` commands
