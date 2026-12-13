@@ -53,7 +53,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     if (layout) item = el = h("span", { class: `ccity-chip ccity-ui-${type}`, ...role });
     if (type === "minimap") {
       item = minimap.el;
-      el = h("summary", { "aria-keyshortcuts": shortcuts[command].key });
+      el = h("summary", { "data-control": command, "aria-keyshortcuts": shortcuts[command].key });
       el.addEventListener("click", event => { event.preventDefault(); run(); });
       item.prepend(el);
     }
@@ -72,6 +72,16 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           item = h("details", { class: "ccity-legend" }, caption, legendItems);
         }
         if (caption.textContent !== String(label)) caption.textContent = label;
+      } else if (type === "ticker") {
+        if (!item) {
+          caption = h("b");
+          count = doc.createTextNode("");
+          item = h("div", { class: "ccity-ticker" }, caption, count);
+        }
+        item.title = title;
+        caption.style.color = tone ? ink : "";
+        if (caption.textContent !== String(label)) caption.textContent = label;
+        if (count.textContent !== String(value)) count.textContent = value;
       } else if (type === "legend-item") {
         item ??= h("li");
         const markers = widget.markers.map(({ icon, tone }) => {

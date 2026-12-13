@@ -2,6 +2,78 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(...args) { messages.push(JSON.stringify(args[0])); return post.apply(this, args); };
+    try {
+      const read = el => [el.firstElementChild.textContent, el.lastChild.textContent];
+      const update = async events => {
+        v.update({ name: "sample/clock", host: false, events });
+        await v.ui.ready;
+      };
+      await update([{ text: "Older event" }, { text: "Private event <b>text</b>", time: "12:10" }]);
+      const advisor = v.el.querySelector(".ccity-ticker"), base = read(advisor);
+      const manifest = label => ({ version: 1, id: "sample.ticker", contributes: [{
+        id: "activity", point: "hud.widgets", widget: {
+          type: "ticker", label, value: { template: "{eventText} at {eventTime}" },
+          visible: { field: "eventTime" }
+        }
+      }] });
+      const ext = v.ui.install(manifest("Activity"));
+      await v.ui.ready;
+      const nodes = [...v.el.querySelectorAll(".ccity-foot > .ccity-ticker")];
+      const configured = read(nodes[1]);
+      ext.reload(manifest("Updates"));
+      await v.ui.ready;
+      const reloaded = read([...v.el.querySelectorAll(".ccity-ticker")][1]);
+      const retained = advisor === v.el.querySelector(".ccity-ticker");
+      const safe = advisor.querySelectorAll("b").length === 1 && nodes[1].querySelectorAll("b").length === 1;
+      await update([{ text: "Untimed event" }]);
+      const untimed = read(v.el.querySelector(".ccity-ticker"));
+      const hidden = v.el.querySelectorAll(".ccity-ticker").length === 1;
+      ext.dispose();
+      await v.ui.ready;
+      await update([]);
+      const empty = !v.el.querySelector(".ccity-ticker");
+      await update([{ text: "Back again", time: "12:11" }]);
+      const restored = advisor === v.el.querySelector(".ccity-ticker") && v.el.querySelectorAll(".ccity-ticker").length === 1;
+      const contribution = RepoTown.query("town", { what: "ui", match: "advisor" }).contributions.items
+        .find(c => c.id === "advisor");
+      return { base, configured, reloaded, retained, safe, untimed, hidden, empty, restored,
+        registered: contribution.point === "hud.widgets" && contribution.visible,
+        private: !messages.some(m => /Private event|12:10|Untimed event|Back again|12:11/.test(m)) };
+    } finally { Worker.prototype.postMessage = post; }
+  })()`);
+  assert.deepEqual(result, {
+    base: ["Advisor", "12:10 \u00b7 Private event <b>text</b>"],
+    configured: ["Activity", "Private event <b>text</b> at 12:10"],
+    reloaded: ["Updates", "Private event <b>text</b> at 12:10"], retained: true, safe: true,
+    untimed: ["Advisor", "Untimed event"], hidden: true, empty: true, restored: true,
+    registered: true, private: true,
+  });
+});
+
+cityTest("Advisor keeps its event rotation and reduced-motion behavior after configuration", async ({ evaluate, navigate, send }) => {
+  const config = encodeURIComponent(JSON.stringify({
+    data: { name: "sample/clock", host: false, events: [{ text: "First" }, { text: "Latest", time: "12:10" }] },
+    game: "stroll",
+  }));
+  for (const motion of ["no-preference", "reduce"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
+    await navigate(`?config=${config}&cityTime`);
+    const result = await evaluate(`(async () => {
+      await town.viewer.ui.ready;
+      const text = () => document.querySelector(".ccity-ticker").textContent;
+      const latest = text();
+      RepoTown.advanceTime("town", { wall: 7 });
+      await town.viewer.ui.ready;
+      return [latest, text()];
+    })()`);
+    assert.deepEqual(result, ["Advisor12:10 \u00b7 Latest", motion === "reduce" ? "Advisor12:10 \u00b7 Latest" : "AdvisorFirst"]);
+  }
+});
+
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;
@@ -717,7 +789,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -740,6 +812,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     update(9);
     type("Report 2");
     key("ArrowDown");
+    const filtered = RepoTown.query("town", "navigation");
+    out.filtered = [filtered.focused.id, filtered.controls.map(c => c.id), filtered.controlCount];
     update(8);
     out.shrunk = [filter.hidden, rows(), document.activeElement.dataset.id];
     key("ArrowUp");
@@ -752,7 +826,8 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     return out;
   })()`);
   assert.deepEqual(result, {
-    focused: true, shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
+    focused: true, filtered: ["issue2", ["picker.filter", "issue2"], 2],
+    shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
     grown: ["Report 8", ["issue8"]], switched: [true, "", "pr"],
   });
 });
@@ -1292,8 +1367,17 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
   assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
     menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
   [expected, "View list: Attention", "true", true, true]);
+  const opened = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.deepEqual(opened.controls.map(c => c.id), expected);
+  assert.equal(opened.focused.id, expected[0]);
+  assert.partialDeepStrictEqual(opened, { picker: "map:attention", minimap: { open: true, layer: "attention", listCount: 2 } });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
   assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
+  const map = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.equal(map.focused.id, "minimap.list");
+  assert.deepEqual(map.items.map(e => [e.type, e.id]), [
+    ["closePicker", "map:attention"], ["picker", "map:attention"], ["mapLayer", "attention"], ["openMap", "status"],
+  ]);
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;
     button.click();

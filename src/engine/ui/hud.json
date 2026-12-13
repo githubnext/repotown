@@ -526,6 +526,10 @@
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
     { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
+    { "id": "advisor", "point": "hud.widgets", "widget": {
+      "type": "ticker", "label": "Advisor", "visible": { "field": "eventText" },
+      "value": { "when": { "field": "eventTime" }, "then": "{eventTime} · {eventText}", "else": "{eventText}" }
+    }},
     { "id": "minimap", "point": "hud.widgets", "widget": {
       "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},
@@ -537,6 +541,10 @@
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
     }},
+    { "id": "health", "point": "city.bars", "view": {
+      "query": "SELECT health AS value FROM entities WHERE health IS NOT NULL", "bands": [
+      { "min": 0, "tone": "fail" }, { "min": 50, "tone": "warn" }, { "min": 75, "tone": "ok" }
+    ] } },
     { "id": "attention.rules", "point": "minimap.attention", "view": { "rules": [
       { "when": "failing", "kind": "pull", "tone": "fail", "reason": "Checks failed" },
       { "when": "failing", "tone": "fail", "reason": "Failed" },

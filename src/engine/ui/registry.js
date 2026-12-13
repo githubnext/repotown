@@ -1,6 +1,7 @@
 import { isInspectorField, MAX_BRANDS, MAX_LAYERS, points, validate } from "./manifest.js";
 import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
+import { rows as queryRows } from "../query.js";
 import hud from "./hud.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
@@ -62,14 +63,17 @@ function keyOf(binding) {
     Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
 }
 
+const eventFields = new Set(["eventText", "eventTime"]);
+
 export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   const mount = renderer({ ...host, legendItems });
   const extensions = new Map(), errors = [], state = Object.create(null);
+  const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
-  let inspected = null, local = [], branchSource = null;
+  let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
   let interactions;
@@ -118,13 +122,15 @@ export function createUI(host) {
     drawInspector();
   }
   function drawInspector() {
-    const context = { ...state, ...counts, ...inspected, ...memberships, branchSource };
+    drawLocal(local, { ...state, ...counts, ...eventState, ...inspected, ...memberships, branchSource });
+  }
+  function drawLocal(inputs, context) {
     const changes = [];
-    local.forEach(({ spec, value }, i) => {
+    inputs.forEach(({ spec, value }, i) => {
       const next = evaluate(spec, context, null);
       if (value !== next) changes.push([i, next]);
     });
-    drawChanges(local, changes);
+    drawChanges(inputs, changes);
   }
   function receive(result) {
     sending = false;
@@ -140,8 +146,9 @@ export function createUI(host) {
   // apply a result from a superseded subscription plan after hot reload.
   function flush() {
     if (sending || closed) return;
-    if (!dirty && !Object.keys(patch).length) { settle(); return; }
     if (inspected) drawInspector();
+    drawLocal(eventBindings, { ...state, ...counts, ...eventState });
+    if (!dirty && !Object.keys(patch).length) { settle(); return; }
     try {
       channel ??= connect(receive, fail);
       channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? { ...state, ...counts } : patch });
@@ -157,14 +164,20 @@ export function createUI(host) {
   }
   /** @param {import("./state.js").Patch} values */
   function update(values) {
+    let changed = false;
     for (const [field, raw] of Object.entries(values)) {
       const value = typeof raw === "string" ? raw.slice(0, 512) : raw;
-      if (Object.hasOwn(state, field) && state[field] === value) continue;
-      state[field] = patch[field] = value;
+      const target = eventFields.has(field) ? eventState : state;
+      if (Object.hasOwn(target, field) && target[field] === value) continue;
+      target[field] = value;
+      if (target === state) patch[field] = value;
+      changed = true;
       schedule();
     }
+    if (changed) drawLocal(eventBindings, { ...state, ...counts, ...eventState });
   }
   function rows() {
+    barCache = null;
     if (!bindings.some(b => b.spec.aggregate)) { delete state.entities; return; }
     const entities = host.rows();
     if (!entities && state.entities !== null) {
@@ -172,9 +185,37 @@ export function createUI(host) {
     }
     update({ entities });
   }
+  let barViews = [], barCache, barAttention, watchPeople;
+  function cityBars(model) {
+    const now = Date.now();
+    if (barCache?.model === model && (!watchPeople || now - barCache.at < 300)) return barCache.items;
+    const items = new Map(), db = host.database(barAttention);
+    for (const view of barViews) {
+      const { compiled, max, bands, extension, id } = view;
+      try {
+        const found = queryRows(compiled, db);
+        for (const { value } of found) {
+          if (value != null && typeof value !== "boolean" && !Number.isFinite(value)) throw new TypeError("expected a numeric or boolean value");
+        }
+        for (const { id, value = max } of found) {
+          if (value == null || !model.byId.has(id)) continue;
+          if (!bands.length) { items.delete(id); continue; }
+          const percent = typeof value === "boolean" ? Number(value) * 100 : Math.min(100, Math.max(0, value * 100 / max));
+          items.set(id, { percent, tone: bands.findLast(b => percent >= b.min).tone });
+        }
+        view.error = null;
+      } catch (error) {
+        if (view.error !== error.message) report(extension, `city.bars.${id}: ${error.message}`, "runtime", id);
+        view.error = error.message;
+      }
+    }
+    barCache = { model, at: now, items };
+    return items;
+  }
   function rebuild(lotsChanged, previous, next) {
     const context = [], review = [], crates = [];
     const tabs = new Map();
+    barViews = [];
     let attention;
     const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
@@ -186,6 +227,7 @@ export function createUI(host) {
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
       if (rules) attention = rules;
+      for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
       for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
@@ -198,6 +240,12 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (previous?.bars.length || next?.bars.length || barAttention !== attention) {
+      barAttention = attention;
+      watchPeople = barViews.some(v => v.compiled.selects.some(s => s.table === "people"));
+      barCache = null;
+      host.barsChanged();
+    }
     const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
     if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
@@ -222,7 +270,7 @@ export function createUI(host) {
       });
       if (!node.inputs.length) node.render();
     }
-    bindings = []; local = [];
+    bindings = []; local = []; eventBindings = [];
     counts = Object.create(null);
     memberships = Object.create(null);
     for (const binding of unique.values()) {
@@ -231,9 +279,12 @@ export function createUI(host) {
         if (field.startsWith("pick.")) counts[field] = commands.get(field).count;
         if (field.startsWith("member.")) memberships[field] = false;
       }
-      (fields.some(field => field === "branchSource" || isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
+      (fields.some(field => field === "branchSource" || isInspectorField(field) || Object.hasOwn(memberships, field)) ? local :
+        fields.some(field => eventFields.has(field)) ? eventBindings : bindings).push(binding);
     }
     inspect(inspected);
+    // Repository event text stays on the host, including during manifest reloads.
+    drawLocal(eventBindings, { ...state, ...counts, ...eventState });
     host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
     host.replaceRecipes([...extensions.values()].flatMap(ext => ext.recipes));
     dirty = true;
@@ -291,6 +342,7 @@ export function createUI(host) {
         if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
+        let barCount = checked.bars.length;
         let views = checked.views.size;
         let actionCount = checked.actions.length;
         for (const ext of extensions.values()) if (ext !== current) {
@@ -307,9 +359,11 @@ export function createUI(host) {
           }
           count += ext.count;
           layers += ext.layers.size;
+          barCount += ext.bars.length;
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+        if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
         if (views > 44) throw new RangeError("UI exceeds 44 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
@@ -324,7 +378,7 @@ export function createUI(host) {
       }
       const { manifest } = checked;
       host.replaceViews(current?.views, checked.views);
-      const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
+      const ends = current?.ends ?? new Map([stats, head, bar, foot, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       const brandsChanged = current?.brands.size || checked.brands.size;
       const lotsChanged = current?.lots.size || checked.lots.size;
       for (const key of current?.brands.keys() ?? []) brands.delete(key);
@@ -365,7 +419,7 @@ export function createUI(host) {
           else current.snapshots.set(id, () => ({ mounted: false, visible: false, open: null, enabled: false }));
           continue;
         }
-        if (widget.type === "legend") {
+        if (widget.type === "legend" || widget.type === "ticker") {
           attach(current, id, widget, foot);
           continue;
         }
@@ -411,19 +465,23 @@ export function createUI(host) {
     /** @returns {import("./state.js").WorldState} */
     get state() {
       const { entities: _rows, ...facts } = state;
-      return Object.freeze(facts);
+      return Object.freeze({ ...facts, ...eventState });
     },
     get ready() { return ready; },
     get diagnostics() { return errors.map(({ id, message }) => ({ id, message })); },
-    get metrics() { return { subscriptions: bindings.length + local.length, evaluationMs: elapsed, renderMs: renderTime }; },
+    get metrics() { return { subscriptions: bindings.length + local.length + eventBindings.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(brandPack, true);
   install(hud);
   install(sourcePack);
   install(codeScanningPack);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
+  function minimapDiagnostics() {
+    return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
+      listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null;
+  }
   return {
-    ui, update, rows, inspect,
+    ui, update, rows, inspect, cityBars, minimapDiagnostics,
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
@@ -451,8 +509,7 @@ export function createUI(host) {
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
       return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
-        minimap: minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
-          listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null };
+        minimap: minimapDiagnostics() };
     },
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);

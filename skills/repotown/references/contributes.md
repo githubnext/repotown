@@ -12,6 +12,7 @@ payload. Combine entries only when the player needs both behaviors.
 | --- | --- | --- |
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
@@ -29,6 +30,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
 | Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
+| Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
@@ -97,6 +99,42 @@ Selecting a card previews its source, permissions and proposed workflow.
 **Apply recipe** replaces every station except agent credit budgets. The
 player can edit the result before running it. Installation, review and
 application never dispatch work. Live and read-only tables omit recipes.
+
+## Query city bars
+
+Use `city.bars` with the [minimap SQL tables](city.md#minimap-layers),
+even if the minimap is disabled. For example, change PR health thresholds
+and show how full each work queue is against a target of ten crates:
+
+```json
+{
+  "version": 1, "id": "quality",
+  "contributes": [
+    { "id": "rating", "point": "city.bars", "view": {
+      "query": "SELECT health AS value FROM pulls", "bands": [
+        { "min": 0, "tone": "warn" }, { "min": 60, "tone": "ok" }
+      ]
+    } },
+    { "id": "backlog", "point": "city.bars", "view": {
+      "query": "SELECT count AS value FROM queues", "max": 10,
+      "bands": [{ "min": 0, "tone": "info" }, { "min": 80, "tone": "warn" }]
+    } }
+  ]
+}
+```
+
+Each row targets an item by `id` (automatically selected). Select a number
+`AS value` to fill 0-100% against a positive `max` (default 100), or a
+boolean for empty/full. Nulls are skipped. Select just `id` for a full bar,
+for example `SELECT id FROM people WHERE busy`. Use `WHERE` or `UNION`
+to combine matches. Each query is limited to 512 characters.
+
+The highest `min` at or below the fill percentage selects the theme tone. Use up to
+10 strictly increasing integer minimums starting at 0 and ending at or below
+100, or `[]` to hide matching bars. The last matching row wins per item.
+Removing an extension restores earlier views. The limit is 32 views including
+the default `SELECT health AS value FROM entities WHERE health IS NOT NULL`.
+Bars do not change health, wall damage or minimap attention.
 
 ## Prioritize Attention
 

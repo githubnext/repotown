@@ -1,9 +1,9 @@
 import { summarize } from "../model.js";
 
-// Project only scalar facts and, on demand, anonymous rows. Never clone a world,
-// repository text, a live client, or command arguments into the worker.
+// Project scalar facts and, on demand, anonymous rows. Event text is host-only;
+// never clone repository text, a world, a live client or command arguments into the worker.
 /** @typedef {Readonly<{kind: string, state: string, count: number}>} EntityRow */
-/** @typedef {Readonly<ReturnType<typeof town> & ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling> & ReturnType<typeof minimapState>>} WorldState */
+/** @typedef {Readonly<ReturnType<typeof town> & ReturnType<typeof repository> & ReturnType<typeof economy> & ReturnType<typeof polling> & ReturnType<typeof minimapState> & ReturnType<typeof eventState>>} WorldState */
 /** @typedef {Partial<WorldState> & {readonly entities?: readonly EntityRow[] | null}} Patch */
 
 /**
@@ -43,6 +43,11 @@ export function entities(model) {
 /** @param {{open: boolean, layer: string} | null} map */
 export function minimapState(map) {
   return { minimapOpen: !!map?.open, minimapLayer: map?.layer ?? null };
+}
+
+/** @param {{text: string, time?: string}} [event] */
+export function eventState(event) {
+  return { eventText: event?.text ?? "", eventTime: event?.time ?? "" };
 }
 
 /** @param {{wallet:number, budget:number, broken:boolean, factories:Record<string,{stalled:boolean}>, day:number, days:number, dayLength:number, month:number, value:number} | null} e */

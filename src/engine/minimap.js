@@ -68,32 +68,9 @@ function bright(c) {
   return out;
 }
 
-/**
- * Creates the minimap. host supplies the viewer's state and actions:
- * theme(), plan(), model(), picker(key), viewport() (the four ground corners the main view shows), at(e) (a building's
- * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
- * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id, event), hover(id, point), zoom(factor)
- * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
- * @param {any} h
- * @param {any} on
- * @param {any} host
- * @param {{ layer?: string, open?: boolean, layers?: Record<string, any> }} [options]
- */
-function createMinimap(h, on, host, { layer: wanted = "status", open = false, layers: custom } = {}) {
-  const groups = new Map();
-  let layers = new Map(), layer = wanted;
-  let attention, attentionRules;
-  const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
-  const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
-  const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
-  const listButton = h("button", { type: "button", hidden: true, "aria-haspopup": "dialog" }, "View list");
-  const el = h("details", { class: "ccity-minimap", open }, group, canvas,
-    h("div", { class: "ccity-minimap-footer" }, caption, listButton));
-  let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
-
-  // The city's database: each building as a row of its own fields plus title, tone, busy, attention and health, and
-  // each person with title, avatar, busy, error and tone. A table is a function of its where, order_by and limit.
-  function database(reasons) {
+// Bars use the same city tables even when the minimap is disabled.
+export function createCityDatabase(host) {
+  return function database(attentionRules, reasons = null) {
     const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
     function attentionFor(e, health) {
       const facts = {
@@ -121,7 +98,33 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const root = { entities: args => table(entities, args), people: args => table(people, args) };
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
     return root;
-  }
+  };
+}
+
+/**
+ * Creates the minimap. host supplies the viewer's state and actions:
+ * theme(), plan(), model(), picker(key), viewport() (the four ground corners the main view shows), at(e) (a building's
+ * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
+ * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id, event), hover(id, point), zoom(factor)
+ * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
+ * @param {any} h
+ * @param {any} on
+ * @param {any} host
+ * @param {{ layer?: string, open?: boolean, layers?: Record<string, any> }} [options]
+ */
+function createMinimap(h, on, host, { layer: wanted = "status", open = false, layers: custom } = {}) {
+  const groups = new Map();
+  let layers = new Map(), layer = wanted;
+  let attention, attentionRules;
+  const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
+  const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
+  const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
+  const listButton = h("button", { type: "button", "data-control": "minimap.list", hidden: true, "aria-haspopup": "dialog" }, "View list");
+  const el = h("details", { class: "ccity-minimap", open }, group, canvas,
+    h("div", { class: "ccity-minimap-footer" }, caption, listButton));
+  let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
+
+  const database = (reasons = null) => host.database(attentionRules, reasons);
   const query = (compiled, reasons) => rows(compiled, database(reasons));
 
   // The host API edits the default group; contributed groups retain their own lifetimes.
@@ -396,7 +399,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     get layer() { return layer; },
     setLayer,
     get open() { return el.open; },
-    set open(value) { el.open = !!value; host.changed(); },
+    set open(value) {
+      if (!value && el.open && el.contains(el.ownerDocument.activeElement)) el.querySelector("summary")?.focus({ preventScroll: true });
+      el.open = !!value;
+      host.changed();
+    },
     /** Adds, replaces or (with false) removes SQL layers by id, then lists all layers. */
     layers(defs) {
       if (defs !== undefined) {

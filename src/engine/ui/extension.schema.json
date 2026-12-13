@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -102,6 +102,7 @@
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.views" }, "view": { "$ref": "#/definitions/dialogView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "crafting.tabs" }, "view": { "$ref": "#/definitions/craftingTab" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "minimap.attention" }, "view": { "$ref": "#/definitions/attention" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.bars" }, "view": { "$ref": "#/definitions/cityBar" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review", "queue.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
           }, "dialog": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
@@ -132,6 +133,20 @@
         "icon": { "type": "string" },
         "hint": { "type": "string", "pattern": "\\S" },
         "empty": { "type": "string", "pattern": "\\S" }
+      }
+    },
+    "cityBar": {
+      "type": "object", "additionalProperties": false, "required": ["query", "bands"],
+      "properties": {
+        "query": { "type": "string", "maxLength": 512 },
+        "max": { "type": "number", "exclusiveMinimum": 0 },
+        "bands": { "type": "array", "minItems": 0, "maxItems": 10, "items": {
+          "type": "object", "additionalProperties": false, "required": ["min", "tone"],
+          "properties": {
+            "min": { "type": "number", "minimum": 0, "maximum": 100 },
+            "tone": { "$ref": "#/definitions/tone" }
+          }
+        } }
       }
     },
     "attention": {
@@ -283,7 +298,8 @@
         "outdated", "alerts", "scans", "openScans", "memories", "people", "queues", "waiting", "economy", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
         "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
-        "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow"
+        "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow",
+        "eventText", "eventTime"
       ]
     },
     "inspectorField": {
@@ -367,7 +383,7 @@
     "widget": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend"] },
+        "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },
@@ -398,6 +414,7 @@
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
+        { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "progress" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" } }, "required": ["series", "label"] },
         { "properties": { "type": { "enum": ["row", "column"] } }, "required": ["children"] }
