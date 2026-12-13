@@ -5,10 +5,17 @@ const formats = {
 };
 const token = /\{([a-zA-Z]+)\}/g;
 
+function source(binding) {
+  if (binding.pickerCount) return `pick.${binding.pickerCount}`;
+  if (binding.itemInPicker) return `member.${binding.itemInPicker}`;
+  return binding.field;
+}
+
 export function dependencies(binding) {
   if (binding.aggregate) return ["entities"];
-  if (binding.field) return [binding.field];
-  const fields = new Set(binding.when ? [binding.when.field] : []);
+  const field = source(binding);
+  if (field) return [field];
+  const fields = new Set(binding.when ? [source(binding.when)] : []);
   for (const text of [binding.template, binding.then, binding.else]) {
     for (const [, name] of text?.matchAll(token) ?? []) fields.add(name);
   }
@@ -18,7 +25,7 @@ export function dependencies(binding) {
 /** @param {import("./state.js").Patch} state */
 export function evaluate(binding, state, missing = "\u2014") {
   const test = p => {
-    const value = state[p.field];
+    const value = state[source(p)];
     if (value == null) return false;
     return "equals" in p ? value === p.equals : "above" in p ? value > p.above : !!value;
   };
@@ -27,7 +34,7 @@ export function evaluate(binding, state, missing = "\u2014") {
     const text = binding.template ?? (test(binding.when) ? binding.then : binding.else);
     return text.replace(token, (_, field) => String(state[field] ?? "\u2014").slice(0, 512)).slice(0, 512);
   }
-  let value = state[binding.field];
+  let value = state[source(binding)];
   if (binding.aggregate) {
     if (!state.entities) return "\u2014";
     const { kind, state: status } = binding.filter ?? {};

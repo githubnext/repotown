@@ -58,6 +58,8 @@ export function createUI(host) {
   const extensions = new Map(), errors = [], state = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
   let inspected = null, local = [];
+  let counts = Object.create(null);
+  let memberships = Object.create(null);
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message) => {
@@ -91,7 +93,11 @@ export function createUI(host) {
       for (const binding of local) binding.value = undefined;
       return;
     }
-    const context = { ...state, ...facts };
+    for (const field of Object.keys(memberships)) memberships[field] = host.inPicker(field.slice(7), facts.itemId);
+    drawInspector();
+  }
+  function drawInspector() {
+    const context = { ...state, ...counts, ...inspected, ...memberships };
     const changes = [];
     local.forEach(({ spec, value }, i) => {
       const next = evaluate(spec, context, null);
@@ -114,10 +120,10 @@ export function createUI(host) {
   function flush() {
     if (sending || closed) return;
     if (!dirty && !Object.keys(patch).length) { settle(); return; }
-    if (inspected) inspect(inspected);
+    if (inspected) drawInspector();
     try {
       channel ??= connect(receive, fail);
-      channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? state : patch });
+      channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? { ...state, ...counts } : patch });
       patch = Object.create(null);
       dirty = false;
       sending = true;
@@ -163,8 +169,15 @@ export function createUI(host) {
       if (!node.inputs.length) node.render();
     }
     bindings = []; local = [];
+    counts = Object.create(null);
+    memberships = Object.create(null);
     for (const binding of unique.values()) {
-      (dependencies(binding.spec).some(isInspectorField) ? local : bindings).push(binding);
+      const fields = dependencies(binding.spec);
+      for (const field of fields) {
+        if (field.startsWith("pick.")) counts[field] = commands.get(field).count;
+        if (field.startsWith("member.")) memberships[field] = false;
+      }
+      (fields.some(field => isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
     }
     inspect(inspected);
     dirty = true;
@@ -305,6 +318,10 @@ export function createUI(host) {
     ui, update, rows, inspect,
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
+      if (Object.hasOwn(counts, name) && counts[name] !== action?.count) {
+        counts[name] = patch[name] = action?.count;
+        schedule();
+      }
       for (const ext of extensions.values()) for (const node of ext.nodes) if (node.command === name) node.render();
     },
     refresh() {

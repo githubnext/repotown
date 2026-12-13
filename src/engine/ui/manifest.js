@@ -145,14 +145,18 @@ export function validate(input, picks) {
       if (typeof b !== "object") continue;
       subscriptions++;
       check(!("equals" in b && "above" in b), "ambiguous predicate");
-      check(!b.format || b.field || b.aggregate, "format requires a field or aggregate");
+      check(!b.format || b.field || b.aggregate || b.pickerCount, "format requires a field, picker count or aggregate");
       check(!b.when || !("equals" in b.when && "above" in b.when), "ambiguous conditional");
       for (const text of [b.template, b.then, b.else]) {
         if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
       }
       for (const field of dependencies(b)) {
-        const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
-        check(world || inspector && isInspectorField(field), `unknown field ${field}`);
+        if (field.startsWith("pick.") && point !== "session.context") checkPicker(field.slice(5));
+        else if (field.startsWith("member.") && point === "inspector.sections") checkPicker(field.slice(7));
+        else {
+          const world = point !== "session.context" && (field === "entities" && b.aggregate || fields.has(field));
+          check(world || inspector && isInspectorField(field), `unknown field ${field}`);
+        }
       }
     }
     for (const child of w.children ?? []) node(child, point, true);

@@ -136,6 +136,43 @@ cityTest("saved searches share results with counters and Clover across updates, 
   });
 });
 
+cityTest("picker bindings follow count and membership changes independently", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    const update = (...failed) => v.update({ name: "sample/test", pulls: ["one", "two"].map(id =>
+      ({ id, state: "open", checks: failed.includes(id) ? "failure" : "success" })) });
+    const count = { pickerCount: "failed" };
+    const manifest = checks => ({ version: 1, id: "sample", contributes: [
+      { id: "badge", point: "hud.widgets", widget: { type: "badge", title: "Check count", value: count,
+        visible: { pickerCount: "checksFailing", above: 0 }, highlight: { when: { ...count, equals: 2 }, tone: "fail" } } },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", visible: { itemInPicker: "failed" },
+        value: { when: { itemInPicker: "checksFailing" }, then: "Checks failed", else: "Checks passed" } } },
+      { id: "failed", point: "picker.views", view: { heading: "Check results", filter: { kind: "pull", checks } } }
+    ] });
+    update("one");
+    const ext = ui.install(manifest("failure"));
+    v.el.querySelector('.ccity-sr [data-id="one"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    const snapshot = async () => {
+      await ui.ready;
+      const badge = v.el.querySelector('[title="Check count"]');
+      return [badge?.textContent ?? null, !!badge?.classList.contains("ccity-live-error"),
+        v.el.querySelector(".ccity-details[open] section")?.textContent ?? null];
+    };
+    const out = [await snapshot()];
+    update("two"); out.push(await snapshot());
+    update("one", "two"); out.push(await snapshot());
+    update(); out.push(await snapshot());
+    ext.reload(manifest("success")); out.push(await snapshot());
+    update("two"); out.push(await snapshot());
+    ext.dispose(); out.push(await snapshot());
+    return out;
+  })()`);
+  assert.deepEqual(result, [
+    ["1", false, "Checks failed"], ["1", false, null], ["2", true, "Checks failed"], [null, false, null],
+    [null, false, "Checks passed"], ["1", false, "Checks passed"], [null, false, null],
+  ]);
+});
+
 cityTest("alert and legend pickers retain their labels, keyboard focus and live matches", async ({ evaluate, send }) => {
   await evaluate(`(async () => {
     const v = town.viewer;

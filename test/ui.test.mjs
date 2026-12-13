@@ -24,6 +24,23 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
+  const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
+  const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));
+  const badge = { type: "badge", value: { pickerCount: "pending", format: "number" }, visible: { pickerCount: "issues" } };
+  check(badge);
+  const member = { itemInPicker: "pending" };
+  check({ ...badge, visible: member }, "inspector.sections");
+  for (const spec of [
+    { ...badge, visible: member }, { ...badge, value: { when: member, then: "yes", else: "no" } },
+    { ...badge, value: { pickerCount: "other" } }, { ...badge, visible: { pickerCount: "issues", field: "running" } },
+    { ...badge, highlight: { when: { pickerCount: "other" }, tone: "warn" } },
+  ]) assert.throws(() => check(spec), TypeError);
+  for (const visible of [{ itemInPicker: "missing" }, { ...member, above: 0 }, { ...member, equals: 1 }, { ...member, pickerCount: "issues", equals: true }]) {
+    assert.throws(() => check({ ...badge, visible }, "inspector.sections"), TypeError);
+  }
+});
+
 test("only alert badges and legend rows can add a picker to descriptive text", () => {
   const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
   const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
@@ -66,7 +83,7 @@ test("saved searches validate terms against the selected building kind, not curr
 });
 
 test("session context only permits display rows bound to the source item", () => {
-  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set());
+  const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
   check(field);
   check({ type: "section", value: { template: "{itemLabel}: {itemReview}" }, visible: { field: "itemKind", equals: "pull" } });
@@ -74,6 +91,8 @@ test("session context only permits display rows bound to the source item", () =>
     { type: "button", command: "session.create" }, { ...field, command: "selection.open" },
     { ...field, prompt: "Override" }, { ...field, href: "https://example.org" },
     { ...field, label: { template: "{openPulls}" } }, { ...field, value: { aggregate: "count" } },
+    { ...field, value: { pickerCount: "issues" } }, { ...field, visible: { itemInPicker: "issues" } },
+    { ...field, value: { when: { pickerCount: "issues" }, then: "{itemLabel}", else: "" } },
     { type: "row", children: [field] },
   ]) assert.throws(() => check(spec), TypeError);
 });
