@@ -8,6 +8,7 @@ import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
 import { dependencies } from "./bindings.js";
 import { canonicalLocale, messages } from "./locales.js";
+import { MAX_BODY } from "../issues.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -146,10 +147,10 @@ function checkPickerFilter(filter, path) {
 
 export function validate(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
-  function bound(value, depth, svgPath = false) {
+  function bound(value, depth, svgPath = false, issueBody = false) {
     check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
     if (typeof value === "string") {
-      const max = svgPath ? schema.definitions.brandPath.maxLength : 512;
+      const max = svgPath ? schema.definitions.brandPath.maxLength : issueBody ? MAX_BODY : 512;
       check(value.length <= max, `string exceeds ${max} characters`);
     } else if (value && typeof value === "object") {
       check(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, "expected JSON objects");
@@ -158,7 +159,9 @@ export function validate(input, picks) {
         check(key.length <= 64, "property name too long");
         const inBrandPath = depth === 2 ? key === "brand" && value.point === "brands" :
           svgPath && (depth === 3 ? key === "paths" : depth === 4 && Array.isArray(value));
-        bound(value[key], depth + 1, inBrandPath);
+        const inIssueBody = depth === 2 ? key === "view" && value.point === "issue.templates" :
+          issueBody && depth === 3 && key === "body";
+        bound(value[key], depth + 1, inBrandPath, inIssueBody);
       }
     } else check(value === null || Number.isFinite(value) || typeof value === "boolean", "expected JSON data");
   }
@@ -170,7 +173,7 @@ export function validate(input, picks) {
   const pickerCommands = new Set(picks);
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
-  const groups = new Map(), lotActions = new Map(), templates = [];
+  const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], locales = new Map(), settings = new Map();
   let attention, queueCards;
   const interactions = {};
@@ -198,6 +201,16 @@ export function validate(input, picks) {
       check(view.assignee !== "avatar" || view.kind === "person", `${path}.view.assignee: avatar requires person`);
       check(view.assignee !== "engine" || view.kind === "agent", `${path}.view.assignee: engine requires agent`);
       templates.push(view);
+      nodes++;
+    }
+    if (point === "session.prompts") {
+      check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
+      checkFilterState(view, `${path}.view`);
+      check(!prompts.some(p => p.kind === view.kind && p.state === view.state), `${path}.view: duplicate session.prompts kind and state`);
+      checkTemplate(view.template, `${path}.view.template`, (field, at) => {
+        check(["label", "repo", "number", "state"].includes(field), `${at}: unknown field ${field} in session.prompts`);
+      });
+      prompts.push(view);
       nodes++;
     }
     if (lot) {
@@ -331,7 +344,7 @@ export function validate(input, picks) {
   }
   for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
-        point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
+        point === "navigation.groups" || point === "lots.actions" || point === "issue.templates" || point === "session.prompts") continue;
     const path = `extension.contributes[${index}]`;
     if (recipe) {
       const { title, icon = "book", tone = "info", agent, actions } = recipe;
@@ -445,5 +458,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, tabs, attention, bars, queueCards, locales, settings };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings };
 }

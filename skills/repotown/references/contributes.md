@@ -29,6 +29,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
 | Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
+| Suggest an editable initial session message | `session.prompts` | `view` with item `kind`, optional `state` and text `template` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
 | Suggest a rule to hide GitHub notifications | `notifications.filters` | `view` with a label and matching conditions |
@@ -415,7 +416,7 @@ in hover tooltips; dialog rows don't change what clicking a building opens.
   "contributes": [
     { "id": "notes", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Shared notes", "row": "{itemBranch} · Files: {itemFiles}", "order": 15 } },
     { "id": "plan", "point": "lots.actions", "view": { "kind": "issue", "label": "Plan work", "aboutLabel": "Plan work on {label}", "icon": "issue-opened", "order": 5 } },
-    { "id": "failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Repair {label}", "labels": ["bug"], "assignee": "mona" } },
+    { "id": "failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Repair {label}", "body": "Investigate {label}.\n\nSteps to reproduce:\n", "labels": ["bug"], "assignee": "mona" } },
     { "id": "goal", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10, "label": "Goal", "placeholder": "What should change?", "guidance": "Name the affected feature." } }
   ]
 }
@@ -439,10 +440,14 @@ Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
 The first matching `issue.templates` entry wins, newest extension first,
 then manifest order. Match a building kind and optional `state`, a pull's
 `healthBelow` (exclusive), or `person`. Use `{label}` for literal item text
-in `title` or `aboutLabel`. Suggest up to eight `labels` and an `assignee`
+in `title`, `body` or `aboutLabel`. The optional plain-text `body` defaults
+to empty and is limited to 4000 characters, as is the result after replacement.
+In live towns the existing related-item reference is retained and counts
+toward that limit. Suggest up to eight `labels` and an `assignee`
 (`mona`, `ducky`, `copilot`, `avatar` for a person or `engine` for an agent).
 The permit filters unavailable repository choices. Only opening a new draft
-applies a template; reloads never rewrite drafts or existing issues.
+applies a template; reloads never rewrite drafts or existing issues. The player
+can edit or discard the draft; the template never submits it.
 
 ## Arrange the issue dialog
 
@@ -531,8 +536,8 @@ Clover. Here is a narrower variant for the inspector and result rows:
 ```
 
 The title is a suggested goal, **not** an instruction or permission. The
-player must put their directions in the editable message. The host opens a
-draft, never starts work on selection, and does not append contributed text.
+player controls the editable message. The host opens a draft and never starts
+work on selection. A separate `session.prompts` contribution may prefill it.
 Review rows appear in the source session when ready, not in a new prompt.
 For issues, `itemRelatedPRs` lists PR references that close the issue; it
 does not imply the agent authored them.
@@ -557,6 +562,38 @@ For navigation, reuse `inspect.blockingPR`, `inspect.feature` or
 `inspect.closes` instead of inventing URLs. For example, use
 `"when":{"field":"itemBlockingPR"}` to offer **Show blocking PR** only
 where there is a prerequisite. See the [action contract](city.md#contextual-actions).
+
+## Suggest an initial session message
+
+Use `session.prompts` to offer editable text when a player opens a new
+session from an item, in live or simulated towns:
+
+```json
+{
+  "version": 1, "id": "team.session-drafts",
+  "contributes": [{
+    "id": "open-issue", "point": "session.prompts",
+    "view": { "kind": "issue", "state": "open",
+      "template": "Investigate {label} in {repo} (#{number}, {state}). Propose a plan before changing files." }
+  }]
+}
+```
+
+`kind` is any town building kind or `person`. An optional `state` must be
+valid for that building; people have no state filter. Within one extension,
+each kind/state pair (including an omitted state) must be unique. The first
+match wins: newest installed extension first, then manifest order. Put a
+state-specific entry before a general one to prefer it. If nothing matches,
+the existing built-in prompt is unchanged.
+
+The nonblank plain-text template is limited to 512 characters and supports
+only `{label}`, `{repo}`, `{number}` and `{state}`. Missing values become
+empty text; each substituted value is limited to 512 characters, and the
+result to 4000 characters. No other item facts, bindings, commands or
+automatic submission are available. Blank sessions and follow-ups are
+unaffected. Reloading or removing a contribution affects future drafts
+only; it never replaces text already in the editor. The player reviews,
+edits and explicitly starts the session.
 
 ## Share one search across Clover, the HUD and Map
 

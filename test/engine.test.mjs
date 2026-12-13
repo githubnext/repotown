@@ -1116,13 +1116,23 @@ test("an issue is a low zoned plot: its Octicon on the ground, stakes while open
 test("the issue tool prefills a permit from its target and links GitHub's new issue page", () => {
   const model = C.normalize(state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
     agents: [{ id: "a", name: "Docs", engine: "claude" }] }));
-  assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", labels: ["bug"], assignee: "", about: "r1" });
+  assert.deepEqual(I.suggestIssue(model.byId.get("r1")), { title: "Fix failing run: CI", body: "", labels: ["bug"], assignee: "", about: "r1" });
   assert.equal(I.suggestIssue(model.byId.get("a")).assignee, "claude", "pointing at an agent factory assigns its engine");
   assert.equal(I.suggestIssue(model.people.find(p => p.avatar === "ducky")).assignee, "ducky", "pointing at a person assigns them");
-  assert.deepEqual(I.suggestIssue(null), { title: "", labels: [], assignee: "", about: "" });
+  assert.deepEqual(I.suggestIssue(null), { title: "", body: "", labels: [], assignee: "", about: "" });
   assert.equal(I.newIssueUrl(model, { title: "Fix CI & more", labels: ["bug", "good first issue"], about: "r1" }),
     "https://github.com/octo-org/engine/issues/new?title=Fix%20CI%20%26%20more&labels=bug%2Cgood%20first%20issue&body=Related%20to%20https%3A%2F%2Fgithub.com%2Focto-org%2Fengine%2Factions%2Fruns%2F7");
   assert.equal(I.newIssueUrl(C.normalize(state({ host: false })), { title: "x" }), "", "no link without a repository host");
+});
+
+test("issue body templates substitute labels literally and bound the expanded draft", () => {
+  const target = { kind: "issue", id: "i", label: "$& $' $` $$ <b>" };
+  const templates = [{ kind: "issue", body: "Inspect {label}\r\nAgain: {label}" }];
+  const expected = `Inspect ${target.label}\nAgain: ${target.label}`;
+  assert.equal(I.suggestIssue(target, templates).body, expected);
+  assert.equal(I.suggestIssue(target, [{ kind: "issue", body: "{label}".repeat(600) }]).body,
+    target.label.repeat(600).slice(0, I.MAX_BODY));
+  assert.equal(I.suggestIssue(target, [{ kind: "run", body: "no" }]).body, "");
 });
 
 // A minimal in-memory IndexedDB factory: open/upgrade, one object store, get/getAllKeys/put/delete/clear.

@@ -228,7 +228,7 @@ export function createUI(host) {
     const tabs = new Map(), preferences = new Map();
     barViews = [];
     let attention, subtitle;
-    const groups = new Map(), lotActions = new Map(), templates = [];
+    const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
     const controls = new Map();
     const lots = new Map();
     interactions = {};
@@ -237,6 +237,7 @@ export function createUI(host) {
       for (const [kind, group] of ext.groups) groups.set(kind, { ...groups.get(kind), ...group });
       for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
       templates.unshift(...ext.templates);
+      prompts.unshift(...ext.prompts);
       if (rules) attention = rules;
       if (ext.queueCards) subtitle = ext.queueCards.subtitle;
       for (const view of ext.bars) barViews.push({ ...view, extension: manifest.id });
@@ -279,6 +280,7 @@ export function createUI(host) {
     }
     host.session?.setContext((facts, reviewing, intent) => itemRows((reviewing ? review : context).filter(row =>
       !row.forAction || (intent?.extension === row.extension && intent.id === row.forAction)), facts));
+    host.session?.setPrompts(prompts);
     const unique = new Map();
     for (const ext of extensions.values()) for (const node of ext.nodes) {
       node.bindings = node.inputs.map(spec => {

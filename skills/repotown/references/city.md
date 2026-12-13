@@ -1675,6 +1675,7 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 `actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
 (agent and Actions presets), [`notifications.filters`](contributes.md#suggest-a-notification-filter)
 (local hide recipes), `session.context` (new session details),
+[`session.prompts`](contributes.md#suggest-an-initial-session-message) (editable initial messages),
 `session.review` (completed work), [`queue.cards`, `queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
 [`minimap.attention`](contributes.md#prioritize-attention), [`city.bars`](contributes.md#query-city-bars),
 [`interactions`](contributes.md#item-clicks) (item clicks),
