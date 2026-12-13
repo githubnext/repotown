@@ -205,7 +205,7 @@ export function dictation(host) {
     if (e.target === field && e.relatedTarget !== wand) unfocus();
     if (e.target === wand && e.relatedTarget !== field) unfocus();
   });
-  on(host, "input", e => {
+  for (const event of ["input", "change"]) on(host, event, e => {
     if (e.target !== field) return;
     if (take) abort();
     else status.textContent = "";
