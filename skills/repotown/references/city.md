@@ -296,8 +296,9 @@ or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
 the field or typing cancels the take. Dictation inserts the raw transcript
 without cleaning it up or submitting the form.
 
-To correct GitHub and RepoTown terms, click the **Clean up** wand beside the
-microphone. With a keyboard, **Ctrl + Shift + Period** (Control on Mac) only
+The **Clean up** wand appears in every focused editable text field, even when
+the microphone is unavailable. Enter text to enable it, then click it to
+correct GitHub and RepoTown terms. **Ctrl + Shift + Period** (Control on Mac) only
 focuses the wand. Press **Enter** to activate it or **Esc** to return to the
 field. Cleanup edits the selection or, if nothing is selected, the whole field.
 It works on typed text too and never starts the microphone.
