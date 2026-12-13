@@ -24,6 +24,23 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("saved searches validate terms against the selected building kind, not current matches", () => {
+  const check = filter => validate(manifest(widget(), {
+    id: "search", point: "picker.views", view: { heading: "Search", filter },
+  }), new Set());
+  check({ kind: "hall", state: "pending" });
+  check({ kind: "feature", state: "building" });
+  check({ kind: "pull", state: "draft", review: "", checks: "" });
+  for (const [filter, message] of [
+    [{ kind: "pull", review: "typo" }, "review: expected one of approved, changes, pending, \"\""],
+    [{ kind: "pull", checks: "queued" }, "checks: expected one of success, failure, running, pending, \"\""],
+    [{ kind: "issue", state: "merged" }, "state: expected one of open, closed for issue"],
+    [{ kind: "hall", state: "open" }, "state: expected one of success, failure, running, pending for hall"],
+    [{ kind: "issue", review: "pending" }, "review: requires kind pull; issue allows only kind and state"],
+    [{ kind: "run", checks: "" }, "checks: requires kind pull; run allows only kind and state"],
+  ]) assert.throws(() => check(filter), { name: "TypeError", message: `extension.contributes[1].view.filter.${message}` });
+});
+
 test("session context only permits display rows bound to the source item", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "session.context" }), new Set());
   const field = { type: "field", label: "Checks", value: { field: "itemChecks" } };
