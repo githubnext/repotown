@@ -29,6 +29,8 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.deepEqual(city("town", "ui", "customOnly=true", "offset=50", "--limit", "25").query,
     { what: "ui", customOnly: true, offset: 50, limit: 25 });
   assert.throws(() => city("town", "ui", "customOnly=yes"), /customOnly/);
+  assert.deepEqual(city("town", "ui", "#4", "action=team:plan").query,
+    { what: "ui", ref: "#4", action: "team:plan", limit: 40 });
   assert.throws(() => city("town", "ui", "offset="), /offset/);
   assert.deepEqual(city("town", "navigation", "after=7", "offset=1").query, { what: "navigation", limit: 40, after: 7, offset: 1 });
   assert.throws(() => city("town", "navigation", "after=-1"), /after/);
@@ -174,6 +176,38 @@ test("UI queries discover custom owners and page each filtered list without know
   await assert.rejects(js(`query.execute({ what: "ui", customOnly: "false" })`), /customOnly/);
   await assert.rejects(js(`query.execute({ what: "ui", offset: -1 })`), /offset/);
   await assert.rejects(js(`RepoTown.query("town", { what: "ui", offset: 0.5 })`), /offset/);
+});
+
+test("WebMCP resolves session drafts and tooltip IDs without selecting an item or revealing text", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/?demo&cityTime");
+  await js(`window.v = town.viewer;
+    v.update({ name: "sample/clock", issues: [{ id: "clock", number: 4, title: "Private issue" }] });
+    v.select(null);
+    window.readUI = args => webMcpTools.get("repotown_city_query").execute({ what: "ui", ...args });
+    const action = { title: "Private plan", command: "session.create", placements: ["inspector"] };
+    const view = { kind: "issue", template: "Private draft" };
+    window.ext = v.ui.install({ version: 1, id: "team", contributes: [
+      { id: "plan", point: "actions", action },
+      { id: "closed", point: "actions", action: { ...action, enablement: { field: "itemState", equals: "closed" } } },
+      { id: "general", point: "session.prompts", view },
+      { id: "specific", point: "session.prompts", view: { ...view, forAction: "plan" } },
+      { id: "tip", point: "tooltip.fields", widget: { type: "field", label: "Private fact", value: { field: "itemLabel" } } }
+    ] }); v.ui.ready`);
+  assert.equal((await js("readUI({})")).resolution, null);
+  const data = await js(`readUI({ ref: "#4", action: "team:plan" })`);
+  assert.doesNotMatch(JSON.stringify(data), /Private/);
+  const general = { extension: "team", id: "general" };
+  assert.deepEqual(data.resolution, { item: "clock", action: "team:plan", actions: { total: 1, items: ["team:plan"] },
+    winner: { extension: "team", id: "specific" }, overridden: { total: 1, items: [general] },
+    tooltipFields: [{ extension: "team", id: "tip" }] });
+  await assert.rejects(js(`readUI({ ref: "clock", action: "team:closed" })`), /unavailable session action/);
+  await assert.rejects(js(`readUI({ ref: "missing" })`), /no building or person/);
+  assert.deepEqual(await js(`[RepoTown.query("town","state").selected, v.el.querySelector(".ccity-chat").open]`), [null, false]);
+  assert.deepEqual(await js(`v.select("clock"); RepoTown.query("town","ui").resolution.winner`), general);
+  assert.deepEqual(await js(`ext.dispose(); RepoTown.query("town","ui").resolution`), {
+    item: "clock", action: null, actions: { total: 0, items: [] }, winner: null, overridden: { total: 0, items: [] }, tooltipFields: [] });
 });
 
 test("WebMCP shares tools across viewers, respects opt-outs and retires tools on destroy", browserOptions, async t => {

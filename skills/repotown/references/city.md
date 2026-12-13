@@ -2245,7 +2245,7 @@ code.
   inside a particular element.
 - `RepoTown.query(cityId, query)` answers one question. `cityId` may be
   omitted when only one city is live. `query` is a name or
-  `{ what, ref, kind, state, script, type, match, limit, customOnly, offset, after }`:
+  `{ what, ref, action, kind, state, script, type, match, limit, customOnly, offset, after }`:
 
   | `what` | Result |
   |---|---|
@@ -2265,6 +2265,18 @@ code.
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`. Use `offset` to skip matches
   in any paged query.
+
+  For `ui`, `resolution` explains which contributions would apply to the
+  selected item, or to `ref` without selecting it. It is null without either.
+  Start with `{"what":"ui","ref":"#4"}` for the generic draft. Choose an
+  eligible ID from `resolution.actions.items` and repeat with
+  `"action":"team:plan"` to check an action-specific draft. An unknown item
+  or unavailable action is an error. `winner` identifies the prompt rule
+  (`{extension,id}` or null for the built-in prompt), `overridden` lists
+  other matches in priority order and `tooltipFields` lists up to three
+  contributed field IDs in display order. No text or editor values are
+  returned. `offset` and `limit` page `actions` and `overridden`; `match`
+  and `customOnly` don't change resolution.
 
   For `ui` only, `customOnly: true` excludes built-in extensions, their
   contributions and runtime errors, and pickers without a custom owner.

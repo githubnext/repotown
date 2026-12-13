@@ -3,7 +3,7 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI, tooltipFields } from "./ui/registry.js";
+import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
@@ -1483,12 +1483,20 @@ function view(container, input, options = {}) {
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
   const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
-  function promptSelection() {
-    const item = model.byId.get(selected);
+  function promptSelection(item = model.byId.get(selected)) {
     const facts = item && itemFacts(item);
     const actions = facts && (chat || simChat) ? definitions.filter(action =>
       action.command === "session.create" && matches(action.when, facts) && matches(action.enablement, facts)) : [];
-    return { item, actions };
+    return { item, actions, facts };
+  }
+  function uiResolution(item, action) {
+    const { actions, facts } = promptSelection(item);
+    const keys = actions.map(a => `${a.extension}:${a.id}`);
+    const intent = actions[keys.indexOf(action)];
+    if (action !== undefined && !intent) return null;
+    const [winner = null, ...overridden] = hud.promptMatches(item, intent);
+    return { item: item.id, actions: keys, action: action ?? null, winner, overridden,
+      tooltipFields: tooltipAdditions(facts, tooltipWidgets).map(({ extension, id }) => ({ extension, id })) };
   }
   function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
@@ -2699,7 +2707,7 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

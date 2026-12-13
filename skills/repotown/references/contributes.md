@@ -767,6 +767,11 @@ see the winning rule and overridden matches in priority order, by extension
 and contribution ID. If none match, the built-in prompt applies. This check
 doesn't show prompt text, open a draft or change the town selection.
 
+Agents can check the same rules without opening preview. Call
+`repotown_city_query` with `{"what":"ui","ref":"#4"}`, then pass an
+`action` ID from `resolution.actions.items`. Inspect `resolution.winner`,
+`overridden` and `tooltipFields` in the [UI diagnostics](city.md#webmcp-and-agent-access).
+
 After `await viewer.ui.ready`, discover your additions without knowing their
 IDs with `RepoTown.query("town", { what: "ui", customOnly: true })` or WebMCP
 `repotown_city_query` with `{"city":"town","what":"ui","customOnly":true}`.

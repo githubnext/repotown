@@ -24,28 +24,30 @@ for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.c
 function itemRows(widgets, facts) {
   const read = spec => typeof spec === "object" ? evaluate(spec, facts, null) : spec;
   const rows = [];
-  for (const { type, label, value, visible, title, target } of widgets) {
+  for (const { type, label, value, visible, title, target, extension, id } of widgets) {
     if (target && target !== facts.itemKind) continue;
     if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
     const text = read(value);
-    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title) });
+    if (text != null) rows.push({ type, label: read(label), value: text, title: read(title), extension, id });
   }
   return rows;
 }
-export function tooltipFields(facts, widgets = []) {
-  const fields = itemRows(tooltipRows, facts).map(({ label, value }) => [label, value]);
+export function tooltipAdditions(facts, widgets) {
+  const fields = [];
   const compact = (text, limit) => {
     const line = String(text ?? "").trim().replace(/\s+/g, " ");
     return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
   };
-  let remaining = 3;
-  for (const { label, value } of itemRows(widgets, facts)) {
+  for (const { label, value, extension, id } of itemRows(widgets, facts)) {
     const key = compact(label, 16), text = compact(value, 48);
     if (!key || !text) continue;
-    fields.push([key, text]);
-    if (!--remaining) break;
+    fields.push({ extension, id, label: key, value: text });
+    if (fields.length === 3) break;
   }
   return fields;
+}
+export function tooltipFields(facts, widgets = []) {
+  return [...itemRows(tooltipRows, facts), ...tooltipAdditions(facts, widgets)].map(({ label, value }) => [label, value]);
 }
 
 let worker, next = 0;
@@ -260,10 +262,10 @@ export function createUI(host) {
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
-      for (const { point, widget, view } of manifest.contributes) {
+      for (const { point, widget, view, id } of manifest.contributes) {
         if (point === "notifications.filters") filters.push(view);
         if (point === "queue.review") crates.push(widget);
-        if (point === "tooltip.fields") tooltips.push(widget);
+        if (point === "tooltip.fields") tooltips.push({ ...widget, extension: manifest.id, id });
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
