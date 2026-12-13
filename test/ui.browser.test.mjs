@@ -2,6 +2,39 @@ import assert from "node:assert/strict";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {
+  const planetariums = ["north", "south"].map(id => ({ id, name: `${id} dome`, contributes: [
+    { id, point: "picker.views", view: { heading: `${id} issues`, filter: { kind: "issue" } } },
+  ] }));
+  await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums }, game: { features: { clover: false } } }))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const headings = () => v.ui.savedSearches.filter(({search}) => ["north", "south"].includes(search.id)).map(({search}) => search.heading);
+    const before = headings();
+    const state = RepoTown.toState(v.world.model);
+    const lot = v.layout.lots.get("north");
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new Error("Storage full"); };
+    const revision = structuredClone(state.planetariums[0]);
+    revision.contributes[0].view.heading = "Not saved";
+    let failure;
+    try { await v.planetariums.save(revision, "New summary"); }
+    catch (error) { failure = error.message; }
+    finally { IDBObjectStore.prototype.put = put; }
+    const restored = headings();
+    const original = v.model.byId.get("north").contributes[0].view.heading;
+    v.inspect("north");
+    state.planetariums.pop();
+    state.planetariums[0].contributes[0].view.heading = "Updated";
+    v.update(state);
+    const after = headings();
+    return [!!document.querySelector(".clover-toggle"), before, failure, restored, original, after, !!lot, v.layout.lots.has("south"),
+      document.querySelector(".ccity-details pre").textContent.includes("Updated")];
+  })()`), [false, ["north issues", "south issues"], "Could not save the Planetarium: Storage full",
+    ["north issues", "south issues"], "north issues", ["Updated"], true, false, true]);
+});
+
 cityTest("goal widgets bind outside campaigns and follow host command and extension lifetimes", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;

@@ -243,9 +243,13 @@ without Clover's chat history, tools, skills or memory. This extra request uses
 credits. The [review style](contributes.md#configure-clovers-extension-summary)
 is configurable. Check the generated summary against **Review JSON**, then choose **Install extension**
 or **Dismiss**. Ask for a revision, then choose **Reload extension** to
-replace the entire `clover.preview` manifest in place. Dismissing or failing
-validation leaves the installed version intact. Changes affect only this
-viewer until refresh; copy the JSON to keep it.
+replace the selected [Planetarium](contributes.md#embed-a-planetarium-in-a-town)
+manifest in place. Dismissing or failing validation leaves the installed
+version intact. For the server operator, that same approval automatically
+saves the contributions, summary and lot under `.repotown/extensions/` in
+the target repository's local checkout. Run the server in a checkout whose
+`origin` matches the target. Nothing is committed or pushed. Reopen the
+building and choose **Edit with Clover** to draft another revision.
 
 GitHub MCP runs read-only with selected tools for issues, PRs, reviews,
 commits, branches, tags, releases, Actions, collaborators and Dependabot.

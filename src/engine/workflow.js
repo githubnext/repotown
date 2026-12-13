@@ -9,7 +9,7 @@ import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { lotAt } from "./layout.js";
 
-const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", memory: "memories", queue: "queues", person: "people" });
+const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", memory: "memories", queue: "queues", person: "people", planetarium: "planetariums" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
 const CODER = "coder", NEAR = 3;
 const copilotTask = npc => npc?.person.avatar === "copilot" &&
@@ -147,11 +147,12 @@ function toMarkdown(agent, branch = "main") {
 function toState(model) {
   const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k] != null && o[k] !== 0).map(k => [k, o[k]]));
   const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files"]) },
-    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   for (const e of model.entities) {
     const base = pick(e, ["number", "repo", "url", "commentMemory"]);
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
+    else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
       ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]), ...(e.health != null ? { health: e.health } : {}), ...base });

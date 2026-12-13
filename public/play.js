@@ -389,6 +389,17 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
+        savedPlanetariums: session ? clover && "shared" : !options.playlist && (active?.id || "town"),
+        extensionFiles: clover && (async body => {
+          const response = await fetch("/.repotown/clover", {
+            method: "POST", mode: "same-origin", redirect: "error",
+            headers: { Authorization: `Bearer ${clover}`, "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          return result;
+        }),
         onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };

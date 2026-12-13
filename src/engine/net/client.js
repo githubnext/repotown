@@ -6,7 +6,7 @@
 // The replica has the world interface view() draws (model, plan, npcs, npc, advance, update, on, emit, snapshot).
 import { isObject } from "../util.js";
 import { AVATARS, ENGINES } from "../catalog.js";
-import { normalize, withFeatures } from "../model.js";
+import { normalize, planetariumOf, withFeatures, withPlanetariums } from "../model.js";
 import { defineFeatures } from "../features.js";
 import { layout } from "../layout.js";
 import { defineMap } from "../map.js";
@@ -52,17 +52,34 @@ function connect(endpoint, options = {}) {
     return { next, model: normalize(dataOf(next)) };
   }
 
+  // Operator extensions belong to the local checkout, never to replicated rows or transactions.
+  const planetariums = new Map();
+  function setPlanetarium(tile, lot) {
+    const previous = planetariums.get(tile.id);
+    planetariums.set(tile.id, planetariumOf(tile));
+    const undo = () => {
+      if (previous) planetariums.set(tile.id, previous);
+      else planetariums.delete(tile.id);
+      rebuild();
+    };
+    try {
+      rebuild(lot && new Map([[tile.id, lot]]));
+      if (model.byId.get(tile.id) !== planetariums.get(tile.id)) throw new Error("No room for this Planetarium");
+    }
+    catch (error) { undo(); throw error; }
+    return undo;
+  }
   // Visible state = confirmed rows + the pending transactions that still apply on top of them.
-  function rebuild() {
+  function rebuild(wanted = undefined) {
     let view = new Map(), next = null;
     for (const [key, row] of rows) view.set(key, row.value);
     for (const p of pending) { try { ({ next: view, model: next } = tryApply(view, p.ops)); } catch { /* the server will reject it */ } }
-    model = withFeatures(pending.length && next ? next : normalize(dataOf(view)), features);
+    model = withPlanetariums(withFeatures(next ?? normalize(dataOf(view)), features), planetariums);
     visible = view;
     // Confirmed buildings stand on the server's lots; predicted ones keep the lot they were given until confirmed.
     const lots = new Map(plan?.lots);
     for (const [key, row] of rows) if (row.lot) { const at = key.indexOf("/"), [bx, bz, slot] = row.lot; lots.set(key.slice(at + 1), { kind: KIND[key.slice(0, at)], bx, bz, slot }); }
-    plan = layout(model, { lots, blocks: plan?.blocks }, map, undefined, features);
+    plan = layout(model, { lots, blocks: plan?.blocks }, map, wanted, features);
     for (const n of npcs.values()) { const p = model.byId.get(n.id); if (p?.kind === "person") n.person = p; }
     notify("model:changed", { type: "model:changed", revision, pending: pending.length });
   }
@@ -178,7 +195,7 @@ function connect(endpoint, options = {}) {
     resolve: ref => (ref == null || !model ? null : resolveRef(model, ref)),
     /** The visible repository state (confirmed plus predicted) as plain data. */
     data: () => clone(dataOf(visible)),
-    transact,
+    transact, setPlanetarium,
     /** Sends the difference between the visible state and data as one transaction; throws when data is invalid. */
     update(data) {
       if (closed || !model) throw notReady();

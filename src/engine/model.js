@@ -89,6 +89,29 @@ function branchFiles(raw, where) {
   });
 }
 
+export function planetariumOf(tile) {
+  const id = tile?.id;
+  if (typeof id !== "string" || !id.trim() || id.length > 64) fail("invalid Planetarium id");
+  if (!Array.isArray(tile.contributes) || !tile.contributes.length || tile.contributes.length > 1024)
+    fail(`planetarium ${id}: expected a contributes array of 1-1024 entries`);
+  return { id, kind: "planetarium", label: text(tile.name, `planetarium ${id} name`) || "Planetarium",
+    state: "installed", summary: text(tile.summary, `planetarium ${id} summary`, 4000),
+    contributes: structuredClone(tile.contributes) };
+}
+
+export function withPlanetariums(model, tiles) {
+  if (!tiles.size) return model;
+  const entities = [...model.entities], byId = new Map(model.byId);
+  for (const [id, tile] of tiles) {
+    const old = byId.get(id);
+    if ((old && old.kind !== "planetarium") || (!old && entities.length >= MAX_ENTITIES)) continue;
+    if (old) entities[entities.indexOf(old)] = tile;
+    else entities.push(tile);
+    byId.set(id, tile);
+  }
+  return { ...model, entities, byId };
+}
+
 /**
  * Validates a repository state and returns { name, repo, host, stars, url, branch, entities, people, flows, events, byId }.
  * Entities with a number link back to GitHub; closes, for, feature, visits and flow ends accept ids or GitHub
@@ -142,6 +165,7 @@ function normalize(input) {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;
     add({ id, kind: "feature", label: text(o.title, `${where} title`) || id, state: "planned", url: link(o.url, `${where} url`), number: 0, repo: "" });
   });
+  list("planetariums").forEach(tile => add(planetariumOf(tile)));
   const commentMemory = (o, where) => {
     if (o.commentMemory == null) return {};
     if (typeof o.commentMemory !== "string") fail(`${where} commentMemory must be text`);

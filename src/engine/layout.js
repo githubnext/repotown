@@ -42,7 +42,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
-      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
       if (!block) { block = { kind: zoneOf(e.kind), bx, bz, slots: [null, null, null, null], pinned: true }; blocks.set(key, block); }
       const slot = block.slots.indexOf(null);
       block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
@@ -240,6 +240,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "agent") return 1.15;
   if (e.kind === "dependency") return 0.8;
   if (e.kind === "memory") return 0.55;
+  if (e.kind === "planetarium") return 0.76;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
   if (e.stack) return e.stack.top;

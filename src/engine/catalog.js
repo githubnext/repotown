@@ -12,6 +12,7 @@ const STATES = {
   scan: ["open", "fixed", "dismissed"],
   // A repo-memory branch's data center, derived: empty, stored (it holds files) or writing (a workflow using it runs).
   memory: ["empty", "stored", "writing"],
+  planetarium: ["installed"],
   queue: ["waiting", "empty"],
   // Derived from a feature's floors (its pull requests), never set in data.
   feature: ["planned", "building", "blocked", "shipped"],
@@ -38,12 +39,12 @@ const HALL = "branch";
 // Keep the dependency district for existing maps; boats and release docks ignore land zoning.
 const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
-const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue" };
+const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue", planetarium: "agent" };
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person" };
-const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker" };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension" };
+const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "stadium", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
@@ -65,6 +66,7 @@ const SIGNS = {
   "scan:open": ["shield", "fail"], "scan:fixed": ["shield-check", "done"], "scan:dismissed": ["shield-x", "idle"],
   "memory:empty": ["database", "idle"], "memory:stored": ["database", "info"], "memory:writing": ["sync", "agent"],
   "queue:waiting": ["stack", "warn"], "queue:empty": ["stack", "idle"],
+  "planetarium:installed": ["star-fill", "ok"],
 };
 // Agentic workflow blocks, each [name, octicon, tone]: the WHEN trigger, the DO tools and the THEN safe outputs.
 // Triggers and outputs the city has no building for still export to gh-aw; they run from the crafting table.

@@ -336,4 +336,4 @@ function architecture(ctx, e, lot, y0, y1, t0) {
     });
 }
 
-export { architecture, PREFABS };
+export { architecture, PREFABS, dome, sphere };

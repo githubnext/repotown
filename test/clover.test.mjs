@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -7,6 +8,37 @@ import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
+
+test("only the operator can persist a reviewed proposal, once, in the matching checkout", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-operator-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/octo/demo.git"], { cwd });
+  const contributes = [{ id: "sky", point: "picker.views", view: { heading: "Sky", filter: { kind: "issue" } } }];
+  const connect = async repo => {
+    const { server, url, cloverUrl } = await startPreview({ cwd, port: 0, env: { REPO: repo },
+      copilotSdk: async () => ({ async send() { return { contributes, summary: "Adds Sky" }; }, async close() {} }) });
+    t.after(() => server.close());
+    const key = new URLSearchParams(new URL(cloverUrl).hash.slice(1)).get("clover");
+    return (body, operator = true) => fetch(`${url}.repotown/clover`, { method: "POST",
+      headers: { origin: new URL(url).origin, "content-type": "application/json", authorization: operator ? `Bearer ${key}` : "" },
+      body: JSON.stringify(body) });
+  };
+  const post = await connect("octo/demo");
+  const { chat, proposal } = await (await post({ prompt: "Add Sky" })).json();
+  const load = { extensions: "load", scope: "demo" };
+  const tile = { id: "team.sky", name: "Sky", lot: { bx: 1, bz: 1, slot: 2 } };
+  const approval = { ...load, ...tile, extensions: "approve", chat, proposal, contributes: [], summary: "Not reviewed" };
+  assert.equal((await post(approval, false)).status, 401);
+  assert.deepEqual(await (await post(load)).json(), { tiles: [] });
+  assert.equal((await post(approval)).status, 200);
+  assert.equal((await post(approval)).status, 409);
+  const restart = await connect("octo/demo");
+  assert.deepEqual(await (await restart(load)).json(), { tiles: [{ ...tile, contributes, summary: "Adds Sky" }] });
+  const other = await connect("octo/other");
+  assert.equal((await other(approval)).status, 409);
+  assert.deepEqual(await (await other(load)).json(), { tiles: [] });
+});
 
 test("Clover is opt-in, loopback-only and keeps conversations separate", async t => {
   assert.equal(parseCLI(["--copilot-sdk"]).copilotSdk, true);

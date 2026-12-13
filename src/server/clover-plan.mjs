@@ -23,7 +23,7 @@ const ui = {
 };
 const extension = {
   name: "propose_extension", title: "Propose a RepoTown extension",
-  description: "Propose the complete contributes array for the viewer's clover.preview extension. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {\"id\":\"triage\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Triage\",\"filter\":{\"kind\":\"issue\",\"state\":\"open\"}}}.",
+  description: "Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {\"id\":\"triage\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Triage\",\"filter\":{\"kind\":\"issue\",\"state\":\"open\"}}}.",
   inputSchema: { type: "object", required: ["contributes"], additionalProperties: false, properties: {
     contributes: { type: "array", minItems: 1, items: { type: "object", required: ["id", "point"],
       properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },
@@ -35,7 +35,7 @@ const pickers = hud.contributes.filter(c => c.point === "picker.views");
 const picks = new Set(pickers.map(c => `pick.${c.id}`));
 
 function validateProposal(contributes) {
-  const { manifest } = validate({ version: 1, id: "clover.preview", contributes }, picks);
+  const { manifest } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
   const warnings = [];
   const names = new Map();
   function register(id, view, path = "") {

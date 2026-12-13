@@ -41,6 +41,37 @@ payload. Combine entries only when the player needs both behaviors.
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
 
+## Embed a Planetarium in a town
+
+Put a `planetariums` array in town data. Each building's ID is also its
+extension ID and must be unique in both the town and the UI registry.
+
+```json
+{
+  "name": "octo/demo",
+  "planetariums": [{
+    "id": "team.triage",
+    "name": "Triage Planetarium",
+    "summary": "Adds a picker for open issues.",
+    "contributes": [{
+      "id": "triage", "point": "picker.views",
+      "view": { "heading": "Triage", "filter": { "kind": "issue", "state": "open" } }
+    }]
+  }]
+}
+```
+
+The viewer validates and installs these version 1 manifests on town load,
+even with Clover disabled. Updating town data reloads changed manifests and
+removes contributions for deleted buildings. `RepoTown.toState` includes the
+tiles. In the local SDK preview, **Edit with Clover** targets that building;
+new chats default to `clover.planetarium`. Only approval saves a local
+revision, which takes precedence over the same ID on repository refresh.
+The operator's approval writes `.repotown/extensions/<town-key>/<id>.json`
+automatically. The town key separates simulations, levels and live towns.
+The server restores these files when the operator reopens the town, even
+in a new browser. Standalone viewers without a server can use browser storage.
+
 ## Configure Clover's extension summary
 
 With the Copilot SDK enabled, Clover uses a fresh, tool-free session to

@@ -84,7 +84,6 @@ export async function cloverConsole(viewer, key, footer) {
   const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills])];
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
-  footer.prepend(toggle);
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
   const placeholder = key ? "Ask Clover about GitHub or type / for skills" : `Type ${GUIDE} to search GitHub activity in this town`;
@@ -194,14 +193,25 @@ export async function cloverConsole(viewer, key, footer) {
     canvas.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
   }
-  let preview, approved;
-  function showProposal({ plan, contributes, summary }) {
-    const manifest = contributes && { version: 1, id: "clover.preview", contributes };
-    const action = preview ? "Reload" : "Install";
+  const { planetariums } = viewer;
+  let tileId = "clover.planetarium";
+  try { await planetariums.ready; }
+  catch (error) { message("Clover", `Could not restore the Planetarium: ${error.message}`, false); }
+  if (key) planetariums.edit = id => {
+    if (busy) { message("Clover", "Wait for Clover to finish."); return; }
+    tileId = id;
+    guiding = false;
+    open(`Update the Planetarium extension ${id}: `);
+  };
+  footer.prepend(toggle);
+  function showProposal({ plan, contributes, summary, proposal: proposalId }) {
+    const approval = { chat: chatId, proposal: proposalId };
+    const manifest = contributes && { version: 1, id: tileId, contributes };
+    const action = planetariums.manifest(tileId) ? "Reload" : "Install";
     const error = h("div", { role: "alert" });
     const create = h("button", { type: "button", disabled: !manifest && !viewer.createSession }, manifest ? `${action} extension` : "Create session");
     const dismiss = h("button", { type: "button" }, "Dismiss");
-    const hint = manifest ? "Only in this viewer until you refresh. No files or GitHub changes."
+    const hint = manifest ? `Writes ${manifest.id}.json under .repotown/extensions/ in the local ${catalog.repo} checkout. No commit or push.`
       : !viewer.createSession ? "Agent sessions aren’t available in this town."
       : viewer.live ? "Review before starting a cloud task. Uses credits." : "Simulated R&D lab · No GitHub changes";
     function clear() {
@@ -210,13 +220,20 @@ export async function cloverConsole(viewer, key, footer) {
       (form.hidden ? canvas : input).focus({ preventScroll: true });
     }
     dismiss.onclick = clear;
-    create.onclick = () => {
+    create.onclick = async () => {
       try {
         if (manifest) {
-          if (preview) preview.reload(manifest);
-          else preview = viewer.ui.install(manifest);
-          approved = manifest;
-          message("Clover", `${action}ed ${manifest.id}.`);
+          if (busy) throw new Error("Wait for Clover to finish.");
+          busy = create.disabled = dismiss.disabled = true;
+          updateSend();
+          try {
+            await planetariums.save(manifest, summary, approval);
+            viewer.guide(`entity:${manifest.id}`);
+            message("Clover", `${action}ed the extension. Open the Planetarium to edit it with me.`);
+          } finally {
+            busy = create.disabled = dismiss.disabled = false;
+            updateSend();
+          }
         } else viewer.createSession(plan);
       }
       catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
@@ -245,7 +262,7 @@ export async function cloverConsole(viewer, key, footer) {
       const { chat, queryId, ui: { match, customOnly, limit, offset } } = result;
       try {
         const ui = query(viewer.debugId, { what: "ui", match, customOnly, limit, offset });
-        body = { chat, queryId, result: { ...ui, points: viewer.ui.points, approved, projection: viewer.ui.cloverProjection } };
+        body = { chat, queryId, result: { ...ui, points: viewer.ui.points, approved: planetariums.manifest(tileId), projection: viewer.ui.cloverProjection } };
       } catch (error) {
         body = { chat, queryId, result: { error: error.message } };
       }

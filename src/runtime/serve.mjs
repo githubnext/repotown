@@ -188,12 +188,12 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const repo = cityOptions?.repo ?? (repoFromEnv(env) || here);
   if (cityOptions && !repo) throw new Error("Cannot resolve the repository; set --city-repo owner/name or run inside a GitHub checkout");
   if (copilotSdk && cityHost && cityHost !== "https://github.com") throw new Error("--copilot-sdk requires GitHub.com");
-  const clover = copilotSdk && await createClover({ cwd, env,
+  // Local extension files and edited agentic workflows belong only in the target repository's checkout.
+  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
+  const clover = copilotSdk && await createClover({ cwd, env, checkout,
     repo: parseRepo(repo || "githubnext/repotown"),
     open: typeof copilotSdk === "function" ? copilotSdk : undefined,
   });
-  // An edited agentic workflow compiles in place in this checkout (its references resolve) when it is the city's repository.
-  const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
   // Only connect a room's task API after startRoom has issued the presenter credential.
   const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
     ...(live ? { token: live.room.hostToken } : {}) });
