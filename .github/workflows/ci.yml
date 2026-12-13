@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -19,6 +23,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          cache: npm
       - run: npm ci --ignore-scripts
       - name: Build engine modules for typecheck
         run: npm run build
@@ -43,10 +48,45 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm test
+          package-manager-cache: false
+      - run: npm run build
+      - name: Run test shard
+        run: |
+          files=()
+          for file in test/*.test.mjs .github/scripts/*.test.mjs; do
+            case "$file" in
+              test/ui.browser.test.mjs|test/play.browser.test.mjs) ;;
+              *) files+=("$file") ;;
+            esac
+          done
+          node --test --test-shard="${{ matrix.shard }}/${{ strategy.job-total }}" "${files[@]}"
         env:
           CHROME_PATH: /usr/bin/google-chrome
-          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  browser-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [ui, play]
+        # A match on Node's root test selects every child.
+        pattern: ['^[a-mA-M]', '^(?!<root>$)[^a-mA-M]']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run build
+      - name: Run browser tests
+        run: node --test --test-name-pattern="$TEST_PATTERN" "test/$TEST_FILE.browser.test.mjs"
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          TEST_FILE: ${{ matrix.file }}
+          TEST_PATTERN: ${{ matrix.pattern }}
 
   skill-install:
     runs-on: ubuntu-latest

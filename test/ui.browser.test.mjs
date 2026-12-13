@@ -1152,7 +1152,7 @@ cityTest("picker bindings follow count and membership changes independently", as
       await ui.ready;
       const badge = v.el.querySelector('[title="Check count"]');
       return [badge?.textContent ?? null, !!badge?.classList.contains("ccity-live-error"),
-        v.el.querySelector(".ccity-details[open] section")?.textContent ?? null];
+        v.el.querySelector(".ccity-details[open] .ccity-inspector section")?.textContent ?? null];
     };
     const out = [await snapshot()];
     update("two"); out.push(await snapshot());
