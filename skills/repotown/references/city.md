@@ -264,6 +264,33 @@ REST reads. Clover cannot change GitHub, run a shell, browse the web or
 read arbitrary files. Only the loopback preview offers chat, never hosted
 mode, shared join links or room phones.
 
+To add a **single-player data source**, put `.repotown/mcp.json` under
+the server's working directory and restart the preview with `--copilot-sdk`:
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp",
+      "tools": ["search", "get_page"]
+    }
+  }
+}
+```
+
+Use the Copilot SDK's `http` or `sse` configuration with an explicit
+tool list, not `*`. HTTPS is required except on loopback. Literal `headers`
+and a positive `timeout` in milliseconds are optional. Never commit secrets.
+Clover won't start commands from this file or replace built-in servers.
+Rooms (including the presenter), shared multiplayer and extensions-only
+mode ignore the file entirely.
+
+Only tools the server marks `readOnlyHint: true` can run. The SDK rejects
+writes and tools without that annotation. The annotation is a server claim,
+not a sandbox: review the file before launching, use trusted servers with
+read-only credentials, and remember that tool arguments go to those servers.
+
 To add a skill, put a declaration like this in
 `.repotown/skills/triage/SKILL.md` under the server's working directory:
 
