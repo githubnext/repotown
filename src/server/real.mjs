@@ -549,6 +549,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   let queue = Promise.resolve();
   const triggerCache = new Map();
   let rateLimits = null, throttleUntil = 0;
+  let notifications, nextInbox = 0;
 
   // gh's list commands hide response headers. One uncharged request covers both budgets.
   async function checkLimits() {
@@ -609,6 +610,27 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       }
       catch (e) { debug.poll("data unavailable for %s: %s", path, e.message); return null; }
     };
+    async function inbox() {
+      if (labs || roomRunning() || now() < nextInbox) return;
+      nextInbox = now() + 60000;
+      const threads = await optionalRead("/notifications?all=false&per_page=50");
+      if (!threads) {
+        notifications = { items: notifications?.items ?? [], unavailable: true };
+        return;
+      }
+      // Keep personal threads outside city data. Never forward API URLs or comment bodies.
+      const items = [];
+      for (const thread of threads.slice(0, 50)) {
+        const subject = thread?.subject;
+        if (!thread?.unread || !/^\d+$/.test(thread.id) || !subject?.title || !Number.isFinite(Date.parse(thread.updated_at))) continue;
+        const match = /\/(issues|pulls)\/(\d+)$/.exec(subject.url);
+        const target = match && (match[1] === "issues" ? subject.type === "Issue" : subject.type === "PullRequest")
+          ? `${match[1] === "issues" ? "issue" : "pull"}-${match[2]}` : null;
+        items.push({ id: String(thread.id), updated: thread.updated_at, title: clip(subject.title, 180),
+          reason: clip(thread.reason, 50), type: clip(subject.type, 40), target });
+      }
+      notifications = { items: items.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)), unavailable: false };
+    }
     const [info, issues, pulls, runs, workflows, labels, sites, releases, codeScanning] = await Promise.all([
       json(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
       json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
@@ -619,6 +641,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       readDeployments(optionalRead, null),
       optionalRead(RELEASES_PATH),
       optionalRead(CODE_SCANNING_PATH),
+      inbox(),
     ]);
     const triggers = await triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId));
     await labs?.poll(pulls);
@@ -686,6 +709,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     projected = next;
   }
   const state = () => ({ mode, repo, url: `${snapshot?.data.host || host}/${repo}`, version, updated, interval, error, rateLimits,
+    ...(!labs && !roomRunning() && notifications ? { notifications } : {}),
     labels: snapshot?.labels ?? [], starred: snapshot?.starred, data: snapshot?.data ?? null, ...projected });
   function task(action) {
     const job = queue.then(async () => {

@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -101,6 +101,7 @@
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "point": { "const": "picker.views" }, "view": { "$ref": "#/definitions/pickerView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.views" }, "view": { "$ref": "#/definitions/dialogView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "crafting.tabs" }, "view": { "$ref": "#/definitions/craftingTab" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "notifications.filters" }, "view": { "$ref": "#/definitions/notificationFilter" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "minimap.attention" }, "view": { "$ref": "#/definitions/attention" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.bars" }, "view": { "$ref": "#/definitions/cityBar" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["widget"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review", "queue.review"] }, "widget": {
@@ -119,6 +120,18 @@
   },
   "definitions": {
     "blocks": { "type": "array", "minItems": 0, "maxItems": 12, "uniqueItems": true, "items": { "type": "string" } },
+    "notificationFilter": {
+      "type": "object", "additionalProperties": false, "required": ["label"],
+      "anyOf": [{ "required": ["types"] }, { "required": ["reasons"] }, { "required": ["titleContains"] }],
+      "properties": {
+        "label": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+        "types": { "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][a-zA-Z0-9]*$", "maxLength": 40 } },
+        "reasons": { "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 50 } },
+        "titleContains": { "type": "string", "pattern": "\\S", "maxLength": 180 }
+      }
+    },
     "craftingTab": {
       "type": "object", "additionalProperties": false, "required": ["target", "station"],
       "anyOf": [{ "required": ["title"] }, { "required": ["tab"] }, { "required": ["icon"] }, { "required": ["hint"] }, { "required": ["empty"] }],
@@ -321,7 +334,7 @@
     "command": {
       "enum": [
         "camera.left", "camera.right", "camera.in", "camera.out", "camera.fit", "fullscreen", "sound", "minimap.toggle",
-        "github.merge", "github.run", "selection.open", "repository.switch", "islands.toggle", "settings",
+        "github.merge", "github.run", "github.notifications", "selection.open", "repository.switch", "islands.toggle", "settings",
         "level", "players", "story.next", "session.create", "pick.issues", "pick.pulls", "pick.merged", "pick.features",
         "pick.blocked", "pick.running", "pick.failing", "pick.deployments", "pick.releases", "pick.agents",
         "pick.queues", "pick.dependencies", "pick.memories", "pick.alerts", "pick.people"

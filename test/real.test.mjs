@@ -146,6 +146,34 @@ test("live Shipyard shows published previews but not drafts, download URLs or un
   assert.doesNotMatch(JSON.stringify(releases), /Unpublished|example\.org/);
 });
 
+test("personal notifications stay outside the town, respect rooms and survive a failed read", async () => {
+  let t = 0, room = false, reads = 0;
+  const gh = fakeGh();
+  const city = createRealCity({ repo: REPO, now: () => t, room: () => room, run: async args => {
+    if (args[1] !== `repos/${REPO}/notifications?all=false&per_page=50`) return gh.run(args);
+    if (++reads > 1) throw new Error("HTTP 403");
+    const thread = { id: "23", unread: true, reason: "review_requested", updated_at: "2026-02-01T12:00:00Z",
+      subject: { type: "PullRequest", title: "Parser fix", url: `https://api.github.com/repos/${REPO}/pulls/4`, latest_comment_url: "private" } };
+    return JSON.stringify([thread, { ...thread, unread: false }, { ...thread, id: "bad" }]);
+  } });
+  await city.poll();
+  const first = city.state();
+  assert.equal("notifications" in first.data, false);
+  assert.deepEqual(first.notifications.items, [{ id: "23", updated: "2026-02-01T12:00:00Z", reason: "review_requested",
+    type: "PullRequest", title: "Parser fix", target: "pull-4" }]);
+  await city.poll();
+  room = true;
+  t += 60000;
+  await city.poll();
+  assert.equal("notifications" in city.state(), false);
+  assert.equal(reads, 1);
+  room = false;
+  await city.poll();
+  assert.deepEqual(city.state().notifications, { ...first.notifications, unavailable: true });
+  assert.equal(city.state().error, "");
+  assert.equal(city.state().version, first.version);
+});
+
 test("live code scanning alerts become hazard plots, and towns without access show none", async () => {
   const gh = fakeGh({ ...fixture(), codeScanning: [
     { number: 4, state: "open", html_url: "https://github.com/octo/city/security/code-scanning/4", tool: { name: "CodeQL" },

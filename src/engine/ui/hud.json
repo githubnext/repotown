@@ -3,6 +3,9 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "filter.ci", "point": "notifications.filters", "view": { "label": "CI activity", "reasons": ["ci_activity"] } },
+    { "id": "filter.watching", "point": "notifications.filters", "view": { "label": "Watched issues", "types": ["Issue"], "reasons": ["subscribed"] } },
+    { "id": "filter.releases", "point": "notifications.filters", "view": { "label": "Release announcements", "types": ["Release"] } },
     { "id": "recipe.issue-triage", "point": "craft.recipes", "recipe": {
       "title": "Issue triage", "icon": "issue-opened", "tone": "open",
       "agent": {"on": "issues", "reaction": "eyes", "tools": ["github"], "outputs": ["add-labels", "add-comment"], "permissions": ["issues"], "prompt": "Triage the new issue: label it and ask for any missing details."}
@@ -519,6 +522,7 @@
     { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center" }},
     { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶" }},
     { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound" }},
+    { "id": "notifications", "point": "hud.widgets", "widget": { "type": "button", "command": "github.notifications" }},
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},

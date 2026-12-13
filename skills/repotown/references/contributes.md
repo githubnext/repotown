@@ -28,11 +28,41 @@ payload. Combine entries only when the player needs both behaviors.
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Review and apply a workflow preset | `craft.recipes` | `recipe` with a title and either `agent` or `actions` |
+| Suggest a rule to hide GitHub notifications | `notifications.filters` | `view` with a label and matching conditions |
 | Review a selected work crate | `queue.review` | `field` or `section` widget bound to crate facts |
 | Prioritize what needs attention on the map | `minimap.attention` | `view` with ordered `rules` |
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename or explain a crafting station | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Suggest a notification filter
+
+Install this manifest with `viewer.ui.install` or pass it in the `extensions`
+array of a signed-in live viewer. Open the bell, choose **Filter**, then
+select **Dependency reviews** to preview and edit the recipe.
+
+```json
+{
+  "version": 1, "id": "example.inbox",
+  "contributes": [
+    { "id": "dependencies", "point": "notifications.filters", "view": {
+      "label": "Dependency reviews", "types": ["PullRequest"],
+      "reasons": ["review_requested", "subscribed"], "titleContains": "Bump"
+    } }
+  ]
+}
+```
+
+Supply a label (up to 64 characters) and at least one condition. `types`
+and `reasons` each take 1-12 distinct GitHub subject types or notification
+reasons, matched exactly. `titleContains` is literal, trimmed, case-insensitive
+text (up to 180 characters). Alternatives in one list match with OR; different
+conditions combine with AND. The example hides pull requests with "bump" in
+the title when the reason is either a review request or a subscription.
+
+Only **Apply filter** changes visibility. Reloading or removing a recipe
+does not change the player's draft or saved rule. Neither notification data
+nor match counts are exposed to extension bindings.
 
 ## Review work and customize crafting tabs
 
