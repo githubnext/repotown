@@ -26,7 +26,7 @@ import { taskDialog, simulatedTaskDialog } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
 import { appleKeyboard, elements } from "./dom.js";
 import { dictation } from "./dictation/control.js";
-import { brands, icons } from "./render/brands.js";
+import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
 import { TRIGGERS, TOOLS, OUTPUTS, MEMORY_TOOLS, MAX_MEMORY } from "./catalog.js";
@@ -92,10 +92,11 @@ function view(container, input, options = {}) {
   const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
+  const brands = new Map(Object.entries(nativeIcons).map(([id, paths]) => [id, { paths, ...nativeColors[id] }]));
   // Inline Octicons and brand marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
-    const mark = icons[name];
-    const svg = octiconSvg(doc, mark ?? OCTICONS[name], color);
+    const mark = brands.get(name);
+    const svg = octiconSvg(doc, mark?.paths ?? OCTICONS[name] ?? [], color);
     if (mark) svg.setAttribute("fill-rule", "evenodd");
     return svg;
   };
@@ -446,16 +447,16 @@ function view(container, input, options = {}) {
           ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2);
         } else {
           ctx.translate(cx - r * 0.6, cy - r * 0.6); ctx.scale(r * 1.2 / 24, r * 1.2 / 24); ctx.fillStyle = hex(theme.fg);
-          for (const d of icons.person) ctx.fill(new root.Path2D(d));
+          for (const d of nativeIcons.person) ctx.fill(new root.Path2D(d));
         }
         ctx.restore(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = hex(ring); ctx.stroke();
       } else {
-        const brand = brands[slot] || { bg: "#8957e5", fg: "#ffffff" };
-        ctx.fillStyle = brand.bg; ctx.fill();
-        if (brand.ring) { ctx.lineWidth = 5; ctx.strokeStyle = brand.ring; ctx.stroke(); }
-        if (icons[slot]) {
-          const s = r * 1.15 / 24; ctx.translate(cx - r * 0.575, cy - r * 0.575); ctx.scale(s, s); ctx.fillStyle = brand.fg;
-          for (const d of icons[slot]) ctx.fill(new root.Path2D(d), "evenodd");
+        const brand = brands.get(slot);
+        ctx.fillStyle = brand?.bg ?? "#8957e5"; ctx.fill();
+        if (brand?.ring) { ctx.lineWidth = 5; ctx.strokeStyle = brand.ring; ctx.stroke(); }
+        if (brand) {
+          const s = r * 1.15 / 24; ctx.translate(cx - r * 0.575, cy - r * 0.575); ctx.scale(s, s); ctx.fillStyle = brand.fg ?? "#ffffff";
+          for (const d of brand.paths) ctx.fill(new root.Path2D(d), "evenodd");
         }
         ctx.restore();
       }
@@ -2023,7 +2024,8 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model),
+    brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }

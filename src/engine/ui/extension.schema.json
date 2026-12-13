@@ -13,23 +13,37 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/id" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "legend.items"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "legend.items", "brands"] },
           "widget": { "$ref": "#/definitions/widget" },
           "item": { "$ref": "#/definitions/legendItem" },
-          "layer": { "$ref": "#/definitions/layer" }
+          "layer": { "$ref": "#/definitions/layer" },
+          "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
-          { "required": ["widget"], "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false } },
-          { "required": ["item"], "properties": { "point": { "const": "legend.items" }, "widget": false, "layer": false } },
+          { "required": ["widget"], "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "brand": false } },
+          { "required": ["item"], "properties": { "point": { "const": "legend.items" }, "widget": false, "layer": false, "brand": false } },
           { "required": ["layer"], "properties": {
-            "point": { "const": "minimap.layers" }, "id": { "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false
-          } }
+            "point": { "const": "minimap.layers" }, "id": { "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "brand": false
+          } },
+          { "required": ["brand"], "properties": { "point": { "const": "brands" }, "widget": false, "item": false, "layer": false } }
         ]
       }
     }
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "brand": {
+      "type": "object", "additionalProperties": false, "required": ["paths"],
+      "dependencies": { "fg": ["bg"], "bg": ["fg"], "ring": ["fg", "bg"] },
+      "properties": {
+        "paths": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/definitions/brandPath" } },
+        "bg": { "$ref": "#/definitions/brandColor" },
+        "fg": { "$ref": "#/definitions/brandColor" },
+        "ring": { "$ref": "#/definitions/brandColor" }
+      }
+    },
+    "brandPath": { "type": "string", "maxLength": 8192, "pattern": "^[Mm][MmZzLlHhVvCcSsQqTtAaEe0-9.,+\\-\\t\\r\\n ]+$" },
+    "brandColor": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
     "layer": {
       "type": "object", "additionalProperties": false, "required": ["name", "query"],
       "properties": {

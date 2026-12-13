@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { DECLARATIVE_ENGINES, ENGINES, NETWORK } from "../src/engine/catalog.js";
 import { OCTICONS } from "../src/engine/octicons.js";
-import { icons } from "../src/engine/render/brands.js";
+import { icons as nativeIcons } from "../src/engine/render/brands.js";
+import brandPack from "../src/engine/ui/brands.json" with { type: "json" };
 import { toCityData } from "../src/server/real.mjs";
 import { cityTest } from "./city-browser.mjs";
+
+/** @type {Record<string, string[]>} */
+const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
 cityTest("network ecosystem marks follow blocks from the inventory to the grid and search", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
