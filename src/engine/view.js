@@ -181,7 +181,9 @@ function view(container, input, options = {}) {
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
+  let issueTemplates, navigationGroups, lotActions;
   const permit = filing ? createIssueForm({
+    templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
@@ -1205,10 +1207,15 @@ function view(container, input, options = {}) {
         if (focused) canvas.focus({ preventScroll: true });
       }
     }
-    const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
-    list.replaceChildren(...groups.flatMap(([kind, heading]) => {
+    refreshBuildings();
+    tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
+  }
+  function refreshBuildings() {
+    const focused = list.contains(doc.activeElement) && doc.activeElement.dataset.id;
+    list.replaceChildren(...navigationGroups.flatMap(({ kind, heading }) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
       if (!items.length) return [];
+      heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id }, describe(e));
         b.addEventListener("click", event => {
@@ -1221,7 +1228,7 @@ function view(container, input, options = {}) {
         return b;
       })];
     }));
-    tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
+    if (focused) [...list.querySelectorAll("button")].find(b => b.dataset.id === focused)?.focus({ preventScroll: true });
   }
   function tickTicker(now, still) {
     const events = model.events;
@@ -1506,7 +1513,6 @@ function view(container, input, options = {}) {
     details.append(inspectorActions, actions);
     refreshDetails();
     if (chat || simChat) hud.command("session.create", {
-      label: "Create agent session", icon: "copilot",
       run() {
         const item = model.byId.get(e.id);
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
@@ -1832,18 +1838,9 @@ function view(container, input, options = {}) {
     editor?.close(); permit?.close(false); closePick(false);
     if (buildMenu.hidden) menuReturn = doc.activeElement;
     menuLot = lot;
-    const about = selected && model.byId.get(selected);
-    const items = kinds.map(kind => {
-      const text = kind === "task" ? "Agent session" : kind === "issue" ? (about && about.kind !== "hall" ? `Issue about ${about.label}` : "Issue") : "Agentic workflow";
-      const hint = kind === "task" ? (chat ? "Start a Copilot cloud session without opening a PR" : "Start a simulated Copilot session") : kind === "issue" ? "Stake out a zoned plot and file an issue" : "Build an agent factory and open its crafting table";
-      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: hint },
-        octicon(kind === "task" ? "copilot" : kind === "issue" ? "issue-opened" : "workflow", "currentColor"), h("span", {}, text));
-      on(b, "click", () => build(kind));
-      return b;
-    });
+    const items = renderBuildItems(kinds);
     const district = lot.district && plan.map?.districts?.[lot.district];
     buildHead.textContent = district ? `Empty lot \u00B7 ${district} district` : "Empty lot";
-    buildMenu.replaceChildren(buildHead, ...items);
     buildMenu.hidden = false;
     let at = point;
     if (!at) { const p = project(basis(), lot.x, 0, lot.z), r = canvas.getBoundingClientRect(); at = { x: r.left + p.x * (r.width / (width || 1)), y: r.top + p.y * (r.height / (height || 1)) }; }
@@ -1854,6 +1851,18 @@ function view(container, input, options = {}) {
     items[0].focus({ preventScroll: true });
     sound?.ui("select", { id: "" });
     schedule(); return true;
+  }
+  function renderBuildItems(kinds) {
+    const about = selected && model.byId.get(selected);
+    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
+      const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
+      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
+        octicon(icon, "currentColor"), h("span", {}, text));
+      on(b, "click", () => build(kind));
+      return b;
+    });
+    buildMenu.replaceChildren(buildHead, ...items);
+    return items;
   }
   function closeBuild(restore = true) {
     if (buildMenu.hidden) return;
@@ -2287,6 +2296,19 @@ function view(container, input, options = {}) {
         enabled: buttons.length ? buttons.some(b => !b.disabled) : null };
     },
     replaceActions, inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
+    templatesChanged(templates) { issueTemplates = templates; },
+    lotActionsChanged(actions) {
+      lotActions = actions;
+      if (!buildMenu.hidden) {
+        const focus = buildMenu.contains(doc.activeElement) && doc.activeElement.dataset.kind;
+        const items = renderBuildItems(kindsHere(menuLot));
+        if (focus) items.find(b => b.dataset.kind === focus)?.focus({ preventScroll: true });
+      }
+    },
+    navigationChanged(groups) {
+      navigationGroups = groups;
+      if (list.childElementCount) refreshBuildings();
+    },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));

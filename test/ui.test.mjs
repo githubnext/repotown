@@ -10,6 +10,20 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("town views only configure known contexts and cannot supply commands or draft bodies", () => {
+  const check = (point, view) => validate(manifest({ id: "entry", point, view }), new Set());
+  for (const view of [{ kind: "issue", body: "send this" }, { kind: "issue", assignee: "engine" },
+    { kind: "run", state: "merged" }, { kind: "pull", healthBelow: 101 }, { kind: "issue", labels: ["bug", "bug"] }]) {
+    assert.throws(() => check("issue.templates", view), TypeError);
+  }
+  for (const view of [{ kind: "hall" }, { kind: "issue", icon: "unknown" }, { kind: "task", command: "session.create" }]) {
+    assert.throws(() => check("lots.actions", view), TypeError);
+  }
+  assert.throws(() => check("navigation.groups", { kind: "memory", heading: " " }), TypeError);
+  assert.throws(() => validate(manifest({ id: "save", point: "dialog.actions",
+    dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
+});
+
 test("lot contributions accept only distinct districts and bounded terrain choices", () => {
   const entry = { id: "orchard", point: "lots", lot: { district: "issue", tone: "accent", pattern: "rails", scenes: ["trees", "garden"] } };
   const check = (...entries) => validate(manifest(...entries), new Set());
@@ -255,12 +269,13 @@ test("inspector bindings stay local and only the host can supply session prompts
   const action = { type: "button", command: "session.create" };
   check(field);
   check(action);
+  check({ ...action, label: "Draft a session", icon: "copilot" });
   for (const spec of [field, action, { type: "text", value: field.value }, { type: "row", children: [{ type: "text", value: { field: "itemId" } }] }]) {
     assert.throws(() => validate(manifest(widget(spec)), new Set()), TypeError);
   }
   for (const spec of [
     { ...field, value: { field: "sessionPrompt" } }, { ...action, prompt: "Submit without review" },
-    { ...action, label: "Start now" }, { ...action, command: "github.merge" }, { ...counter, command: "pick.issues" },
+    { ...action, label: { field: "itemLabel" } }, { ...action, command: "github.merge" }, { ...counter, command: "pick.issues" },
   ]) assert.throws(() => check(spec), TypeError);
 });
 

@@ -1624,10 +1624,13 @@ Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot sc
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
 (`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`
-(SVG marks) and `picker.views` (saved searches). Reserved names
+(SVG marks), `picker.views` (saved searches) and
+[town choices and drafts](contributes.md#customize-town-choices-and-new-issues)
+(`lots.actions`, `navigation.groups`, `issue.templates`). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
-Contributions append in registration and array order except dialog controls,
-which use numeric order within the body or footer. Timeline, comment and state
+Most contributions append in registration and array order. Dialog controls,
+lot actions and navigation groups use numeric order within their surface.
+Issue templates use the first match, newest extension first. Timeline, comment and state
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
@@ -1847,8 +1850,9 @@ the field remains plain text. Relations require the matching direct field,
 not a template, command or URL.
 
 The dialog also accepts the regular world bindings. Its only widget command is the
-built-in `session.create` button. The host supplies its label, icon,
-availability, destination and editable prompt. Extensions cannot submit
+built-in `session.create` button. `inspector.sections` can set its static
+`label`, `title` and `icon`; the host controls availability, destination
+and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
 

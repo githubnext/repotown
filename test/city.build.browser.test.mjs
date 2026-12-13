@@ -315,11 +315,14 @@ cityTest("live issue creation sends the description only after confirmation", as
   assert.deepEqual(await evaluate(`(async () => {
     const box = document.createElement("div"); document.body.append(box);
     const sent = [];
-    const live = { mode: "write", repo: "example/town", data: { issues: [{ id: "issue-1", number: 1 }] },
+    const live = { mode: "write", repo: "example/town", labels: [{ name: "clock", color: "abcdef" }], data: { issues: [{ id: "issue-1", number: 1 }] },
       on() { return () => {}; }, start() {}, stop() {}, confirm() { this.confirmed = true; },
       async act(action) { sent.push(action); return { id: "issue-2" }; } };
     const v = RepoTown.view(box, null, { live, renderer: "none" });
     try {
+      v.ui.install({ version: 1, id: "permit", contributes: [
+        { id: "follow", point: "issue.templates", view: { kind: "issue", labels: ["clock", "bug"], assignee: "ducky" } }
+      ] });
       v.newIssue("issue-1");
       const reference = box.querySelector(".ccity-is-body").value;
       box.querySelector(".ccity-is-name").value = "Clock";
@@ -329,7 +332,7 @@ cityTest("live issue creation sends the description only after confirmation", as
       box.querySelector(".ccity-real-yes").click(); await frames2();
       return { before, reference, sent };
     } finally { v.destroy(); box.remove(); }
-  })()`), { before: 0, reference: "About #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: [], assignee: "" }] });
+  })()`), { before: 0, reference: "About #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: ["clock"], assignee: "" }] });
 });
 
 cityTest("Close as not planned confirms the reason and sends one live edit", async ({ evaluate }) => {
