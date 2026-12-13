@@ -1424,7 +1424,7 @@ call `attach(world)` and then `active(true)`.
     lists nothing). Searches without a chip also open: `"checksFailing"`,
     `"checksRunning"`, `"changesRequested"`, `"awaitingReview"`, `"drafts"`,
     `"conflicts"`, `"agentsRunning"`, `"agentsFailing"`, `"outdated"` and
-    `"closedIssues"`. `closeVital()` closes it and `pickingVital()` returns the
+    `"closedIssues"`, plus installed `picker.views` ids. `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
   - `guideActions()` lists the searches and places that
     [`/clover`](#clover-console) can choose now, as `{ id, label, keywords? }`.
@@ -1568,14 +1568,37 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), `minimap.layers` (a [named query](#minimap-layers) under
-`layer` instead of `widget`), `inspector.sections` (item details),
-`entity.decorations` and `panels`. The last two names are reserved;
-v1 reports unsupported targets rather than
-silently ignoring them. Contributions append in registration and array order.
+`layer` instead of `widget`), `inspector.sections` (item details) and
+`picker.views` (saved searches). Reserved names `entity.decorations` and
+`panels` are not listed or accepted. Contributions append in registration and array order.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
-local to the extension except for [layer ids](#minimap-layers), which are
+local to the extension except for [layer ids](#minimap-layers) and picker ids, which are
 also used by the viewer API. Duplicates never overwrite anything.
+
+**Saved searches.** Add these entries to `contributes` to find open pull
+requests with failing checks. The counter and picker use the same matches.
+
+```json
+[
+  { "id": "failed-prs", "point": "picker.views", "view": {
+    "heading": "Pull requests with failing checks",
+    "filter": { "kind": "pull", "state": "open", "checks": "failure" }
+  }},
+  { "id": "failed-count", "point": "hud.widgets", "widget": {
+    "type": "counter", "picker": "failed-prs", "label": "PRs with failing checks"
+  }}
+]
+```
+
+Use a nonblank heading of up to 80 characters. Filters match `kind` and
+any supplied `state`, `checks` and `review` exactly, on buildings only.
+Picker ids also allow uppercase letters after the first character.
+Nonempty searches appear in Clover even without a counter. Open one with
+`viewer.pickVital("failed-prs")`. A HUD counter may reference any built-in
+picker (including `drafts` and `awaitingReview`) or one in its own manifest,
+in either order. Supply `label` and `picker` instead of `value` and `command`.
+Empty searches display zero without a button.
 
 **Legend.** The built-in HUD supplies the single `legend` widget. To explain
 a symbol, append a `legend.items` contribution to `contributes` rather than
@@ -1685,7 +1708,7 @@ entries, each with `id` and `message`). Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the HUD**: 64 extensions, 2,048 nodes
-(widgets, legend items and up to 32 minimap layers) and 4,096 binding references.
+(widgets, legend items, up to 32 picker views and up to 32 minimap layers) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.

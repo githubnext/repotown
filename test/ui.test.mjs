@@ -10,6 +10,20 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("picker counters resolve forward references without accepting arbitrary commands or conflicting counts", () => {
+  const view = { heading: "Pending", filter: { kind: "pull", review: "pending" } };
+  const entry = { point: "picker.views", id: "pending", view };
+  const chip = { type: "counter", picker: "pending", label: "Pending" };
+  const check = (...items) => validate(manifest(...items), new Set(["pick.issues"]));
+  check(widget(chip), entry);
+  for (const items of [
+    [widget(chip)], [entry, widget({ ...chip, value: 3 })], [entry, widget({ ...chip, command: "pick.issues" })],
+    [{ ...entry, id: "issues" }], [{ ...entry, view: { ...view, heading: " " } }],
+    [{ ...entry, view: { ...view, filter: { kind: "pull", script: "run" } } }],
+    ...["panels", "entity.decorations"].map(point => [{ ...widget(), point }]),
+  ]) assert.throws(() => check(...items), TypeError);
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };

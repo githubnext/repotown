@@ -3,6 +3,12 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "drafts", "point": "picker.views", "view": {
+      "heading": "Draft pull requests", "filter": { "kind": "pull", "state": "draft" }
+    }},
+    { "id": "awaitingReview", "point": "picker.views", "view": {
+      "heading": "Pull requests awaiting review", "filter": { "kind": "pull", "state": "open", "review": "pending" }
+    }},
     { "id": "live", "point": "hud.widgets", "widget": {
       "type": "badge", "visible": { "field": "live" }, "tone": "ok", "highlight": { "when": { "field": "liveError" }, "tone": "fail" },
       "value": { "when": { "field": "liveError" }, "then": "! Live · {liveMode}{liveTime}", "else": "● Live · {liveMode}{liveTime}" },

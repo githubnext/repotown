@@ -67,6 +67,12 @@ export function validate(input, picks) {
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map();
+  const views = new Map();
+  for (const { point, id, view } of manifest.contributes) {
+    if (point !== "picker.views") continue;
+    check(!picks.has(`pick.${id}`), `duplicate picker ${id}`);
+    views.set(id, view);
+  }
   let minimap = false;
   function node(w, inspector, nested = false) {
     nodes++;
@@ -76,6 +82,10 @@ export function validate(input, picks) {
       legend = true;
     }
     const layout = w.type === "row" || w.type === "column";
+    if (w.picker) {
+      check(!inspector && w.type === "counter", "picker requires a HUD counter");
+      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+    }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
     check(w.max == null || w.type === "progress", "max requires progress");
@@ -109,6 +119,7 @@ export function validate(input, picks) {
   for (const { id, point, widget, item, layer } of manifest.contributes) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "picker.views") { nodes++; continue; }
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `minimap.layers.${id}`)); }
@@ -119,5 +130,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
     node(item ?? widget, point === "inspector.sections");
   }
-  return { manifest, count: nodes, subscriptions, layers, minimap, legend };
+  return { manifest, count: nodes, subscriptions, layers, views, minimap, legend };
 }

@@ -1105,8 +1105,6 @@ function view(container, input, options = {}) {
     checksFailing: { heading: "Pull requests with failing checks", items: () => openPulls().filter(e => e.checks === "failure") },
     checksRunning: { heading: "Pull requests with checks in progress", items: () => openPulls().filter(e => e.checks === "running" || e.checks === "pending") },
     changesRequested: { heading: "Pull requests with changes requested", items: () => openPulls().filter(e => e.review === "changes") },
-    awaitingReview: { heading: "Pull requests awaiting review", items: () => openPulls().filter(e => e.state === "open" && e.review === "pending") },
-    drafts: { heading: "Draft pull requests", items: () => model.entities.filter(e => e.kind === "pull" && e.state === "draft") },
     conflicts: { heading: "Pull requests with merge conflicts", items: () => openPulls().filter(e => e.stack?.conflict) },
     agentsRunning: { heading: "Running agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "running") },
     agentsFailing: { heading: "Failing agentic workflows", items: () => model.entities.filter(e => e.kind === "agent" && e.state === "failure") },
@@ -1161,8 +1159,8 @@ function view(container, input, options = {}) {
     hud.rows();
     refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
-      const name = `pick.${key}`, action = commands.get(name), enabled = vital.items().length > 0;
-      if (action.enabled !== enabled) hud.command(name, { ...action, enabled });
+      const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
+      if (action.count !== count) hud.command(name, { ...action, count, enabled: count > 0 });
     }
     if (pickKey && !renderPick()) closePick(false);
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
@@ -1719,7 +1717,7 @@ function view(container, input, options = {}) {
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
   function openPick(key, source = null) {
-    if (!VITALS[key]) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
+    if (!Object.hasOwn(VITALS, key)) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!VITALS[key].items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
     if (pickKey !== key) pickFilter.value = "";
@@ -2018,11 +2016,29 @@ function view(container, input, options = {}) {
   host.classList.toggle("ccity-light", theme.light);
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  for (const key of Object.keys(VITALS)) {
+  function registerPicker(key) {
+    const count = VITALS[key].items().length;
     commands.set(`pick.${key}`, {
+      count, enabled: count > 0,
       expanded: () => pickKey === key,
       run: source => pickKey === key ? closePick() : openPick(key, source),
     });
+  }
+  for (const key of Object.keys(VITALS)) registerPicker(key);
+  function replaceViews(previous, next) {
+    if (previous?.has(pickKey)) {
+      closePick(false);
+      canvas.focus({ preventScroll: true });
+    }
+    for (const key of previous?.keys() ?? []) {
+      delete VITALS[key];
+      commands.delete(`pick.${key}`);
+    }
+    for (const [key, { heading, filter }] of next) {
+      const terms = Object.entries(filter);
+      VITALS[key] = { heading, items: () => model.entities.filter(e => terms.every(([field, value]) => e[field] === value)) };
+      registerPicker(key);
+    }
   }
   commands.set("camera.left", { run: () => rotate(-1) });
   commands.set("camera.right", { run: () => rotate(1) });
@@ -2035,7 +2051,7 @@ function view(container, input, options = {}) {
     run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model) });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }

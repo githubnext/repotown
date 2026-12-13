@@ -12,17 +12,19 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
-          "id": { "$ref": "#/definitions/id" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "entity.decorations", "inspector.sections", "panels", "alerts", "legend.items"] },
+          "id": { "$ref": "#/definitions/pickerId" },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "alerts", "legend.items"] },
+          "view": { "$ref": "#/definitions/pickerView" },
           "widget": { "$ref": "#/definitions/widget" },
           "item": { "$ref": "#/definitions/legendItem" },
           "layer": { "$ref": "#/definitions/layer" }
         },
         "oneOf": [
-          { "required": ["widget"], "properties": { "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false } },
-          { "required": ["item"], "properties": { "point": { "const": "legend.items" }, "widget": false, "layer": false } },
+          { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false } },
+          { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false } },
           { "required": ["layer"], "properties": {
-            "point": { "const": "minimap.layers" }, "id": { "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false
+            "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false
           } }
         ]
       }
@@ -30,6 +32,20 @@
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "pickerId": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9.-]{0,63}$" },
+    "pickerView": {
+      "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
+      "properties": {
+        "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "filter": {
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "memory", "queue"] },
+            "state": { "type": "string" }, "review": { "type": "string" }, "checks": { "type": "string" }
+          }
+        }
+      }
+    },
     "layer": {
       "type": "object", "additionalProperties": false, "required": ["name", "query"],
       "properties": {
@@ -138,12 +154,15 @@
           "properties": { "when": { "$ref": "#/definitions/test" }, "tone": { "$ref": "#/definitions/tone" } }
         },
         "command": { "$ref": "#/definitions/command" },
+        "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },
         "series": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/value" } },
         "children": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/definitions/widget" } }
       },
+      "anyOf": [{ "properties": { "picker": false } }, { "properties": { "type": { "const": "counter" } } }],
       "oneOf": [
-        { "properties": { "type": { "enum": ["text", "badge", "counter"] } }, "required": ["value"] },
+        { "properties": { "type": { "enum": ["text", "badge", "counter"] }, "picker": false }, "required": ["value"] },
+        { "properties": { "type": { "const": "counter" }, "value": false, "command": false }, "required": ["picker", "label"] },
         { "properties": { "type": { "const": "field" } }, "required": ["label", "value"] },
         { "properties": { "type": { "const": "section" } }, "required": ["value"] },
         { "properties": { "type": { "const": "icon" } }, "required": ["icon", "label"] },
