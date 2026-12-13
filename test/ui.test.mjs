@@ -41,6 +41,33 @@ test("picker bindings resolve only built-ins and local views; membership require
   }
 });
 
+test("picker diagnostics locate the contribution, nested binding and invalid scope", () => {
+  const check = (spec, message, point = "hud.widgets") => {
+    const entry = { ...widget(spec), point, id: "bad" };
+    assert.throws(() => validate(manifest(widget(), entry), new Set(["pick.issues"])),
+      { name: "TypeError", message: `extension.contributes[1].widget.${message}` });
+  };
+  check({ type: "counter", picker: "missing", label: "Count" }, "picker: unknown picker missing");
+  check({ type: "row", children: [counter, { type: "chart", label: "Trend", series: [1, { pickerCount: "missing" }] }] },
+    "children[1].series[1].pickerCount: unknown picker missing");
+  check({ ...counter, highlight: { when: { itemInPicker: "missing" }, tone: "ok" } },
+    "highlight.when.itemInPicker: unknown picker missing", "inspector.sections");
+  const member = { itemInPicker: "issues" };
+  check({ ...counter, visible: member }, "visible.itemInPicker: requires inspector.sections");
+  check({ type: "text", value: { when: member, then: "yes", else: "no" } }, "value.when.itemInPicker: requires inspector.sections");
+  check({ type: "section", value: { pickerCount: "issues" } }, "value.pickerCount: not allowed in session.context", "session.context");
+});
+
+test("variant diagnostics retain the binding failure without printing supplied values", () => {
+  const check = (spec, message) => assert.throws(() => validate(manifest(widget(spec)), new Set()),
+    { name: "TypeError", message: `extension.contributes[0].widget.${message}` });
+  check({ type: "text", value: { when: { itemInPicker: "issues", equals: "private text" }, then: "yes", else: "no" } },
+    "value.when.equals: expected boolean");
+  check({ ...counter, visible: { itemInPicker: "issues", above: 0 } }, "visible.above: not allowed");
+  check({ type: "text", value: { field: "private text" } }, "value.field: unknown field");
+  check({ ...counter, picker: "issues", label: "Count" }, "value: not allowed");
+});
+
 test("only alert badges and legend rows can add a picker to descriptive text", () => {
   const alert = { id: "notice", point: "alerts", widget: { type: "badge", value: "Review", picker: "pending" } };
   const row = { id: "key", point: "legend.items", item: { value: "Issues", markers: [{ tone: "ok" }], picker: "issues" } };
@@ -48,7 +75,7 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
   const check = (...entries) => validate(manifest(...entries), new Set(["pick.issues"]));
   check(alert, row, view);
   assert.throws(() => check(alert), /unknown picker pending/);
-  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /unknown picker other/);
+  assert.throws(() => check({ ...row, item: { ...row.item, picker: "other" } }), /extension\.contributes\[0\]\.item\.picker: unknown picker other/);
   assert.throws(() => check(widget(alert.widget), view), TypeError);
   assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
 });
