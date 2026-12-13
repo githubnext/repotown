@@ -74,6 +74,49 @@ cityTest("saved searches share results with counters and Clover across updates, 
   });
 });
 
+cityTest("alert and legend pickers retain their labels, keyboard focus and live matches", async ({ evaluate, send }) => {
+  await evaluate(`(async () => {
+    const v = town.viewer;
+    window.changeIssues = async (...ids) => {
+      v.update({ name: "sample/test", issues: ids.map(id => ({ id, title: id })) });
+      await v.ui.ready;
+    };
+    await changeIssues("first", "second");
+    v.ui.install({ version: 1, id: "lesson", contributes: [
+      { id: "notice", point: "alerts", widget: { type: "badge", value: { template: "Open: {openIssues}" }, picker: "issues" } },
+      { id: "key", point: "legend.items", item: { markers: [{ tone: "ok" }], value: "Issue plots", picker: "plots" } },
+      { id: "plots", point: "picker.views", view: { heading: "Issue plots", filter: { kind: "issue" } } }
+    ] });
+    await v.ui.ready;
+    v.el.querySelector(".ccity-legend").open = true;
+    window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick]")];
+  })()`);
+  assert.deepEqual(await evaluate(`[
+    triggers[0].previousElementSibling.getAttribute("role"), triggers[0].previousElementSibling.textContent,
+    !!triggers[0].closest("[role=alert]"), triggers[1].textContent
+  ]`), ["alert", "Open: 2", false, "Issue plots"]);
+  for (const i of [0, 1]) {
+    await evaluate(`triggers[${i}].focus()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+    assert.deepEqual(await evaluate(`[town.viewer.pickingVital(), triggers[${i}].ariaExpanded, document.activeElement.dataset.id]`),
+      [i ? "plots" : "issues", "true", "first"]);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
+    assert.ok(await evaluate(`document.activeElement === triggers[${i}] && triggers[${i}].ariaExpanded === "false"`));
+  }
+  assert.deepEqual(await evaluate(`(async () => {
+    triggers[1].click();
+    await changeIssues("second");
+    const focused = document.activeElement.dataset.id;
+    document.activeElement.click();
+    triggers[0].click();
+    const selected = document.querySelector(".ccity-pick-items [aria-pressed=true]")?.dataset.id;
+    await changeIssues();
+    const empty = [town.viewer.pickingVital(), ...triggers.map(b => b.disabled), triggers[0].previousElementSibling.textContent];
+    await changeIssues("third");
+    return [focused, selected, empty, ...triggers.map(b => b.isConnected && !b.disabled)];
+  })()`), ["second", "second", [null, true, true, "Open: 0"], true, true]);
+});
+
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;

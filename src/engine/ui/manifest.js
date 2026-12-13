@@ -88,7 +88,11 @@ export function validate(input, picks) {
     brands.set(id, brand);
     nodes++;
   }
-  function node(w, inspector, nested = false) {
+  function checkPicker(key) {
+    check(views.has(key) || picks.has(`pick.${key}`), `unknown picker ${key}`);
+  }
+  function node(w, point, nested = false) {
+    const inspector = point === "inspector.sections";
     nodes++;
     if (w.type === "legend") {
       check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
@@ -97,8 +101,9 @@ export function validate(input, picks) {
     }
     const layout = w.type === "row" || w.type === "column";
     if (w.picker) {
-      check(!inspector && w.type === "counter", "picker requires a HUD counter");
-      check(views.has(w.picker) || picks.has(`pick.${w.picker}`), `unknown picker ${w.picker}`);
+      check(point === "alerts" || point === "legend.items" || point === "hud.widgets" && w.type === "counter",
+        "picker requires a HUD counter, alert badge or legend item");
+      checkPicker(w.picker);
     }
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
@@ -128,7 +133,7 @@ export function validate(input, picks) {
       }
       for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
     }
-    for (const child of w.children ?? []) node(child, inspector, true);
+    for (const child of w.children ?? []) node(child, point, true);
   }
   for (const { id, point, widget, item, layer } of manifest.contributes) {
     if (point === "brands" || point === "picker.views") continue;
@@ -140,7 +145,7 @@ export function validate(input, picks) {
       continue;
     }
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
-    node(item ?? widget, point === "inspector.sections");
+    node(item ?? widget, point);
   }
   return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
 }
