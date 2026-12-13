@@ -3,6 +3,29 @@
 Start with a player action and an observable result. Extend the existing UI
 with JSON rather than copying the built-in HUD or editing the renderer.
 
+In a source checkout, start the [Clover console](city.md#clover-console)
+and try `/extension Show a clickable count of open issues labelled Inbox`.
+Check **Review JSON** for a saved search and a counter using its ID.
+Choose **Install extension**, compare the count with the opened list, then
+reopen the same town to check persistence. Use **Edit with Clover** on the
+Planetarium to revise it. Dismiss a proposal to keep the installed version.
+
+### Repeat the authoring experiment
+
+Run **Clover extension authoring** manually on the default branch after
+setting the Actions secret `CLOVER_COPILOT_TOKEN` to a GitHub.com token
+with Copilot access. The optional Actions variable `REPOTOWN_CLOVER_MODEL`
+selects the model. The workflow's own token is not a substitute. Each run
+can spend credits on three authoring turns and three independent summaries
+in addition to the workflow agent. Only the browser experiment step needs
+the Clover secret. It uses disposable checkouts and synthetic data.
+
+The first run tries Inbox, a merged PR trend and a closed issue search.
+Each run generates three candidates in `memory/clover`; the next run mixes
+two fresh requests with one replay. The last 18 outcomes are retained in
+`tasks.json`, not the chat or generated JSON. A successful result requires
+approval, a visible count of two and a restored count of three after reload.
+
 ## Choose a point
 
 Each entry in `contributes` needs an `id`, a `point` and exactly one matching

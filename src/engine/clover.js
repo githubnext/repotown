@@ -180,7 +180,7 @@ export async function cloverConsole(viewer, key, footer) {
     log.inert = false;
     cursor = history.length;
     input.value = prefix;
-    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot Fusion uses credits.`
+    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
       : `Hi! ${guideHelp} It runs on this device.`);
     suggest();
     log.scrollTop = log.scrollHeight;
