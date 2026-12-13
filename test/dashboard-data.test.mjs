@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { preparePanel } from "../src/engine/ui/dashboard-data.js";
+
+const panel = (kind, spec = {}) => ({ spec: { plugin: { kind, spec } } });
+const result = (id, rows, columns) => ({
+  id, rows, columns: columns.map(name => ({ name })), error: null,
+});
+const range = { start: 5, end: 15 };
+
+test("stat and table datasets include formatted values and missing data", () => {
+  const stat = preparePanel("count", panel("Stat", { decimals: 1, unit: "pulls" }),
+    [result("open", [{ value: 1234.5 }], ["value"]), result("missing", [], ["value"])], range);
+  assert.deepEqual(stat.values, [
+    { query: "open", value: 1234.5, text: "1,234.5 pulls", missing: false },
+    { query: "missing", value: null, text: "No data", missing: true },
+  ]);
+  const table = preparePanel("items", panel("Table", { columns: [
+    { name: "name", label: "Contributor" }, { name: "total", label: "Total", decimals: 0 },
+  ] }), [result("contributors", [{ name: "Clover", total: 3 }], ["name", "total"])], range);
+  assert.deepEqual(table.tables[0], {
+    query: "contributors",
+    columns: [{ name: "name", label: "Contributor" }, { name: "total", label: "Total" }],
+    rows: [["Clover", "3"]],
+  });
+  assert.match(preparePanel("bad", panel("Stat"), [result("open", [{ n: 1 }], ["n"])], range).error, /does not select column value/);
+});
+
+test("time series share a domain, sort points and preserve missing observations", () => {
+  const data = preparePanel("trend", panel("TimeSeriesChart", { seriesField: "team", unit: "PRs" }), [
+    result("throughput", [
+      { time: 12, value: 4, team: "A" }, { time: 6, value: null, team: "A" },
+      { time: 8, value: 2, team: "B" }, { time: 3, value: 99, team: "B" },
+    ], ["time", "value", "team"]),
+  ], range);
+  assert.equal(data.error, null);
+  assert.deepEqual(data.series.map(series => series.label), ["A", "B"]);
+  assert.deepEqual(data.series[0].points, [
+    { time: 6, value: null, x: 0, y: null, text: "6 s: No data" },
+    { time: 12, value: 4, x: 1, y: 1, text: "12 s: 4 PRs" },
+  ]);
+  assert.equal(data.series[1].points[0].y, 0);
+});
+
+test("presentation reports invalid data and bounded result violations", () => {
+  assert.match(preparePanel("bad", panel("Stat"), [result("q", [{ value: "invalid" }], ["value"])], range).error, /must be numeric/);
+  assert.match(preparePanel("bad", panel("Table"), [result("q", Array(50001).fill({ value: 1 }), ["value"])], range).error, /50000 result cells/);
+  assert.match(preparePanel("bad", panel("Stat"), [{ ...result("q", [], []), error: "unavailable" }], range).error, /query q: unavailable/);
+});

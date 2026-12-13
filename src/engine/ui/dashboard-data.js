@@ -1,0 +1,90 @@
+// Runs in the analytics worker, never in the renderer.
+const MAX_CELLS = 50000, MAX_SERIES = 64;
+const numberFormats = [new Intl.NumberFormat("en-US"), ...Array.from({ length: 7 }, (_, digits) =>
+  new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }))];
+
+function formatted(value, options) {
+  if (value == null) return "No data";
+  if (typeof value !== "number") return String(value);
+  const number = numberFormats[options.decimals == null ? 0 : options.decimals + 1].format(value);
+  return options.unit ? `${number} ${options.unit}` : number;
+}
+
+function requireColumn(result, name) {
+  if (!result.columns.some(column => column.name === name)) {
+    throw new TypeError(`query ${result.id} does not select column ${name}`);
+  }
+}
+
+/** Prepare bounded, presentation-ready panel data from evaluated worker results. */
+export function preparePanel(id, panel, results, range) {
+  const { kind, spec } = panel.spec.plugin;
+  try {
+    const failed = results.find(result => result.error);
+    if (failed) throw new Error(`query ${failed.id}: ${failed.error}`);
+    const cells = results.reduce((sum, result) => sum + result.rows.length * result.columns.length, 0);
+    if (cells > MAX_CELLS) throw new RangeError(`panel exceeds ${MAX_CELLS} result cells`);
+    if (kind === "Stat") {
+      const field = spec.valueField ?? "value";
+      const values = results.map(result => {
+        requireColumn(result, field);
+        if (result.rows.length > 1) throw new RangeError(`query ${result.id}: Stat requires at most one row`);
+        const value = result.rows[0]?.[field] ?? null;
+        if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
+        return { query: result.id, value, text: formatted(value, spec), missing: value === null };
+      });
+      return { id, kind, values, error: null };
+    }
+    if (kind === "Table") {
+      const tables = results.map(result => {
+        const columns = spec.columns ?? result.columns.map(column => ({ name: column.name, label: column.name }));
+        for (const column of columns) requireColumn(result, column.name);
+        return {
+          query: result.id,
+          columns: columns.map(column => ({ name: column.name, label: column.label })),
+          rows: result.rows.map(row => columns.map(column => formatted(row[column.name], { ...spec, ...column }))),
+        };
+      });
+      return { id, kind, tables, error: null };
+    }
+    const timeField = spec.timeField ?? "time", valueField = spec.valueField ?? "value";
+    const byKey = new Map();
+    for (const result of results) {
+      requireColumn(result, timeField);
+      requireColumn(result, valueField);
+      if (spec.seriesField) requireColumn(result, spec.seriesField);
+      for (const row of result.rows) {
+        const time = row[timeField], value = row[valueField] ?? null;
+        if (typeof time !== "number" || !Number.isFinite(time)) throw new TypeError(`query ${result.id}: ${timeField} must be numeric`);
+        if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
+        if (time < range.start || time > range.end) continue;
+        const label = spec.seriesField ? String(row[spec.seriesField] ?? "No data") : result.id;
+        const key = JSON.stringify([result.id, label]);
+        if (!byKey.has(key)) {
+          if (byKey.size >= MAX_SERIES) throw new RangeError(`panel exceeds ${MAX_SERIES} series`);
+          byKey.set(key, { query: result.id, label, points: [] });
+        }
+        byKey.get(key).points.push({ time, value });
+      }
+    }
+    const series = [...byKey.values()].sort((a, b) => a.query < b.query ? -1 : a.query > b.query ? 1 :
+      a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+    let minTime = Infinity, maxTime = -Infinity, minValue = Infinity, maxValue = -Infinity;
+    for (const item of series) for (const point of item.points) {
+      minTime = Math.min(minTime, point.time); maxTime = Math.max(maxTime, point.time);
+      if (point.value !== null) { minValue = Math.min(minValue, point.value); maxValue = Math.max(maxValue, point.value); }
+    }
+    for (const item of series) {
+      item.points.sort((a, b) => a.time - b.time);
+      item.points = item.points.map(point => ({
+        ...point,
+        x: maxTime === minTime ? 0.5 : (point.time - minTime) / (maxTime - minTime),
+        y: point.value === null ? null : maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue),
+        text: `${formatted(point.time, { unit: "s" })}: ${formatted(point.value, spec)}`,
+      }));
+    }
+    return { id, kind, series, error: null };
+  } catch (error) {
+    return { id, kind, error: error.message };
+  }
+}

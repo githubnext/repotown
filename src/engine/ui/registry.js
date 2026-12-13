@@ -4,6 +4,7 @@ import { renderer } from "./render.js";
 import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import { matchingSessionPrompts } from "../task-dialog.js";
+import { ANALYTICS_PROTOCOL } from "./analytics-protocol.js";
 import hud from "./hud.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
@@ -52,7 +53,7 @@ export function tooltipFields(facts, widgets = []) {
 
 let worker, next = 0;
 const viewers = new Map();
-function connect(receive, fail) {
+export function connect(receive, fail) {
   if (!worker) {
     worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module", name: "RepoTown UI" });
     worker.onmessage = ({ data }) => viewers.get(data.id)?.receive(data);
@@ -64,11 +65,46 @@ function connect(receive, fail) {
     };
   }
   const id = ++next;
-  viewers.set(id, { receive, fail });
+  let serial = 0;
+  const pending = new Map();
+  function rejectPending(message) {
+    for (const request of pending.values()) { request.finish(); request.reject(new Error(message)); }
+    pending.clear();
+  }
+  viewers.set(id, {
+    receive(data) {
+      if (data.protocol !== ANALYTICS_PROTOCOL) { receive(data); return; }
+      const request = pending.get(data.request);
+      if (!request) return;
+      pending.delete(data.request);
+      request.finish();
+      if (data.error) request.reject(new Error(data.error));
+      else request.resolve(data.result);
+    },
+    fail(message) { rejectPending(message); fail(message); },
+  });
   return {
     send: data => worker.postMessage({ id, ...data }),
+    request(data, signal) {
+      if (pending.size >= 64) return Promise.reject(new Error("too many pending analytics requests"));
+      if (signal?.aborted) return Promise.reject(new Error("analytics request cancelled"));
+      const request = ++serial;
+      return new Promise((resolve, reject) => {
+        const cancel = () => {
+          pending.delete(request);
+          signal?.removeEventListener("abort", cancel);
+          reject(new Error("analytics request cancelled"));
+        };
+        const finish = () => signal?.removeEventListener("abort", cancel);
+        pending.set(request, { resolve, reject, finish });
+        signal?.addEventListener("abort", cancel, { once: true });
+        try { worker.postMessage({ ...data, protocol: ANALYTICS_PROTOCOL, id, request }); }
+        catch (error) { pending.delete(request); finish(); reject(error); }
+      });
+    },
     close() {
       if (!viewers.delete(id)) return;
+      rejectPending("analytics worker closed");
       if (viewers.size) worker.postMessage({ id });
       else { worker.terminate(); worker = null; }
     },
@@ -552,6 +588,11 @@ export function createUI(host) {
   }
   return {
     ui, update, rows, inspect, cityBars, minimapDiagnostics,
+    analytics(message, signal) {
+      if (closed) return Promise.reject(new Error("UI is closed"));
+      channel ??= connect(receive, fail);
+      return channel.request(message, signal);
+    },
     promptMatches(item, intent) {
       return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));
     },

@@ -57,6 +57,13 @@ test("dashboard validation reports actionable schema, query and layout errors", 
   const outside = dashboard();
   outside.spec.layouts[0].spec.items[0].x = 10;
   assert.throws(() => validate(outside), /exceeds the 12-column grid/);
+  const wrongKind = dashboard();
+  wrongKind.spec.panels.pulls.spec.plugin.spec["timeField"] = "time";
+  assert.throws(() => validate(wrongKind), /timeField: requires TimeSeriesChart/);
+  const duplicateColumns = dashboard();
+  duplicateColumns.spec.panels.pulls.spec.plugin.kind = "Table";
+  duplicateColumns.spec.panels.pulls.spec.plugin.spec["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
+  assert.throws(() => validate(duplicateColumns), /duplicate column/);
 });
 
 test("dashboard reload is atomic and snapshots share query results with subscribers", () => {
@@ -80,6 +87,7 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.deepEqual(initial.results[0].rows, [{ value: 1 }]);
   assert.deepEqual(initial.results[0].columns, [{ name: "value", type: "number", missing: false }]);
   assert.equal(initial.results[0].unit, "pulls");
+  assert.deepEqual(initial.panels[0].values, [{ query: "count", value: 1, text: "1 pulls", missing: false }]);
   const other = runtime.dispatch({ op: "snapshot", subscriptions: ["other"] });
   assert.ok("results" in other);
   assert.deepEqual(other.results[0].rows, initial.results[0].rows);

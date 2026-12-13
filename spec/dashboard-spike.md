@@ -11,8 +11,9 @@ The experimental `repotown.dev/v1alpha1` JSON schema retains Perses'
 `kind: Panel`, `spec.plugin`, `spec.queries`, and `kind: Grid` layout with
 panel `$ref`s. See the [Perses Dashboard API](https://github.com/perses/perses/blob/main/docs/api/dashboard.md).
 RepoTown adds `apiVersion`, `TableQuery` and `RepoTownSQLQuery` with an SQL
-string and a query id. It restricts plugin configuration to `unit` and
-`decimals` and recognizes `Stat`, `TimeSeriesChart` and `Table` names; this
+string and a query id. Plugin configuration supports `unit`, `decimals`,
+`valueField`, `timeField`, `seriesField`, and labeled table `columns` where
+appropriate. It recognizes `Stat`, `TimeSeriesChart` and `Table` names; this
 does not imply that any visualization has been implemented. Dashboard project,
 datasources, links, list variables, refresh interval, timezone and other
 Perses plugins are not supported by this schema. `TextVariable` declarations
@@ -84,6 +85,11 @@ Discovery and panel inspection return the stored definition, original SQL,
 compiled GHQL and table dependencies. Snapshots identify the simulation,
 generation, state revision and simulation time; results include worker-derived
 column types, units, missing/empty indicators, errors and evaluation freshness.
+The same snapshot includes worker-prepared panel data: formatted stat values,
+labeled table cells, and time-sorted chart points with a shared normalized
+domain. A time-series panel clips points to its simulation-time range and
+represents missing values as gaps. These data structures have not yet been
+connected to renderers.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`
@@ -103,7 +109,8 @@ them. This is not yet attached to the world's clock or reset lifecycle.
 The prototype bounds each viewer to 16 dashboards with at most 32 dashboard
 queries in total, 32 other subscriptions, 16 metrics, 1,024
 samples per metric, 256 samples per history request, 10,000 rows per table and
-result, and one selected aggregate per historical metric. A state patch is
+result, 50,000 cells and 64 series per presented panel, and one selected
+aggregate per historical metric. A state patch is
 limited to 500,000 JSON nodes, depth 12, 16,777,216 UTF-16 code units of text,
 and 65,536 code units per string. SQL itself bounds
 aggregate input at 10,000 matching rows. These bounds do not yet constitute a

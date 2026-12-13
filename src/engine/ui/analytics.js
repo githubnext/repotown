@@ -2,8 +2,8 @@
 import { compile, rows, table } from "../query.js";
 import { TABLES as CITY_TABLES } from "../minimap.js";
 import { compileDashboard } from "./dashboard.js";
+import { preparePanel } from "./dashboard-data.js";
 
-export const ANALYTICS_PROTOCOL = "repotown.analytics/1";
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
 const TABLES = [...CITY_TABLES, "observations"];
@@ -256,8 +256,10 @@ export function createAnalytics() {
               columns: [], rows: null, empty: null, error: error.message, freshness: null, durationMs: null };
           }
         });
+        const panels = Object.entries(dashboard.definition.spec.panels).map(([id, panel]) =>
+          preparePanel(id, panel, results.filter(result => result.panel === id), dashboard.range));
         return structuredClone({ dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
-          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, time: simulationTime, results });
+          contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, time: simulationTime, results, panels });
       }
       case "subscribe": {
         const { subscription, sql } = message;

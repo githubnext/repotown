@@ -1,5 +1,6 @@
 import { plan } from "./bindings.js";
-import { ANALYTICS_PROTOCOL, createAnalytics } from "./analytics.js";
+import { createAnalytics } from "./analytics.js";
+import { ANALYTICS_PROTOCOL } from "./analytics-protocol.js";
 
 const viewers = new Map();
 const analytics = new Map();
