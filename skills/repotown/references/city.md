@@ -11,6 +11,9 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
+They occasionally call out their destination. Select either walker to stop
+them for a greeting, then click again to open their details. Select something
+else or press Escape on the map to let them continue.
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
 Designers working on the engine can start with the [design guide](design.md).
