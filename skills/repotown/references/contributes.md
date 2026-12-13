@@ -15,6 +15,9 @@ payload. Combine entries only when the player needs both behaviors.
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
+| Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
+| Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading or order |
+| Suggest a new issue about an item | `issue.templates` | `view` with a `kind` and draft suggestions |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
@@ -121,6 +124,37 @@ direct binding: `closes` with `itemCloses`, `feature` with `itemFeature`, or
 `blockingPR` with `itemBlockingPR`. Use `actions` for commands. Only built-in fields appear
 in hover tooltips; dialog rows don't change what clicking a building opens.
 
+## Customize town choices and new issues
+
+```json
+{
+  "version": 1, "id": "team.maintenance",
+  "contributes": [
+    { "id": "notes", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Shared notes", "order": 15 } },
+    { "id": "plan", "point": "lots.actions", "view": { "kind": "issue", "label": "Plan work", "aboutLabel": "Plan work on {label}", "icon": "issue-opened", "order": 5 } },
+    { "id": "failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Repair {label}", "labels": ["bug"], "assignee": "mona" } },
+    { "id": "goal", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10, "label": "Goal", "placeholder": "What should change?", "guidance": "Name the affected feature." } }
+  ]
+}
+```
+
+`navigation.groups` and `lots.actions` override individual properties by kind,
+once per kind per extension. Later extensions win; disposal restores earlier
+values. Lower `order` comes first, with ties in built-in order. Navigation
+includes each building kind and `person`, omits empty groups and keeps the
+town hall, agent and release headings dynamic unless overridden.
+Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
+`copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
+(cloud task). The host selects eligible actions and runs them.
+
+The first matching `issue.templates` entry wins, newest extension first,
+then manifest order. Match a building kind and optional `state`, a pull's
+`healthBelow` (exclusive), or `person`. Use `{label}` for literal item text
+in `title` or `aboutLabel`. Suggest up to eight `labels` and an `assignee`
+(`mona`, `ducky`, `copilot`, `avatar` for a person or `engine` for an agent).
+The permit filters unavailable repository choices. Only opening a new draft
+applies a template; reloads never rewrite drafts or existing issues.
+
 ## Arrange the issue dialog
 
 Move assignment and labels ahead of the timeline without redefining other
@@ -145,6 +179,8 @@ controls. RepoTown keeps the controls, shortcuts, validation and permissions.
 | `dialog.actions` | `github` 10, `cancel` 20, `state` 30, `submit` 40 |
 
 Body and footer sort separately, lowest first, with ties in built-in order.
+Issue `dialog.fields` may also set a plain-text `label`, `placeholder` and
+`guidance` linked to the input as its accessible description.
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
 `issue` targets the permit and editor. `pull` controls are reserved for a

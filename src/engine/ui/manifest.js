@@ -152,11 +152,32 @@ export function validate(input, picks) {
   const pickerCommands = new Set(picks);
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [];
+  const groups = new Map(), lotActions = new Map(), templates = [];
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "navigation.groups" || point === "lots.actions") {
+      const entries = point === "navigation.groups" ? groups : lotActions;
+      check(!entries.has(view.kind), `${path}.view: duplicate ${point} kind ${view.kind}`);
+      if (point === "lots.actions") {
+        check(!view.aboutLabel || view.kind === "issue", `${path}.view.aboutLabel: requires issue`);
+        check(!view.cloudHint || view.kind === "task", `${path}.view.cloudHint: requires task`);
+        check(view.icon == null || view.icon === "copilot" || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown icon`);
+      }
+      entries.set(view.kind, view);
+      nodes++;
+    }
+    if (point === "issue.templates") {
+      check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
+      checkFilterState(view, `${path}.view`);
+      check(view.healthBelow == null || view.kind === "pull" && view.healthBelow > 0 && view.healthBelow <= 100, `${path}.view.healthBelow: expected a pull threshold in (0, 100]`);
+      check(view.assignee !== "avatar" || view.kind === "person", `${path}.view.assignee: avatar requires person`);
+      check(view.assignee !== "engine" || view.kind === "agent", `${path}.view.assignee: engine requires agent`);
+      templates.push(view);
+      nodes++;
+    }
     if (lot) {
       check(!lots.has(lot.district), `${path}: duplicate lot district ${lot.district}`);
       lots.set(lot.district, lot);
@@ -214,7 +235,7 @@ export function validate(input, picks) {
     check(!w.children || layout, `${path}.children: only layouts can contain children`);
     check(!w.series || w.type === "chart", `${path}.series: series requires a chart`);
     check(w.max == null || w.type === "progress", `${path}.max: max requires progress`);
-    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `${path}.icon: unknown icon`);
+    if (w.icon != null) check(brands.has(w.icon) || Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || w.icon === "copilot" || camera.includes(w.icon), `${path}.icon: unknown icon`);
     for (const [i, { icon }] of (w.markers ?? []).entries()) {
       if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `${path}.markers[${i}].icon: unknown legend icon`);
     }
@@ -230,7 +251,7 @@ export function validate(input, picks) {
     }
     if (inspector && w.command) {
       check(!nested && w.type === "button" && w.command === "session.create", `${path}.command: invalid inspector command ${w.command}`);
-      check(w.label == null && w.title == null && w.icon == null, `${path}: Session labels belong to the host`);
+      for (const key of ["label", "title"]) check(w[key] == null || !error(schema.definitions.caption, w[key], path), `${path}.${key}: expected static session text`);
     } else if (w.type === "minimap") {
       check(!nested && !minimap, `${path}.type: expected one top-level minimap`);
       minimap = true;
@@ -273,7 +294,7 @@ export function validate(input, picks) {
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
   for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
-    if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots") continue;
+    if (point === "brands" || view && point !== "dialog.views" || point === "interactions" || point === "lots") continue;
     const path = `extension.contributes[${index}]`;
     if (recipe) {
       const { title, icon = "book", tone = "info", agent, actions } = recipe;
@@ -321,5 +342,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates };
 }

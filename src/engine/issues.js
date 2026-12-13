@@ -1,7 +1,8 @@
 // Filing new issues from the city: validation of a new issue, the suggestion the issue tool prefills from the building
 // it points at, and the GitHub "new issue" URL that files the same issue for real. Pure; the form lives in issue-form.js.
 import { fail, text, isObject } from "./util.js";
-import { AVATARS, ENGINES, HALL } from "./catalog.js";
+import { AVATARS, ENGINES } from "./catalog.js";
+import hud from "./ui/hud.json" with { type: "json" };
 import { resolveRef } from "./refs.js";
 
 // GitHub's default repository labels and colours: the permit's label stickers.
@@ -66,26 +67,17 @@ function defineIssue(input, model, where = "fileIssue") {
 /** The id of the building an issue is about (its first "about" flow), or "". */
 const aboutOf = (model, id) => model.flows.find(f => f.from === id && f.label === "about" && model.byId.get(f.to)?.kind !== "person")?.to || "";
 
-/**
- * What the issue tool prefills when it points at an entity (or null for open ground): { title, labels, assignee,
- * about }. Pointing at a person or an agent factory assigns the issue to them, so a click hands the work over.
- */
-function suggestIssue(e) {
-  const base = { title: "", labels: [], assignee: "", about: "" };
-  if (!e) return base;
-  if (e.kind === "person") return { ...base, assignee: e.avatar };
-  const about = e.id, name = e.label;
-  if (e.kind === "hall") return e.state === "failure" ? { ...base, about, title: `Fix the failing ${name} build`, labels: ["bug"] } : { ...base, about: HALL };
-  if (e.kind === "run") return e.state === "failure" ? { ...base, about, title: `Fix failing run: ${name}`, labels: ["bug"] } : { ...base, about, title: `Investigate run: ${name}` };
-  if (e.kind === "pull") {
-    if (e.health != null && e.health < 50) return { ...base, about, title: `Rework: ${name}`, labels: ["bug"] };
-    if (e.state === "closed") return { ...base, about, title: `Retry: ${name}` };
-    return { ...base, about, title: `Follow-up: ${name}` };
-  }
-  if (e.kind === "feature") return { ...base, about, title: `${name}: next step`, labels: ["enhancement"] };
-  if (e.kind === "agent") return { ...base, about, title: `Improve the ${name} workflow`, assignee: e.engine, labels: ["enhancement"] };
-  if (e.kind === "issue") return { ...base, about, title: `Follow-up: ${name}` };
-  return base;
+const defaults = hud.contributes.filter(c => c.point === "issue.templates").map(c => c.view);
+function suggestIssue(e, templates = defaults) {
+  const match = e && templates.find(t => t.kind === e.kind && (!t.state || t.state === e.state) &&
+    (t.healthBelow == null || e.health != null && e.health < t.healthBelow));
+  if (!match) return { title: "", labels: [], assignee: "", about: "" };
+  const { title = "", labels = [], assignee = "" } = match;
+  return {
+    title: title.replaceAll("{label}", () => e.label).slice(0, MAX_TITLE), labels: [...labels],
+    assignee: assignee === "avatar" ? e.avatar : assignee === "engine" ? e.engine : assignee,
+    about: e.kind === "person" ? "" : e.id,
+  };
 }
 
 /** The GitHub URL that opens the "new issue" page prefilled with the issue, or "" without a linked repository. */

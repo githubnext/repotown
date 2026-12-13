@@ -7,6 +7,7 @@ import sourcePack from "./source.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = [];
+const sessionButton = hud.contributes.find(c => c.widget?.command === "session.create").widget;
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
@@ -170,12 +171,17 @@ export function createUI(host) {
     }
     update({ entities });
   }
-  function rebuild(lotsChanged) {
+  function rebuild(lotsChanged, previous, next) {
     const context = [], review = [];
+    const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
     const lots = new Map();
     interactions = {};
-    for (const { manifest, dialogs, interactions: overrides, lots: styles } of extensions.values()) {
+    for (const ext of extensions.values()) {
+      const { manifest, dialogs, interactions: overrides, lots: styles } = ext;
+      for (const [kind, group] of ext.groups) groups.set(kind, { ...groups.get(kind), ...group });
+      for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
+      templates.unshift(...ext.templates);
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
@@ -186,6 +192,10 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
+    if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
+    if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
+    if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
@@ -221,6 +231,7 @@ export function createUI(host) {
     schedule();
   }
   function attach(ext, id, w, parent, alert = false, nested = false) {
+    if (w.command === "session.create") w = { ...sessionButton, ...w };
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
     if (id) ext.snapshots.set(id, view.diagnostics);
@@ -317,6 +328,7 @@ export function createUI(host) {
           ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
         });
       });
+      const previous = current;
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item, dialog, view } of manifest.contributes) {
@@ -333,7 +345,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
+        if (point === "minimap.layers" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -354,7 +366,7 @@ export function createUI(host) {
         const alert = point === "alerts";
         attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
-      rebuild(lotsChanged);
+      rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();
     }
     load(input);
@@ -368,7 +380,7 @@ export function createUI(host) {
         for (const key of current.brands.keys()) brands.delete(key);
         current.nodes.forEach(n => n.remove());
         current.ends.forEach(end => end.remove());
-        rebuild(current.lots.size);
+        rebuild(current.lots.size, current, null);
         if (current.brands.size) host.brandsChanged();
       },
     });

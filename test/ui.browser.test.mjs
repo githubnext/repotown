@@ -567,6 +567,62 @@ cityTest("dialog views scope rows to the inspected kind and reload in place", as
   assert.ok(result.reloaded && result.removed);
 });
 
+cityTest("issue templates seed only new drafts and field copy never changes the player's text", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock $&", body: "Original" }] });
+    const rules = title => ({ version: 1, id: "drafts", contributes: [
+      { id: "draft", point: "issue.templates", view: { kind: "issue", title, labels: ["bug", "not offered"], assignee: "ducky" } },
+      { id: "title", point: "dialog.fields", dialog: { target: "issue", control: "title", order: 10,
+        label: "Goal", placeholder: "What changes?", guidance: "Describe <scope>" } }
+    ] });
+    const ext = v.ui.install(rules("Repair {label}"));
+    v.newIssue("i");
+    const field = v.el.querySelector(".ccity-is-name"), body = v.el.querySelector(".ccity-is-body");
+    const out = { draft: field.value, label: field.labels[0].textContent, placeholder: field.placeholder,
+      help: document.getElementById(field.getAttribute("aria-describedby")).textContent,
+      selected: [...v.el.querySelectorAll('.ccity-is-chip[aria-pressed=true]')].map(b => b.textContent) };
+    field.value = "Player"; body.value = "Scope";
+    ext.reload(rules("New title"));
+    out.retained = [field.value, body.value, document.activeElement === field];
+    v.closeIssue(); v.newIssue("i"); out.next = field.value;
+    v.closeIssue(); v.editIssue("i"); out.edit = [field.value, body.value];
+    field.value = "Edited"; ext.dispose();
+    out.restored = [field.value, field.labels[0].textContent, field.placeholder, field.hasAttribute("aria-describedby")];
+    return out;
+  })()`);
+  assert.deepEqual(result, { draft: "Repair Clock $&", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
+    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: "New title", edit: ["Clock $&", "Original"],
+    restored: ["Edited", "Title", "What needs doing?", false] });
+});
+
+cityTest("town views reorder eligible lot actions and make repo memory keyboard accessible", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", memories: [{ id: "memory/docs" }], issues: [{ id: "i", title: "Clock" }] });
+    const list = v.el.querySelector('[aria-label="Buildings"]');
+    const memory = () => list.querySelector('[data-id="memory/docs"]');
+    const out = { heading: memory().previousElementSibling.textContent };
+    v.select("i"); v.buildMenu();
+    const items = () => [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.textContent);
+    out.before = items();
+    const ext = v.ui.install({ version: 1, id: "town", contributes: [
+      { id: "memory", point: "navigation.groups", view: { kind: "memory", heading: "Notes", order: 0 } },
+      { id: "workflow", point: "lots.actions", view: { kind: "agent", label: "Automate", hint: "Create a workflow", order: 0 } },
+      { id: "issue", point: "lots.actions", view: { kind: "issue", aboutLabel: "Plan: {label}" } }
+    ] });
+    out.after = [list.firstElementChild.textContent, ...items(), v.el.querySelector(".ccity-build-item").title, document.activeElement.dataset.kind];
+    ext.dispose(); out.restored = items(); v.closeIssue();
+    memory().click(); out.open = v.el.querySelector("dialog[open]").textContent.includes("memory/docs");
+    return out;
+  })()`);
+  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow", "Agent session"]);
+  assert.deepEqual(result.after, ["Notes", "Automate", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
+  assert.deepEqual(result.restored, result.before);
+  assert.equal(result.heading, "Repo memory");
+  assert.equal(result.open, true);
+});
+
 cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
@@ -645,7 +701,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -946,13 +1002,18 @@ cityTest("every item inspector can draft a session without submitting or confusi
     }
     el.querySelector(".ccity-sr [data-id=dep-axios]").click();
     const start = el.querySelector("dialog[open] .ccity-session");
-    start.click();
+    const custom = { version: 1, id: "session", contributes: [
+      { id: "draft", point: "inspector.sections", widget: { type: "button", command: "session.create", label: "Draft a session", icon: "issue-opened" } }
+    ] };
+    v.ui.install(custom);
+    el.querySelector('dialog[open] button[aria-label="Draft a session"]').click();
     const draft = prompt.value, before = v.model.entities.some(e => e.lab);
     prompt.value += " Include regression coverage.";
     chat.querySelector("form").requestSubmit();
     const box = document.body.appendChild(document.createElement("div"));
     const locked = RepoTown.view(box, { name: "octo/test" }, { renderer: "none", sessions: false, sound: false });
     try {
+      locked.ui.install(custom);
       box.querySelector(".ccity-sr [data-id=branch]").click();
       return { drafts, draft, before, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
         disabled: !box.querySelector("dialog[open] .ccity-session") };
