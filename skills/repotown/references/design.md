@@ -109,6 +109,16 @@ Use `"village"`, `"city"` or `"capital"`, or omit `townHall` for
 Check that the lesson's first action is available and the hall's CI icon
 opens repository details.
 
+### Extend item details
+
+Use [`inspector.sections`](city.md#ui-extensions) in a scenario's `extensions`
+array to add a labeled field or a short explanation to an item's dialog.
+Filter by `itemKind` or `itemState`, not the map selection. Inspect both a
+matching and a nonmatching item. For example, open a dependency with an
+alert, then a healthy one. **Create agent session** already drafts the
+appropriate task when available; don't duplicate the button or embed a
+prompt. In playtests, review the draft in a simulation and cancel it.
+
 ## Modify the engine
 
 Use Node.js 24+. If you are not already in a RepoTown source checkout,

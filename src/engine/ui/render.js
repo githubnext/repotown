@@ -3,7 +3,7 @@ const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
 const paths = { "rotate-left": rotate, "rotate-right": rotate, "zoom-out": "M3 12h18", "zoom-in": "M3 12h18M12 3v18" };
 const classes = {
   fullscreen: "ccity-full", "github.merge": "ccity-act", "github.run": "ccity-act",
-  "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level",
+  "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
 export function renderer({ doc, h, face, octicon, color, commands, minimap }) {
@@ -50,13 +50,22 @@ export function renderer({ doc, h, face, octicon, color, commands, minimap }) {
       if (type === "minimap") {
         el.title = title;
         el.textContent = label;
+      } else if (type === "field") {
+        item ??= h("div", {}, h("dt"), h("dd"));
+        item.title = title;
+        item.firstChild.textContent = label;
+        item.lastChild.textContent = value;
+      } else if (type === "section") {
+        item ??= h("section");
+        item.title = title;
+        item.replaceChildren(...(label ? [h("h3", {}, label)] : []), h("p", {}, value));
       } else if (type === "button") {
         const link = command === "selection.open";
         if (!el) {
           item = el = link ? h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer" }) :
             h("button", { type: "button", class: classes[command] ?? "" });
           if (!link) el.addEventListener("click", run);
-          if (command === "settings" || command === "level") el.setAttribute("aria-haspopup", "dialog");
+          if (command === "settings" || command === "level" || command === "session.create") el.setAttribute("aria-haspopup", "dialog");
           if (command === "level") el.setAttribute("aria-live", "polite");
           if (command === "islands.toggle") el.setAttribute("aria-keyshortcuts", "G");
         }

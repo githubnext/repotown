@@ -1,6 +1,84 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, ui = v.ui;
+    const dep = { id: "pkg", name: "<b>lib</b>", ecosystem: "npm", version: "1", latest: "2", severity: "high", number: 3 };
+    const update = item => v.update({ name: "octo/town", host: false, dependencies: [item] });
+    update(dep);
+    const manifest = value => ({ version: 1, id: "sample", contributes: [
+      { id: "priority", point: "inspector.sections", widget: { type: "field", label: "Priority", value: { field: "itemSeverity" } } },
+      { id: "hint", point: "inspector.sections", widget: { type: "section", label: "Next step", value, visible: { field: "itemKind", equals: "dependency" } } }
+    ] });
+    const ext = ui.install(manifest({ template: "{itemLabel} v{itemVersion} / {alerts} alerts" }));
+    v.select("branch");
+    const inspect = id => v.el.querySelector('.ccity-sr [data-id="' + id + '"]').dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+    inspect("pkg");
+    const d = v.el.querySelector(".ccity-details[open]"), start = d.querySelector(".ccity-session");
+    const hint = () => d.querySelector("section")?.textContent;
+    start.focus();
+    const out = { text: hint(), safe: !d.querySelector("b"), field: d.querySelector("dl").textContent.endsWith("Priorityhigh"),
+      local: !("itemLabel" in ui.state) && !v.el.querySelector(".ccity-stats").textContent.includes("Next step") };
+    update({ ...dep, severity: null, number: null, version: "2" }); await ui.ready;
+    out.updated = [hint(), !/Dependabot|Priority|Latest/.test(d.textContent), document.activeElement === start];
+    ext.reload(manifest({ template: "Review {itemRef}" }));
+    try { ext.reload(manifest({ field: "bad" })); } catch (err) { out.invalid = ui.diagnostics.at(-1).id; }
+    out.reloaded = hint();
+    d.close(); inspect("branch");
+    out.hidden = d.open && !hint() && !d.textContent.includes("lib");
+    d.close(); inspect("pkg");
+    ext.dispose(); await ui.ready;
+    out.removed = !hint() && start === d.querySelector(".ccity-session");
+    return out;
+  })()`);
+  assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
+    updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
+});
+
+cityTest("every item inspector can draft a session without submitting or confusing the current selection", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, el = v.el, chat = el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    const drafts = {};
+    v.select("branch");
+    for (const button of el.querySelectorAll(".ccity-sr [data-id]")) {
+      const item = v.model.byId.get(button.dataset.id);
+      if (drafts[item.kind] || item.kind === "dependency") continue;
+      button.dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+      el.querySelector("dialog[open] .ccity-session").click();
+      drafts[item.kind] = chat.open && document.activeElement === prompt && prompt.value;
+      chat.close();
+    }
+    el.querySelector(".ccity-sr [data-id=dep-axios]").click();
+    const start = el.querySelector("dialog[open] .ccity-session");
+    start.click();
+    const draft = prompt.value, before = v.model.entities.some(e => e.lab);
+    prompt.value += " Include regression coverage.";
+    chat.querySelector("form").requestSubmit();
+    const box = document.body.appendChild(document.createElement("div"));
+    const locked = RepoTown.view(box, { name: "octo/test" }, { renderer: "none", sessions: false, sound: false });
+    try {
+      box.querySelector(".ccity-sr [data-id=branch]").click();
+      return { drafts, draft, before, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
+        disabled: !box.querySelector("dialog[open] .ccity-session") };
+    } finally { locked.destroy(); box.remove(); }
+  })()`);
+  assert.equal(result.label, "Create agent session");
+  assert.equal(result.disabled, true);
+  assert.equal(result.before, false);
+  for (const prompt of Object.values(result.drafts)) {
+    assert.match(prompt, /octo-org\/hello-city/);
+    assert.doesNotMatch(prompt, /undefined|#0\b/);
+  }
+  assert.match(result.drafts.hall, /default branch.*main/);
+  assert.match(result.drafts.run, /Actions run/);
+  assert.match(result.drafts.issue, /issue octo-org\/hello-city#101/);
+  assert.match(result.draft, /Fix the Dependabot security alert for axios in octo-org\/hello-city\.\nDependabot alert: #3/);
+  assert.match(result.draft, /npm\nCurrent version: 0\.21\.1\nLatest reported version: 1\.7\.9\nSeverity: high/);
+  assert.match(result.draft, /patched versions.*lockfile.*tests/);
+  assert.equal(result.sent, `${result.draft} Include regression coverage.`);
+});
+
 cityTest("standalone JSON adds widgets and isolates invalid extensions", async ({ navigate, evaluate }) => {
   const widget = { type: "text", value: { template: "Waiting: {waiting}" } };
   const valid = { version: 1, id: "sample", contributes: [{ id: "waiting", point: "hud.widgets", widget }] };

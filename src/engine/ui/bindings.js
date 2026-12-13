@@ -16,7 +16,7 @@ export function dependencies(binding) {
 }
 
 /** @param {import("./state.js").Patch} state */
-function evaluate(binding, state) {
+export function evaluate(binding, state, missing = "\u2014") {
   const test = p => {
     const value = state[p.field];
     if (value == null) return false;
@@ -25,7 +25,7 @@ function evaluate(binding, state) {
   if (binding.predicate) return test(binding);
   if (binding.when || binding.template != null) {
     const text = binding.template ?? (test(binding.when) ? binding.then : binding.else);
-    return text.replace(token, (_, field) => state[field] ?? "\u2014").slice(0, 512);
+    return text.replace(token, (_, field) => String(state[field] ?? "\u2014").slice(0, 512)).slice(0, 512);
   }
   let value = state[binding.field];
   if (binding.aggregate) {
@@ -36,7 +36,7 @@ function evaluate(binding, state) {
       if ((!kind || row.kind === kind) && (!status || row.state === status)) value += binding.aggregate === "sum" ? row.count : 1;
     }
   }
-  if (value == null) return "\u2014";
+  if (value == null) return missing;
   if (binding.format && typeof value === "number") return binding.format === "floor" ? Math.floor(value) : formats[binding.format].format(value);
   return value;
 }

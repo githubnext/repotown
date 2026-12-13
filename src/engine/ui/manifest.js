@@ -6,6 +6,8 @@ import { dependencies } from "./bindings.js";
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
 const fields = new Set(schema.definitions.field.enum);
+const inspectorFields = new Set(schema.definitions.inspectorField.enum);
+export const isInspectorField = name => inspectorFields.has(name);
 const camera = ["rotate-left", "rotate-right", "zoom-in", "zoom-out"];
 
 // Only the keywords used by the bundled draft-07 schema. No external refs,
@@ -65,17 +67,21 @@ export function validate(input, picks) {
   if (issue) throw new TypeError(issue);
   const ids = new Set(), layers = new Map();
   let minimap = false;
-  function widget(w, nested = false) {
+  function widget(w, inspector, nested = false) {
     nodes++;
     const layout = w.type === "row" || w.type === "column";
     check(!w.children || layout, "only layouts can contain children");
     check(!w.series || w.type === "chart", "series requires a chart");
     check(w.max == null || w.type === "progress", "max requires progress");
     if (w.icon != null) check(Object.hasOwn(OCTICONS, w.icon) || w.icon === "people" || camera.includes(w.icon), `unknown icon ${w.icon}`);
-    if (w.type === "minimap") {
+    if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
+    if (inspector && w.command) {
+      check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
+      check(w.label == null && w.title == null && w.icon == null, "Session labels belong to the host");
+    } else if (w.type === "minimap") {
       check(!nested && !minimap, "expected one top-level minimap");
       minimap = true;
-    } else if (w.type === "button") check(!nested && !w.command.startsWith("pick."), `invalid toolbar command ${w.command}`);
+    } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
     else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
     for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
@@ -87,9 +93,9 @@ export function validate(input, picks) {
       for (const text of [b.template, b.then, b.else]) {
         if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
       }
-      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field), `unknown field ${field}`);
+      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
     }
-    for (const child of w.children ?? []) widget(child, true);
+    for (const child of w.children ?? []) widget(child, inspector, true);
   }
   for (const item of manifest.contributes) {
     check(!ids.has(item.id), `duplicate contribution ${item.id}`);
@@ -101,8 +107,9 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
-    check(item.point === "hud.widgets" || item.point === "alerts" && item.widget.type === "badge", `unsupported contribution at ${item.point}`);
-    widget(item.widget);
+    const inspector = item.point === "inspector.sections";
+    check(inspector || item.point === "hud.widgets" || item.point === "alerts" && item.widget.type === "badge", `unsupported contribution at ${item.point}`);
+    widget(item.widget, inspector);
   }
   return { manifest, count: nodes, subscriptions, layers, minimap };
 }
