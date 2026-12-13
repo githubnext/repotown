@@ -74,6 +74,15 @@ test("Clover still autolinks a bare GitHub URL inside incomplete Markdown", () =
   ]);
 });
 
+test("Clover keeps GitHub image captions, references and surrounding text separate", () => {
+  const src = "https://github.com/user-attachments/assets/1234";
+  assert.deepEqual(parts(`See ![Screen](${src} "Chat")![](${repo}/blob/main/a.png) ${pull}`), [
+    "See ", { src, alt: "Screen", caption: "Chat" },
+    { src: "https://raw.githubusercontent.com/octo/demo/main/a.png", alt: "", caption: "Image" },
+    " ", { href: pull },
+  ]);
+});
+
 test("Clover leaves unsupported destinations as plain text", () => {
   for (const url of [
     "http://github.com/octo/demo", "//github.com/octo/demo", "https://example.org",
