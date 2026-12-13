@@ -85,7 +85,10 @@ function defineLayer(def, where, checkPicker = null) {
   let compiled;
   try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
   const column = def.palette ? "value" : "status";
-  for (const s of compiled.selects) if (!s.columns.includes(column)) fail(`${where}.query: select a ${column} column from ${s.table}`);
+  for (const s of compiled.selects) {
+    if (s.aggregate) fail(`${where}.query: aggregate queries cannot identify map items`);
+    if (!s.columns.includes(column)) fail(`${where}.query: select a ${column} column from ${s.table}`);
+  }
   return { ...layer, query: def.query, compiled, list: def.list === true };
 }
 

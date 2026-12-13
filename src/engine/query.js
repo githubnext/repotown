@@ -72,6 +72,8 @@ function compile(source, { tables } = {}) {
     p++; return tok;
   };
   const skip = t => (peek(t) ? (p++, true) : false);
+  const word = text => peek("name") && String(tokens[p].v).toUpperCase() === text;
+  const skipWord = text => word(text) ? (p++, true) : false;
   const ident = what => String(take("name", what).v);
   const field = () => { const path = [ident("a field")]; while (skip(".")) path.push(ident("a field")); return path; };
   const value = () => {
@@ -100,13 +102,26 @@ function compile(source, { tables } = {}) {
   function and() { const list = [not()]; while (skip("AND")) list.push(not()); return list.length > 1 ? { _and: list } : list[0]; }
   function or() { const list = [and()]; while (skip("OR")) list.push(and()); return list.length > 1 ? { _or: list } : list[0]; }
 
-  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string }[] }[]} */
+  /** @type {{ alias?: string, table: string, args: Record<string, any>, columns: { name: string, as: string, aggregate?: string }[], groups?: string[] }[]} */
   const selects = [];
   do {
     take("SELECT");
     const columns = [];
     do {
       const tok = tokens[p], name = ident("a column");
+      let aggregate;
+      if (peek("(") && ["COUNT", "SUM", "AVG", "MIN", "MAX"].includes(name.toUpperCase())) {
+        aggregate = name.toUpperCase();
+        take("(");
+        const field = skip("*") ? "*" : ident("an aggregate field");
+        if (field === "*" && aggregate !== "COUNT") throw syntax(`${aggregate} requires a field`, tok.at);
+        take(")");
+        if (!skip("AS")) throw syntax(`${aggregate} requires AS and a column name`, tokens[p].at);
+        const as = ident("a column name");
+        if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
+        columns.push({ name: field, as, aggregate });
+        continue;
+      }
       const as = skip("AS") ? ident("a column name") : name;
       if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
       columns.push({ name, as });
@@ -116,6 +131,11 @@ function compile(source, { tables } = {}) {
     if (tables && !tables.includes(table)) throw syntax(`unknown table ${table}; expected one of ${tables.join(", ")}`, tableTok.at);
     const args = {};
     if (skip("WHERE")) args.where = or();
+    const groups = [];
+    if (skipWord("GROUP")) {
+      take("BY");
+      do { groups.push(ident("a grouping field")); } while (skip(","));
+    }
     if (skip("ORDER")) {
       take("BY");
       args.order_by = [];
@@ -126,19 +146,35 @@ function compile(source, { tables } = {}) {
       if (!Number.isInteger(n) || n < 0 || n > MAX_LIMIT) throw syntax(`LIMIT must be a whole number from 0 to ${MAX_LIMIT}`, tok.at);
       args.limit = n;
     }
-    if (!columns.some(c => c.as === "id")) columns.push({ name: "id", as: "id" });
-    selects.push({ table, args, columns });
+    const aggregated = columns.some(c => c.aggregate);
+    if (groups.length && !aggregated) throw syntax("GROUP BY requires an aggregate", tableTok.at);
+    if (aggregated) {
+      if (new Set(groups).size !== groups.length) throw syntax("duplicate GROUP BY field", tableTok.at);
+      for (const column of columns) {
+        if (!column.aggregate && !groups.includes(column.name)) throw syntax(`${column.name} must appear in GROUP BY`, tableTok.at);
+      }
+      for (const group of groups) if (!columns.some(c => !c.aggregate && c.name === group)) throw syntax(`GROUP BY field ${group} must be selected`, tableTok.at);
+      for (const order of args.order_by ?? []) {
+        const key = Object.keys(order)[0];
+        if (typeof order[key] !== "string" || !columns.some(c => c.as === key)) throw syntax(`ORDER BY ${key} must name a selected column`, tableTok.at);
+      }
+    } else if (!columns.some(c => c.as === "id")) columns.push({ name: "id", as: "id" });
+    selects.push({ table, args, columns, ...(aggregated && { groups }) });
   } while (skip("UNION"));
   take("end", "the end of the query");
 
   const used = new Map(selects.map(s => [s.table, selects.filter(o => o.table === s.table).length]));
   const lines = selects.map((s, i) => {
     s.alias = used.get(s.table) > 1 ? `${s.table}_${i}` : s.table;
-    const args = Object.keys(s.args).length ? `(${Object.entries(s.args).map(([k, v]) => `${k}: ${literal(v)}`).join(", ")})` : "";
-    const cols = s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
+    const queryArgs = s.groups ? { ...(s.args.where && { where: s.args.where }), limit: MAX_LIMIT + 1 } : s.args;
+    const args = Object.keys(queryArgs).length ? `(${Object.entries(queryArgs).map(([k, v]) => `${k}: ${literal(v)}`).join(", ")})` : "";
+    const cols = s.groups ? [...new Set(s.columns.map(c => c.name).filter(name => name !== "*"))].join(" ") || "id"
+      : s.columns.map(c => (c.as === c.name ? c.name : `${c.as}: ${c.name}`)).join(" ");
     return `  ${s.alias === s.table ? "" : `${s.alias}: `}${s.table}${args} { ${cols} }`;
   });
-  return { ghql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns }) => ({ alias, table, columns: columns.map(c => c.as) })) };
+  return { ghql: `{\n${lines.join("\n")}\n}`, selects: selects.map(({ alias, table, columns, groups, args }) => ({
+    alias, table, columns: columns.map(c => c.as), ...(groups && { aggregate: { columns, groups, order: args.order_by, limit: args.limit } }),
+  })) };
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -180,7 +216,10 @@ function table(rows, { where, order_by: order, limit } = {}) {
         if (x === y) continue;
         if (x === null) return 1;
         if (y === null) return -1;
-        return (ordered(x, y) ? (x < y ? -1 : 1) : String(x) < String(y) ? -1 : 1) * dir;
+        const left = String(x), right = String(y);
+        const comparison = ordered(x, y) ? (x < y ? -1 : 1)
+          : left !== right ? (left < right ? -1 : 1) : typeof x < typeof y ? -1 : 1;
+        return comparison * dir;
       }
       return 0;
     });
@@ -191,7 +230,33 @@ function table(rows, { where, order_by: order, limit } = {}) {
 /** Runs a compiled query's ghql over a database root and returns the rows of all its selects. */
 function rows(compiled, root) {
   const data = execute(parse(compiled.ghql), root);
-  return compiled.selects.flatMap(s => data[s.alias] ?? []);
+  return compiled.selects.flatMap(s => s.aggregate ? aggregateRows(data[s.alias] ?? [], s.aggregate) : data[s.alias] ?? []);
+}
+
+function aggregateRows(input, plan) {
+  if (input.length > MAX_LIMIT) throw new Error(`aggregate input exceeds ${MAX_LIMIT} rows`);
+  const groups = new Map();
+  for (const row of input) {
+    const values = plan.groups.map(name => row[name] ?? null);
+    const key = JSON.stringify(values);
+    if (!groups.has(key)) groups.set(key, { values, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  if (!plan.groups.length && !groups.size) groups.set("[]", { values: [], rows: [] });
+  const result = [...groups.values()].map(group => Object.fromEntries(plan.columns.map(column => {
+    if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.name)]];
+    const values = column.name === "*" ? group.rows : group.rows.map(row => row[column.name]).filter(value => value != null);
+    if (column.aggregate === "COUNT") return [column.as, values.length];
+    if (!values.length) return [column.as, null];
+    if (values.some(value => typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`${column.aggregate}(${column.name}) requires finite numbers`);
+    const total = column.aggregate === "SUM" || column.aggregate === "AVG" ? values.reduce((a, b) => a + b, 0) : null;
+    const value = column.aggregate === "SUM" ? total : column.aggregate === "AVG" ? total / values.length
+      : column.aggregate === "MIN" ? Math.min(...values) : Math.max(...values);
+    if (!Number.isFinite(value)) throw new RangeError(`${column.aggregate}(${column.name}) produced a non-finite result`);
+    return [column.as, value];
+  })));
+  const groupOrder = plan.groups.map(name => ({ [plan.columns.find(column => !column.aggregate && column.name === name).as]: "asc" }));
+  return table(result, { order_by: [...(plan.order ?? []), ...groupOrder], limit: plan.limit });
 }
 
 export { compile, table, rows };

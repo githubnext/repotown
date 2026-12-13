@@ -2394,6 +2394,19 @@ Each select compiles to one ghql root field with Hasura-style arguments:
 }
 ```
 
+The shared query module also supports `COUNT(*)`, `COUNT(field)`,
+`SUM(field)`, `AVG(field)`, `MIN(field)` and `MAX(field)` with `AS` aliases
+and optional `GROUP BY`, for example
+`SELECT state, COUNT(*) AS total FROM pulls GROUP BY state ORDER BY total DESC`.
+Non-aggregate columns must be selected grouping fields; aggregate `ORDER BY`
+uses selected names or aliases. Numeric aggregates accept finite numbers only,
+ignore nulls, and return null for an empty input; `COUNT` returns zero. Groups
+are ordered by their grouping values as a deterministic tie-breaker. Each
+aggregate reads at most 10,000 matching rows; exceeding that limit is an error,
+not a truncated result. Aggregates cannot identify individual map items and
+therefore are not supported by minimap layers or city bars. The caller runs the
+query; this API does not itself move work to a worker.
+
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |

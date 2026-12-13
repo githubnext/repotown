@@ -441,7 +441,8 @@ function validateManifest(input, picks) {
       let compiled;
       try { compiled = compile(query, { tables: TABLES }); }
       catch (error) { throw new TypeError(`${path}.view.query: ${error.message}`); }
-      for (const { columns } of compiled.selects) {
+      for (const { columns, aggregate } of compiled.selects) {
+        check(!aggregate, `${path}.view.query: aggregate queries cannot identify city items`);
         check(columns.every(c => c === "id" || c === "value"), `${path}.view.query: select id or a field AS value`);
       }
       bands.forEach(({ min }, i) => {

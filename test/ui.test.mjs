@@ -409,7 +409,7 @@ test("city bars require read-only queries, positive scales and ordered theme ban
     const bands = mins.map(min => ({ min, tone: "ok" }));
     assert.throws(() => check({ bands }), /bands/);
   }
-  for (const view of [{ query: "DELETE FROM pulls" }, { query: "SELECT id FROM issues UNION SELECT size FROM pulls" },
+  for (const view of [{ query: "DELETE FROM pulls" }, { query: "SELECT COUNT(*) AS value FROM pulls" }, { query: "SELECT id FROM issues UNION SELECT size FROM pulls" },
     { query: "SELECT id FROM unknown" }, { max: 0 }, { bands: [{ min: 0, tone: "#fff" }] }]) {
     assert.throws(() => check(view), TypeError);
   }
@@ -571,6 +571,7 @@ test("SQL minimap layers require a bounded, read-only query with a status per se
     { ...item, point: "hud.widgets" }, { ...item, widget: counter }, { ...item, id: "not.local" },
     ...[{ name: " " }, { name: "x".repeat(25) }, { hint: "x".repeat(121) }, { onclick: "run" },
       { tones: { draft: "pink" } }, { query: "SELECT state AS status FROM unknown" },
+      { query: "SELECT COUNT(*) AS status FROM pulls" },
       { query: `${layer.query} UNION SELECT title FROM issues` },
     ].map(fields => ({ ...item, layer: { ...layer, ...fields } })),
     widget({ type: "minimap", label: "Map", title: "Map", command: "camera.fit" }),

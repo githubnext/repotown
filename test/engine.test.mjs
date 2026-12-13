@@ -1629,3 +1629,34 @@ test("the minimap's SQL dialect compiles to ghql and filters, sorts and limits r
     ["SELECT id FROM pulls; DROP TABLE pulls", /unexpected ";"/],
   ])) assert.throws(() => Q.compile(sql, { tables: ["pulls", "people"] }), error, sql);
 });
+
+test("SQL aggregates group filtered GHQL rows with deterministic ordering and SQL null semantics", () => {
+  const pulls = [
+    { id: "1", state: "open", health: 20 },
+    { id: "2", state: "closed", health: null },
+    { id: "3", state: "open", health: 40 },
+    { id: "4", state: "closed", health: 10 },
+  ];
+  const root = { pulls: args => Q.table(pulls, args) };
+  const query = Q.compile("SELECT state, COUNT(*) AS total, COUNT(health) AS measured, SUM(health) AS sum, AVG(health) AS avg, MIN(health) AS min, MAX(health) AS max FROM pulls GROUP BY state ORDER BY total DESC");
+  assert.match(query.ghql, /pulls\(limit: 10001\) \{ state health \}/);
+  assert.deepEqual(Q.rows(query, root), [
+    { state: "closed", total: 2, measured: 1, sum: 10, avg: 10, min: 10, max: 10 },
+    { state: "open", total: 2, measured: 2, sum: 60, avg: 30, min: 20, max: 40 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT COUNT(*) AS n, SUM(health) AS sum FROM pulls WHERE state = 'missing'"), root), [{ n: 0, sum: null }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT state AS status, COUNT(*) AS n FROM pulls GROUP BY state ORDER BY n DESC LIMIT 1"), root), [{ status: "closed", n: 2 }]);
+  assert.deepEqual(Q.rows(query, { pulls: args => Q.table([...pulls].reverse(), args) }), Q.rows(query, root));
+});
+
+test("SQL aggregates reject ambiguous queries, nonnumeric metrics and oversized inputs", () => {
+  for (const [sql, message] of /** @type {[string, RegExp][]} */ ([
+    ["SELECT state, COUNT(*) AS n FROM pulls", /state must appear in GROUP BY/],
+    ["SELECT COUNT(*) FROM pulls", /requires AS/],
+    ["SELECT SUM(*) AS n FROM pulls", /requires a field/],
+    ["SELECT COUNT(*) AS n FROM pulls GROUP BY state", /must be selected/],
+    ["SELECT COUNT(*) AS n FROM pulls ORDER BY state", /must name a selected column/],
+  ])) assert.throws(() => Q.compile(sql), message);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(state) AS n FROM pulls"), { pulls: () => [{ state: "open" }] }), /requires finite numbers/);
+  assert.throws(() => Q.rows(Q.compile("SELECT COUNT(*) AS n FROM pulls"), { pulls: () => Array.from({ length: 10001 }, (_, id) => ({ id })) }), /exceeds 10000 rows/);
+});
