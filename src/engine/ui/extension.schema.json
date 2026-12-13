@@ -110,9 +110,16 @@
       ]
     },
     "test": {
-      "type": "object", "additionalProperties": false, "required": ["field"],
+      "type": "object", "additionalProperties": false,
+      "oneOf": [
+        { "required": ["field"], "properties": { "pickerCount": false, "itemInPicker": false } },
+        { "required": ["pickerCount"], "properties": { "field": false, "itemInPicker": false, "equals": { "type": "number" } } },
+        { "required": ["itemInPicker"], "properties": { "field": false, "pickerCount": false, "equals": { "type": "boolean" }, "above": false } }
+      ],
       "properties": {
         "field": { "$ref": "#/definitions/source" },
+        "pickerCount": { "$ref": "#/definitions/pickerId" },
+        "itemInPicker": { "$ref": "#/definitions/pickerId" },
         "equals": { "type": ["number", "boolean", "string"] },
         "above": { "type": "number" }
       }
@@ -120,12 +127,13 @@
     "binding": {
       "type": "object", "additionalProperties": false,
       "oneOf": [
-        { "required": ["field"] }, { "required": ["template"] },
+        { "required": ["field"] }, { "required": ["pickerCount"] }, { "required": ["template"] },
         { "required": ["when"] }, { "required": ["aggregate"] }
       ],
       "dependencies": { "when": ["then", "else"], "then": ["when"], "else": ["when"], "filter": ["aggregate"] },
       "properties": {
         "field": { "$ref": "#/definitions/source" },
+        "pickerCount": { "$ref": "#/definitions/pickerId" },
         "format": { "enum": ["number", "percent", "compact", "floor"] },
         "template": { "type": "string" },
         "when": { "$ref": "#/definitions/test" },

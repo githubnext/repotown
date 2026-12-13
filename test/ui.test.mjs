@@ -24,6 +24,23 @@ test("picker counters resolve forward references without accepting arbitrary com
   ]) assert.throws(() => check(...items), TypeError);
 });
 
+test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
+  const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
+  const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));
+  const badge = { type: "badge", value: { pickerCount: "pending", format: "number" }, visible: { pickerCount: "issues" } };
+  check(badge);
+  const member = { itemInPicker: "pending" };
+  check({ ...badge, visible: member }, "inspector.sections");
+  for (const spec of [
+    { ...badge, visible: member }, { ...badge, value: { when: member, then: "yes", else: "no" } },
+    { ...badge, value: { pickerCount: "other" } }, { ...badge, visible: { pickerCount: "issues", field: "running" } },
+    { ...badge, highlight: { when: { pickerCount: "other" }, tone: "warn" } },
+  ]) assert.throws(() => check(spec), TypeError);
+  for (const visible of [{ itemInPicker: "missing" }, { ...member, above: 0 }, { ...member, equals: 1 }, { ...member, pickerCount: "issues", equals: true }]) {
+    assert.throws(() => check({ ...badge, visible }, "inspector.sections"), TypeError);
+  }
+});
+
 test("inspector bindings stay local and only the host can supply session prompts", () => {
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
   const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };

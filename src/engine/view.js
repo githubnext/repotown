@@ -2053,6 +2053,7 @@ function view(container, input, options = {}) {
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+    inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }

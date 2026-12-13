@@ -1673,6 +1673,14 @@ chart samples take a literal number/string or a binding:
 
 - `{"field":"waiting","format":"compact"}` reads one field. Numeric formats
   are `number`, `compact`, `floor` and `percent` (a fraction).
+- `{"pickerCount":"failed-prs"}` reads the full result count, including
+  zero, without opening a picker. Use a built-in or same-manifest picker id.
+  Numeric formats work here too. For example, set `visible` to
+  `{"pickerCount":"failed-prs","above":0}` and `highlight.when` to
+  `{"pickerCount":"failed-prs","above":5}`. In `inspector.sections`,
+  use `visible: {"itemInPicker":"failed-prs"}` to explain failing checks
+  only for matching items. Membership also works in `when` and
+  `highlight.when`, with optional boolean `equals`.
 - `{"template":"{merged} merged"}` substitutes field names, not expressions.
   `{"when":{"field":"drafts"},"then":"PRs ({drafts} draft)","else":"PRs"}`
   chooses between templates. Predicates on `when`, `visible` and `highlight.when`
