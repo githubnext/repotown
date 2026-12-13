@@ -3,6 +3,7 @@ import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { defineActions } from "./actions.js";
+import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
 import { KIND_FEATURE } from "./features.js";
@@ -233,7 +234,8 @@ function normalize(input) {
       state: pending ? "pending" : oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
       workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}),
       ...(o.dispatchRole != null ? { dispatchRole: oneOf(o.dispatchRole, ["orchestrator", "worker"], `${where} dispatchRole`) } : {}),
-      ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory) } : {}), ...github(o, where) });
+      ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory),
+        sessionAic: credits(o.sessionAic ?? 0, `${where} sessionAic`, true) } : {}), ...github(o, where) });
     if (pending) pendingSessions.push({ session: byId.get(id), position: o.queuePosition ?? Infinity });
   });
   pendingSessions.sort((a, b) => a.position - b.position).forEach(({ session }, i) => { session.queuePosition = i + 1; });

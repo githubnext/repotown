@@ -266,7 +266,7 @@
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
     }},
     { "id": "credits", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "credit-card", "tone": "accent", "visible": { "field": "economy" }, "highlight": { "when": { "field": "low" }, "tone": "fail" },
+      "type": "counter", "icon": "aic", "tone": "accent", "visible": { "field": "economy" }, "highlight": { "when": { "field": "low" }, "tone": "fail" },
       "value": { "when": { "field": "broken" }, "then": "! {wallet}/{budget}", "else": "{wallet}/{budget}" },
       "label": { "when": { "field": "broken" }, "then": "AIC: broken", "else": "AIC{stalled}" },
       "title": { "when": { "field": "broken" }, "then": "AI Credits left this month (1 AIC = $0.01): the budget ran out, every agent factory is broken until next month", "else": "AI Credits left this month (1 AIC = $0.01)" }
@@ -276,8 +276,8 @@
       "label": { "template": "month {month}" }, "title": { "template": "Game day {day} of {days} (a day is {dayLength} s); the budget refills each month" }
     }},
     { "id": "value", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "trophy", "tone": "done", "visible": { "field": "economy" }, "value": { "field": "value" },
-      "label": "value", "title": "Value: coins earned by adopted agent outputs"
+      "type": "counter", "icon": "operational-value", "tone": "done", "visible": { "field": "economy" }, "value": { "field": "value" },
+      "label": "value", "title": "Operational Value earned from adopted agent outputs"
     }},
     { "id": "rest", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "zap", "tone": "accent", "visible": { "field": "rest" }, "highlight": { "when": { "field": "restLow" }, "tone": "fail" },

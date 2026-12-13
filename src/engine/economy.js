@@ -112,11 +112,11 @@ function defineEconomy(input) {
  * off). The runner asks it before each run (check), charges each finished run (charge) and credits adoptions.
  */
 function createEconomy(host, settings, rng) {
-  const factories = new Map();
+  const factories = new Map(), targetValue = new Map();
   let wallet = settings?.budget ?? 0, spent = 0, value = 0, runs = 0, failures = 0, month = 0, day = 0, broken = false;
   const pending = [];
   const factory = id => {
-    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, value: 0, runs: 0, stalled: false });
+    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false });
     const f = factories.get(id);
     if (f.day !== day) { f.day = day; f.today = 0; f.stalled = false; }
     return f;
@@ -161,7 +161,7 @@ function createEconomy(host, settings, rng) {
     if (!settings) return { aic: 0, failed: false };
     const f = factory(agent.id), aic = Math.min(run.aic, wallet), short = run.aic > wallet;
     wallet = round(wallet - aic); spent = round(spent + aic);
-    f.today = round(f.today + aic); f.spent = round(f.spent + aic); f.runs++; runs++;
+    f.today = round(f.today + aic); f.spent = round(f.spent + aic); f.lastAic = aic; f.runs++; runs++;
     const failed = run.failed || short;
     if (failed) failures++;
     host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today });
@@ -169,11 +169,12 @@ function createEconomy(host, settings, rng) {
     return { aic, failed };
   }
   /** Charges a flat cost (building a factory); throws when the budget cannot pay it. */
-  function pay(amount, reason) {
+  function pay(id, amount, reason) {
     if (!settings || !amount) return;
     if (broken || wallet < amount) fail(`${reason} costs ${amount} AIC; only ${round(wallet)} AIC left this month`);
     wallet = round(wallet - amount); spent = round(spent + amount);
-    host.emit("economy:charged", { id: "", aic: amount, failed: false, capped: false, wallet, reason });
+    factory(id).spent = amount;
+    host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
   }
   /** Queues the adoption decision of a delivered output; settle(entry) runs when it is due. */
   function deliver(agent, output, target) {
@@ -193,26 +194,29 @@ function createEconomy(host, settings, rng) {
       if (p.adopted) {
         value += p.value;
         factory(p.agent).value += p.value;
+        targetValue.set(p.target, (targetValue.get(p.target) ?? 0) + p.value);
       }
       host.emit("economy:value", { id: p.agent, output: p.output, target: p.target, adopted: p.adopted, value: p.value, total: value });
       out.push(p);
     }
     return out;
   }
-  function forget(id) { factories.delete(id); }
+  function forget(id) { factories.delete(id); targetValue.delete(id); }
 
+  function factoryStatus(agent) {
+    if (!settings) return null;
+    const f = factory(agent.id);
+    return { today: round(f.today), maxDailyAic: capOf(agent, "maxDailyAic"), maxAic: capOf(agent, "maxAic"),
+      spent: round(f.spent), lastAic: f.lastAic, value: f.value, runs: f.runs, stalled: f.stalled };
+  }
   /** A plain snapshot for HUDs, tests and clients. */
   function snapshot(agents = []) {
     if (!settings) return null;
-    const out = { day: (day % DAYS) + 1, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
-      spent: round(spent), value, runs, failures, broken, pending: pending.length, factories: {} };
-    for (const a of agents) {
-      const f = factory(a.id);
-      out.factories[a.id] = { today: round(f.today), maxDailyAic: capOf(a, "maxDailyAic"), maxAic: capOf(a, "maxAic"), spent: round(f.spent), value: f.value, runs: f.runs, stalled: f.stalled };
-    }
-    return out;
+    return { day: (day % DAYS) + 1, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
+      spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
+      factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
-  return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, snapshot };
+  return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot };
 }
 
-export { COST, VALUE, DAY, DAYS, DEFAULTS, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };
+export { COST, VALUE, DAY, DAYS, DEFAULTS, credits, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };

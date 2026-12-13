@@ -9,6 +9,42 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, id = "aw-docs", charges = [];
+    const metrics = selector => [...v.el.querySelectorAll(selector + " .ccity-metric")].map(node => node.textContent);
+    const table = '[data-table="agent"]';
+    v.world.on("economy:charged", event => { if (event.id === id) charges.push(event.aic); });
+    v.editWorkflow(id);
+    const before = metrics(table);
+    v.world.dispatch(id);
+    v.world.dispatch(id);
+    RepoTown.advanceTime("town", { game: 22 });
+    await frames2();
+    const open = metrics(table);
+    v.closeEditor();
+    v.pickVital("agents");
+    const picker = metrics('.ccity-pick-items [data-id="aw-docs"]');
+    v.closeVital();
+    v.el.querySelector('.ccity-sr [data-id="aw-docs"]').focus();
+    const tip = metrics(".ccity-tip");
+    v.inspect(id);
+    const details = metrics("dialog[open]");
+    const labels = [...v.el.querySelectorAll("dialog[open] .ccity-metric:has(svg path)")].map(n => n.ariaLabel);
+    v.inspect(v.model.byId.get(id).for);
+    return { before, charges, open, picker, tip, details, labels, target: metrics("dialog[open]") };
+  })()`);
+  assert.deepEqual(result.before, []);
+  assert.equal(result.charges.length, 2);
+  const [first, last] = result.charges;
+  const expected = [`Last run: ${last} AIC`, `${Number((first + last).toFixed(2))} AIC this month`, "2 Value"];
+  for (const row of [result.open, result.tip, result.details]) assert.deepEqual(row, expected);
+  assert.deepEqual(result.picker, [String(last), "2"]);
+  assert.match(result.labels[0], /AI Credits/);
+  assert.match(result.labels[2], /Operational Value/);
+  assert.deepEqual(result.target, ["2 Value"]);
+});
+
 cityTest("recipe books review without running, invalidate stale previews and apply only to the chosen table", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const box = document.createElement("div");
