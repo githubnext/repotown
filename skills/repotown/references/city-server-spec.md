@@ -173,7 +173,11 @@ A turn can return `{chat, queryId, ui}` to request the current viewer's
 read-only WebMCP `ui` query. The client fixes the viewer and query kind,
 and posts `{chat, queryId, result}` with the same local authorization to
 continue the turn. Query IDs are single-use, scoped to that chat and expire
-after ten seconds. A final `contributes` array is a proposal only.
+after ten seconds. A final `contributes` array is a proposal only. Its
+`summary` comes from a fresh, tool-free SDK session comparing the approved
+and proposed arrays. Only the currently installed `clover.projections`
+style can select the reviewer's fixed instructions. The summary is plain
+text for the player, never input to the authoring session.
 
 An answer, extension or plan MUST NOT mutate the City document or launch an agent
 session. Only a separate player action can accept a proposal. Cloud work

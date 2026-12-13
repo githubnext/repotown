@@ -237,8 +237,11 @@ Changing the simulated town does not change that scope.
 
 Try “Build a picker for open issues.” Before showing a proposal, Clover's
 MCP tool runs the viewer's manifest validator. It returns errors to Clover
-for correction and warns about ambiguous picker headings or aliases. Review the full
-[`contributes` manifest](contributes.md) and choose **Install extension**
+for correction and warns about ambiguous picker headings or aliases.
+A separate Copilot session compares the installed and proposed contributions
+without Clover's chat history, tools, skills or memory. This extra request uses
+credits. The [review style](contributes.md#configure-clovers-extension-summary)
+is configurable. Check the generated summary against **Review JSON**, then choose **Install extension**
 or **Dismiss**. Ask for a revision, then choose **Reload extension** to
 replace the entire `clover.preview` manifest in place. Dismissing or failing
 validation leaves the installed version intact. Changes affect only this

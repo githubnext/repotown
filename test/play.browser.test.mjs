@@ -490,12 +490,16 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
     chat.querySelector("input").value = ${JSON.stringify(text)};
     chat.querySelector("form").requestSubmit();
     for (let i=0; i<60 && card.hidden; i++) await frames2();
-    return [card.querySelector("button")?.textContent, card.querySelector(".clover-steps")?.textContent];
+    card.querySelector("summary")?.click();
+    return [card.querySelector("button")?.textContent, card.querySelector("details[open] code")?.textContent,
+      card.querySelector(".clover-summary")?.textContent, !!card.querySelector(".clover-summary b")];
   })()`);
   const installed = () => evaluate(`town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading)`);
   const decide = accept => evaluate(`document.querySelector(".clover-actions button:${accept ? "first" : "last"}-child").click(); frames2()`);
-  const [action, json] = await propose("Triage");
+  const [action, json, summary, markup] = await propose("Triage");
   assert.equal(action, "Install extension");
+  assert.equal(summary, "Adds a <b>picker</b>.");
+  assert.equal(markup, false);
   assert.equal(JSON.parse(json).contributes[0].view.heading, "Triage");
   assert.deepEqual(await installed(), []);
   await decide(false);
@@ -516,9 +520,12 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
     const ui = await queryUi({ customOnly: true, match: "clover.preview" });
     const expected = prompt === "Triage" ? undefined : prompt === "Invalid" ? "Issues to fix" : "Triage";
     if (ui.city !== "town" || ui.approved?.contributes[0].view.heading !== expected ||
-      ui.contributions.total !== Number(!!expected)) throw new Error("Unexpected UI snapshot");
-    return { contributes: [{ id: "cloverIssues", point: "picker.views",
-      view: { heading: prompt, filter: { kind: prompt === "Invalid" ? "unknown" : "issue" } } }] };
+      ui.projection.detail !== (expected === "Triage" ? "detailed" : "brief") ||
+      ui.contributions.total !== (ui.approved?.contributes.length ?? 0)) throw new Error("Unexpected UI snapshot");
+    const picker = { id: "cloverIssues", point: "picker.views",
+      view: { heading: prompt, filter: { kind: prompt === "Invalid" ? "unknown" : "issue" } } };
+    const projection = { id: "review", point: "clover.projections", view: { target: "contributes", detail: "detailed" } };
+    return { summary: "Adds a <b>picker</b>.", contributes: prompt === "Triage" ? [picker, projection] : [picker] };
   }, async close() {},
 }) }));
 

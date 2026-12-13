@@ -195,7 +195,7 @@ export async function cloverConsole(viewer, key, footer) {
     log.scrollTop = log.scrollHeight;
   }
   let preview, approved;
-  function showProposal(prompt, contributes) {
+  function showProposal({ plan, contributes, summary }) {
     const manifest = contributes && { version: 1, id: "clover.preview", contributes };
     const action = preview ? "Reload" : "Install";
     const error = h("div", { role: "alert" });
@@ -217,7 +217,7 @@ export async function cloverConsole(viewer, key, footer) {
           else preview = viewer.ui.install(manifest);
           approved = manifest;
           message("Clover", `${action}ed ${manifest.id}.`);
-        } else viewer.createSession(prompt);
+        } else viewer.createSession(plan);
       }
       catch (e) { error.textContent = e.message.replace(/^RepoTown: /, ""); return; }
       clear();
@@ -225,7 +225,11 @@ export async function cloverConsole(viewer, key, footer) {
     };
     const title = manifest ? "Clover’s UI extension" : "Clover’s plan";
     proposal.setAttribute("aria-label", manifest ? title : "Create Agent Session");
-    proposal.replaceChildren(h("strong", {}, title), h("div", { class: "clover-steps", tabIndex: 0 }, manifest ? JSON.stringify(manifest, null, 2) : prompt),
+    const steps = h("div", { class: "clover-steps", tabIndex: 0 });
+    if (manifest) steps.append(h("div", { class: "clover-summary" }, summary),
+      h("details", {}, h("summary", {}, "Review JSON"), h("code", {}, JSON.stringify(manifest, null, 2))));
+    else steps.textContent = plan;
+    proposal.replaceChildren(h("strong", {}, title), steps,
       h("small", {}, hint), error, h("div", { class: "clover-actions" }, create, dismiss));
     proposal.hidden = false;
     log.scrollTop = log.scrollHeight;
@@ -241,7 +245,7 @@ export async function cloverConsole(viewer, key, footer) {
       const { chat, queryId, ui: { match, customOnly, limit, offset } } = result;
       try {
         const ui = query(viewer.debugId, { what: "ui", match, customOnly, limit, offset });
-        body = { chat, queryId, result: { ...ui, points: viewer.ui.points, approved } };
+        body = { chat, queryId, result: { ...ui, points: viewer.ui.points, approved, projection: viewer.ui.cloverProjection } };
       } catch (error) {
         body = { chat, queryId, result: { error: error.message } };
       }
@@ -344,7 +348,7 @@ export async function cloverConsole(viewer, key, footer) {
       else {
         chatId = result.chat;
         if (result.answer) message("Clover", result.answer);
-        if (result.plan || result.contributes) showProposal(result.plan, result.contributes);
+        if (result.plan || result.contributes) showProposal(result);
       }
     } catch {
       message("Clover", "Could not reach the local server. Press T, then Up to try again.");

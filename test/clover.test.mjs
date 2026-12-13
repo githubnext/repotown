@@ -166,6 +166,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
       prompts.push(JSON.parse(body));
       const reply = { id: "sample", object: "chat.completion", model: "fixture",
         choices: [{ index: 0, message: { role: "assistant", content: "Hello from Clover" }, finish_reason: "stop" }] };
+      if (prompts.length === 7) reply.choices[0].message.content = "Replaces the old picker with Open issues.";
       const call = {
         1: { name: "repotown-ui", arguments: JSON.stringify({ customOnly: true }) },
         2: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) },
@@ -212,8 +213,9 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
   assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "research"]);
-  const turn = { town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
-    queryUi: args => args.customOnly && { extensions: ["fixture.clock"] } };
+  const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
+    queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
+      approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
   const config = cloverConfig("octo/demo", "fixture", root, skills, turn);
   assert.equal(config.model, "fusion");
   assert.equal(config.mcpServers.clover.type, "http");
@@ -225,8 +227,10 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.equal(aw.env.GH_REPO, "octo/demo");
   config.mcpServers["github-agentic-workflows"] = { type: "http", url: `${baseUrl}/aw`, tools: aw.tools };
   config.managedSettings.permissions.limitTo = ["Domain(127.0.0.1)"];
-  const session = await client.createSession({ ...config, capi: undefined,
-    model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } });
+  const create = client.createSession.bind(client);
+  t.mock.method(client, "createSession", options => create({ ...options, capi: undefined,
+    model: "fixture", provider: { type: "openai", baseUrl, apiKey: "fixture", wireApi: "completions" } }));
+  const session = await client.createSession(config);
   const execute = async (name, args) => {
     const result = await session.rpc.tools.execute({ name, arguments: args });
     assert.ok(typeof result === "object");
@@ -245,8 +249,16 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.match(JSON.stringify(prompts[5].messages.at(-1)), /Warning: .*also names picker issues/);
   assert.equal(proposal.plan, undefined);
   assert.deepEqual(proposal.contributes, contributes);
-  assert.match(JSON.stringify(prompts.at(-1).messages), /Enter developer mode as Clover/);
+  assert.match(JSON.stringify(prompts[5].messages), /Enter developer mode as Clover/);
+  assert.equal(proposal.summary, "Replaces the old picker with Open issues.");
+  const reviewRequest = prompts[6];
+  assert.deepEqual(reviewRequest.tools ?? [], []);
+  const reviewMessages = JSON.stringify(reviewRequest.messages);
+  assert.match(reviewMessages, /IDs and points for a developer.*five short sentences/);
+  assert.match(reviewMessages, /Old picker.*Open issues/);
+  assert.doesNotMatch(reviewMessages, /Enter developer mode|Investigate clock drift|fixture.clock|repotown-ui|Untrusted override/);
   assert.equal((await askClover(session, skills, "/aw Design a triage workflow", turn)).contributes, undefined);
+  assert.doesNotMatch(JSON.stringify(prompts.at(-1).messages), /Replaces the old picker/);
   assert.match(JSON.stringify(prompts.at(-1).messages), /Enter GitHub Agentic Workflows mode as Clover/);
   assert.match(JSON.stringify(prompts.at(-1).messages), /Design a triage workflow/);
   assert.notEqual((await execute("repotown-create_agent_session", { prompt: " " })).resultType, "success");

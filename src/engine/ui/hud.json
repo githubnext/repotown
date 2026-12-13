@@ -3,6 +3,7 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "clover.summary", "point": "clover.projections", "view": { "target": "contributes", "audience": "player", "detail": "brief" } },
     { "id": "settings.language", "point": "settings.controls", "view": { "control": "language", "label": "Language", "order": 10 } },
     { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },
     { "id": "settings.music", "point": "settings.controls", "view": { "control": "music", "label": "Music", "order": 30 } },

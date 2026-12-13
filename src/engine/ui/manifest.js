@@ -175,7 +175,7 @@ export function validate(input, picks) {
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], locales = new Map(), settings = new Map();
-  let attention, queueCards;
+  let attention, queueCards, projection;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
@@ -358,6 +358,11 @@ export function validate(input, picks) {
       nodes++;
       continue;
     }
+    if (point === "clover.projections") {
+      check(!projection, `${path}: duplicate Clover projection`);
+      projection = Object.freeze(view);
+      continue;
+    }
     if (point === "settings.controls") {
       check(!settings.has(view.control), `${path}.view.control: duplicate setting ${view.control}`);
       settings.set(view.control, view);
@@ -458,5 +463,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection };
 }

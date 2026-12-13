@@ -476,6 +476,7 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get cloverProjection() { return [...extensions.values()].findLast(ext => ext.projection)?.projection; },
     messages,
     get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },
     message: key => message(key),
