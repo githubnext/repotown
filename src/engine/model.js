@@ -200,6 +200,7 @@ function normalize(input) {
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
       state: oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
       workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}),
+      ...(o.dispatchRole != null ? { dispatchRole: oneOf(o.dispatchRole, ["orchestrator", "worker"], `${where} dispatchRole`) } : {}),
       ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory) } : {}), ...github(o, where) });
   });
   list("dependencies").forEach((o, i) => {

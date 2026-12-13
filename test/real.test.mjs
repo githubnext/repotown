@@ -293,12 +293,53 @@ test("Actions runs carry their real triggers, and Run workflow plans only for wo
   assert.equal(toCityData({ ...fixture(), triggers: { 10: null } }).data.runs[0].workflow, undefined, "unknown triggers keep the default");
 });
 
+test("dispatch links group factories by file id, preserve cycles and never dispatch work", async () => {
+  const raw = fixture();
+  for (const [i, stem] of ["a", "b", "c", "d", "review", "router"].entries()) {
+    raw.workflows.push({ id: 12 + i, name: `Factory ${i}`, path: `.github/workflows/${stem}.lock.yml`, state: "active" });
+  }
+  raw.files[".github/workflows/triage.md"] = `---
+on:
+  workflow_dispatch:
+    inputs:
+      task: { type: string }
+safe-outputs:
+  dispatch-workflow:
+    workflows:
+      - review
+      - 'review.lock.yml'
+      - missing
+      - triage
+      - router
+---
+Private prompt`;
+  raw.files[".github/workflows/router.md"] = "---\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [triage, review.md]\n---";
+  raw.files[".github/workflows/review.md"] = "---\non:\n  workflow_dispatch:\n---";
+  const gh = fakeGh(raw), city = createRealCity({ mode: "read", repo: REPO, run: gh.run });
+  await city.poll();
+  const { data } = city.state(), model = C.normalize(data), plan = C.layout(model);
+  assert.deepEqual(data.flows.map(f => [f.from, f.to]), [
+    ["agent-11", "agent-16"], ["agent-11", "agent-17"], ["agent-17", "agent-11"], ["agent-17", "agent-16"],
+  ]);
+  assert.equal(model.byId.get("agent-11").dispatchRole, "orchestrator");
+  assert.equal(model.byId.get("agent-16").dispatchRole, "worker");
+  assert.equal(model.byId.get("agent-12").dispatchRole, undefined);
+  assert.ok(!JSON.stringify(data).includes("Private prompt"));
+  const block = id => { const { bx, bz } = plan.lots.get(id); return [bx, bz]; };
+  assert.deepEqual(block("agent-11"), block("agent-16"));
+  assert.deepEqual(block("agent-11"), block("agent-17"));
+  assert.deepEqual(C.toState(model).flows, data.flows);
+  await city.poll();
+  assert.equal(gh.calls.filter(c => c[1]?.includes("/contents/")).length, 7, "source metadata is cached");
+  assert.deepEqual(gh.writes(), []);
+});
+
 test("the poller reads each shown run's workflow triggers with gh and caches them", async () => {
   let t = 0;
   const gh = fakeGh(), city = createRealCity({ mode: "read", repo: REPO, run: gh.run, now: () => t });
   const views = () => gh.calls.filter(c => c[0] === "workflow" && c[1] === "view");
   await city.poll();
-  assert.deepEqual(views(), [["workflow", "view", "10", "--repo=octo/city", "--yaml"]], "agent factories' workflows are not read");
+  assert.deepEqual(views(), [["workflow", "view", "10", "--repo=octo/city", "--yaml"]], "agent factories use Markdown, not compiled YAML");
   assert.deepEqual(city.state().data.runs[0].workflow.on, ["push", "pull_request"]);
   t += TRIGGER_TTL - 1; await city.poll();
   assert.equal(views().length, 1, "cached");

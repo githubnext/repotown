@@ -902,6 +902,16 @@ City draws a **farm** when `on: "schedule"` (daily) has `create-issue` or
 rows replace the factory hall and clock tower. Editing the trigger or outputs
 changes the building automatically without changing how the agent runs.
 
+In GitHub towns, an **orchestrator** has a branching signal mast and declares
+`safe-outputs.dispatch-workflow` in its Markdown frontmatter. Its local
+`workflows` targets and workflows with nonempty `on.workflow_dispatch.inputs`
+are **workers** with receiving hoppers. Orchestrator takes precedence.
+Connected factories settle together where zoning, pins and existing lots allow.
+Select a factory to see arrows toward its targets; inspect it for names.
+These are configured capabilities, not observed runs. They never start work.
+Synthetic towns can set `dispatchRole: "orchestrator"` or `"worker"` on agents
+and supply directed `flows` with `label: "dispatch-workflow"` and `active: false`.
+
 The building's 3D model shows the workflow. The intake or silo carries the
 trigger's Octicon, one roof unit stands for each tool, and one loading dock
 per safe output carries that output's Octicon. Each simulated output leaves
@@ -2834,7 +2844,9 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   name for map to the nearest one, for example `pull_request_target` to
   `pull_request` and `issue_comment` to `issues`, and any other event to
   `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
-  workflows (gh-aw `.lock.yml` files) are agent factories. The default branch's
+  workflows (gh-aw `.lock.yml` files) are agent factories. The city reads their
+  Markdown frontmatter for dispatch roles and links, caching that metadata for
+  ten minutes. Unavailable sources do not block the poll. The default branch's
   newest runs set the town hall.
 - Every issue, pull request, run, agent factory and the branch link to their
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
@@ -3025,8 +3037,10 @@ everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
 limit of 60 requests an hour per address and one poll makes seven to eleven
-depending on the [deployment environments](#deployment-stadiums), so it
-polls every 12 minutes by default (minimum interval one minute). When the limit is
+depending on the [deployment environments](#deployment-stadiums), plus one
+Markdown read per visible agentic workflow (cached for an hour per client).
+It polls every 12 minutes by default, or 20 minutes with more than five agentic
+workflows (minimum interval one minute). When the limit is
 used up, the picker says when it resets. A repository that does not exist or
 is private shows "Could not open" on the picker.
 

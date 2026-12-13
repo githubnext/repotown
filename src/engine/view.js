@@ -16,7 +16,7 @@ import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { CSS, DARK, LIGHT, mix, hex } from "./render/style.js";
-import { STRIDE, buffer, tri, box, flat, ring, dot } from "./render/mesh.js";
+import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -760,6 +760,17 @@ function view(container, input, options = {}) {
       const fade = 1 - glow.p, r = 0.3 + 0.25 * glow.p;
       box(dynAlpha, glow.x - r, 0, glow.z - r, glow.x + r, 0.2 + 2.6 * Math.sin(Math.min(1, glow.p * 2) * Math.PI / 2) * fade, glow.z + r, c(T.accent, 0.4 * fade, 1), ALWAYS);
     }
+    // Show only the selected factory's dispatch links, with an arrow toward each receiver.
+    if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
+      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
+      const a = lotOf(from), d = lotOf(to);
+      if (a?.kind !== "agent" || d?.kind !== "agent") continue;
+      const dx = d.x - a.x, dz = d.z - a.z, scale = 0.12 / Math.hypot(dx, dz);
+      const point = t => [a.x + dx * t, 0.96, a.z + dz * t + 0.11];
+      const col = c(T.accent, 1, 1), tip = point(0.65), [x, y, z] = point(0.65 - scale);
+      beam(dynSolid, point(0), point(1), 0.025, col, ALWAYS);
+      for (const side of [-0.6, 0.6]) beam(dynSolid, [x + side * dz * scale, y, z - side * dx * scale], tip, 0.035, col, ALWAYS);
+    }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
       const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = 0.025;
@@ -1175,6 +1186,7 @@ function view(container, input, options = {}) {
     if (e.kind === "feature") s += `, ${e.stack.merged} of ${e.stack.floors.length} floors occupied${e.stack.blocked ? `, ${e.stack.blocked} blocked` : ""}`;
     if (e.kind === "feature" && e.stack.health != null) s += `, health ${e.stack.health}`;
     if (e.kind === "agent") s += `, ${ENGINE_NAMES[e.engine]}${e.farm ? ", farm" : ""}`;
+    if (e.dispatchRole) s += `, ${e.dispatchRole}`;
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
@@ -1360,12 +1372,15 @@ function view(container, input, options = {}) {
     }
     if (e.lab) facts.itemFacility = e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D";
     else if (e.kind === "agent") {
+      if (e.dispatchRole) facts.itemFacility = e.dispatchRole === "orchestrator" ? "Orchestrator" : "Worker";
       facts.itemEngine = ENGINE_NAMES[e.engine];
       facts.itemTrigger = TRIGGERS[e.workflow.on][0];
       if (e.workflow.tools.length) facts.itemTools = e.workflow.tools.map(t => TOOLS[t][0]).join(", ");
       const kept = e.workflow.tools.filter(t => MEMORY_TOOLS.includes(t));
       if (kept.length) facts.itemMemory = `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`;
-      facts.itemOutputs = e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none";
+      const outputs = e.workflow.outputs.map(o => OUTPUTS[o][0]);
+      if (e.dispatchRole === "orchestrator") outputs.push("Dispatch workflow");
+      facts.itemOutputs = outputs.join(", ") || "none";
     }
     if (e.kind === "memory") {
       facts.itemBranch = e.branch;
@@ -1395,6 +1410,13 @@ function view(container, input, options = {}) {
     if ((e.kind === "run" || e.kind === "agent") && e.for) facts.itemFor = model.byId.get(e.for).label;
     const inflows = model.flows.filter(f => f.to === e.id).length, outflows = model.flows.filter(f => f.from === e.id).length;
     if (inflows + outflows) facts.itemFlows = `${inflows} in / ${outflows} out`;
+    if (e.dispatchRole) {
+      const links = model.flows.filter(f => f.label === "dispatch-workflow");
+      const destinations = links.filter(f => f.from === e.id).map(f => model.byId.get(f.to).label);
+      const sources = links.filter(f => f.to === e.id).map(f => model.byId.get(f.from).label);
+      if (destinations.length || sources.length) facts.itemFlows = [destinations.length && `Dispatches: ${destinations.join(", ")}`,
+        sources.length && `Dispatched by: ${sources.join(", ")}`].filter(Boolean).join("; ");
+    }
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
