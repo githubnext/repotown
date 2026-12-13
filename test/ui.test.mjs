@@ -215,11 +215,35 @@ test("legend items require bounded, named markers and share widget binding valid
   ]) assert.throws(() => check(invalid), TypeError);
 });
 
+test("aggregate filters reject invalid terms at the nested binding path", () => {
+  const check = filter => validate(manifest(widget({ type: "row", children: [
+    { type: "chart", label: "Totals", series: [1, { aggregate: "sum", filter }] },
+  ] })), new Set());
+  for (const kind of ["", "issues", "constructor"]) {
+    assert.throws(() => check({ kind }), /^TypeError: extension\.contributes\[0\]\.widget\.children\[0\]\.series\[1\]\.filter\.kind:/);
+  }
+  for (const filter of [{ state: "" }, { state: "opne" }, { kind: "issue", state: "merged" }, { kind: "hall", state: "open" }]) {
+    assert.throws(() => check(filter), /^TypeError: extension\.contributes\[0\]\.widget\.children\[0\]\.series\[1\]\.filter\.state:/);
+  }
+});
+
+test("aggregate filters allow omitted terms, shared states and valid zero matches", () => {
+  const series = [
+    { aggregate: "count" }, { aggregate: "count", filter: {} }, { aggregate: "count", filter: { state: "open" } },
+    { aggregate: "count", filter: { kind: "hall", state: "pending" } }, { aggregate: "count", filter: { kind: "feature" } },
+    { aggregate: "sum", filter: { state: "waiting" } },
+  ];
+  validate(manifest(widget({ type: "chart", label: "Totals", series })), new Set());
+  assert.deepEqual(plan(series)({ entities: [
+    { kind: "issue", state: "open" }, { kind: "pull", state: "open" }, { kind: "hall", state: "pending" },
+  ] }), [[0, 3], [1, 3], [2, 2], [3, 1], [4, 0], [5, 0]]);
+});
+
 test("world projections match the schema, omit entity content and never aggregate partial rows", () => {
-  const model = { entities: [{ kind: "queue", state: "ready", count: 4, label: "private" }], people: [] };
+  const model = { entities: [{ kind: "queue", state: "waiting", count: 4, label: "private" }], people: [] };
   const facts = { ...town("Capital", {}, {}), ...repository(model), ...economy(null), ...polling(null, {}, false, false), ...minimapState(null) };
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
-  assert.deepEqual(entities(model), [{ kind: "queue", state: "ready", count: 4 }]);
+  assert.deepEqual(entities(model), [{ kind: "queue", state: "waiting", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
 });
 
@@ -227,11 +251,11 @@ test("bindings evaluate only affected inputs, suppress unchanged outputs and rec
   const update = plan([
     { field: "wallet", format: "percent" }, { field: "wallet", above: 0, predicate: true },
     { when: { field: "live", equals: true }, then: "{restRemaining} left", else: "offline" },
-    { aggregate: "count", filter: { kind: "queue" } }, { aggregate: "sum", filter: { state: "ready" } },
+    { aggregate: "count", filter: { kind: "queue" } }, { aggregate: "sum", filter: { state: "waiting" } },
   ]);
   assert.deepEqual(update({ live: false }), [[0, "\u2014"], [1, false], [2, "offline"], [3, "\u2014"], [4, "\u2014"]]);
   assert.deepEqual(update({ restRemaining: 12, wallet: 0.5 }), [[0, new Intl.NumberFormat(undefined, { style: "percent" }).format(0.5)], [1, true]]);
-  assert.deepEqual(update({ live: true, entities: [{ kind: "queue", state: "ready", count: 3 }, { kind: "queue", state: "empty", count: 0 }] }),
+  assert.deepEqual(update({ live: true, entities: [{ kind: "queue", state: "waiting", count: 3 }, { kind: "queue", state: "empty", count: 0 }] }),
     [[2, "12 left"], [3, 2], [4, 3]]);
   assert.deepEqual(update({ agents: 8, wallet: 0.5 }), []);
   assert.deepEqual(update({ wallet: null }), [[0, "\u2014"], [1, false]]);

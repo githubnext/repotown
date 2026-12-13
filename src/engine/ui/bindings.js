@@ -40,7 +40,7 @@ export function evaluate(binding, state, missing = "\u2014") {
     const { kind, state: status } = binding.filter ?? {};
     value = 0;
     for (const row of state.entities) {
-      if ((!kind || row.kind === kind) && (!status || row.state === status)) value += binding.aggregate === "sum" ? row.count : 1;
+      if ((kind === undefined || row.kind === kind) && (status === undefined || row.state === status)) value += binding.aggregate === "sum" ? row.count : 1;
     }
   }
   if (value == null) return missing;

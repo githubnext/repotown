@@ -1731,7 +1731,9 @@ chart samples take a literal number/string or a binding:
   test truthiness, strict `equals` or numeric `above`. Missing values display
   an em dash and missing predicates are false.
 - `aggregate` is `count` (entity rows) or `sum` (waiting items in queues).
-  Optional `filter` matches `kind` and/or `state` exactly. Only anonymous
+  Optional `filter` matches one `kind` and/or one `state` exactly. Omit a
+  term rather than using `""`. A state must be valid for the given building
+  kind, or for at least one building kind if `kind` is omitted. Only anonymous
   `{kind,state,count}` rows cross to the worker, only for aggregates.
 
 **Rendering and commands.** Use `text`, `counter`, `badge`, `icon`, `progress`,

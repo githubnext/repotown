@@ -73,6 +73,12 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   Like a picker layer, this uses the full result set, not text typed into
   the list. For a different metric, bind the appropriate field: `waiting`
   counts queued jobs, while `pickerCount` for `queues` counts queues.
+- **Count without a list:** `{"aggregate":"count","filter":{"state":"open"}}`
+  counts open issues and open PRs. For `count` or `sum`, omit `filter` to
+  include all buildings, or specify a single `kind`, a single `state`, or
+  both. Use the same building kinds and states as saved searches. Empty
+  strings, unknown names and impossible pairs (like `issue` with `merged`)
+  reject the manifest; a valid filter with no matches returns zero.
 - **Explain one item:** in `inspector.sections`, set `visible` to
   `{"itemInPicker":"lesson-passing"}` to show a hint only on matching PRs.
   For linked issues, prefer the built-in **Closes** row and **Back to PR**.

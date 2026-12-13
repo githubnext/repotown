@@ -596,7 +596,12 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
       () => ui.install({ ...manifest(counter), id: "repotown.hud" })
     ]) { try { invalid(); throw new Error("accepted invalid extension"); } catch (e) { if (!/duplicate|invalid|unknown field/.test(e.message) || e.message.startsWith("accepted")) throw e; } }
     out.diagnostics = ui.diagnostics.map(e => e.id);
-    out.retained = chip.isConnected;
+    try {
+      ext.reload(manifest({ type: "text", value: { aggregate: "count", filter: { kind: "issue", state: "merged" } } }));
+      throw new Error("accepted invalid aggregate");
+    } catch (e) { if (!e.message.includes(".widget.value.filter.state:")) throw e; }
+    await ui.ready;
+    out.retained = chip.isConnected && ui.metrics.subscriptions === base + 1;
     ext.reload(manifest({ type: "text", value: { template: "stale {merged}" } }));
     await Promise.resolve();
     ext.reload(manifest({ type: "row", children: [

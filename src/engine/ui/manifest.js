@@ -72,10 +72,18 @@ function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
+const buildingStates = { hall: BRANCH_STATES, ...STATES };
+const allStates = [...new Set(Object.values(buildingStates).flat())];
+
+function checkFilterState({ kind, state }, path) {
+  if (state === undefined) return;
+  const states = kind === undefined ? allStates : buildingStates[kind];
+  check([state].flat().every(s => states.includes(s)), `${path}.state: expected one of ${states.join(", ")} for ${kind ?? "any building"}`);
+}
+
 function checkPickerFilter(filter, path) {
-  const { kind, state, review, checks } = filter;
-  const states = kind === "hall" ? BRANCH_STATES : STATES[kind];
-  if (state !== undefined) check([state].flat().every(s => states.includes(s)), `${path}.state: expected one of ${states.join(", ")} for ${kind}`);
+  const { kind, review, checks } = filter;
+  checkFilterState(filter, path);
   for (const field of ["blocked", "conflict", "ready"]) {
     if (field in filter) check(kind === "pull", `${path}.${field}: requires kind pull`);
   }
@@ -192,7 +200,10 @@ export function validate(input, picks) {
         check(world || inspector && isInspectorField(field), `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
-      if (b.aggregate) check(point !== "session.context", `${at}.aggregate: not allowed in session.context`);
+      if (b.aggregate) {
+        check(point !== "session.context", `${at}.aggregate: not allowed in session.context`);
+        if (b.filter) checkFilterState(b.filter, `${at}.filter`);
+      }
       for (const key of ["template", "then", "else"]) {
         const template = b[key];
         if (template == null) continue;
