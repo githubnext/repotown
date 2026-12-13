@@ -32,6 +32,11 @@ Keep `engine/city.js` with its adjacent `modules/` and `assets/` directories.
 In a browser module, `import RepoTown from "./engine/city.js"` and call
 `RepoTown.mount(container, { data: RepoTown.emptyCity() })` in a sized container.
 
+To [extend the HUD and minimap](design.md#design-a-hud-extension), serve the
+bundled JSON files as `application/json` and allow same-origin module workers.
+Check the release's `engine/modules/ui/hud.json` for examples supported by
+that build. Pass your own manifests in `extensions`; do not edit the bundle.
+
 For v0.0.1, use the `engine/` directory from the archive root. Load
 `engine/city.js` as a classic script and use the global `RepoTown`. Serve
 only the game files you embed, not the extracted server code.

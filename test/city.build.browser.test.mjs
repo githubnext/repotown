@@ -36,7 +36,7 @@ cityTest("dependency updates sail out and back once, with the owner avatar and p
     const box = document.createElement("div");
     box.style.cssText = "width:900px;height:600px"; document.body.append(box);
     const data = { name: "octo/town", dependencies: [{ id: "pkg", upstream: "vendor/pkg", version: "1", latest: "2", number: 12 }] };
-    const v = RepoTown.view(box, data, { id: "boats", paused: true });
+    const v = RepoTown.view(box, data, { id: "boats" });
     try {
       await Promise.all(photos.map(o => o.img.decode()));
       const ctx = box.querySelector(".ccity-labels").getContext("2d"), draw = ctx.drawImage.bind(ctx);
@@ -107,7 +107,7 @@ cityTest("the release label appears only while hovering over its boat", async ({
     document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/harbor", releases: [{ id: "ship", tag: "v1.0.0" }] },
       // The minimap HUD covers the river in a 900 × 600 viewer; this test hovers the boat in the scene.
-      { id: "release-hover", paused: true, sound: false, minimap: false });
+      { id: "release-hover", sound: false, minimap: false });
     await frames2();
     const canvas = v.el.querySelector(".ccity-gl"), r = canvas.getBoundingClientRect();
     const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), texts = [], fillText = ctx.fillText.bind(ctx);
@@ -206,7 +206,7 @@ cityTest("deployment previews fail closed without credentialless support", async
     let v;
     delete proto.credentialless;
     try {
-      v = RepoTown.view(box, { name: "octo/city", deployments: [{ id: "site", url }] }, { paused: true, sound: false });
+      v = RepoTown.view(box, { name: "octo/city", deployments: [{ id: "site", url }] }, { sound: false });
     } finally {
       if (descriptor) Object.defineProperty(proto, "credentialless", descriptor);
     }
@@ -642,6 +642,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     s.el.querySelector(".ccity-switch").click();
     s.el.querySelector('[data-repo="octo/pub"]').click();
     await until(() => s.viewer);
+    await s.viewer.ui.ready;
     out.public = { name: s.viewer.model.name, issues: s.viewer.model.entities.filter(e => e.kind === "issue").map(e => e.label), mode: s.live.mode,
       chip: s.viewer.el.querySelector(".ccity-live").textContent.replace(/ \u00B7 [^\u00B7]*$/, ""), anonymous: requests.every(r => r.credentials === "omit" && !r.token) };
     out.noBuild = !s.viewer.buildMenu();

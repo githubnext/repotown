@@ -113,18 +113,18 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
 });
 
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
-  const budget = await evaluate(`(() => {
+  const budget = await evaluate(`(async () => {
     const box = document.createElement("div"); document.body.append(box);
     let notify;
     const live = { mode: "read", repo: "octo/live", data: { name: "octo/live" }, version: 1, labels: [],
       act: async () => ({}), on(fn) { notify = fn; return () => {}; }, start() {}, stop() {} };
     const v = RepoTown.view(box, null, { live, renderer: "none", sound: false });
     live.rateLimits = { rest: { remaining: 80, limit: 100, reset: 100 }, graphql: { remaining: 5, limit: 500, reset: 100, low: true } };
-    notify();
+    notify(); await v.ui.ready;
     const out = { stats: v.el.querySelector(".ccity-stats").textContent, alert: v.el.querySelector(".ccity-budget").textContent,
       points: v.world.rateLimits.graphql.remaining };
     live.rateLimits.graphql = { remaining: 500, limit: 500, reset: 200, low: false };
-    notify();
+    notify(); await v.ui.ready;
     out.recovered = v.el.querySelector(".ccity-budget").textContent;
     v.destroy(); box.remove();
     return out;
@@ -180,12 +180,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.ok(night.done > 500, `merged towers and signs are Primer purple (${night.done})`);
   assert.ok(night.open > 200, `open signs are Primer green (${night.open})`);
 
-  const flows = await evaluate(`(() => {
+  const flows = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:0;width:600px;height:400px"; document.body.append(box);
     const data = { name: "octo/roads", issues: [{ id: "i", title: "Fix clock" }], pulls: [{ id: "p", title: "Repair" }] };
     const v = RepoTown.view(box, data, { motion: false, sound: false });
     const before = v.snapshot();
     v.update({ ...data, flows: [{ from: "i", to: "p" }, { from: "p", to: "branch", active: false }] });
+    await v.ui.ready;
     const out = { count: v.stats().flows, unchanged: v.snapshot() === before, legend: v.el.querySelector(".ccity-legend").textContent };
     v.destroy(); box.remove();
     return out;
@@ -230,7 +231,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   // The click zooms in on it; frame the whole city again for the colour checks below.
   await new Promise(r => setTimeout(r, 500));
   assert.ok(await evaluate(`town.viewer.camera().zoom >= 60 && town.viewer.glowing() === ${JSON.stringify(hit)}`), "the click centres on the building and makes it glow");
-  await evaluate(`town.viewer.fit()`);
+  assert.ok(await evaluate(`(() => {
+    const button = town.viewer.el.querySelector('.ccity-bar button[aria-label="Fit the city (0)"]');
+    const zoom = town.viewer.camera().zoom;
+    button.click();
+    return !button.textContent && !!button.querySelector("svg.ccity-oct path") && town.viewer.camera().zoom < zoom;
+  })()`), "the Fit Octicon frames the whole city");
   await new Promise(r => setTimeout(r, 500));
 
   const before = await evaluate(`town.viewer.camera().yaw`);
@@ -321,9 +327,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       replay: { interval: 0.05, onFrame: f => seen.push(f.position) } });
 
     const first = s.viewer.model.entities.filter(e => e.kind === "pull").length;
-    s.viewer.pause(true);
-    const held = !s.player.playing;
-    s.viewer.pause(false);
+    const started = s.player.playing;
     await new Promise(r => setTimeout(r, 400));
     const end = { position: s.player.position, playing: s.player.playing, merged: s.viewer.model.entities.find(e => e.id === "p1")?.state };
     s.destroy();
@@ -331,10 +335,10 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     await bad.loading;
     const error = { viewer: bad.viewer, message: bad.el.querySelector(".ccity-error")?.textContent };
     bad.destroy(); box.remove();
-    return { first, held, end, seen, error, errors: window.errors };
+    return { first, started, end, seen, error, errors: window.errors };
   })()`);
   assert.deepEqual(replayed, {
-    first: 0, held: true, end: { position: 2, playing: false, merged: "merged" }, seen: [0, 1, 2, 2],
+    first: 0, started: true, end: { position: 2, playing: false, merged: "merged" }, seen: [0, 1, 2, 2],
     error: { viewer: null, message: "City history unavailable: missing/history.json: HTTP 404" }, errors: [],
   });
 
@@ -574,18 +578,22 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     localStorage.removeItem("repotown-city-sound");
     const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
     const v = RepoTown.view(div, { name: "octo-org/sound", issues: [{ id: "i1" }] }, { renderer: "none" });
-    const canvas = v.el.querySelector(".ccity-gl"), out = { muted: v.sound.muted, button: [...v.el.querySelectorAll(".ccity-bar button")].some(b => b.textContent.includes("\u266A")) };
-    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    const canvas = v.el.querySelector(".ccity-gl"), button = v.el.querySelector('.ccity-full + button[aria-label="Sound (M)"]');
+    const icon = () => button.querySelector("svg.ccity-oct path").getAttribute("d");
+    const mutedIcon = icon(), out = { muted: v.sound.muted };
+    button.click();
+    out.changed = icon() !== mutedIcon;
     Object.assign(out, { playing: v.sound.playing, cue: v.sound.ui("select", { id: "i1" }), stored: localStorage.getItem("repotown-city-sound") });
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
     out.after = v.sound.playing;
+    out.restored = icon() === mutedIcon;
     const quiet = RepoTown.view(div, { name: "octo-org/quiet" }, { renderer: "none", sound: false });
     out.off = quiet.sound === null;
     quiet.destroy(); v.destroy();
     div.remove(); localStorage.removeItem("repotown-city-sound");
     return out;
   })()`);
-  assert.deepEqual(sound, { muted: true, button: true, playing: true, cue: true, stored: "on", after: false, off: true });
+  assert.deepEqual(sound, { muted: true, changed: true, playing: true, cue: true, stored: "on", after: false, restored: true, off: true });
 });
 
 cityTest("the minimap starts collapsed and can be opened by players or options", async ({ send, evaluate }) => {

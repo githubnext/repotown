@@ -39,7 +39,8 @@ run checks on the fix.
 
 Click the **RepoTown** version at the bottom right to switch levels or
 themes. Use the **Settings** gear in the toolbar to adjust music and sound effects.
-Press **B** to build, **P** to pause, **M** for sound, **F** for full screen,
+The town keeps running while menus are open.
+Press **B** to build, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
 
 ## Build your own level

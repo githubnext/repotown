@@ -22,7 +22,7 @@ focus to the invoking control. Use browser snapshots to inspect names,
 roles, labels, headings, focus order, state announcements and alternatives
 to the WebGL canvas. Test Escape and recovery from a cancelled action.
 
-Rotate the secondary lens by assigned day: reduced motion/pause,
+Rotate the secondary lens by assigned day: reduced motion during ongoing play,
 non-color status cues, or text zoom/reflow. Report concrete WCAG 2.2 A/AA
 barriers with the criterion, affected user, exact keystrokes, observed
 focus/semantics and a measurable acceptance test. For contrast, obtain the

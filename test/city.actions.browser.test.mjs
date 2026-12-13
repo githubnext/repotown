@@ -485,7 +485,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
   assert.ok(Number.isInteger(session.starts[2].lot.slot));
 
   // For real: a live city opens both crafting tables read only, as the city's view of each workflow with a link to the real one.
-  const readOnly = await evaluate(`(() => {
+  const readOnly = await evaluate(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);
     const gh = "https://github.com/octo/live/actions/runs/";
     const data = { name: "octo/live", host: "https://github.com", branch: { name: "main", status: "success" },
@@ -517,6 +517,7 @@ cityTest("city workers replicate changes, deliver shipments and support Actions 
       out.unchanged = JSON.stringify(v.model.byId.get(id).workflow) === before;
       return out;
     };
+    await v.ui.ready;
     const out = { agent: v.editWorkflow("agent-1") && look("agent-1", "agent"), run: v.editActions("run-2") && look("run-2", "run"),
       legend: v.el.querySelector(".ccity-legend")?.textContent.includes("click to view its workflow"), errors: [...window.errors] };
     v.destroy(); box.remove();

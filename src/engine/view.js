@@ -3,7 +3,8 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { summarize } from "./model.js";
+import { createUI, tooltipFields } from "./ui/registry.js";
+import { town, repository, economy, polling, entities, minimapState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
@@ -50,6 +51,7 @@ function view(container, input, options = {}) {
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
   const inspecting = e => e.ctrlKey || (MOD === "\u2318" && e.metaKey);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
+  if (options.extensions !== undefined && (!Array.isArray(options.extensions) || options.extensions.length > 63)) fail("extensions must be an array of up to 63 UI manifests");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
   if (options.world != null && (input != null || options.game != null || options.map != null)) fail("pass either options.world or the data and game, not both");
   // options.live: a for-real client (see real.js) whose repository state the city follows; writes go to GitHub.
@@ -79,19 +81,17 @@ function view(container, input, options = {}) {
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const stats = h("div", { class: "ccity-stats", role: "list", "aria-label": "Repository vital signs" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar", "aria-label": "City camera" });
-  // Links back to GitHub: the selected building's issue, pull request or run, else the repository.
-  const ghLink = h("a", { class: "ccity-gh", target: "_blank", rel: "noopener noreferrer", hidden: true });
+  const head = h("div", { class: "ccity-head" }, stats);
   const links = options.links !== false;
   // An automatic preview must never fall back to a request with the user's cookies.
   const previewSites = links && win.isSecureContext && "credentialless" in win.HTMLIFrameElement.prototype;
-  const legend = h("details", { class: "ccity-legend" });
   const ticker = h("div", { class: "ccity-ticker", hidden: true });
   const tooltipContent = h("div");
   const tooltip = h("div", { class: "ccity-tip", role: "tooltip", id: `repotown-city-tip-${++tooltipId}`, hidden: true }, tooltipContent);
   const details = h("dialog", { class: "ccity-details", "aria-labelledby": `${tooltip.id}-title`, closedby: "any" });
+  const detailFields = h("dl"), sections = h("div", { class: "ccity-inspector" }), actions = h("div");
   const list = h("div", { class: "ccity-sr", role: "group", "aria-label": "Buildings" });
   const info = h("div", { class: "ccity-info", role: "status", "aria-live": "polite" });
-  const SVG = "http://www.w3.org/2000/svg";
   // Inline Octicons and engine marks are decorative; the label carries the meaning.
   const octicon = (name, color) => {
     const mark = icons[name];
@@ -175,7 +175,7 @@ function view(container, input, options = {}) {
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = filing && (writing || typeof world.editIssue === "function");
-  let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null;
+  let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   const permit = filing ? createIssueForm({
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
@@ -200,8 +200,6 @@ function view(container, input, options = {}) {
     onClose: () => schedule(),
   }) : null;
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
-  const liveChip = live ? h("span", { class: "ccity-pill ccity-live", role: "listitem" }) : null;
-  const budgetAlert = live ? h("span", { class: "ccity-pill ccity-budget", role: "alert" }) : null;
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
   const realYes = h("button", { type: "button", class: "ccity-real-yes" }, "Do it for real");
@@ -269,12 +267,12 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter", "aria-label": "Filter the list", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
-  const foot = h("div", { class: "ccity-foot" }, legend, ticker);
+  const foot = h("div", { class: "ccity-foot" }, ticker);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
-    h("div", { class: "ccity-hud" }, h("div", { class: "ccity-head" }, stats, ...(budgetAlert ? [budgetAlert] : [])), bar),
+    h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, ...(editor ? editor.els : []), ...(permit ? [permit.el] : []), ...(live ? [realBox] : []));
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
-    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && !paused && !reducedMotion() && gl && world.deliverSession(source, id)) {
+    if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
       sync();
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
@@ -303,9 +301,16 @@ function view(container, input, options = {}) {
     },
     choose: id => { select(id, true); },
     hover(id, point) { if (id) showTooltip(id, point, minimap.canvas); else if (tooltipTarget === minimap.canvas) hideTooltip(); },
-    zoom: f => zoom(f), changed: () => schedule(),
+    zoom: f => zoom(f), changed: refreshMinimap,
   }, { layer: options.minimap?.layer, open: options.minimap?.open, layers: options.minimap?.layers });
-  if (minimap) foot.append(minimap.el);
+  function refreshMinimap() {
+    hud.update(minimapState(minimap));
+    if (minimap && toggleMap.pressed !== minimap.open) {
+      toggleMap.pressed = minimap.open;
+      hud.command("minimap.toggle", toggleMap);
+    }
+    schedule();
+  }
   const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
@@ -313,7 +318,7 @@ function view(container, input, options = {}) {
     && !live && !options.world && options.playlist == null && !options.picker;
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
-  let destroyed = false, active = options.active !== false, paused = !!options.paused, frame = 0, simTime = 0, lastTick = 0;
+  let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let tooltipPreview = null;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
@@ -759,34 +764,30 @@ function view(container, input, options = {}) {
     if (destroyed) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
-      const p = clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
+      const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
-    if (!manual && !paused && active && !still) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
+    if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion) sync();
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (!manual && !destroyed && (motion || growing || (active && !paused && !still) || flash.size || (beacon && !still))) schedule();
+    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(unit, seconds) {
+  function advanceTime(seconds) {
     if (!active) fail("time travel requires an active city");
-    const end = wall + seconds;
-    if (unit === "game" || (!paused && !reducedMotion())) {
-      // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
-      const step = world.game.step, from = wall, fraction = world.alpha;
-      let elapsed = 0;
-      for (let i = 1; elapsed < seconds; i++) {
-        const next = Math.min(seconds, (i - fraction) * step);
-        wall = from + next;
-        world.advance(next - elapsed);
-        elapsed = next;
-      }
-      simTime += seconds;
+    // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
+    const step = world.game.step, from = wall, fraction = world.alpha;
+    let elapsed = 0;
+    for (let i = 1; elapsed < seconds; i++) {
+      const next = Math.min(seconds, (i - fraction) * step);
+      wall = from + next;
+      world.advance(next - elapsed);
+      elapsed = next;
     }
-    wall = end;
+    simTime += seconds;
     win.cancelAnimationFrame(frame);
     render();
   }
@@ -1108,72 +1109,8 @@ function view(container, input, options = {}) {
     closedIssues: { heading: "Closed issues", items: () => model.entities.filter(e => e.kind === "issue" && e.state !== "open") },
   };
   function openPulls() { return model.entities.filter(e => e.kind === "pull" && (e.state === "open" || e.state === "draft")); }
-  // Chips are keyed and only redrawn when their content changes: economy ticks refresh the stats often, and replacing a
-  // vital sign's button between press and release would swallow the click.
-  const chips = new Map();
-  const chip = (icon, color, value, text, title, pick, key = pick || icon) => {
-    const pickable = !!pick && VITALS[pick].items().length > 0;
-    let c = chips.get(key);
-    if (!c || c.pickable !== pickable) {
-      const el = pickable ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) : h("span", { class: "ccity-chip", role: "listitem" });
-      if (pickable) el.addEventListener("click", () => { if (pickKey === pick) closePick(); else openPick(pick); });
-      c = { pickable, el, item: pickable ? h("span", { class: "ccity-chip-item", role: "listitem" }, el) : el, sig: null };
-      chips.set(key, c);
-    }
-    const sig = `${typeof icon === "string" ? icon : key}|${color}|${value}|${text}|${theme?.info}|${theme?.ok}`;
-    if (c.sig !== sig) {
-      c.sig = sig;
-      c.el.replaceChildren(typeof icon === "string" ? octicon(icon, color) : icon, h("b", {}, String(value)), h("span", { class: "ccity-chip-label" }, text));
-    }
-    c.el.title = [text, title, pickable && "Choose one to centre the view on it"].filter(Boolean).join(". ");
-    if (pickable) c.el.setAttribute("aria-expanded", String(pickKey === pick));
-    return c.item;
-  };
-  // The AI Credits economy: this month's budget left, the game calendar and the Value adopted outputs earned.
-  // In a live city GitHub API budgets replace simulated credits.
-  function economyChips(T) {
-    if (live) return Object.entries(world.rateLimits ?? {}).map(([key, b]) => {
-      const name = key === "rest" ? "REST" : "GraphQL";
-      return chip("zap", hex(b.low ? T.fail : T.accent), `${b.remaining}/${b.limit}`, name,
-        `GitHub ${name} ${key === "rest" ? "requests" : "points"} left; resets at ${new Date(b.reset * 1000).toLocaleTimeString()}`, null, key);
-    });
-    const e = world.economy?.();
-    if (!e) return [];
-    const low = e.broken || e.wallet < e.budget * 0.1, stalled = Object.values(e.factories).filter(f => f.stalled).length;
-    return [
-      chip("credit-card", hex(low ? T.fail : T.accent), `${e.broken ? "! " : ""}${Math.floor(e.wallet)}/${e.budget}`, e.broken ? "AIC: broken" : `AIC${stalled ? ` (${stalled} stalled)` : ""}`,
-        `AI Credits left this month (1 AIC = $0.01)${e.broken ? ": the budget ran out, every agent factory is broken until next month" : ""}`),
-      chip("calendar", hex(T.idle), `${e.day}/${e.days}`, `month ${e.month}`, `Game day ${e.day} of ${e.days} (a day is ${e.dayLength} s); the budget refills each month`),
-      chip("trophy", hex(T.done), e.value, "value", "Value: coins earned by adopted agent outputs"),
-    ];
-  }
-  function refreshStats(T = theme || readTheme(), s = summarize(model)) {
-    const focused = stats.contains(doc.activeElement) ? doc.activeElement.dataset.pick : null;
-    const pools = VITALS.queues.items();
-    const items = [
-      ...(liveChip ? [liveChip] : []),
-      chip("issue-opened", hex(T.open), s.openIssues, "open issues", "", "issues"),
-      chip("git-pull-request", hex(T.open), s.openPulls + s.drafts, `PRs${s.drafts ? ` (${s.drafts} draft)` : ""}`, "", "pulls"),
-      chip("git-merge", hex(T.done), s.merged, "merged", "", "merged"),
-      ...(s.features ? [chip("stack", hex(T.info), s.features, "features", "", "features")] : []),
-      ...(s.blocked ? [chip("circle-slash", hex(T.warn), s.blocked, "blocked PRs", "Open pull requests awaiting approval or earlier constructions to merge", "blocked")] : []),
-      chip("sync", hex(T.run), s.running, "builds running", "", "running"),
-      chip("x-circle", hex(T.fail), s.failing, `${s.failing ? "! " : ""}failing`, "", "failing"),
-      ...(s.deployments ? [chip("rocket", hex(T.info), s.deployments, "deployments", "Stadiums: deployment environments", "deployments")] : []),
-      ...(s.releases ? [chip("tag", hex(T.ok), s.releases, "releases", "Shipyard: GitHub releases", "releases")] : []),
-      chip("agent", hex(T.agent), `${s.activeAgents}/${s.agents}`, "agents active", "", "agents"),
-      ...(pools.length ? [chip("stack", hex(T.warn), pools.reduce((n, q) => n + q.count, 0), "waiting", "Work queues", "queues")] : []),
-      ...(s.dependencies ? [chip("package", hex(s.outdated ? T.warn : T.ok), s.dependencies, `dependencies${s.outdated ? ` (${s.outdated} outdated)` : ""}`, "Docked boats: the repository's dependencies", "dependencies")] : []),
-      ...(s.memories ? [chip("database", hex(T.info), s.memories, "repo memory", "Data centers: the branches agentic workflows keep repo memory on", "memories")] : []),
-      ...(s.alerts ? [chip("zap", hex(T.fail), s.alerts, "! Dependabot alerts", "Sinking boats: dependencies with a Dependabot alert", "alerts")] : []),
-      chip(h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "", s.people, "people", "", "people"),
-      ...economyChips(T)];
-    if (items.length === stats.children.length && items.every((el, i) => el === stats.children[i])) return;
-    stats.replaceChildren(...items);
-    if (focused) stats.querySelector(`[data-pick="${focused}"]`)?.focus({ preventScroll: true });
-  }
   const starButton = h("button", { class: "ccity-chip ccity-stars", type: "button" });
-  let simulatedStar = null, starring = false, refreshHallDetails = null;
+  let simulatedStar = null, starring = false, refreshDetails = null;
   const starCount = () => model.stars + (!live && simulatedStar === model.name ? 1 : 0);
   function refreshStars() {
     starButton.hidden = model.stars == null;
@@ -1208,33 +1145,21 @@ function view(container, input, options = {}) {
     } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
-    const T = theme || readTheme(), s = summarize(model);
     refreshStars();
-    if (details.open) refreshHallDetails?.();
+    if (details.open) refreshDetails?.();
     if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
-    refreshStats(T, s);
+    hud.update(repository(model));
+    hud.update(town(hallName(), plan.features ?? {}, {
+      live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
+      build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+    }));
+    hud.rows();
+    refreshEconomy();
+    for (const [key, vital] of Object.entries(VITALS)) {
+      const name = `pick.${key}`, action = commands.get(name), enabled = vital.items().length > 0;
+      if (action.enabled !== enabled) hud.command(name, { ...action, enabled });
+    }
     if (pickKey && !renderPick()) closePick(false);
-    const row = (icons, text, feature) => features[feature] === false ? null : h("li", {}, h("span", { class: "ccity-icons" }, ...icons.map(([name, color]) => name ? octicon(name, hex(color)) : swatch(hex(color)))), text);
-    legend.replaceChildren(h("summary", {}, "Legend"), h("ul", {},
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `${hallName()}: default-branch CI (click for repository stars and details)`),
-      row([["issue-opened", T.open], ["issue-closed", T.done], ["circle-slash", T.idle]], `Issue plot: open, completed or not planned${editingIssues ? " (click to edit)" : ""}`, "issues"),
-      row([["stack", T.idle], ["tools", T.run], ["circle-slash", T.warn], ["package", T.done]], "Feature: architectural constructions stacked on supporting platforms in dependency order", "features"),
-      row([["git-pull-request-draft", T.idle], ["git-pull-request", T.open], ["git-merge", T.done], ["git-pull-request-closed", T.fail]], "PR: a basic structure or famous landmark (beams = draft, crane = open, lit = merged, rubble = closed); select one to see its model", "pulls"),
-      row([["circle-slash", T.warn]], "Barrier tape: an open pull request awaiting a developer's approval blocks its building", "pulls"),
-      row([["x-circle", T.fail]], "Red cross: merge conflict; merge the constructions below first", "pulls"),
-      row([[null, T.ok], [null, T.warn], [null, T.fail]], "Health: a bar over each building fills with its health; a shoddy floor's walls redden, its windows go dark and it cracks", "pulls"),
-      row([["clock", T.idle], ["sync", T.run], ["check-circle", T.ok], ["x-circle", T.fail]], `Factory: Actions run (smoke = in progress)${actionsTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to craft and dispatch its workflow)") : ""}`, "runs"),
-      row([["sync", T.run], ["rocket", T.ok], ["x-circle", T.fail]], "Stadium: deployment environment (running, deployed or failed)", "deployments"),
-      row([["tag", T.ok], ["hourglass", T.run]], "Shipyard: release or prerelease, one crate per asset up to four", "releases"),
-      row([["agent", T.agent]], `Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs${agentTable ? (drafts ? " (click to edit its workflow file)" : live ? " (click to view its workflow)" : " (click to edit)") : ""}`, "agents"),
-      row([["clock", T.run], ["agent", T.agent]], "Farm: a daily agentic workflow that creates issues or pull requests", "agents"),
-      row([["package", T.ok], ["hourglass", T.warn], ["zap", T.fail]], "Docked boat: dependency (hourglass = outdated, sinking and leaking oil = Dependabot alert). Updated boats sail out and back.", "dependencies"),
-      row([["database", T.info]], "Data center: repo memory stored on a workflow's memory branch", "memories"),
-      row([["stack", T.warn]], "Crate stack: work queue, one crate per waiting item up to six", "queues"),
-      ...(!live && (permit || agentTable || simChat) ? [row([[null, T.accent]], "Empty lot: hover to highlight it, click (or B) to open the build menu")] : []),
-      ...(simChat ? [row([["copilot", T.agent]], "R&D lab: start a simulated agent session on any empty lot. Click the lab to chat.")] : []),
-      ...(chat ? [row([[null, T.agent]], "Empty lot: click or press B to start a Copilot cloud session. Click R&D to chat.")] : []),
-      ...(features.people === false ? [] : [h("li", {}, h("span", { class: "ccity-icons" }, face("mona"), face("ducky")), "Mona and Ducky: people (mascots, not real users)") ])));
     const groups = [["hall", hallName()], ["feature", "Features"], ["issue", "Issues"], ["pull", "Pull requests"], ["run", "Actions runs"], ["deployment", "Deployments"], ["release", VITALS.releases.heading], ["agent", VITALS.agents.heading], ["queue", "Work queues"], ["dependency", "Dependencies"], ["person", "People"]];
     list.replaceChildren(...groups.flatMap(([kind, heading]) => {
       const items = kind === "person" ? model.people : model.entities.filter(e => e.kind === kind);
@@ -1253,7 +1178,7 @@ function view(container, input, options = {}) {
     const events = model.events;
     ticker.hidden = !events.length;
     if (!events.length) return;
-    if (!still && active && !paused && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
+    if (!still && active && now - tickerAt > 6) { tickerIndex = (tickerIndex + 1) % events.length; tickerAt = now; }
     else if (tickerAt && now - tickerAt <= 6 && ticker.dataset.index === String(tickerIndex)) return;
     if (!tickerAt) tickerAt = now;
     const e = events[tickerIndex];
@@ -1265,81 +1190,92 @@ function view(container, input, options = {}) {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;
   }
-  function itemFields(e) {
-    const fields = [];
-    if (e.kind === "person") { fields.push([ENGINE_NAMES[e.avatar] ? "Coding agent" : "Mascot", who(e.avatar)]); fields.push(["Visits", e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza"]); }
-    else if (e.kind === "hall") fields.push(["Default branch", e.label], ["CI", stateText(e)]);
-    else fields.push([e.kind === "run" || e.kind === "deployment" || e.kind === "agent" ? "Status" : "State", stateText(e)]);
+  function itemFacts(e) {
+    const facts = {
+      itemKind: e.kind, itemId: e.id, itemLabel: e.label, itemRef: itemRef(e), itemRepo: e.repo || model.name,
+      itemState: e.state, itemNumber: e.number || null, itemPrompt: e.workflow?.prompt || null, itemCommentMemory: e.commentMemory || null,
+    };
+    if (e.kind === "person") {
+      if (ENGINE_NAMES[e.avatar]) facts.itemCoder = who(e.avatar);
+      else facts.itemMascot = who(e.avatar);
+      facts.itemVisits = e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza";
+    } else if (e.kind === "hall") {
+      facts.itemBranch = e.label;
+      facts.itemCI = stateText(e);
+    } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = stateText(e);
+    else facts.itemCondition = stateText(e);
     if (e.kind === "deployment") {
-      fields.push(["Environment", e.environment]);
-      if (links && e.url) fields.push(["Site", new URL(e.url).host]);
+      facts.itemEnvironment = e.environment;
+      if (links && e.url) facts.itemSite = new URL(e.url).host;
     }
     if (e.kind === "release") {
-      if (e.publishedAt) fields.push(["Published", e.publishedAt]);
-      fields.push(["Assets", String(e.assets)]);
+      if (e.publishedAt) facts.itemPublished = e.publishedAt;
+      facts.itemAssets = e.assets;
+      if (e.notes) facts.itemNotes = e.notes;
     }
     const npc = e.kind === "person" && world.npc(e.id);
     if (npc) {
-      fields.push(["Script", npc.script]);
-      if (npc.seated) fields.push(["Sitting on", model.byId.get(npc.seated)?.label || npc.seated]);
-      if (npc.error) fields.push(["Error", short(npc.error, 80)]);
+      facts.itemScript = npc.script;
+      if (npc.seated) facts.itemSeat = model.byId.get(npc.seated)?.label || npc.seated;
+      if (npc.error) facts.itemError = short(npc.error, 80);
     }
     if (e.kind === "issue") {
-      if (e.labels.length) fields.push(["Labels", e.labels.join(", ")]);
-      if (e.assignee) fields.push(["Assignee", who(e.assignee)]);
+      if (e.labels.length) facts.itemLabels = e.labels.join(", ");
+      if (e.assignee) facts.itemAssignee = who(e.assignee);
       const seated = world.npcs.filter(n => n.seated === e.id);
-      if (seated.length) fields.push(["Agent", seated.map(n => n.person.label).join(", ")]);
+      if (seated.length) facts.itemAgent = seated.map(n => n.person.label).join(", ");
     }
     if (e.kind === "pull") {
-      if (e.checks) fields.push(["Checks", e.checks]);
-      if (e.review) fields.push(["Review", e.review]);
-      if (e.health != null) fields.push(["Health", `${e.health}/100`]);
-      if (e.stack?.feature) fields.push(["Feature", `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`]);
-      if (e.stack?.conflict) fields.push(["Merge conflict", "merge the constructions below first"]);
-      else if (e.stack?.blocked) fields.push(["Blocked", "awaiting a developer's approval"]);
-      else if (e.stack?.ready) fields.push(["Ready", "approved, can merge"]);
-      fields.push(["Size", `${e.size.toLocaleString()} lines`]);
-      if (e.author) fields.push(["Author", who(e.author)]);
-      if (e.closes) fields.push(["Closes", model.byId.get(e.closes).label]);
+      if (e.checks) facts.itemChecks = e.checks;
+      if (e.review) facts.itemReview = e.review;
+      if (e.health != null) facts.itemHealth = `${e.health}/100`;
+      if (e.stack?.feature) facts.itemFeature = `${model.byId.get(e.stack.feature).label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
+      if (e.stack?.conflict) facts.itemConflict = "merge the constructions below first";
+      else if (e.stack?.blocked) facts.itemBlocked = "awaiting a developer's approval";
+      else if (e.stack?.ready) facts.itemReady = "approved, can merge";
+      facts.itemSize = `${e.size.toLocaleString()} lines`;
+      if (e.author) facts.itemAuthor = who(e.author);
+      if (e.closes) facts.itemCloses = model.byId.get(e.closes).label;
     }
     if (e.kind === "feature") {
       const st = e.stack;
-      fields.push(["Floors", `${st.merged} occupied, ${st.open} open, ${st.draft} draft${st.closed ? `, ${st.closed} broke out` : ""}`]);
-      if (st.blocked) fields.push(["Blocked", `${st.blocked} PR${st.blocked === 1 ? "" : "s"} awaiting approval or earlier merges`]);
-      if (st.health != null) fields.push(["Health", `${st.health}/100`]);
+      facts.itemFloors = `${st.merged} occupied, ${st.open} open, ${st.draft} draft${st.closed ? `, ${st.closed} broke out` : ""}`;
+      if (st.blocked) facts.itemBlocked = `${st.blocked} PR${st.blocked === 1 ? "" : "s"} awaiting approval or earlier merges`;
+      if (st.health != null) facts.itemHealth = `${st.health}/100`;
     }
-    if (e.lab) fields.push(["Facility", e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D"]);
+    if (e.lab) facts.itemFacility = e.sessionPrompt ? "Simulated Copilot R&D" : "Copilot cloud R&D";
     else if (e.kind === "agent") {
-      fields.push(["Engine", ENGINE_NAMES[e.engine]], ["Trigger", TRIGGERS[e.workflow.on][0]]);
-      if (e.workflow.tools.length) fields.push(["Tools", e.workflow.tools.map(t => TOOLS[t][0]).join(", ")]);
+      facts.itemEngine = ENGINE_NAMES[e.engine];
+      facts.itemTrigger = TRIGGERS[e.workflow.on][0];
+      if (e.workflow.tools.length) facts.itemTools = e.workflow.tools.map(t => TOOLS[t][0]).join(", ");
       const kept = e.workflow.tools.filter(t => MEMORY_TOOLS.includes(t));
-      if (kept.length) fields.push(["Memory", `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`]);
-      fields.push(["Outputs", e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none"]);
+      if (kept.length) facts.itemMemory = `${e.memory} of ${MAX_MEMORY} entries in ${kept.map(t => TOOLS[t][0].toLowerCase()).join(" and ")}`;
+      facts.itemOutputs = e.workflow.outputs.map(o => OUTPUTS[o][0]).join(", ") || "none";
     }
     if (e.kind === "memory") {
-      fields.push(["Branch", e.branch], ["Files", String(e.files.length)]);
-      fields.push(["Written by", e.agents.map(id => model.byId.get(id)?.label || id).join(", ") || "no workflow in this city"]);
+      facts.itemBranch = e.branch;
+      facts.itemFiles = e.files.length;
+      facts.itemWriters = e.agents.map(id => model.byId.get(id)?.label || id).join(", ") || "no workflow in this city";
     }
-    if (e.kind === "queue") fields.push(["Waiting", String(e.count)]);
+    if (e.kind === "queue") facts.itemWaiting = e.count;
     if (e.kind === "dependency") {
-      if (e.upstream) fields.push(["Upstream", e.upstream]);
-      if (e.ecosystem) fields.push(["Ecosystem", e.ecosystem]);
-      if (e.version) fields.push(["Version", e.version]);
-      if (e.latest && e.latest !== e.version) fields.push(["Latest", e.latest]);
-      if (e.state === "alert") fields.push(["Dependabot", `${e.severity || "alert"}${e.severity ? " severity" : ""}: update it`]);
-      else if (e.state === "outdated") fields.push(["Update", "Newer version available"]);
+      if (e.upstream) facts.itemUpstream = e.upstream;
+      if (e.ecosystem) facts.itemEcosystem = e.ecosystem;
+      if (e.version) facts.itemVersion = e.version;
+      if (e.latest && e.latest !== e.version) facts.itemLatest = e.latest;
+      if (e.severity) facts.itemSeverity = e.severity;
     }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
-      fields.push(...(live ? [] : [["Jobs", e.workflow.jobs.map(j => j.id).join(", ")]]), ["On", e.workflow.on.join(", ")]);
+      if (!live) facts.itemJobs = e.workflow.jobs.map(j => j.id).join(", ");
+      facts.itemOn = e.workflow.on.join(", ");
     }
-    if ((e.kind === "run" || e.kind === "agent") && e.for) fields.push(["For", model.byId.get(e.for).label]);
+    if ((e.kind === "run" || e.kind === "agent") && e.for) facts.itemFor = model.byId.get(e.for).label;
     const inflows = model.flows.filter(f => f.to === e.id).length, outflows = model.flows.filter(f => f.from === e.id).length;
-    if (inflows + outflows) fields.push(["Flows", `${inflows} in / ${outflows} out`]);
-    return fields;
+    if (inflows + outflows) facts.itemFlows = `${inflows} in / ${outflows} out`;
+    return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  const canStartSession = e => chat && ["issue", "pull", "dependency"].includes(e?.kind);
   // A repo-memory branch's content pane: each file, the first open, its text as written (never parsed or run).
   function memoryFiles(e) {
     if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
@@ -1362,9 +1298,9 @@ function view(container, input, options = {}) {
     let previous;
     function render(e, label = e.label) {
       const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
-      status.textContent = "";
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
+      status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e) { heading.textContent = label; return; }
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
@@ -1386,48 +1322,49 @@ function view(container, input, options = {}) {
   }
   function showDetails(e) {
     hideTooltip();
-    refreshHallDetails = null;
     const title = itemTitle(`${tooltip.id}-title`);
-    title.render(e, e.kind === "hall" ? model.name : e.label);
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
+    const bar = h("div", { class: "ccity-details-bar" }, e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    let icon;
+    refreshDetails = () => {
+      const item = model.byId.get(e.id);
+      if (item?.kind !== e.kind) { details.close(); return; }
+      title.render(item, item.kind === "hall" ? model.name : item.label);
+      icon?.remove();
+      icon = pickIcon(item);
+      bar.prepend(icon);
+      hud.inspect(itemFacts(item));
+    };
     details.replaceChildren(
-      h("div", { class: "ccity-details-bar" }, pickIcon(e), e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close),
-      title.heading,
-      ...(e.workflow?.prompt ? [h("p", {}, e.workflow.prompt)] : []),
-      fieldList(itemFields(e)),
-      ...(e.kind === "release" && e.notes ? [h("h3", {}, "Release notes"), h("p", {}, e.notes)] : []),
-      ...(e.commentMemory ? [h("h3", {}, "Comment memory"), h("pre", {}, e.commentMemory)] : []),
+      bar, title.heading, detailFields, sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
-    if (e.kind === "hall") {
-      details.append(starButton);
-      refreshHallDetails = () => {
-        title.render(model.branch, model.name);
-        details.querySelector(".ccity-details-bar .ccity-oct").replaceWith(pickIcon(model.branch));
-        details.querySelector("dl").replaceWith(fieldList(itemFields(model.branch)));
-      };
-    }
+    if (e.kind === "hall") details.append(starButton);
     if (islands) details.append(...islands.links(e, () => details.close()));
-    if (canStartSession(e)) {
-      const start = h("button", { type: "button", class: "ccity-session" }, "New session");
-      start.addEventListener("click", () => {
-        const lot = nearestLot(plan.lots.get(e.id));
-        if (!lot) { title.status.textContent = "No empty lot available."; return; }
-        details.close();
-        closePick(false);
-        chat.open(lot, null, e);
-      });
-      details.append(start);
-    }
+    details.append(actions);
+    refreshDetails();
+    if (chat || simChat) hud.command("session.create", {
+      label: "Create agent session", icon: "copilot",
+      run() {
+        const item = model.byId.get(e.id);
+        if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
+      },
+    });
     details.showModal();
     details.scrollTop = 0;
   }
+  on(details, "close", () => {
+    if (details.open) return;
+    refreshDetails = null;
+    hud.inspect(null);
+    hud.command("session.create", null);
+  });
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = itemFields(e);
+    const fields = tooltipFields(itemFacts(e));
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -1485,20 +1422,17 @@ function view(container, input, options = {}) {
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
-    const e = selected && model.byId.get(selected);
-    if (mergeButton) { mergeButton.hidden = e?.kind !== "pull" || e.state !== "open"; if (!mergeButton.hidden) mergeButton.textContent = `Merge ${e.ref}`; }
-    if (runButton) {
-      runButton.hidden = e?.kind !== "agent" && e?.kind !== "run";
-      // An Actions run dispatches only when its real workflow has the workflow_dispatch trigger.
-      const why = e?.kind === "run" ? RUN_BLOCKED[world.runStatus?.(e.id)?.reason] : "";
-      runButton.disabled = !!why;
-      const hint = why || "Run the selected workflow on GitHub";
-      runButton.title = hint; runButton.setAttribute("aria-label", hint);
-    }
     const t = linkTarget();
-    ghLink.hidden = !t;
-    if (!t) { ghLink.removeAttribute("href"); return; }
-    ghLink.href = t.url; ghLink.textContent = `${t.text} \u2197`; ghLink.title = t.hint; ghLink.setAttribute("aria-label", t.hint);
+    hud.command("selection.open", { href: t?.url, label: t ? `${t.text} \u2197` : "", title: t?.hint });
+    if (!writing) return;
+    const e = selected && model.byId.get(selected);
+    const why = e?.kind === "run" ? RUN_BLOCKED[world.runStatus?.(e.id)?.reason] : "";
+    hud.command("github.merge", e?.kind === "pull" && e.state === "open" && !inRoom() ? {
+      label: `Merge ${e.ref}`, title: "Merge the selected pull request on GitHub", disabled: pendingWrite, run: () => liveAction(e, mergeLive),
+    } : null);
+    hud.command("github.run", (e?.kind === "agent" || e?.kind === "run") && !inRoom() ? {
+      label: "Run workflow", title: why || "Run the selected workflow on GitHub", disabled: !!why || pendingWrite, run: () => liveAction(e, dispatchLive),
+    } : null);
   }
   function coverOn(id) {
     const e = id && model.byId.get(id), t = e && itemLink(e);
@@ -1541,8 +1475,6 @@ function view(container, input, options = {}) {
     Object.assign(camera, saved);
     moveTo(target);
     beacon = { id: e.id, at: clock() };
-    // Reduced motion draws no frames on its own, so repaint once the steady ring is due to go.
-    if (reducedMotion()) win.setTimeout(schedule, BEACON * 1000 + 50);
     schedule();
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
@@ -1662,23 +1594,6 @@ function view(container, input, options = {}) {
   });
   on(canvas, "dblclick", e => { const p = position(e); zoom(1.6, p.x, p.y); });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
-  const button = (content, hint, action) => { const b = h("button", { type: "button", title: hint, "aria-label": hint }, content); on(b, "click", action); bar.appendChild(b); return b; };
-  const iconButton = (d, hint, action, mirror = false) => {
-    const svg = doc.createElementNS(SVG, "svg"), path = doc.createElementNS(SVG, "path");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    path.setAttribute("d", d);
-    if (mirror) path.setAttribute("transform", "translate(24 0) scale(-1 1)");
-    svg.appendChild(path);
-    button(svg, hint, action).classList.add("ccity-camera-icon");
-  };
-  const arrow = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
-  iconButton(arrow, "Rotate left (Shift+R)", () => rotate(-1));
-  iconButton(arrow, "Rotate right (R)", () => rotate(1), true);
-  iconButton("M3 12h18", "Zoom out (-)", () => zoom(1 / 1.4));
-  iconButton("M3 12h18M12 3v18", "Zoom in (+)", () => zoom(1.4));
-  button("Fit", "Fit the city (0)", () => fit());
-  const pauseButton = button("Pause", "Pause the simulation (P)", () => pause(!paused));
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
@@ -1709,11 +1624,13 @@ function view(container, input, options = {}) {
     }
     return best?.lot || null;
   }
-  function editWithAgent(e) {
+  function editWithAgent(e, status = info) {
     const lot = nearestLot(plan.lots.get(e.id));
-    if (!lot) { announceText("No empty lot available."); return; }
-    editor.close();
-    (chat || simChat).open(lot, null, { ...e, repo: e.repo || model.name });
+    if (!lot) { status.textContent = "No empty lot available."; return; }
+    details.close();
+    closePick(false);
+    editor?.close();
+    (chat || simChat).open(lot, null, { ...e, repo: e.repo || live?.repo || model.name });
   }
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
@@ -1769,7 +1686,7 @@ function view(container, input, options = {}) {
   }
   on(doc, "pointerdown", e => { if (!buildMenu.hidden && !buildMenu.contains(e.target)) closeBuild(false); }, true);
   // ----- vital sign pickers -----
-  const pickChip = () => pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
+  const pickChip = () => pickAnchor?.isConnected ? pickAnchor : pickKey && stats.querySelector(`[data-pick="${pickKey}"]`);
   const pickText = e => e.kind === "person" ? `${who(e.avatar)} (${e.label})` : `${e.ref && e.ref !== e.label ? `${e.ref} ` : ""}${e.label}`;
   function pickIcon(e) {
     const T = theme || readTheme();
@@ -1792,12 +1709,12 @@ function view(container, input, options = {}) {
     return items.length;
   }
   /** Opens the picker for a vital sign (a VITALS key) under its chip; returns whether it opened (false with nothing to list). */
-  function openPick(key) {
+  function openPick(key, source = null) {
     if (!VITALS[key]) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!VITALS[key].items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
     if (pickKey !== key) pickFilter.value = "";
-    pickKey = key;
+    pickKey = key; pickAnchor = source;
     pickHead.textContent = VITALS[key].heading;
     renderPick();
     pickMenu.hidden = false;
@@ -1815,7 +1732,7 @@ function view(container, input, options = {}) {
   function closePick(restore = true) {
     if (pickMenu.hidden) return;
     const chipEl = pickChip();
-    pickMenu.hidden = true; pickKey = null;
+    pickMenu.hidden = true; pickKey = null; pickAnchor = null;
     for (const b of stats.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", "false");
     if (restore) chipEl?.focus({ preventScroll: true });
     schedule();
@@ -1871,12 +1788,10 @@ function view(container, input, options = {}) {
       return simChat.open(null, e.id);
     }
     if (e?.kind === "dependency") {
-      closePick(false); editor?.close();
-      const lot = nearestLot(plan.lots.get(e.id));
-      if (!lot) { announceText("No empty lot available."); return true; }
-      return chat.open(lot, null, e);
+      editWithAgent(e);
+      return true;
     }
-    if (canStartSession(e)) { closePick(false); editor?.close(); showDetails(e); return true; }
+    if (chat && ["issue", "pull"].includes(e?.kind)) { closePick(false); editor?.close(); showDetails(e); return true; }
     const crafted = e?.kind === "agent" && agentTable || e?.kind === "run" && actionsTable || e?.kind === "queue" && queueTable;
     if (crafted || e?.kind === "issue" && editingIssues) closePick(false);
     if (crafted) { permit?.close(false); return editor.open(e.id); }
@@ -1892,45 +1807,35 @@ function view(container, input, options = {}) {
     editor?.close();
     return permit.open(target);
   }
+  const native = options.nativeFullscreen && doc.fullscreenEnabled;
+  const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
+  if (native) on(doc, "fullscreenchange", updateFullscreen);
+  function soundCommand() {
+    hud.command("sound", { icon: sound.muted ? "mute" : "unmute", pressed: !sound.muted, run: () => toggleSound() });
+  }
   function toggleSound(value = sound?.muted) {
     if (!sound) return false;
     if (!!value === sound.muted) sound.mute(!value);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+    soundCommand();
     return !sound.muted;
   }
-  const soundButton = sound && button("\u266A", "Sound (M)", () => toggleSound());
-  if (sound) {
-    sound.attach(world).hold(paused).active(active);
-    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+  let pendingWrite = false;
+  async function liveAction(e, run) {
+    if (pendingWrite || !writing || inRoom() || e !== model.byId.get(selected)) return;
+    pendingWrite = true; refreshLink();
+    try { const r = await run(e); if (r) announceText(r); }
+    catch (err) { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); }
+    finally { pendingWrite = false; if (!destroyed) refreshLink(); }
   }
-  const native = options.nativeFullscreen && doc.fullscreenEnabled;
-  const isFullscreen = () => native ? !!doc.fullscreenElement : !!overlay;
-  const fullButton = button("\u26F6", "Full screen (F)", () => fullscreen(!isFullscreen()));
-  fullButton.classList.add("ccity-full"); fullButton.setAttribute("aria-pressed", "false");
-  if (native) on(doc, "fullscreenchange", updateFullscreen);
-  // Write mode: merge the selected open pull request, or run the selected agent factory's or Actions run's workflow.
-  const liveButton = (text, hint, run) => {
-    const b = button(text, hint, async () => {
-      const e = selected && model.byId.get(selected);
-      if (!e || b.disabled) return;
-      b.disabled = true;
-      try { const r = await run(e); if (r) announceText(r); }
-      catch (err) { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); }
-      finally { b.disabled = false; refreshLink(); }
-    });
-    b.hidden = true; b.classList.add("ccity-act");
-    return b;
-  };
-  const mergeButton = writing ? liveButton("Merge", "Merge the selected pull request on GitHub", async e => {
+  async function mergeLive(e) {
     const r = await writeLive(`merge pull request ${e.ref} (${short(e.label, 60)})`, { type: "pull.merge", id: e.id });
     return r && `Merged ${e.ref} on GitHub.`;
-  }) : null;
+  }
   async function dispatchLive(e) {
     const r = await writeLive(`run the ${short(e.label, 60)} workflow`, { type: "workflow.dispatch", id: e.id });
     if (r) sound?.ui("dispatch", { ok: true });
     return r && `Started ${e.label} on GitHub; its run shows up within a poll or two.`;
   }
-  const runButton = writing ? liveButton("Run workflow", "Run the selected workflow on GitHub", dispatchLive) : null;
   // The crafting table's result slot runs the workflow on GitHub, as the default branch has it.
   function runLive(e) {
     dispatchLive(e).then(r => { if (r) announceText(r); }, err => { announceText(`GitHub said no: ${err.message}`); sound?.ui("dispatch", { ok: false }); });
@@ -1945,18 +1850,6 @@ function view(container, input, options = {}) {
     const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} with your changes to ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
     announceText(line);
     return line;
-  }
-  bar.appendChild(ghLink);
-  function pause(value = true) {
-    const changed = paused !== !!value;
-    paused = !!value;
-    pauseButton.textContent = paused ? "Play" : "Pause";
-    pauseButton.setAttribute("aria-pressed", String(paused));
-    const hint = paused ? "Resume the simulation (P)" : "Pause the simulation (P)";
-    pauseButton.title = hint; pauseButton.setAttribute("aria-label", hint);
-    sound?.hold(paused); sound?.ui("pause", { paused });
-    if (changed) options.onPause?.(paused);
-    lastTick = 0; schedule(); return paused;
   }
   function fullscreen(value) {
     if (destroyed || !!value === isFullscreen()) return isFullscreen();
@@ -1983,9 +1876,8 @@ function view(container, input, options = {}) {
     return !!overlay;
   }
   function updateFullscreen() {
-    const hint = isFullscreen() ? "Exit full screen (F or Escape)" : "Full screen (F)";
-    fullButton.title = hint; fullButton.setAttribute("aria-label", hint);
-    fullButton.setAttribute("aria-pressed", String(isFullscreen())); sound?.ui("fullscreen", { on: isFullscreen() }); resize();
+    hud.command("fullscreen", { ...fullCommand, pressed: isFullscreen(), title: isFullscreen() ? "Exit full screen (F or Escape)" : "" });
+    sound?.ui("fullscreen", { on: isFullscreen() }); resize();
   }
   on(realYes, "click", () => answerReal(true));
   on(realNo, "click", () => answerReal(false));
@@ -2066,7 +1958,6 @@ function view(container, input, options = {}) {
     else if (e.key === "0") fit();
     else if (e.key === "r") rotate(1);
     else if (e.key === "R") rotate(-1);
-    else if (e.key.toLowerCase() === "p") pause(!paused);
     else if (e.key.toLowerCase() === "f") fullscreen(!isFullscreen());
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
     else if (e.key === "]") step(1);
@@ -2075,7 +1966,7 @@ function view(container, input, options = {}) {
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { edit(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
-    else if (e.key.toLowerCase() === "n" && minimap) { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); }
+    else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
     else handled = false;
     if (handled) { hideTooltip(); e.preventDefault(); }
@@ -2106,13 +1997,36 @@ function view(container, input, options = {}) {
     if (!records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) return;
     const next = readTheme();
     if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); refreshHud(); schedule();
+    theme = next; host.classList.toggle("ccity-light", theme.light); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); schedule();
   });
   for (let ancestor = container; ancestor; ancestor = ancestor.parentElement) themeObserver.observe(ancestor, { attributes: true, attributeOldValue: true, attributeFilter: ["style", "class", "data-skin", "data-scheme"] });
 
   // ----- start -----
   theme = readTheme();
   host.classList.toggle("ccity-light", theme.light);
+  const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
+  const commands = new Map();
+  for (const key of Object.keys(VITALS)) {
+    commands.set(`pick.${key}`, {
+      expanded: () => pickKey === key,
+      run: source => pickKey === key ? closePick() : openPick(key, source),
+    });
+  }
+  commands.set("camera.left", { run: () => rotate(-1) });
+  commands.set("camera.right", { run: () => rotate(1) });
+  commands.set("camera.out", { run: () => zoom(1 / 1.4) });
+  commands.set("camera.in", { run: () => zoom(1.4) });
+  commands.set("camera.fit", { run: fit });
+  commands.set("fullscreen", fullCommand);
+  const toggleMap = {
+    pressed: !!minimap?.open,
+    run() { minimap.open = !minimap.open; announceText(minimap.open ? "Minimap shown." : "Minimap hidden."); },
+  };
+  if (minimap) commands.set("minimap.toggle", toggleMap);
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, fields: detailFields, sections, actions, face, octicon, swatch, color: tone => hex(theme[tone]), commands, rows: () => entities(model) });
+  hud.update(minimapState(minimap));
+  if (sound) { sound.attach(world).active(active); soundCommand(); }
+  function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
   const hasGL = initGL();
   if (!hasGL) {
     host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
@@ -2126,7 +2040,7 @@ function view(container, input, options = {}) {
     }
   }
   seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
-  resize(); Object.assign(camera, fitCamera()); pause(paused);
+  resize(); Object.assign(camera, fitCamera());
 
   function update(state) {
     world.update(state, live?.lots);
@@ -2172,32 +2086,22 @@ function view(container, input, options = {}) {
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive() {
-    if (!liveChip) return;
-    const at = live.updated ? new Date(live.updated) : null;
-    const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString() : "";
-    const canWrite = live.mode === "write" && !inRoom();
-    liveChip.textContent = `${live.error ? "! " : "\u25CF "}Live \u00B7 ${chat ? "R&D (presenter)" : canWrite ? "read & write" : live.room ? "read only (room)" : live.anonymous ? "public \u00B7 read only" : "read only"}${time ? ` \u00B7 ${time}` : ""}`;
-    liveChip.title = live.error ? `GitHub: ${live.error}` : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${chat ? "; click an empty lot to start a cloud task" : canWrite ? "; Star, Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`;
-    const low = Object.entries(world.rateLimits ?? {}).filter(([, b]) => b.low);
-    const names = low.map(([key]) => key === "rest" ? "REST" : "GraphQL").join(" & ");
-    const warning = low.length ? `! ${names} low: polling ${low.some(([, b]) => !b.remaining) ? "paused" : "slowed"}` : "";
-    if (budgetAlert.textContent !== warning) budgetAlert.textContent = warning;
-    liveChip.classList.toggle("ccity-live-error", !!live.error);
+    hud.update(polling(live, live && world.rateLimits, !!chat, inRoom()));
   }
   let liveVersion = live?.version;
   const unlive = live?.on(() => {
     if (destroyed) return;
     try { if (live.data && live.version !== liveVersion) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
     refreshLive();
-    refreshStats();
+    refreshLink();
   });
   refreshLive();
   if (active) live?.start();
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
   const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken"]
-    .map(type => world.on(type, () => { if (!destroyed) refreshStats(); }));
+    .map(type => world.on(type, () => { if (!destroyed) refreshEconomy(); }));
   const api = {
-    el: host,
+    el: host, ui: hud.ui, setCommand: hud.command,
     get debugId() { return debugId; },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
@@ -2219,8 +2123,8 @@ function view(container, input, options = {}) {
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, pause, fullscreen, pick: (x, y) => pick(x, y),
-    isFullscreen, isPaused: () => paused,
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fullscreen, pick: (x, y) => pick(x, y),
+    isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     /** The sound player (see sound.js), or null with options.sound false. */
     get sound() { return sound; },
@@ -2270,7 +2174,7 @@ function view(container, input, options = {}) {
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */
     minimap(open) { if (!minimap) return false; if (open !== undefined) minimap.open = open; return minimap.open; },
     /** Reads or switches the minimap's data layer by id ("status", "activity", "attention" or a custom one); null with options.minimap false. */
-    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) { minimap.setLayer(layer); schedule(); } return minimap.layer; },
+    minimapLayer(layer) { if (!minimap) return null; if (layer !== undefined) minimap.setLayer(layer); return minimap.layer; },
     /**
      * Adds, replaces or (with false) removes minimap layers by id ({ id: { name, hint, query, tones, empty } | false }),
      * then lists every layer as { id, name, hint, query, ghql }; [] with options.minimap false.
@@ -2322,7 +2226,7 @@ function view(container, input, options = {}) {
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
-      pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -2332,7 +2236,7 @@ function view(container, input, options = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    active: () => active, paused: () => paused, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot });
   let players = null;
   function syncPlayers() {
@@ -2345,9 +2249,18 @@ function view(container, input, options = {}) {
     }
   }
   try {
+    for (const extension of options.extensions ?? []) {
+      try { hud.ui.install(extension); }
+      catch (err) {
+        if (!(err instanceof TypeError || err instanceof RangeError)) throw err;
+        console.warn("RepoTown UI:", err.message);
+      }
+    }
+    minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {
       syncPlayers();
+      if (live) { refreshLive(); refreshLink(); }
       if (!manual || !inRoom()) return;
       manual = false;
       start = win.performance.now() - wall * 1000;

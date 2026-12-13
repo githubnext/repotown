@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
+import { checkRuntimeJSON } from "../../scripts/runtime-files.mjs";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES, tar } from "./runtime-bundle.mjs";
 
@@ -48,6 +49,16 @@ test("Pages stages only public game files and the license in a fresh directory",
   const icon = readFileSync(join(site, "favicon.ico"));
   assert.equal(icon.readUInt32LE(0), 0x00010000, "the staged favicon has an ICO header");
   assert.throws(stage, /EEXIST/);
+});
+
+test("build validation rejects missing server and browser JSON modules and stale copies", () => {
+  const server = "src/engine/ui/hud.json", browser = "public/engine/modules/ui/hud.json";
+  for (const missing of [server, browser]) {
+    assert.throws(() => checkRuntimeJSON(RUNTIME_FILES.filter(([path]) => path !== missing)),
+      { message: `Runtime package is missing ${missing}` });
+  }
+  const stale = RUNTIME_FILES.map(([path, source]) => [path, path === browser ? join(dirname(source), "extension.schema.json") : source]);
+  assert.throws(() => checkRuntimeJSON(stale), /stale public\/engine\/modules\/ui\/hud\.json/);
 });
 
 test("the released game runs from its archive, matching sources and the manifest", async t => {

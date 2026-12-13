@@ -16,6 +16,15 @@ no-match reply without running the model. Copilot chat still
 requires `--copilot-sdk` and the private `clover:` link. Set
 `game.features.clover` to `false` to remove Clover and free those keys.
 
+## v0.0.3
+
+Active towns now run continuously, including with reduced motion and while
+menus are open. Remove calls to `viewer.pause()` and `viewer.isPaused()`,
+the `paused` and `onPause` options, and reads of `paused` in diagnostics.
+Use `?cityTime` for deterministic local debugging and `town.player` to
+control history playback independently. Reduced motion no longer skips
+agent work in levels or stops simulation ticks when advancing `wall` time.
+
 World options now accept `game.features`, a map of boolean switches, all
 enabled by default. Creative exposes these in Settings; levels keep their
 predefined feature sets. Disabling dependencies and releases removes the

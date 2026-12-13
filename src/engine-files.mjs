@@ -3,4 +3,12 @@ import { readdirSync } from "node:fs";
 // Build and serve only engine modules from the source tree, never arbitrary files in public/.
 export const engineRoot = new URL("./engine/", import.meta.url);
 export const engineFiles = readdirSync(engineRoot, { recursive: true, encoding: "utf8" })
-  .filter(file => file.endsWith(".js")).map(file => file.replaceAll("\\", "/")).sort();
+  .filter(file => file.endsWith(".js") || file.endsWith(".json")).map(file => file.replaceAll("\\", "/")).sort();
+
+export const PUBLIC_FILES = Object.freeze([
+  "index.html", "favicon.ico", "play.js", "levels.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  ...engineFiles.map(file => `engine/modules/${file}`),
+  "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
+  "engine/fictional.html", "engine/fictional.js",
+  "examples/index.js", "examples/history.json",
+]);

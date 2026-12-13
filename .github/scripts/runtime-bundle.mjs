@@ -1,29 +1,13 @@
 // Reproducible static game and optional Node server, ready to unpack and run.
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { RELEASE_TAG, stampRuntime } from "../../scripts/release.mjs";
-import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
+import { checkRuntimeJSON, RUNTIME_FILES } from "../../scripts/runtime-files.mjs";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const SKILL = "skills/repotown";
-const REFERENCES = `${SKILL}/references`;
-
-// The server imports the source modules; static hosts only need the public tree.
-export const RUNTIME_FILES = [
-  ...PUBLIC_FILES.map(file => `public/${file}`),
-  ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
-    .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
-  ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
-    .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
-  `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,
-  ...["aw", "dev", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
-  "package.json",
-  "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
-].sort().map(file => [file, join(ROOT, file)]);
-
+export { RUNTIME_FILES };
 export const MANIFEST = "manifest.json";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
@@ -61,6 +45,7 @@ export function tar(entries, mtime = 0) {
 
 export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
   if (!RELEASE_TAG.test(tag)) throw new Error(`Expected a vMAJOR.MINOR.PATCH tag, got "${tag}"`);
+  checkRuntimeJSON();
   const files = RUNTIME_FILES.map(([path, source]) => {
     let data = readFileSync(source);
     if (path === "public/engine/city.js") data = Buffer.from(stampRuntime(data.toString(), tag));
