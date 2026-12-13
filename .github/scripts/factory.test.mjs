@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvedIssue, effectsMatch, eligiblePull, planFactory, publicationReady } from "./factory.mjs";
+import { approvedIssue, effectsMatch, eligiblePull, factoryTarget, planFactory, publicationReady } from "./factory.mjs";
 
 const repository = "githubnext/repotown";
 const revision = "a".repeat(40);
@@ -35,17 +35,33 @@ function api(overrides = {}) {
   };
 }
 
-test("factory plans daily research by default and limits coding to UTC weekdays", () => {
-  const input = { repository, revision, now, issues: [issue], pulls: [pull] };
-  const first = planFactory(input);
-  const second = planFactory({ ...input, now: new Date("2026-12-14T18:00:00Z") });
-  assert.deepEqual(first, second);
-  assert.ok(first.some(node => node.pool === "research"));
-  assert.equal(first.filter(node => node.pool === "coding").length, 1);
-  const weekend = planFactory({ ...input, now: new Date("2026-12-12T12:00:00Z") });
-  assert.ok(weekend.every(node => node.pool !== "coding"));
-  assert.ok(weekend.some(node => node.pool === "research"));
-  assert.ok(weekend.some(node => node.worker_profile === "factory-review"));
+test("direct dispatch selects one approved issue and one ready head even on weekends", async () => {
+  const input = { repository, revision, issues: [issue], pulls: [pull], recent: new Set() };
+  for (const day of ["2026-12-12", "2026-12-13", "2026-12-14"]) {
+    assert.deepEqual(await planFactory({ ...input, now: new Date(`${day}T12:00:00Z`) }, api()), [
+      { workflow: "factory-code", inputs: { issue: 7 } },
+      { workflow: "factory-review", inputs: { pr: 12, head: revision } },
+    ]);
+  }
+});
+
+test("recent dispatches are skipped but an opted-in handoff can follow review", async () => {
+  const recent = new Set(["factory-code:7", `factory-review:12:${revision}`]);
+  const input = { repository, revision, now, issues: [issue], pulls: [pull], recent };
+  assert.deepEqual(await planFactory(input, api()), []);
+  const help = { ...pull, labels: [{ name: "factory:help" }] };
+  assert.deepEqual(await planFactory({ ...input, pulls: [help] }, api({
+    "GET /repos/{owner}/{repo}/pulls/{pull_number}": help,
+  })), [{ workflow: "factory-sous-chef", inputs: { pr: 12, head: revision } }]);
+});
+
+test("worker identity fixes the task kind and invalid dispatch inputs fail closed", () => {
+  const source = { repository, revision };
+  assert.deepEqual(factoryTarget("daily-city-backend", {}, source), { ...source, kind: "research" });
+  assert.deepEqual(factoryTarget("factory-code", { issue: "7" }, source), task);
+  assert.throws(() => factoryTarget("factory-code", { pr: "12" }, source), /number/);
+  assert.throws(() => factoryTarget("factory-review", { pr: "12", head: "main" }, source), /PR target/);
+  assert.throws(() => factoryTarget("unknown", { pr: "12", head: revision }, source), /PR target/);
 });
 
 test("PR selection rejects forks, drafts, paused and closed PRs", () => {
@@ -74,12 +90,16 @@ test("issue labels require a current maintainer-authorized approval event", asyn
   }), repository, issue.number), false);
 });
 
-test("publication rechecks authorization, weekday and open coding capacity", async () => {
+test("publication rechecks authorization and open coding capacity every day", async () => {
   assert.equal(await publicationReady(task, context, api()), true);
   assert.equal(await publicationReady({ ...task, repository: "someone/else" }, context, api()), false);
-  assert.equal(await publicationReady(task, {
-    ...context, now: new Date("2026-12-12T12:00:00Z"),
-  }, api()), false);
+  for (const day of ["2026-12-12", "2026-12-13"]) {
+    const weekend = { ...context, now: new Date(`${day}T12:00:00Z`) };
+    assert.equal(await publicationReady(task, weekend, api()), true);
+    assert.equal(await publicationReady(task, weekend, api({
+      "GET /repos/{owner}/{repo}/issues/{issue_number}/events": [],
+    })), false);
+  }
   for (const marker of ["<!-- factory-issue:7 -->", "<!-- repotown-factory-code -->"]) {
     assert.equal(await publicationReady(task, context, api({
       "GET /repos/{owner}/{repo}/pulls": [{ body: marker }],
@@ -103,7 +123,7 @@ test("review publication rejects a changed head after the agent finishes", async
   })), false);
 });
 
-test("Claim publication rejects wrong targets and PRs missing capacity markers", () => {
+test("publication rejects wrong targets and PRs missing capacity markers", () => {
   const review = { kind: "review", repository, revision, pr: pull.number, head: revision };
   assert.equal(effectsMatch(review, [{ type: "add_comment", item_number: 12 }]), true);
   assert.equal(effectsMatch(review, [{ type: "add_comment", item_number: 13 }]), false);

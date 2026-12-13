@@ -2,7 +2,19 @@
 name: Factory Design and Test Review
 on:
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        type: number
+        required: true
+      head:
+        description: Exact PR head SHA
+        type: string
+        required: true
   bots: [github-actions]
+run-name: "factory-review:${{ inputs.pr }}:${{ inputs.head }}"
+concurrency:
+  job-discriminator: ${{ github.run_id }}
 if: github.ref_name == github.event.repository.default_branch
 strict: true
 timeout-minutes: 20
@@ -14,7 +26,6 @@ network:
   allowed: []
 tools:
   cli-proxy: false
-  work-queue: {require-assignment: true, worker: true}
   bash: false
   edit: false
 skills:
@@ -31,8 +42,8 @@ safe-outputs:
 
 # ADR, test quality and Matt Pocock review
 
-Accept only a `review` Claim. The queue's PR number is the sole allowed
-comment target; target "*" exists only because assignment-only dispatch has
+Accept only a `review` task. The validated PR number is the sole allowed
+comment target; target "*" exists only because workflow dispatch has
 no triggering PR. Fetch PR metadata with pull_request_read/get, compare its
 head with the assigned head, then get_diff, get_files and get_review_comments.
 Closed, draft, fork, superseded or paused PRs mean noop. Explicit integrity
