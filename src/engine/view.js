@@ -3,7 +3,7 @@
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { createUI, tooltipFields } from "./ui/registry.js";
+import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
@@ -399,7 +399,7 @@ function view(container, input, options = {}) {
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null;
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -1245,7 +1245,8 @@ function view(container, input, options = {}) {
   function refreshHud() {
     refreshStars();
     if (details.open) refreshDetails?.();
-    if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
+    if (tooltipTarget && tooltipWidgets.length) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    else if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
@@ -1481,10 +1482,25 @@ function view(container, input, options = {}) {
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
+  const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
+  function promptSelection(item = model.byId.get(selected)) {
+    const facts = item && itemFacts(item);
+    const actions = facts && (chat || simChat) ? definitions.filter(action =>
+      action.command === "session.create" && matches(action.when, facts) && matches(action.enablement, facts)) : [];
+    return { item, actions, facts };
+  }
+  function uiResolution(item, action) {
+    const { actions, facts } = promptSelection(item);
+    const keys = actions.map(a => `${a.extension}:${a.id}`);
+    const intent = actions[keys.indexOf(action)];
+    if (action !== undefined && !intent) return null;
+    const [winner = null, ...overridden] = hud.promptMatches(item, intent);
+    return { item: item.id, actions: keys, action: action ?? null, winner, overridden,
+      tooltipFields: tooltipAdditions(facts, tooltipWidgets).map(({ extension, id }) => ({ extension, id })) };
+  }
   function actionButtons(place, item, beforeRun = () => {}, query = "") {
     if (!item || !definitions.some(action => action.placements.includes(place))) return [];
     const facts = itemFacts(item);
-    const matches = (test, context) => !test || evaluate({ ...test, predicate: true }, context);
     return definitions.flatMap(action => {
       if (!action.placements.includes(place) || !matches(action.when, facts)) return [];
       const session = action.command === "session.create";
@@ -1651,7 +1667,8 @@ function view(container, input, options = {}) {
     if (!e) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
-    const fields = tooltipFields(itemFacts(e));
+    tooltipItem = id;
+    const fields = tooltipFields(itemFacts(e), tooltipWidgets);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);
     if (gh?.fictional) fields.push(["GitHub", "fictional"]);
@@ -2454,6 +2471,10 @@ function view(container, input, options = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
+    tooltipsChanged(widgets) {
+      tooltipWidgets = widgets;
+      if (tooltipTarget) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    },
     database, barsChanged: schedule, cityLayers,
     lotActionsChanged(actions) {
       lotActions = actions;
@@ -2719,7 +2740,7 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;
@@ -2738,7 +2759,7 @@ function view(container, input, options = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
-    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud);
+    if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();
     if (room?.on) listeners.push(room.on(() => {

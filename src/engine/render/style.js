@@ -348,7 +348,8 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-preview header,.ccity-preview-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ccity-preview header{justify-content:space-between}
 .ccity-preview :is(h2,h3){font-family:var(--display,var(--sans,system-ui,sans-serif));margin:0}.ccity-preview label{font-weight:600}
 .ccity-preview textarea,.ccity-preview code{display:block;font:12px/1.5 var(--mono,ui-monospace,monospace)}
-.ccity-preview textarea{width:100%;height:clamp(120px,30vh,300px);resize:vertical;padding:10px;margin:6px 0 12px;border-radius:8px;border:1px solid var(--_cc-line);color:inherit;background:var(--_cc-bg)}
+.ccity-preview :is(textarea,select){width:100%;padding:10px;margin:6px 0 12px;border-radius:8px;border:1px solid var(--_cc-line);color:inherit;background:var(--_cc-bg)}
+.ccity-preview textarea{height:clamp(120px,30vh,300px);resize:vertical}.ccity-preview select{font:inherit}
 .ccity-preview textarea[aria-invalid=true]{border-color:var(--city-fail,var(--_cc-fg))}
 .ccity-preview-actions button:first-child{border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 15%,var(--_cc-bg))}
 .ccity-preview button:disabled{color:var(--_cc-muted);cursor:default;box-shadow:none}

@@ -1,6 +1,54 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("preview explains session prompt precedence without opening a draft", async ({ navigate, evaluate }) => {
+  await navigate("?demo&cityTime&diagnose");
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock", number: 4 }] });
+    const action = { title: "Plan", command: "session.create", placements: ["inspector"] };
+    const rule = { kind: "issue", template: "Private suggestion" };
+    const first = v.ui.install({ version: 1, id: "first", contributes: [
+      { id: "plan", point: "actions", action },
+      { id: "hidden", point: "actions", action: { ...action, when: { field: "itemKind", equals: "pull" } } },
+      { id: "disabled", point: "actions", action: { ...action, enablement: { field: "itemState", equals: "closed" } } },
+      { id: "scoped", point: "session.prompts", view: { ...rule, forAction: "plan" } },
+      { id: "general", point: "session.prompts", view: rule }
+    ] });
+    const second = v.ui.install({ version: 1, id: "second", contributes: [
+      { id: "open", point: "session.prompts", view: { ...rule, state: "open" } }
+    ] });
+    v.select(null);
+    [...v.el.querySelectorAll("button")].find(b => b.textContent === "Extension preview").click();
+    await v.ui.ready;
+    const panel = v.el.querySelector('.ccity-preview section'), select = panel.querySelector("select");
+    const refresh = async () => {
+      [...v.el.querySelectorAll(".ccity-preview button")].find(b => b.textContent === "Refresh").click();
+      await v.ui.ready;
+      return panel.innerText;
+    };
+    const empty = panel.innerText;
+    v.select("i");
+    const generic = await refresh();
+    const options = [...select.options].map(o => o.value);
+    select.value = "first:plan";
+    select.dispatchEvent(new Event("change"));
+    const scoped = panel.innerText;
+    first.dispose(); second.dispose();
+    const fallback = await refresh();
+    return { empty, generic, options, scoped, fallback, selected: RepoTown.query("town","state").selected,
+      opened: v.el.querySelector(".ccity-chat").open, started: v.model.entities.some(e => e.lab) };
+  })()`);
+  assert.match(result.empty, /Select an item/);
+  assert.deepEqual(result.options, ["", "first:plan"]);
+  assert.match(result.generic, /Winner\s+second \/ open\s+Overridden\s+first \/ general/);
+  assert.match(result.scoped, /Winner\s+first \/ scoped\s+Overridden\s+second \/ open\s+Overridden\s+first \/ general/);
+  assert.doesNotMatch(result.scoped, /Private suggestion/);
+  assert.match(result.fallback, /built-in prompt/);
+  assert.equal(result.selected, "i");
+  assert.equal(result.opened || result.started, false);
+});
+
 cityTest("diagnose previews JSON without replacing another extension or losing the last good UI", async ({ navigate, evaluate, send }) => {
   assert.equal(await evaluate(`!!town.viewer.el.querySelector(".ccity-preview")`), false);
   await navigate("?demo&cityTime&diagnose");
