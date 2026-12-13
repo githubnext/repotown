@@ -207,7 +207,7 @@ test("games and people validate script names", () => {
   assert.throws(() => C.defineGame({ cast: { m: "nope" } }), /game.cast.m script "nope" is not defined/);
   const cast = C.createWorld(state(), { defaultScript: "idle", cast: { m: "wander" } });
   assert.deepEqual(cast.npcs.map(n => [n.id, n.script]), [["m", "wander"], ["d", "idle"]]);
-  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent"]);
+  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent", "guide"]);
 });
 
 test("games are picked by id; game options never carry game code", () => {

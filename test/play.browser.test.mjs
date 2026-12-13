@@ -464,7 +464,7 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "running", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
-cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate }) => {
+cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
     const menu = document.querySelector("#menu");
@@ -473,33 +473,50 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
   })()`), [true, true, 3, 2, null, false, true]);
   for (let n = 1; n <= 3; n++) {
+    if (n === 3) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search + "&cityTime"`));
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
         v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
     })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
+    assert.deepEqual(await evaluate(`(() => {
+      const v = town.viewer, card = document.querySelector("#challenge");
+      const before = [card.hidden, v.buildMenu()];
+      RepoTown.advanceTime("town", { wall: 2 });
+      document.querySelector(".level").click();
+      return [...before, card.hidden, card.querySelector("h2").textContent, card.querySelectorAll("li").length, document.querySelector("#mission").open];
+    })()`), [true, false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1], 3, false]);
+    if (n === 1) {
+      const point = await evaluate(`(() => {
+        const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
+        for (let y = 0; y < r.height; y += 10) for (let x = 0; x < r.width; x += 10) {
+          if (v.lotAt(x, y)?.district === "issue" && !v.pick(x, y)) return { x: r.x + x, y: r.y + y };
+        }
+      })()`);
+      assert.ok(point, "Mona's issue tiles are in view");
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+    } else await evaluate("town.viewer.buildMenu()");
     const result = await evaluate(`(() => {
-      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission");
-      if (${n} === 1) v.buildMenu();
-      else goal.click();
+      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = document.querySelector("#challenge");
       if (!d.open) throw new Error("Missing mission");
+      if (card.querySelectorAll(".done").length !== 1) throw new Error("Tile selection did not advance the challenge");
       const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
+      if (card.querySelectorAll(".done").length !== 2) throw new Error("Task did not advance the challenge");
       RepoTown.advanceTime("town", { wall: 30 });
-      if (!goal.textContent.includes("Review pull request")) throw new Error(goal.textContent);
-      v.select(v.model.entities.find(e => e.kind === "pull").id);
-      if (!d.open) throw new Error("Missing review");
-      submit.click();
       const items = v.model.entities;
+      const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
       goal.click();
-      return [start, goal.textContent, items.filter(e => e.kind === "pull" && e.state === "merged").length,
+      return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").search,
+        items.filter(e => e.kind === "pull" && e.state === "merged").length,
         items.some(e => e.kind === "run" && e.workflow.jobs.some(j => j.steps.includes("deploy-pages"))),
         items.some(e => e.kind === "agent" && e.workflow.outputs.includes("create-pull-request")),
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
     })()`);
-    assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, 1, n === 2, n === 3, false, false, false, [], []]);
+    const next = ["?level=pages-action", "?level=poem-workflow", "?creative"][n - 1];
+    assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, true, n === 3, `${next}&theme=daylight`, 1, n === 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
   assert.equal(await evaluate(`document.querySelectorAll("#levels .complete").length`), 3);

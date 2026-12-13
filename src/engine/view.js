@@ -521,7 +521,8 @@ function view(container, input, options = {}) {
   function fitCamera(yaw = camera.yaw) {
     // Frame the built-up lots (plus a street of margin), not the parkland around them.
     let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-    for (const lot of plan.lots.values()) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
+    const lots = lotAction ? [...plan.lots.values(), ...actionLots.filter(lotAction)] : plan.lots.values();
+    for (const lot of lots) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
     if (!Number.isFinite(e.x0)) e = extent();
     if (plan.river) e.z0 = Math.min(e.z0, plan.river.z0);
     const saved = { ...camera };
@@ -569,7 +570,9 @@ function view(container, input, options = {}) {
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   const hallName = () => plan.lots.get(HALL).hall.name;
+  let actionLots = [];
   function rebuildDistricts() {
+    if (lotAction) actionLots = [...vacantLots()];
     const groups = {};
     for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
@@ -688,7 +691,9 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x - rx + w, lot.z + rz, y, col, ALWAYS);
       flat(dynSolid, lot.x + rx - w, lot.z - rz, lot.x + rx, lot.z + rz, y, col, ALWAYS);
     }
-    for (const [lot, strength] of [[hoverLot, 0.45], [menuLot, 0.8]]) {
+    const highlights = [[hoverLot, 0.45], [menuLot, 0.8]];
+    for (const lot of actionLots) if (lotAction(lot)) highlights.push([lot, 0.65]);
+    for (const [lot, strength] of highlights) {
       if (!lot) continue;
       const r = 0.48, w = 0.05, y = 0.03, glow = still ? 1 : 0.75 + 0.25 * Math.sin(time * 5);
       flat(dynAlpha, lot.x - r, lot.z - r, lot.x + r, lot.z + r, 0.02, c(T.accent, 0.3 * strength * glow, 1), ALWAYS);
@@ -1612,17 +1617,21 @@ function view(container, input, options = {}) {
     if (sameLot(lot, hoverLot)) return;
     hoverLot = lot; schedule();
   }
-  /** Build near the source item, or the centre of the view for keyboard building. */
-  function nearestLot(origin = camera) {
-    let best = null;
+  function* vacantLots() {
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) for (let slot = 0; slot < 4; slot++) {
-      const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5, d = Math.hypot(x - origin.x, z - origin.z);
-      if (best && d >= best.d) continue;
-      const lot = lotAt(plan, x, z);
-      if (buildable(lot)) best = { d, lot };
+      const lot = lotAt(plan, PITCH * bx + (slot % 2) - 0.5, PITCH * bz + (slot >> 1) - 0.5);
+      if (lot) yield lot;
     }
-    return best?.lot || null;
+  }
+  /** Build near the source item, or the centre of the view for keyboard building. */
+  function nearestLot(origin = camera) {
+    let best = null, distance = Infinity;
+    for (const lot of vacantLots()) {
+      const d = Math.hypot(lot.x - origin.x, lot.z - origin.z);
+      if (d < distance && buildable(lot)) { best = lot; distance = d; }
+    }
+    return best;
   }
   function editWithAgent(e, status = info) {
     const lot = nearestLot(plan.lots.get(e.id));
@@ -2042,7 +2051,8 @@ function view(container, input, options = {}) {
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
-  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud(); announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length} people.`);
+  seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud();
+  announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`);
   resize(); Object.assign(camera, fitCamera());
 
   function update(state) {

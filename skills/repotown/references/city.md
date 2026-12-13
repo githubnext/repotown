@@ -248,21 +248,24 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated `octo/poem-generator` town. Use the
-level button for the next action or interact with the relevant lot or building.
-Nothing is sent to GitHub.
+Each level uses a small, simulated `octo/poem-generator` town. Mona walks
+out of Town Hall and gives you a challenge. Follow her checklist in order:
+choose an outlined tile (or press **B** for the nearest one), select
+**Assign to Copilot**, then wait for Mona to review and merge Copilot's
+pull request. The level button brings the tiles back into view or reopens
+a canceled task. Nothing is sent to GitHub.
 
-1. **Build a poem generator** (`?level=poem-generator`). Choose an empty
-   issue lot, press **B** or select **Create agent task**. Assign the page
-   to Copilot. When its pull request is ready, select the construction or
-   **Review pull request**, then **Approve and merge**.
-2. **Add an Action for Pages** (`?level=pages-action`). Assign and merge
-   the publishing task. The Action appears when its pull request merges.
-3. **Add an Agentic Workflow** (`?level=poem-workflow`). Assign and merge
-   the workflow that looks for repeated lines.
+1. **Build a poem generator** (`?level=poem-generator`). Build a page that
+   generates four-line poems from a theme.
+2. **Add an Action for Pages** (`?level=pages-action`). Publish the site.
+   The Action appears when its pull request merges.
+3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
+   that looks for repeated lines.
 
-Select the completed level button to choose the next level. Only the
-current level's task counts. Creative mode, custom scenarios,
+When Mona merges the pull request, the issue closes and the town celebrates
+with confetti (a static message with reduced motion). Follow **Next** or
+select the completed level button to choose a level. Only the current
+level's task counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
 The standalone catalog in `public/levels.js` lists levels in display order.
@@ -277,6 +280,14 @@ a single repository without an economy or extra parkland beyond the minimum
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
 for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
 or `town(grid, "capital")`.
+
+Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
+The optional first `tile` step requires an empty issue tile (`i` on the
+map). `task` creates the level's issue and assigns it to Copilot. Finish
+with `mona-merge` for Mona's automatic review, or `review` for the player
+to select **Review pull request** and **Approve and merge**. Omitting
+`events` defaults to `["task", "review"]`. Only the matching merge counts;
+replaying a completed level starts a fresh sequence.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
@@ -2081,6 +2092,9 @@ The built-in scripts, available in every game, are:
   floors whose health is below 50; merge ready floors; mark drafts ready; and
   build new draft floors on features.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
+- `guide`: leave Town Hall on `level:start`, announce the goal and emit
+  `level:briefed`. Walk to, approve and merge the matching open Copilot
+  pull request on `level:review` (`id` and `issue`).
 - `coder`: the [coding agent](#coding-agents) the simulation summons when an
   issue is assigned to an engine.
 - `agent`: a coding agent supplied by the data, such as a
