@@ -127,6 +127,29 @@ function view(container, input, options = {}) {
     if (mark) svg.setAttribute("fill-rule", "evenodd");
     return svg;
   };
+  let ledger;
+  function tileMetrics(item, compact = false) {
+    if (!ledger || !item) return [];
+    if (item.sessionPrompt) return [["session", item.sessionAic]];
+    const factory = item.kind === "agent" && !item.lab && ledger.factories[item.id];
+    if (factory) {
+      const metrics = [];
+      if (factory.lastAic != null) metrics.push(["last", factory.lastAic]);
+      if (factory.spent && factory.spent !== factory.lastAic && (!compact || factory.lastAic == null)) metrics.push(["month", factory.spent]);
+      if (factory.runs || factory.value) metrics.push(["value", factory.value]);
+      return metrics;
+    }
+    const value = ledger.targetValue[item.id];
+    return value > 0 ? [["value", value]] : [];
+  }
+  const metricText = (key, value) => message(`economy.${key}`).replace("{value}", numbers.format(value));
+  function metric(key, value, compact = false) {
+    const earned = key === "value", text = metricText(key, value);
+    const title = `${message(earned ? "economy.adopted" : "economy.credits")}: ${text}`;
+    return h("span", { class: "ccity-metric", title, "aria-label": title, role: "img" },
+      octicon(earned ? "operational-value" : "aic", "currentColor"), compact ? numbers.format(value) : text);
+  }
+  const economyMetrics = (item, compact = false) => tileMetrics(item, compact).map(([key, value]) => metric(key, value, compact));
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
   // opens its GitHub Actions crafting table (jobs, steps, needs, on, runs-on, permissions) whose result slot dispatches it.
   // A live city edits the real workflow files when it can write (see live-table.js): the tables change drafts, and
@@ -325,7 +348,7 @@ function view(container, input, options = {}) {
     } else if (model.byId.has(id)) select(id, true);
   }, resolveFacts) : null;
   function sessionStarted(id) { sync(); select(id, true); sound?.ui("build", { id }); }
-  const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted, resolveFacts }) : null;
+  const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted, resolveFacts, economyMetrics }) : null;
   const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
@@ -1239,6 +1262,9 @@ function view(container, input, options = {}) {
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
   const stateText = e => e.kind === "hall" ? STATE_TEXT[e.state] : e.closeReason ? `closed as ${e.closeReason}` : e.state;
   function describe(e) {
+    return [describeItem(e), ...tileMetrics(e).map(([key, value]) => metricText(key, value))].join(", ");
+  }
+  function describeItem(e) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
@@ -1300,9 +1326,10 @@ function view(container, input, options = {}) {
     } finally { starring = false; refreshStars(); }
   });
   function refreshHud() {
+    refreshEconomy();
     refreshStars();
     if (details.open) refreshDetails?.();
-    if (tooltipTarget && tooltipWidgets.length) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+    if (tooltipTarget && (tooltipWidgets.length || ledger)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
     else if (tooltipTarget === canvas && (hovered === HALL || tooltipPreview || model.byId.get(hovered)?.kind === "deployment")) showTooltip(hovered, tooltipPoint);
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
@@ -1310,7 +1337,6 @@ function view(container, input, options = {}) {
       build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
     }));
     hud.rows();
-    refreshEconomy();
     for (const [key, vital] of Object.entries(VITALS)) {
       const name = `pick.${key}`, action = commands.get(name), count = vital.items().length;
       if (action.count !== count) {
@@ -1336,11 +1362,11 @@ function view(container, input, options = {}) {
       if (!items.length) return [];
       heading ??= kind === "hall" ? hallName() : kind === "agent" ? VITALS.agents.heading : VITALS.releases.heading;
       return [h("h3", {}, heading), ...items.map(e => {
-        const description = describe(e);
+        const description = describeItem(e);
         const text = row ? renderTemplate(row, itemFacts(e)) : description;
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
-          "aria-keyshortcuts": "Alt+Enter", "aria-description": message("navigation.details") }, text);
-        if (text !== description) b.setAttribute("aria-label", `${text} — ${description}`);
+          "aria-keyshortcuts": "Alt+Enter", "aria-description": message("navigation.details") }, text, economyMetrics(e, true));
+        if (text !== description) b.setAttribute("aria-label", `${text} — ${describe(e)}`);
         b.addEventListener("keydown", event => {
           if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
@@ -1504,8 +1530,10 @@ function view(container, input, options = {}) {
   }
   function itemTitle(id, inspector = false) {
     const heading = h("h2", id ? { id } : {}), status = h("span", { role: "status" });
+    const metrics = h("div", { class: "ccity-economy" });
     let previous;
     function render(e, label = e.label) {
+      metrics.replaceChildren(...economyMetrics(e));
       const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
@@ -1524,11 +1552,11 @@ function view(container, input, options = {}) {
       });
       heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: gh?.site ? "ccity-item-ref ccity-site" : "ccity-item-ref" }, link, copy));
     }
-    return { heading, status, render };
+    return { heading, status, metrics, render };
   }
   function tableHeader(id, controls, ...meta) {
-    const { heading, status, render } = itemTitle(id);
-    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta), h("div", { class: "ccity-wf-head-end" }, status, controls));
+    const { heading, status, metrics, render } = itemTitle(id);
+    const el = h("div", { class: "ccity-wf-head" }, h("div", {}, heading, meta, metrics), h("div", { class: "ccity-wf-head-end" }, status, controls));
     return { el, id, render };
   }
   function relatedItem(pull, relation) {
@@ -1705,7 +1733,7 @@ function view(container, input, options = {}) {
       else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
-      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, summary.card] : [bar, title.heading]),
+      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, title.metrics, summary.card] : [bar, title.heading, title.metrics]),
       detailFields, ...(work ? [related] : []), sections,
       ...(e.kind === "memory" ? [memoryFiles(e)] : []));
     if (activity) details.append(activity);
@@ -1780,7 +1808,7 @@ function view(container, input, options = {}) {
     const hint = inspect ? MOD : "Alt";
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
-      fieldList(fields),
+      h("div", { class: "ccity-economy" }, economyMetrics(e)), fieldList(fields),
       h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? " or Alt+Enter" : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
@@ -2096,7 +2124,8 @@ function view(container, input, options = {}) {
     const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
       const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
       const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
-        octicon(icon, "currentColor"), h("span", {}, text));
+        octicon(icon, "currentColor"), h("span", {}, text),
+        kind === "agent" && ledger && world.game?.economy?.build ? [" ", metric("build", world.game.economy.build)] : null);
       on(b, "click", () => build(kind));
       return b;
     });
@@ -2152,7 +2181,7 @@ function view(container, input, options = {}) {
       if (q && !`${label} ${title} ${detail}`.toLowerCase().includes(q)) return [];
       const text = !secondary?.template && e.kind === "queue" ? `${e.count} waiting` : detail || e.state;
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title },
-        pickIcon(e), h("span", { class: "ccity-pick-label" }, label));
+        pickIcon(e), h("span", { class: "ccity-pick-label" }, label), economyMetrics(e, true));
       if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
@@ -2553,9 +2582,10 @@ function view(container, input, options = {}) {
     setBell: action => hud.command("github.notifications", action),
     inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
   }) : null;
-  let message;
+  let message, numbers;
   function localeChanged(translate, language) {
     message = translate;
+    numbers = new Intl.NumberFormat(language);
     host.lang = language;
     stats.setAttribute("aria-label", message("navigation.stats"));
     bar.setAttribute("aria-label", message("navigation.camera"));
@@ -2599,7 +2629,10 @@ function view(container, input, options = {}) {
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
-  function refreshEconomy() { hud.update(economy(live ? null : world.economy?.())); }
+  function refreshEconomy() {
+    ledger = live || world.live ? null : world.economy?.();
+    hud.update(economy(ledger));
+  }
   const hasGL = initGL();
   if (!hasGL) {
     host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
@@ -2679,7 +2712,19 @@ function view(container, input, options = {}) {
   if (active) live?.start();
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
   const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken"]
-    .map(type => world.on(type, () => { if (!destroyed) refreshEconomy(); }));
+    .map(type => world.on(type, event => {
+      if (destroyed) return;
+      refreshEconomy();
+      const affected = id => id && (id === event.id || id === event.target || type === "economy:month");
+      if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
+      if (details.open && affected(inspected)) refreshDetails?.();
+      if (affected(editor?.id) || type === "economy:day") editor?.refresh();
+      if (affected(permit?.editing)) permit.refresh();
+      if (type === "economy:value" || type === "economy:month") {
+        refreshBuildings();
+        if (pickKey) renderPick();
+      }
+    }));
   const api = {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
     planetariums,

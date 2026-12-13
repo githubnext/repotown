@@ -272,8 +272,10 @@ export function sessionStatus(session) {
   return session.state === "running" ? "In progress" : session.state === "success" ? "Completed" : session.state;
 }
 
-function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }) {
+function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts, economyMetrics }) {
   const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, false, resolveFacts);
+  const metrics = h("div", { class: "ccity-economy" });
+  heading.after(metrics);
   let lot, id, source;
   const responses = { pending: "Waiting for a task agent to arrive at the lab.", running: "Working on this in the simulation\u2026", success: "Simulation complete. No repository files were changed.",
     idle: "Ready for your next message.", failure: "The simulation failed. Send a message to try again." };
@@ -283,6 +285,7 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
     const session = world.model.byId.get(id);
     if (!session?.sessionPrompt) { el.close(); return; }
     if (heading.textContent !== session.label) heading.textContent = session.label;
+    metrics.replaceChildren(...economyMetrics(session));
     const text = sessionStatus(session);
     if (status.textContent !== text) status.textContent = text;
     showReview(id, session.state === "success");
@@ -319,6 +322,7 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts }
   return { el, refresh, setContext, setPrompts, open(at, existing, { item = null, facts = null, intent = null } = {}) {
     lot = at; id = existing;
     heading.textContent = "New agent session"; status.textContent = error.textContent = "";
+    metrics.replaceChildren();
     source = facts && { facts, intent };
     showContext(source);
     prompt.value = item ? (existing ? initialPrompt(item) : prefill(item, intent)) : "";

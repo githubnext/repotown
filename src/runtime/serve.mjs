@@ -29,6 +29,7 @@ export const HELP = `Usage: node src/runtime/serve.mjs [options]
   --help               Show help without starting a server
   --city               Play the local simulation (default; optional ?config= JSON; see skills/repotown/references/city.md)
   --copilot-sdk        Enable Clover via a private loopback link (T to chat, / for skills). Uses Copilot Fusion and read-only GitHub.com search.
+  --copilot-sdk-research  Enable the SDK's built-in /research command (requires --copilot-sdk; off by default)
 
 Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or live city modes):
   --hosted             Require GitHub authentication; bind to 0.0.0.0
@@ -80,7 +81,7 @@ export function parseCLI(args) {
   const { values } = parseArgs({
     args,
     options: {
-      port: { type: "string" }, help: { type: "boolean" }, "copilot-sdk": { type: "boolean" },
+      port: { type: "string" }, help: { type: "boolean" }, "copilot-sdk": { type: "boolean" }, "copilot-sdk-research": { type: "boolean" },
       hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
@@ -94,6 +95,10 @@ export function parseCLI(args) {
   if (values["copilot-sdk"]) {
     if (values.hosted) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
     options.copilotSdk = true;
+  }
+  if (values["copilot-sdk-research"]) {
+    if (!values["copilot-sdk"]) throw new Error("--copilot-sdk-research requires --copilot-sdk");
+    options.copilotSdkResearch = true;
   }
   const hostedFlags = Object.keys(values).filter(k => k.startsWith("hosted-"));
   if (hostedFlags.length && !values.hosted) throw new Error(`--${hostedFlags[0]} requires --hosted`);
@@ -150,12 +155,12 @@ export function parseCLI(args) {
 // URL carrying the join token. It cannot be combined with `room` or `city`.
 /**
  * @param {{cwd?: string, port?: number, env?: NodeJS.ProcessEnv,
- *   copilotSdk?: boolean | Parameters<typeof createClover>[0]["open"],
+ *   copilotSdk?: boolean | Parameters<typeof createClover>[0]["open"], copilotSdkResearch?: boolean,
  *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
  *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, copilotSdk, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, copilotSdk, copilotSdkResearch, env: environment = process.env } = {}) {
   const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
@@ -164,6 +169,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     throw new Error("Missing public/engine/city.js. Run npm run build from the source checkout or unpack a runtime release.", { cause: error });
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
+  if (copilotSdkResearch && !copilotSdk) throw new Error("--copilot-sdk-research requires --copilot-sdk");
   if (hostedOptions && copilotSdk) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
   if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
@@ -197,6 +203,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const clover = copilotSdk && await createClover({ cwd, env, checkout,
     multiplayer: Boolean(sharedOptions || roomOptions),
     repo: parseRepo(repo || "githubnext/repotown"),
+    research: copilotSdkResearch,
     open: typeof copilotSdk === "function" ? copilotSdk : undefined,
   });
   // Only connect a room's task API after startRoom has issued the presenter credential.

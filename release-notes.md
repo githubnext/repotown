@@ -57,6 +57,10 @@ no-match reply without running the model. Copilot chat still
 requires `--copilot-sdk` and the private `clover:` link. Set
 `game.features.clover` to `false` to remove Clover and free those keys.
 
+Clover no longer enables the Copilot SDK's built-in `/research` command by
+default. Add `--copilot-sdk-research` alongside `--copilot-sdk` to opt in.
+The bundled local `/research` skill still works without the new flag.
+
 ## v0.0.3
 
 Active towns now run continuously, including with reduced motion and while

@@ -2,7 +2,7 @@
 // (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
 import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
-import { guardrail, createEconomy } from "./economy.js";
+import { COST, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
@@ -162,7 +162,7 @@ function toState(model) {
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
-    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "queuePosition", "dispatchRole"]),
+    else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "sessionAic", "queuePosition", "dispatchRole"]),
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
@@ -223,6 +223,7 @@ function createRunner(host) {
     if (e.kind === "issue") { fire("issues", e.id); summon(e.id); }
     else if (e.kind === "pull") fire("pull_request", e.id);
   });
+  host.on("entity:removed", e => { runs.delete(e.id); economy.forget(e.id); });
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
@@ -525,6 +526,8 @@ function createRunner(host) {
     if (changes.size) edit(state => {
       for (const session of state.agents) if (changes.has(session.id)) {
         session.status = changes.get(session.id);
+        // Fixed-duration lab jobs use the Copilot median, independently of the factory wallet and RNG.
+        if (session.status === "success" && economy.on) session.sessionAic = (session.sessionAic ?? 0) + COST.median.copilot;
         if (session.status !== "pending") {
           delete session.queuePosition;
           say(state, `Copilot ${session.status === "running" ? "started" : "finished"} a simulated session: ${session.name}`);
@@ -538,7 +541,6 @@ function createRunner(host) {
     const now = host.time;
     actions.tick();
     tickSessions(now);
-    for (const id of [...runs.keys()]) if (host.model.byId.get(id)?.kind !== "agent") { runs.delete(id); economy.forget(id); }
     if (economy.clock() && broken) { broken = false; refill(); }
     adopt();
     for (const a of agents()) {
@@ -618,8 +620,8 @@ function createRunner(host) {
     let id = "";
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
-      economy.pay(economy.settings?.build, "addWorkflow: building an agent factory");
       id = uid(state, "workflow");
+      economy.pay(id, economy.settings?.build, "addWorkflow: building an agent factory");
       state.agents.push({ id, name: String(options.name ?? "").trim().slice(0, 160) || `New workflow ${serial}`, engine, status: "idle", workflow });
       overrides.set(id, workflow);
       own(id, "agent", state);
@@ -647,9 +649,9 @@ function createRunner(host) {
   const status = id => {
     const s = runs.get(String(id));
     const e = host.model.byId.get(String(id));
-    const f = economy.snapshot(e?.kind === "agent" && !e.lab ? [e] : [])?.factories[String(id)];
+    const f = !live && e?.kind === "agent" && !e.lab ? economy.factoryStatus(e) : null;
     return { running: !!s?.run, queued: s?.queue.length || 0, until: s?.run?.until ?? null, target: s?.run?.target ?? "",
-      stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
+      stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, lastAic: f?.lastAic ?? null, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
   };
   const snapshot = () => economy.snapshot(agents());
 

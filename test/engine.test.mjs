@@ -741,6 +741,7 @@ test("max-ai-credits fails a run, and an empty budget breaks every factory until
   run(world, 6);
   assert.equal(world.model.byId.get("x").state, "failure");
   assert.equal(world.economy().factories.x.spent, 0.01, "the firewall stops the run at its cap");
+  assert.equal(world.workflowStatus("x").lastAic, 0.01);
   assert.equal(world.model.entities.filter(e => e.kind === "issue").length, issues, "a failed run delivers nothing");
 
   world = C.createWorld(state({ agents: [{ id: "x", name: "X", engine: "copilot" }] }), { seed: 1, economy: { budget: 0.01, build: 0 } });
@@ -753,6 +754,7 @@ test("max-ai-credits fails a run, and an empty budget breaks every factory until
   assert.equal(world.model.byId.get("x").state, "failure");
   run(world, C.economy.dayLength * C.economy.days);
   assert.deepEqual([world.economy().broken, world.economy().month, world.model.byId.get("x").state], [false, 2, "idle"], "the next month refills the budget");
+  assert.partialDeepStrictEqual(world.economy().factories.x, { spent: 0, lastAic: 0.01 }, "the actual charge survives a refill");
   assert.deepEqual(seen, ["economy:broken", "economy:month"]);
 });
 
@@ -822,6 +824,8 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   const pr = find(world);
   assert.ok(["merged", "closed"].includes(pr.state), "maintainers decide on the agent's pull request");
   assert.equal(world.economy().value, pr.state === "merged" ? 11 : 1);
+  assert.deepEqual(world.economy().targetValue, { i1: 1, ...(pr.state === "merged" ? { [pr.id]: 10 } : {}) });
+  assert.equal(world.economy().factories.p.value, world.economy().value);
   const again = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
   again.dispatch("p", "i1");
   run(again, 70);
@@ -829,7 +833,8 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   assert.deepEqual(again.economy(), world.economy(), "the same seed spends and earns the same");
 
   const before = world.economy().wallet;
-  world.addWorkflow({}, {});
+  const built = world.addWorkflow({}, {});
+  assert.partialDeepStrictEqual(world.economy().factories[built], { lastAic: null, spent: C.economy.defaults.build, today: 0 });
   assert.equal(world.economy().wallet, before - C.economy.defaults.build);
   const poor = C.createWorld(state(), { economy: { budget: 5 } });
   assert.throws(() => poor.addWorkflow({}, {}), /costs 10 AIC; only 5 AIC left/);
@@ -915,6 +920,23 @@ test("task agents walk to pending labs in FIFO order independently of workflow c
   assert.ok(labs.every(({ id }) => restored.model.byId.get(id).state === "success"));
   assert.equal(restored.npcs.length, 0);
   assert.throws(() => C.createWorld(state(), { maxTaskAgents: 0 }), /maxTaskAgents/);
+});
+
+test("lab spend counts completed jobs, not messages, and stays separate from the factory budget", () => {
+  const lab = { id: "lab", engine: "copilot", lab: true, sessionPrompt: "Review", status: "running" };
+  const world = C.createWorld({ agents: [lab] });
+  run(world, 1);
+  world.replySession("lab", "Check examples too");
+  assert.equal(world.model.byId.get("lab").sessionAic, 0);
+  run(world, 5);
+  const cost = C.economy.cost.median.copilot;
+  assert.equal(world.model.byId.get("lab").sessionAic, cost);
+  const restored = C.createWorld(P.saveOf(world).data);
+  restored.replySession("lab", "Check links");
+  run(restored, 7);
+  assert.equal(restored.model.byId.get("lab").sessionAic, cost * 2);
+  assert.equal(restored.economy().spent, 0);
+  assert.throws(() => C.normalize({ agents: [{ ...lab, sessionAic: -1 }] }), /sessionAic/);
 });
 
 test("standalone sessions keep the chosen lot and status across city updates and saves", () => {
