@@ -11,6 +11,13 @@ RepoTown uses GitHub's brand. Follow the
 [GitHub branding skill](.github/skills/github-branding/SKILL.md)
 for all visual design work.
 
+## Development status
+
+This project is still in development and research mode. There is no need for
+legacy compatibility or migration work. Prefer the simplest direct
+implementation for the current state and do not preserve old APIs, data
+formats, or behavior unless explicitly requested.
+
 ## Pull request screenshots
 
 Always try to embed an **After** screenshot in the PR description. When
