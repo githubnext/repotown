@@ -77,6 +77,18 @@ function linkDependencies(entities) {
   }
 }
 
+function branchFiles(raw, where) {
+  if (!Array.isArray(raw)) fail(`${where}: files must be an array`);
+  if (raw.length > MAX_MEMORY_FILES) fail(`${where}: more than ${MAX_MEMORY_FILES} files`);
+  return raw.map((f, j) => {
+    if (!f || typeof f !== "object") fail(`${where} files[${j}] must be an object`);
+    const path = text(f.path, `${where} files[${j}] path`, 120);
+    if (!path) fail(`${where} files[${j}] needs a path`);
+    if (f.content != null && typeof f.content !== "string") fail(`${where} files[${j}] content must be text`);
+    return { path, content: (f.content ?? "").replace(/\r\n?/g, "\n").slice(0, MAX_MEMORY_FILE) };
+  });
+}
+
 /**
  * Validates a repository state and returns { name, repo, host, stars, url, branch, entities, people, flows, events, byId }.
  * Entities with a number link back to GitHub; closes, for, feature, visits and flow ends accept ids or GitHub
@@ -124,7 +136,8 @@ function normalize(input) {
   };
   const branch = input.branch ?? {};
   if (typeof branch !== "object") fail("branch must be an object");
-  add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"), url: link(branch.url, "branch.url"), number: 0, repo: "" });
+  add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"),
+    ...(branch.files != null ? { files: branchFiles(branch.files, "branch") } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;
     add({ id, kind: "feature", label: text(o.title, `${where} title`) || id, state: "planned", url: link(o.url, `${where} url`), number: 0, repo: "" });
@@ -211,15 +224,7 @@ function normalize(input) {
   list("memories").forEach((o, i) => {
     const branch = idOf(o, `memories[${i}]`), where = `memory ${branch}`;
     if (!MEMORY_BRANCH_NAME.test(branch)) fail(`${where}: branch must be a namespaced branch such as memory/default`);
-    const raw = o.files == null ? [] : Array.isArray(o.files) ? o.files : fail(`${where}: files must be an array`);
-    if (raw.length > MAX_MEMORY_FILES) fail(`${where}: more than ${MAX_MEMORY_FILES} files`);
-    const files = raw.map((f, j) => {
-      if (!f || typeof f !== "object") fail(`${where} files[${j}] must be an object`);
-      const path = text(f.path, `${where} files[${j}] path`, 120);
-      if (!path) fail(`${where} files[${j}] needs a path`);
-      if (f.content != null && typeof f.content !== "string") fail(`${where} files[${j}] content must be text`);
-      return { path, content: (f.content ?? "").replace(/\r\n?/g, "\n").slice(0, MAX_MEMORY_FILE) };
-    });
+    const files = branchFiles(o.files ?? [], where);
     const center = { id: branch, kind: "memory", label: branch, branch, files, agents: [], declared: true, state: "empty", url: link(o.url, `${where} url`), ...github(o, where) };
     add(center); centers.set(branch, center);
   });

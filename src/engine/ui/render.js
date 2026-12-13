@@ -1,4 +1,5 @@
 import { formatValue } from "./bindings.js";
+import { sourceBrowser } from "./source-browser.js";
 
 // All elements, attributes, SVG geometry and event handlers belong to the host.
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
@@ -8,7 +9,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 
-export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions }) {
+export function renderer({ doc, h, face, octicon, swatch, color, commands, legendItems, minimap, details, fields, sections, actions, browse }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -26,7 +27,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
     const { type, command } = widget;
     const anchor = doc.createComment(type);
     parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
-    let item, el, count, caption, mark, previousInk;
+    let item, el, count, caption, mark, previousInk, sourceKey;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
       const action = commands.get(command);
@@ -92,6 +93,12 @@ export function renderer({ doc, h, face, octicon, swatch, color, commands, legen
           const action = { closes: "Inspect issue", feature: "View feature", blockingPR: "View blocking PR" }[widget.relation];
           el.setAttribute("aria-label", `${action}: ${value}`);
         } else item.lastChild.textContent = value;
+      } else if (type === "sourceBrowser") {
+        if (sourceKey !== value) {
+          item?.remove();
+          item = sourceBrowser(h, octicon, value, browse);
+          sourceKey = value;
+        }
       } else if (type === "section") {
         item ??= h("section");
         item.title = title;

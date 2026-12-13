@@ -149,6 +149,7 @@ function live(options = {}) {
     start() { if (running) return client; log("start polling every %d ms", interval); running = true; refresh().finally(schedule); return client; },
     stop() { if (running) log("stop polling"); running = false; timer.clearTimeout(handle); handle = 0; return client; },
     refresh,
+    browse: path => call(`contents?path=${encodeURIComponent(path)}`),
     /** The workflow file behind an agent factory or an Actions run, read from the default branch. */
     async source(id) {
       if (typeof id !== "string" || !id) throw new Error("source needs an agent factory or Actions run id");

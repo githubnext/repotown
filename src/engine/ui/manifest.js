@@ -192,6 +192,10 @@ export function validate(input, picks) {
       if (icon != null) check(brands.has(icon) || Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `${path}.markers[${i}].icon: unknown legend icon`);
     }
     if (w.type === "field" || w.type === "section") check(inspector && !nested, `${path}.type: ${w.type} requires an inspector section`);
+    if (w.type === "sourceBrowser") {
+      check(point === "inspector.sections" && !nested, `${path}.type: sourceBrowser requires inspector.sections`);
+      subscriptions++;
+    }
     if (w.relation) {
       const field = { closes: "itemCloses", feature: "itemFeature", blockingPR: "itemBlockingPR" }[w.relation];
       check(w.type === "field" && w.value?.field === field && Object.keys(w.value).length === 1,

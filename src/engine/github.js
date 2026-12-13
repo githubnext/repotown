@@ -13,6 +13,32 @@ const LIMITS = Object.freeze({ issues: 50, pulls: 40, runs: 12, agents: 24, even
 const CACHE = "github";
 const RELEASES_PATH = "/releases?per_page=6";
 const root = globalThis;
+
+// Only request paths within the configured repository. Never follow URLs from directory entries.
+async function browseContents(call, branch, path) {
+  const parts = path ? path.split("/") : [];
+  if (path.length > 4096 || parts.some(p => !p || p === "." || p === ".." || /[\\\0]/.test(p))) {
+    throw Object.assign(new Error("Invalid source path"), { status: 400 });
+  }
+  const suffix = parts.length ? `/${parts.map(encodeURIComponent).join("/")}` : "";
+  const data = await call(`/contents${suffix}?ref=${encodeURIComponent(branch)}`);
+  if (Array.isArray(data)) {
+    const entries = data.map(({ name, type }) => ({ name, type }));
+    return { entries, limited: entries.length === 1000 };
+  }
+  if (data?.type !== "file" || data.submodule_git_url) return { message: "No preview available for this item." };
+  const limit = 64 * 1024, tooLarge = { message: "Preview unavailable for files larger than 64 KB." };
+  if (data.size > limit || data.encoding === "none") return tooLarge;
+  if (typeof data.content !== "string") throw new Error("GitHub returned no file content");
+  const bytes = Uint8Array.from(atob(data.content), c => c.charCodeAt(0));
+  if (bytes.length > limit) return tooLarge;
+  try {
+    if (!bytes.includes(0)) return { content: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  return { message: "Only UTF-8 text files can be previewed." };
+}
 let logger = null;
 const log = (...args) => {
   if (!logger) { const make = root.RepoTownDebug; if (typeof make !== "function") return; logger = make("repotown:city:github"); }
@@ -266,6 +292,7 @@ function publicRepo(name, options = {}) {
     start() { if (running) return client; running = true; refresh(false).finally(schedule); return client; },
     stop() { running = false; timer.clearTimeout(handle); handle = 0; return client; },
     refresh: () => refresh(true),
+    browse: path => browseContents(call, state.data.branch.name, path),
     confirmed: false,
     confirm() { return client; },
     async act() { throw new Error(`${repo} is read only: the city opened it anonymously.`); },
@@ -273,4 +300,4 @@ function publicRepo(name, options = {}) {
   return client;
 }
 
-export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH, runState, branchStatus };
+export { publicRepo, fromRest, parseRepo, endpoints, HOST, API, LIMITS, cityReleases, RELEASES_PATH, runState, branchStatus, browseContents };

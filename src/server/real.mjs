@@ -5,6 +5,7 @@
 // The API lives under CITY_PREFIX on the loopback preview server. Every request carries the token printed in the
 // preview URL's #city= fragment as a bearer token and must pass the local connection and origin checks.
 //   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data }
+//   GET  contents?path=<repository path> -> default-branch directory entries or a text preview
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
 //   GET  issue?id=<issue id> -> { body, timeline }: description and recent activity for the single-player issue editor
@@ -29,7 +30,7 @@ import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
-import { branchStatus, cityReleases, RELEASES_PATH, runState } from "../engine/github.js";
+import { branchStatus, browseContents, cityReleases, RELEASES_PATH, runState } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
 
 const debug = { gh: createDebug("repotown:city:gh"), poll: createDebug("repotown:city:poll"), act: createDebug("repotown:city:act"), http: createDebug("repotown:city:http") };
@@ -799,6 +800,12 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         if (now() >= nextPoll || (!snapshot && !error)) await poll();
         return send(res, 200, state());
       }
+      if (path === "contents" && req.method === "GET") {
+        if (!snapshot) await poll();
+        if (!snapshot) throw fail(503, error || "the city has not loaded GitHub yet");
+        const file = new URLSearchParams(req.url.split("?")[1]).get("path") ?? "";
+        return send(res, 200, await browseContents(endpoint => json(["api", `repos/${repo}${endpoint}`]), snapshot.branch, file));
+      }
       if (path === "workflow" && req.method === "GET") {
         return send(res, 200, await source(new URLSearchParams((req.url || "").split("?")[1] || "").get("id")));
       }
@@ -809,7 +816,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         const action = await readBody(req);
         return send(res, 200, await (path === "task" ? task(action) : act(action)));
       }
-      const known = ["state", "action", "workflow", "issue"].includes(path);
+      const known = ["state", "action", "workflow", "contents", "issue"].includes(path);
       throw fail(known ? 405 : 404, known ? "Method not allowed" : "Not found");
     } catch (e) {
       const status = e.status || 500;

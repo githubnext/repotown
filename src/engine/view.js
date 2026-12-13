@@ -2155,6 +2155,7 @@ function view(container, input, options = {}) {
   };
   if (minimap) commands.set("minimap.toggle", toggleMap);
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, details, fields: detailFields, sections, actions, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), commands, replaceViews, rows: () => entities(model),
+    defaultBranch: () => model.branch, browse: live?.browse,
     inPicker: (key, id) => VITALS[key].items().some(item => item.id === id),
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   hud.update(minimapState(minimap));
