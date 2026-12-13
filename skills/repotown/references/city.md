@@ -1528,7 +1528,9 @@ WebGL the city falls back to the HUD and that list.
 The vital signs that count buildings or people (open issues, PRs, merged,
 features, blocked PRs, builds running, failing, agents and people) are
 buttons while they count something. Clicking one opens a picker that lists
-those items, with a filter when there are more than eight. Choosing one
+those items, with a filter when there are more than eight. If the list shrinks,
+the filter stays visible while it has text or focus. Switching searches clears
+the filter. Choosing an item
 selects it and centres the view on its tile. In the picker, the arrow keys
 move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.

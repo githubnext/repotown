@@ -256,6 +256,38 @@ cityTest("saved searches share results with counters and Clover across updates, 
   });
 });
 
+cityTest("live pickers keep filter text and focus across the eight-item threshold", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer, filter = v.el.querySelector(".ccity-pick-filter");
+    const update = length => v.update({ name: "sample/test", pulls: [{ id: "pr", state: "draft" }],
+      issues: Array.from({ length }, (_, i) => ({ id: "issue" + i, title: "Report " + i })) });
+    const rows = () => [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
+    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const type = value => { filter.value = value; filter.dispatchEvent(new Event("input")); };
+    update(9);
+    v.pickVital("issues");
+    update(8);
+    const out = { focused: !filter.hidden && document.activeElement === filter };
+    update(9);
+    type("Report 2");
+    key("ArrowDown");
+    update(8);
+    out.shrunk = [filter.hidden, rows(), document.activeElement.dataset.id];
+    key("ArrowUp");
+    type("Report 8");
+    out.empty = [document.activeElement === filter, v.el.querySelector(".ccity-pick-empty")?.textContent];
+    update(9);
+    out.grown = [filter.value, rows()];
+    v.pickVital("drafts");
+    out.switched = [filter.hidden, filter.value, document.activeElement.dataset.id];
+    return out;
+  })()`);
+  assert.deepEqual(result, {
+    focused: true, shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
+    grown: ["Report 8", ["issue8"]], switched: [true, "", "pr"],
+  });
+});
+
 cityTest("picker bindings follow count and membership changes independently", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;

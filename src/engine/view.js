@@ -1762,19 +1762,19 @@ function view(container, input, options = {}) {
     const [name, tone] = SIGNS[signOf(e)] || SIGNS[`${e.kind}:${e.state}`] || [];
     return OCTICONS[name] ? octicon(name, hex(T[tone] || T.idle)) : swatch(hex(T.idle));
   }
-  function renderPick() {
+  function renderPick(switching = false) {
     const picker = VITALS[pickKey], items = picker.items(), q = pickFilter.value.trim().toLowerCase();
     const focused = pickItems.contains(doc.activeElement) ? doc.activeElement.dataset.id : null;
-    pickFilter.hidden = items.length <= 8;
+    pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const secondary = e => picker.secondary ? e[picker.secondary] : "";
-    const shown = q && !pickFilter.hidden ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
+    const shown = q ? items.filter(e => `${pickText(e)} ${describe(e)} ${secondary(e)}`.toLowerCase().includes(q)) : items;
     pickItems.replaceChildren(...shown.map(e => {
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title: describe(e) },
         pickIcon(e), h("span", {}, pickText(e)), ...(e.kind === "person" ? [] : [h("small", {}, e.kind === "queue" ? `${e.count} waiting` : secondary(e) || e.state)]));
       b.addEventListener("click", event => inspecting(event) ? showDetails(e) : choosePick(e.id));
       return b;
     }), ...(shown.length ? [] : [h("p", { class: "ccity-pick-empty" }, "No matches")]));
-    if (items.length && (focused || pickFilter.hidden && doc.activeElement === pickFilter)) {
+    if (items.length && focused && !switching) {
       const buttons = [...pickItems.querySelectorAll("button")];
       (buttons.find(b => b.dataset.id === focused) ?? buttons[0] ?? pickFilter).focus({ preventScroll: true });
     }
@@ -1785,10 +1785,11 @@ function view(container, input, options = {}) {
     if (!Object.hasOwn(VITALS, key)) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!VITALS[key].items().length) return false;
     closeBuild(false); permit?.close(false); hideTooltip();
-    if (pickKey !== key) pickFilter.value = "";
+    const switching = pickKey !== key;
+    if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
     pickHead.textContent = VITALS[key].heading;
-    renderPick();
+    renderPick(switching);
     pickMenu.hidden = false;
     for (const b of map.querySelectorAll("[data-pick]")) b.setAttribute("aria-expanded", String(b.dataset.pick === key));
     positionPick();
