@@ -64,6 +64,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   Combine it with `"conflict":true` to find PRs waiting on earlier floors.
   PR filters also accept `blocked` and `ready` booleans. Beside `filter`,
   set `secondary` to `checks` or `review` for PRs, or `severity` for dependencies.
+  The built-in **Blocked pull requests** and **Dependabot alerts** searches
+  show review and severity respectively. Rows without that value show the state.
 - **Open the list:** on a HUD counter, use `picker` and `label` instead of
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend

@@ -72,6 +72,27 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
   assert.deepEqual(result, [expected, Object.keys(expected).length, "2", "1/2"]);
 });
 
+cityTest("built-in blocked PRs and alerts show review and severity or fall back to state", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "sample/test",
+      pulls: [{ id: "reviewed", review: "changes" }, { id: "unreviewed" }],
+      dependencies: [{ id: "lib", state: "alert", severity: "high" }, { id: "pkg", state: "alert" }]
+    });
+    await v.ui.ready;
+    return ["blocked", "alerts"].map(key => {
+      v.pickVital(key);
+      const rows = [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => [b.dataset.id, b.querySelector("small").textContent]);
+      v.closeVital();
+      return rows;
+    });
+  })()`);
+  assert.deepEqual(result, [
+    [["reviewed", "changes"], ["unreviewed", "open"]],
+    [["lib", "high"], ["pkg", "alert"]],
+  ]);
+});
+
 cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");

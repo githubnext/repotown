@@ -7,7 +7,7 @@
       "heading": "Open pull requests", "filter": { "kind": "pull", "state": ["open", "draft"] }
     }},
     { "id": "blocked", "point": "picker.views", "view": {
-      "heading": "Blocked pull requests", "filter": { "kind": "pull", "blocked": true }
+      "heading": "Blocked pull requests", "filter": { "kind": "pull", "blocked": true }, "secondary": "review"
     }},
     { "id": "checksFailing", "point": "picker.views", "view": {
       "heading": "Pull requests with failing checks", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": "failure" }
@@ -58,7 +58,7 @@
       "heading": "Work queues", "filter": { "kind": "queue" }
     }},
     { "id": "alerts", "point": "picker.views", "view": {
-      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }
+      "heading": "Dependabot alerts", "filter": { "kind": "dependency", "state": "alert" }, "secondary": "severity"
     }},
     { "id": "agentsRunning", "point": "picker.views", "view": {
       "heading": "Running agentic workflows", "filter": { "kind": "agent", "state": "running" }
