@@ -145,10 +145,18 @@ export function validate(input, picks) {
   const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  for (const [index, { id, point, brand, view, action }] of manifest.contributes.entries()) {
+  const interactions = {};
+  for (const [index, { id, point, brand, view, action, interaction }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (interaction) {
+      for (const [key, value] of Object.entries(interaction)) {
+        check(!Object.hasOwn(interactions, key), `${path}: duplicate interaction ${key}`);
+        interactions[key] = value;
+      }
+      nodes++;
+    }
     if (action) actions.push({ ...action, extension: manifest.id, id });
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `${path}.id: duplicate picker ${id}`);
@@ -250,7 +258,7 @@ export function validate(input, picks) {
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
   for (const [index, { id, point, widget, item, layer, action }] of manifest.contributes.entries()) {
-    if (point === "brands" || point === "picker.views") continue;
+    if (point === "brands" || point === "picker.views" || point === "interactions") continue;
     const path = `extension.contributes[${index}]`;
     if (point === "actions") {
       for (const key of ["when", "enablement"]) {
@@ -270,5 +278,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend, interactions };
 }

@@ -71,7 +71,7 @@ function bright(c) {
  * Creates the minimap. host supplies the viewer's state and actions:
  * theme(), plan(), model(), picker(key), viewport() (the four ground corners the main view shows), at(e) (a building's
  * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
- * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id), hover(id, point), zoom(factor)
+ * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id, event), hover(id, point), zoom(factor)
  * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
  * @param {any} h
  * @param {any} on
@@ -352,17 +352,22 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const p = local(e), g = toWorld(fit, p.x, p.y);
     host.center(g.x, g.z, false);
   });
+  let clicked = false;
   const end = (e, done) => {
     if (!drag || drag.id !== e.pointerId) return;
-    const moved = drag.moved; drag = null;
+    clicked = done && !drag.moved;
+    drag = null;
     canvas.releasePointerCapture?.(e.pointerId);
-    if (!done || moved || !fit) return;
-    const p = local(e), d = dotAt(p.x, p.y);
-    if (d) host.choose(d.id);
-    else { const g = toWorld(fit, p.x, p.y); host.center(g.x, g.z, true); }
   };
   on(canvas, "pointerup", e => end(e, true));
   on(canvas, "pointercancel", e => end(e, false));
+  on(canvas, "click", e => {
+    if (!clicked || !fit) return;
+    clicked = false;
+    const p = local(e), d = dotAt(p.x, p.y);
+    if (d) host.choose(d.id, e);
+    else { const g = toWorld(fit, p.x, p.y); host.center(g.x, g.z, true); }
+  });
   on(canvas, "pointerleave", e => { if (e.pointerType !== "touch") leave(); });
   on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 

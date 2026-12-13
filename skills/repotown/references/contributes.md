@@ -17,9 +17,31 @@ payload. Combine entries only when the player needs both behaviors.
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
+| Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
 | Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Item clicks
+
+The bundled HUD contributes these defaults for all item kinds:
+
+```json
+{
+  "version": 1, "id": "team.navigation",
+  "contributes": [
+    { "id": "clicks", "point": "interactions",
+      "interaction": { "itemClick": "centerThenOpen", "ctrlClick": "openLink" } }
+  ]
+}
+```
+
+`centerThenOpen` opens the item's editor or details only when the camera
+already centres on it. Use `centerOnly` for navigation without opening.
+`openLink` uses the item's existing link in a new tab (Ctrl-click or ⌘-click);
+`inspect` shows details instead. Alt-click always inspects. Each gesture can
+appear once per extension. The last installed contribution for that gesture
+wins; removing it restores the previous behavior. No URLs or commands are accepted.
 
 ## Design a human-directed agent handoff
 

@@ -574,7 +574,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
 }
 ```
 
-Click or tap Town Hall or its icon, or select it and press `Enter`, to open
+Click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 repository details. Hover over an abbreviated star count (for example, `5.8k`)
 for the exact number. The dialog shows `0` for zero stars and hides the button when
 the count is unknown. In a simulation, click the count to add a star for this
@@ -604,7 +604,7 @@ one. Hover over a stadium with an HTTPS site URL to preview it in a read-only
 frame. Previews require a secure browser context with credentialless iframe
 support. The sandbox allows no exceptions. The browser contacts the site
 without reusing your existing cookies or sending a referrer. Sites and hosts
-can still block embedding. Click the stadium and follow **View site** to open
+can still block embedding. Click the centred stadium and follow **View site** to open
 the full page; the toolbar link and **O** open the same destination even when
 a preview isn't available. For example:
 
@@ -635,7 +635,7 @@ edge. Disabling both removes the river and its bank. The Shipyard stands on
 the near bank and launches one boat at a time from its right end.
 Choose **Releases** to focus a dock and replay its launch. Hover over the
 boat to see its label. With reduced motion, the boat stays by the quay.
-Click the boat, click its dock even after it sails away, or press
+With the dock centred, click the boat, click its dock even after it sails away, or press
 **Enter** on the selected dock to read the release notes. The tag links
 to the release on GitHub. A green tag marks a published release and an
 amber hourglass marks a prerelease.
@@ -746,7 +746,7 @@ cancelled only after delivery. `enqueue` is City-only: it is not offered
 for live edits or written as a gh-aw safe-output key.
 
 The **Waiting** vital sign counts all items, including those above the visual
-limit. Pick a pool there and press `Enter`, or click its stack to open the
+limit. Pick a pool there and press `Enter`, or click its centred stack to open the
 crafting table. Empty pallets stay on the map. Try **Triage backlog** in the
 City demo.
 
@@ -813,19 +813,19 @@ The tooltip and building list show each item's reference, and the tooltip ends
 with where the item leads on GitHub. The toolbar links to the selected item on
 GitHub, or to the repository when nothing is selected, and `O` opens the
 selection in a new tab. **Ctrl-click** an item on Windows or Linux
-(**⌘-click** on macOS) to read its
-details without changing the selection. The ID in the dialog title opens GitHub
+(**⌘-click** on macOS) to open its link in a new tab without changing the
+selection or camera. **Alt-click** to read its details directly, even when the
+item has an editor. The ID in the dialog title opens GitHub
 and the copy icon copies the link. Without a link, it copies the ID instead.
 When sessions are available, choose **Create agent session** to draft a task
 about the inspected item, even if a different item is selected. For example,
-click a sinking boat to draft a Dependabot fix with the alert number or link,
+click a centred sinking boat to draft a Dependabot fix with the alert number or link,
 package, ecosystem, reported versions and severity. Edit the prompt before
 choosing **Start session** (simulation) or **Start cloud task** (presenter).
 Opening the draft does not reserve a lot, spend credits or submit work.
 Press Escape or use Close to return to the city. On the map, Shift-click opens
 a link in a new window, middle-click in a new tab, and the context menu can
-copy or open its address. A plain click still selects, and a drag never follows
-the link. Touch only selects. The agent, Actions and work queue crafting
+copy or open its address. A drag never follows the link. The agent, Actions and work queue crafting
 tables have the same ID and copy icon in the title, including in read-only
 mode. Pass `links: false` to the viewer to hide the links and disable
 deployment previews.
@@ -922,7 +922,7 @@ successful run of a repo-memory workflow commits a note: a line in
 An NPC in the agent's engine likeness carries the memory unit from the
 factory to the data center. Only on arrival is the line appended to the
 latest file contents and the center highlighted (unless motion is reduced).
-Clicking a data center, or pressing Enter on it, opens its content pane: the
+Clicking a centred data center, or pressing Enter on it, opens its content pane: the
 branch, the workflows writing to it and each file's text, shown as written.
 Click the branch name in the title to open it on GitHub. The copy icon copies
 the branch URL, or the branch name when there is no link.
@@ -1055,7 +1055,7 @@ the day and the Value, and connected clients mirror the server's economy as
 
 ### Crafting table
 
-Clicking an agent factory (or pressing `Enter` on it in the building list, or
+Clicking a centred agent factory (or pressing `Enter` on it in the building list, or
 building a new one on an [empty lot](#filing-issues)) opens its crafting table:
 a GitHub-style dialog with underlined tabs and flat slots. Each tab edits a
 part of the gh-aw workflow using Minecraft-style block interactions.
@@ -1155,7 +1155,7 @@ catalog in `src/engine/catalog.js`, and new recipes the `RECIPES` list in
 
 ### Actions crafting table
 
-Clicking an Actions run (or pressing `Enter` on it in the building list) opens
+Clicking a centred Actions run (or pressing `Enter` on it in the building list) opens
 the same crafting table for its GitHub Actions workflow. It has the same
 interactions, and its result slot dispatches the run.
 
@@ -1233,7 +1233,7 @@ connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes
 to its district as usual.
 
-Click an issue's plot (or press `Enter` on it, or pick it in the building list)
+Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
 to open its **Edit issue** crafting table. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
 The timeline below the description shows recent edits and comments. Under
@@ -1256,7 +1256,7 @@ the icon copies the reference.
 `world.editIssue(id, patch, by)` does the same from code, with the same rules,
 for any issue. Edits to a filed issue survive later updates; an update that
 mentions an issue replaces its edits. A replica has no `editIssue`, so
-clicking a plot there only selects it.
+a centred plot there opens read-only details.
 
 ### Coding agents
 
@@ -1528,11 +1528,16 @@ Keyboard, once the map has focus:
 | `Q` / `E` | Previous / next occupied repository island |
 | `I` | File an issue about the selection |
 | `B` | Open the build menu on the free lot nearest the view's centre |
-| `Enter` | Focus the selection; on an agent factory, Actions run or work queue, open its crafting table; on an issue, edit it |
+| `Enter` | Focus the selection and open its editor, conversation or details |
 | `Escape` | Dismiss one layer at a time, even if focus moved: close the top dialog or menu first (drop a held block before closing the crafting table), then return from the islands map, hide the tooltip, clear the selection or leave full screen |
 
-Clicking a building or a person selects it and centres the view on it, zooming
-in if needed. When the click opens a crafting table or the issue permit, the
+Click or tap an item to select it and centre the view, zooming in if needed.
+If the item is already centred, the click opens its editor, conversation or
+details instead. This also works after centring with a picker or the keyboard.
+Pan away and the next click centres it again. The same rule applies to map
+dots and pointer clicks in the building and picker lists. Keyboard activation
+and the non-WebGL fallback list do not require a second click.
+When the click opens a crafting table or the issue permit, the
 item lands in the widest part of the view the panel leaves free. Whenever the view centres on an item (a click, a vital sign's
 picker, `[` / `]`, `Enter` or `focus`), a short glow marks it: a column of light
 and rings that ripple out on the ground. With reduced motion it is one steady
@@ -1602,7 +1607,7 @@ buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 Legend), `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 `actions` (contextual choices), `session.context` (new session details),
-`session.review` (completed work), `brands`
+`session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks), `brands`
 (SVG marks) and `picker.views` (saved searches). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
 Contributions append in registration and array order.
@@ -1951,7 +1956,7 @@ as the camera rotates. Three built-in layers recolour the dots:
 | Attention | Failing, conflicting or alerting items in the fail colour, and blocked or outdated ones in the warn colour; the rest fade |
 
 Click open ground to glide the camera there, or drag to pan. Click a dot to
-select its item and centre the view on it. Hover a dot to see its tooltip;
+centre its item or open it if already centred. Hover a dot to see its tooltip;
 the caption under the map then names it, or names the district under the
 pointer. With nothing hovered, the caption summarizes the layer. The wheel
 zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
