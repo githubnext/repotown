@@ -3,6 +3,25 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "show-blocker", "point": "actions", "action": {
+      "title": "Show blocking PR", "command": "inspect.blockingPR", "placements": ["clover"],
+      "when": { "field": "itemBlockingPR" }
+    }},
+    { "id": "investigate-checks", "point": "actions", "action": {
+      "title": "Investigate failing checks", "command": "session.create", "placements": ["clover"],
+      "when": { "field": "itemChecks", "equals": "failure" }
+    }},
+    { "id": "checks.scope", "point": "session.context", "widget": {
+      "type": "section", "forAction": "investigate-checks",
+      "value": "Specify which failure to investigate and whether you want a diagnosis or a patch."
+    }},
+    { "id": "checks.review", "point": "session.review", "widget": {
+      "type": "section", "forAction": "investigate-checks", "label": "Review the result",
+      "value": { "template": "Compare the explanation with the failed check on {itemRef}. Verify any changes before requesting a PR." }
+    }},
+    { "id": "checks.status", "point": "session.review", "widget": {
+      "type": "field", "forAction": "investigate-checks", "label": "Source PR checks", "value": { "field": "itemChecks" }
+    }},
     { "id": "checksRunning", "point": "picker.views", "view": {
       "heading": "Pull requests with checks in progress", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": ["pending", "running"] }
     }},

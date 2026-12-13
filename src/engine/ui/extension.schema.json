@@ -13,30 +13,50 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review"] },
           "view": { "$ref": "#/definitions/pickerView" },
+          "action": { "$ref": "#/definitions/action" },
           "widget": { "$ref": "#/definitions/widget" },
           "item": { "$ref": "#/definitions/legendItem" },
           "layer": { "$ref": "#/definitions/layer" },
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
-          { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false } },
-          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "session.context" }, "widget": {
+          { "required": ["view"], "properties": { "point": { "const": "picker.views" }, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["session.context", "session.review"] }, "widget": {
             "properties": { "type": { "enum": ["field", "section"] }, "command": false, "relation": false, "picker": false, "children": false, "highlight": false, "tone": false, "icon": false }
-          }, "layer": false, "item": false, "view": false, "brand": false } },
-          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false } },
-          { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false } },
+          }, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
+          { "required": ["widget"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "enum": ["hud.widgets", "alerts", "inspector.sections"] }, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
+          { "required": ["item"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "legend.items" }, "widget": false, "layer": false, "view": false, "brand": false, "action": false } },
           { "required": ["layer"], "properties": {
-            "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false, "brand": false
+            "point": { "const": "minimap.layers" }, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }, "widget": false, "item": false, "view": false, "brand": false, "action": false
           } },
-          { "required": ["brand"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "widget": false, "item": false, "layer": false, "view": false } }
+          { "required": ["brand"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "brands" }, "widget": false, "item": false, "layer": false, "view": false, "action": false } },
+          { "required": ["action"], "properties": { "id": { "$ref": "#/definitions/id" }, "point": { "const": "actions" }, "widget": false, "item": false, "layer": false, "view": false, "brand": false } }
         ]
       }
     }
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "action": {
+      "type": "object", "additionalProperties": false, "required": ["title", "command", "placements"],
+      "properties": {
+        "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+        "command": { "enum": ["session.create", "inspect.blockingPR", "inspect.closes", "inspect.feature"] },
+        "placements": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "enum": ["clover", "picker", "inspector"] } },
+        "when": { "$ref": "#/definitions/itemTest" },
+        "enablement": { "$ref": "#/definitions/itemTest" }
+      }
+    },
+    "itemTest": {
+      "type": "object", "additionalProperties": false, "required": ["field"],
+      "properties": {
+        "field": { "$ref": "#/definitions/inspectorField" },
+        "equals": { "type": ["number", "boolean", "string"] },
+        "above": { "type": "number" }
+      }
+    },
     "brand": {
       "type": "object", "additionalProperties": false, "required": ["paths"],
       "dependencies": { "fg": ["bg"], "bg": ["fg"], "ring": ["fg", "bg"] },
@@ -59,6 +79,7 @@
       "type": "object", "additionalProperties": false, "required": ["heading", "filter"],
       "properties": {
         "heading": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+        "aliases": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "\\S", "maxLength": 64 } },
         "secondary": { "enum": ["checks", "review", "severity"] },
         "filter": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
@@ -107,7 +128,7 @@
         "itemKind", "itemId", "itemLabel", "itemRef", "itemRepo", "itemState", "itemNumber",
         "itemMascot", "itemCoder", "itemVisits", "itemBranch", "itemCI", "itemStatus", "itemCondition",
         "itemEnvironment", "itemSite", "itemPublished", "itemAssets", "itemScript", "itemSeat", "itemError",
-        "itemLabels", "itemAssignee", "itemAgent", "itemChecks", "itemReview", "itemHealth", "itemFeature",
+        "itemLabels", "itemAssignee", "itemAgent", "itemRelatedPRs", "itemChecks", "itemReview", "itemHealth", "itemFeature",
         "itemConflict", "itemBlockingPR", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",
@@ -194,6 +215,7 @@
           "properties": { "when": { "$ref": "#/definitions/test" }, "tone": { "$ref": "#/definitions/tone" } }
         },
         "command": { "$ref": "#/definitions/command" },
+        "forAction": { "$ref": "#/definitions/id" },
         "relation": { "enum": ["closes", "feature", "blockingPR"] },
         "picker": { "$ref": "#/definitions/pickerId" },
         "max": { "$ref": "#/definitions/value" },

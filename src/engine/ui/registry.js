@@ -152,11 +152,16 @@ export function createUI(host) {
     update({ entities });
   }
   function rebuild() {
-    const context = [];
+    const context = [], review = [];
     for (const { manifest } of extensions.values()) {
-      for (const { point, widget } of manifest.contributes) if (point === "session.context") context.push(widget);
+      for (const { point, widget } of manifest.contributes) {
+        if (point === "session.context" || point === "session.review") {
+          (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
+        }
+      }
     }
-    host.session?.setContext(facts => itemRows(context, facts));
+    host.session?.setContext((facts, reviewing, intent) => itemRows((reviewing ? review : context).filter(row =>
+      !row.forAction || (intent?.extension === row.extension && intent.id === row.forAction)), facts));
     const unique = new Map();
     for (const ext of extensions.values()) for (const node of ext.nodes) {
       node.bindings = node.inputs.map(spec => {
@@ -180,6 +185,7 @@ export function createUI(host) {
       (fields.some(field => isInspectorField(field) || Object.hasOwn(memberships, field)) ? local : bindings).push(binding);
     }
     inspect(inspected);
+    host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
     dirty = true;
     rows();
     schedule();
@@ -230,7 +236,9 @@ export function createUI(host) {
         let { count, subscriptions } = checked;
         let layers = checked.layers.size;
         let views = checked.views.size;
+        let actionCount = checked.actions.length;
         for (const ext of extensions.values()) if (ext !== current) {
+          actionCount += ext.actions.length;
           for (const key of checked.views.keys()) if (ext.views.has(key)) {
             const index = checked.manifest.contributes.findIndex(c => c.id === key);
             throw new TypeError(`extension.contributes[${index}].id: duplicate picker ${key}`);
@@ -244,6 +252,7 @@ export function createUI(host) {
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
         if (views > 39) throw new RangeError("UI exceeds 39 picker views");
+        if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
       } catch (err) {
@@ -262,11 +271,13 @@ export function createUI(host) {
       for (const [key, brand] of checked.brands) brands.set(key, brand);
       current?.nodes.forEach(n => n.remove());
       // A reload replaces the completion even if it reuses the same id and heading.
-      const searches = Array.from(checked.views, ([id, view]) => Object.freeze({ id, heading: view.heading.trim() }));
+      const searches = Array.from(checked.views, ([id, view]) => Object.freeze({
+        id, heading: view.heading.trim(), ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
+      }));
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item } of manifest.contributes) {
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
+        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -308,6 +319,11 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get savedSearches() {
+      return [...extensions.values()].flatMap(ext => ext.searches.map(search => ({
+        search, count: commands.get(`pick.${search.id}`).count,
+      })));
+    },
     get searches() {
       return [...extensions.values()].flatMap(ext => ext.searches).filter(search => commands.get(`pick.${search.id}`).count);
     },
@@ -331,7 +347,13 @@ export function createUI(host) {
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
       for (const { manifest, snapshots } of extensions.values()) {
-        for (const { id, point } of manifest.contributes) {
+        for (const { id, point, action } of manifest.contributes) {
+          if (action) {
+            const { command, placements } = action;
+            contributions.push({ extension: manifest.id, id, point, command, placements: [...placements],
+              ...host.actionStatus(`${manifest.id}:${id}`) });
+            continue;
+          }
           const status = snapshots.get(id)?.() ?? { mounted: null, visible: null, open: null, enabled: null };
           contributions.push({ extension: manifest.id, id, point, ...status });
           if (point === "picker.views") owners.set(id, manifest.id);

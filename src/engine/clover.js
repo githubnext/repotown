@@ -5,6 +5,7 @@ import { parseRef } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
+import { matchesSearch } from "./ui/action-browser.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
@@ -89,8 +90,10 @@ export async function cloverConsole(viewer, key, footer) {
   const send = h("button", { type: "submit" }, "Send");
   const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
   const suggestions = h("div", { class: "clover-suggestions" });
+  const browse = h("button", { type: "button", title: "Actions and saved searches (Alt+K)", "aria-keyshortcuts": "Alt+K",
+    onclick() { viewer.browseActions(hide); } }, "Browse");
   const form = h("form", { hidden: true }, suggestions,
-    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), send, close));
+    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), browse, send, close));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
@@ -163,7 +166,8 @@ export async function cloverConsole(viewer, key, footer) {
       const duplicate = words.includes(heading) || searches.some(s => s !== search && s.heading.toLowerCase() === heading);
       choices.push({ word: duplicate ? `${search.heading} (${search.id})` : search.heading, search });
     }
-    matches = choices.filter(({ word }) => word.toLowerCase().startsWith(prefix)).map(({ word, search }) => {
+    matches = choices.filter(({ word, search }) => word.toLowerCase().startsWith(prefix) ||
+      (search && prefix.length >= 2 && matchesSearch(search, prefix))).map(({ word, search }) => {
       // A contributed heading that starts with "/" is still a search, not a command.
       const addGuide = !slash && (explicit || !guiding || word.startsWith("/"));
       return { word, search, value: addGuide ? `${GUIDE} ${word}` : word };
@@ -226,7 +230,8 @@ export async function cloverConsole(viewer, key, footer) {
     event.stopPropagation();
     if (event.isComposing) return;
     if (proposal.contains(event.target) && event.key !== "Escape") return;
-    if (event.key === "Escape") hide();
+    if (event.altKey && event.key.toLowerCase() === "k") browse.click();
+    else if (event.key === "Escape") hide();
     else if (event.key === "Tab" && matches.length && event.target === input) {
       if (event.shiftKey && completion < 0) completion = 0;
       completion = (completion + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;

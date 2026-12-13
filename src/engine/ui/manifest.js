@@ -142,13 +142,14 @@ export function validate(input, picks) {
   const manifest = structuredClone(input);
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
-  const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map();
+  const ids = new Set(), layers = new Map(), brands = new Map(), views = new Map(), actions = [];
   const pickerCommands = new Set(picks);
   let minimap = false;
-  for (const [index, { id, point, brand, view }] of manifest.contributes.entries()) {
+  for (const [index, { id, point, brand, view, action }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (action) actions.push({ ...action, extension: manifest.id, id });
     if (point === "picker.views") {
       check(!picks.has(`pick.${id}`), `${path}.id: duplicate picker ${id}`);
       checkPickerFilter(view.filter, `${path}.view.filter`);
@@ -171,7 +172,10 @@ export function validate(input, picks) {
     check(pickerCommands.has(`pick.${key}`), `${path}: unknown picker ${key}`);
   }
   function node(w, point, path, nested = false) {
-    const inspector = point === "inspector.sections" || point === "session.context";
+    const session = point === "session.context" || point === "session.review";
+    const inspector = point === "inspector.sections" || session;
+    if (w.forAction) check(session && actions.some(a => a.id === w.forAction && a.command === "session.create"),
+      `${path}.forAction: expected a local session.create action on a session row`);
     nodes++;
     if (w.type === "legend") {
       check(!inspector && !nested && !legend, `${path}.type: the legend must be a single top-level HUD widget`);
@@ -217,16 +221,16 @@ export function validate(input, picks) {
         check(point === "inspector.sections", `${from}.itemInPicker: requires inspector.sections`);
         checkPicker(source.itemInPicker, `${from}.itemInPicker`);
       } else if (source.pickerCount) {
-        check(point !== "session.context", `${from}.pickerCount: not allowed in session.context`);
+        check(!session, `${from}.pickerCount: not allowed in ${point}`);
         checkPicker(source.pickerCount, `${from}.pickerCount`);
       }
       function checkField(field, location) {
-        const world = point !== "session.context" && fields.has(field);
+        const world = !session && fields.has(field);
         check(world || inspector && isInspectorField(field), `${location}: unknown field${field.length <= 64 ? ` ${field}` : ""} in ${point}`);
       }
       if (source.field) checkField(source.field, `${from}.field`);
       if (b.aggregate) {
-        check(point !== "session.context", `${at}.aggregate: not allowed in session.context`);
+        check(!session, `${at}.aggregate: not allowed in ${point}`);
         if (b.filter) checkFilterState(b.filter, `${at}.filter`);
       }
       for (const key of ["template", "then", "else"]) {
@@ -241,9 +245,17 @@ export function validate(input, picks) {
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
-  for (const [index, { id, point, widget, item, layer }] of manifest.contributes.entries()) {
+  for (const [index, { id, point, widget, item, layer, action }] of manifest.contributes.entries()) {
     if (point === "brands" || point === "picker.views") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "actions") {
+      for (const key of ["when", "enablement"]) {
+        const test = action[key];
+        check(!test || !("equals" in test && "above" in test), `${path}.action.${key}: ambiguous predicate`);
+      }
+      nodes++;
+      continue;
+    }
     if (point === "minimap.layers") {
       if (layers.size >= MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       try { layers.set(id, defineLayer(layer, `${path}.layer`, key => checkPicker(key, `${path}.layer.picker`))); }
@@ -254,5 +266,5 @@ export function validate(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, brands, views, minimap, legend };
+  return { manifest, count: nodes, subscriptions, layers, brands, views, actions, minimap, legend };
 }

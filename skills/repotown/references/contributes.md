@@ -16,8 +16,65 @@ payload. Combine entries only when the player needs both behaviors.
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Understand a symbol in the existing Legend | `legend.items` | `item` with markers and explanatory text |
 | Read details about the inspected item | `inspector.sections` | `widget` bound to item facts |
+| Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
+| Check completed work against the original goal | `session.review` | `field` or `section` widget, optionally scoped to one action |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+## Design a human-directed agent handoff
+
+If you are an agent authoring a contribution, start with the human's goal,
+target items, limits and definition of done. Turn those into a **choice**,
+not an automatic task. State what the player should verify, not that a check
+has passed. Use one stable action ID across surfaces. Only add placements
+where the player can tell which item they are acting on.
+
+For example, a maintainer wants to investigate failed PR checks **before**
+deciding whether to change code. The bundled HUD already offers this in
+Clover. Here is a narrower variant for the inspector and result rows:
+
+```json
+{
+  "version": 1, "id": "team.triage",
+  "contributes": [
+    { "id": "diagnose", "point": "actions", "action": {
+      "title": "Diagnose without editing", "command": "session.create",
+      "placements": ["picker", "inspector"],
+      "when": { "field": "itemChecks", "equals": "failure" },
+      "enablement": { "field": "itemState", "equals": "open" }
+    } },
+    { "id": "scope", "point": "session.context", "widget": {
+      "type": "section", "forAction": "diagnose",
+      "value": "Name the failing check. Ask for evidence and specify that no files should change."
+    } },
+    { "id": "evidence", "point": "session.review", "widget": {
+      "type": "section", "forAction": "diagnose", "label": "Before requesting a fix",
+      "value": { "template": "Compare the diagnosis with the check log on {itemRef}. Confirm no files changed." }
+    } }
+  ]
+}
+```
+
+The title is a suggested goal, **not** an instruction or permission. The
+player must put their directions in the editable message. The host opens a
+draft, never starts work on selection, and does not append contributed text.
+Review rows appear in the source session when ready, not in a new prompt.
+For issues, `itemRelatedPRs` lists PR references that close the issue; it
+does not imply the agent authored them.
+
+To test locally, open `?demo&cityTime&diagnose`, choose **Extension preview**,
+paste the manifest and **Install preview**. Use synthetic PRs with failing,
+passing and draft states. Verify the action is enabled, absent and disabled
+respectively. Open a draft, inspect the goal and unchanged message, then
+cancel. Use only a simulated session to check the completed review. Change
+selection before opening the lab; the review must still refer to its source.
+Report the extension/action IDs, what was observed and what needs a human
+decision. Never send a cloud task or make a GitHub change to test a manifest.
+
+For navigation, reuse `inspect.blockingPR`, `inspect.feature` or
+`inspect.closes` instead of inventing URLs. For example, use
+`"when":{"field":"itemBlockingPR"}` to offer **Show blocking PR** only
+where there is a prerequisite. See the [action contract](city.md#contextual-actions).
 
 ## Share one search across Clover, the HUD and Map
 
@@ -81,6 +138,9 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   `value` and `command`. On an alert badge or legend item, keep the message
   in `value` and add `picker`. The alert's **View** button or clickable legend
   row stays disabled while there are no matches.
+- **Make the search findable:** put `"aliases":["inbox","needs review"]`
+  alongside `heading`. Use **Clover → Browse** to find an installed search
+  even when it has zero matches. Aliases do not create slash commands.
 - **List map query results:** add `"list":true` beside `query` on a
   [SQL minimap layer](city.md#minimap-layers) to open matching buildings
   and people with **View list**. A `picker` layer already has this button.
@@ -123,6 +183,13 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   `icon` references together. Don't rely on another extension's load order.
 
 ## Check support and diagnose failures
+
+On a page with `?diagnose`, **Extension preview** edits one temporary
+manifest in this viewer. **Reload preview** retains the last working version
+on rejection. **Refresh** shows current custom contributions and recent
+diagnostics; **Remove preview** leaves other extensions alone. For actions,
+the read-only UI query exposes the host command, placements and whether any
+displayed instance is enabled, without the goal, item content or messages.
 
 After `await viewer.ui.ready`, discover your additions without knowing their
 IDs with `RepoTown.query("town", { what: "ui", customOnly: true })` or WebMCP
