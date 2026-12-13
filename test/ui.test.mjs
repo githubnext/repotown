@@ -10,6 +10,21 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("inspector bindings stay local and only the host can supply session prompts", () => {
+  const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set(["pick.issues"]));
+  const field = { type: "field", label: "Package", value: { template: "{itemLabel} ({itemSeverity})" } };
+  const action = { type: "button", command: "session.create" };
+  check(field);
+  check(action);
+  for (const spec of [field, action, { type: "text", value: field.value }, { type: "row", children: [{ type: "text", value: { field: "itemId" } }] }]) {
+    assert.throws(() => validate(manifest(widget(spec)), new Set()), TypeError);
+  }
+  for (const spec of [
+    { ...field, value: { field: "sessionPrompt" } }, { ...action, prompt: "Submit without review" },
+    { ...action, label: "Start now" }, { ...action, command: "github.merge" }, { ...counter, command: "pick.issues" },
+  ]) assert.throws(() => check(spec), TypeError);
+});
+
 test("v1 rejects executable, conflicting, unsupported and unbounded contributions before mounting", () => {
   const check = data => validate(data, new Set());
   for (const data of [
@@ -37,7 +52,8 @@ test("legend items require bounded, named markers and share widget binding valid
     { ...row, point: "hud.widgets" }, { ...row, widget: counter }, { ...widget(), point: row.point },
     ...[{ markers: [] }, { markers: Array(5).fill({ tone: "ok" }) }, { markers: [{}] },
       { markers: [{ icon: "constructor" }] }, { markers: [{ tone: "red" }] }, { markers: [{ icon: "zap", url: "x" }] },
-      { command: "github.run" }, { value: { template: "{secret}" } }, { visible: { field: "runsEnabled", equals: true, above: 0 } }]
+      { command: "github.run" }, { value: { template: "{secret}" } }, { value: { field: "itemLabel" } },
+      { visible: { field: "runsEnabled", equals: true, above: 0 } }]
       .map(change => ({ ...row, item: { ...item, ...change } })),
   ]) assert.throws(() => check(invalid), TypeError);
 });

@@ -1,6 +1,19 @@
-import { points, validate } from "./manifest.js";
+import { isInspectorField, points, validate } from "./manifest.js";
+import { dependencies, evaluate } from "./bindings.js";
 import { renderer } from "./render.js";
 import hud from "./hud.json" with { type: "json" };
+
+// Tooltips share the built-in inspector's rows, not third-party contributions.
+const tooltipRows = hud.contributes.filter(c => c.point === "inspector.sections" && c.widget.type === "field").map(c => c.widget);
+export function tooltipFields(facts) {
+  const fields = [];
+  for (const { label, value, visible } of tooltipRows) {
+    if (visible && !evaluate({ ...visible, predicate: true }, facts)) continue;
+    const text = typeof value === "object" ? evaluate(value, facts, null) : value;
+    if (text != null) fields.push([label, text]);
+  }
+  return fields;
+}
 
 let worker, next = 0;
 const viewers = new Map();
@@ -33,12 +46,13 @@ function keyOf(binding) {
 }
 
 export function createUI(host) {
-  const { stats, head, bar, foot, commands } = host;
+  const { stats, head, bar, foot, commands, fields, sections, actions } = host;
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   const mount = renderer({ ...host, legendItems });
   const extensions = new Map(), errors = [], state = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel;
+  let inspected = null, local = [];
   let patch = Object.create(null), ready = Promise.resolve(), resolve;
   let elapsed = 0, renderTime = 0;
   const report = (id, message) => {
@@ -55,18 +69,37 @@ export function createUI(host) {
     console.error("RepoTown UI:", message);
     settle();
   }
+  function drawChanges(inputs, changes) {
+    const changed = new Set();
+    for (const [i, value] of changes) {
+      const binding = inputs[i];
+      binding.value = value;
+      for (const node of binding.nodes) changed.add(node);
+    }
+    for (const node of changed) node.render();
+  }
+  // Keep repository text on the host. Render the inspected item synchronously,
+  // even when another selection or a worker update is in flight.
+  function inspect(facts) {
+    inspected = facts;
+    if (!facts) {
+      for (const binding of local) binding.value = undefined;
+      return;
+    }
+    const context = { ...state, ...facts };
+    const changes = [];
+    local.forEach(({ spec, value }, i) => {
+      const next = evaluate(spec, context, null);
+      if (value !== next) changes.push([i, next]);
+    });
+    drawChanges(local, changes);
+  }
   function receive(result) {
     sending = false;
     if (!dirty) {
-      const changed = new Set();
       elapsed = result.elapsed;
       const start = performance.now();
-      for (const [i, value] of result.changes) {
-        const binding = bindings[i];
-        binding.value = value;
-        for (const node of binding.nodes) changed.add(node);
-      }
-      for (const node of changed) node.render();
+      drawChanges(bindings, result.changes);
       renderTime = performance.now() - start;
     }
     flush();
@@ -76,6 +109,7 @@ export function createUI(host) {
   function flush() {
     if (sending || closed) return;
     if (!dirty && !Object.keys(patch).length) { settle(); return; }
+    if (inspected) inspect(inspected);
     try {
       channel ??= connect(receive, fail);
       channel.send({ bindings: dirty ? bindings.map(b => b.spec) : undefined, patch: dirty ? state : patch });
@@ -118,7 +152,11 @@ export function createUI(host) {
       });
       if (!node.inputs.length) node.render();
     }
-    bindings = [...unique.values()];
+    bindings = []; local = [];
+    for (const binding of unique.values()) {
+      (dependencies(binding.spec).some(isInspectorField) ? local : bindings).push(binding);
+    }
+    inspect(inspected);
     dirty = true;
     rows();
     schedule();
@@ -126,20 +164,22 @@ export function createUI(host) {
   function attach(ext, w, parent, alert = false, nested = false) {
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
     const inputs = [];
-    const read = spec => {
+    const read = (spec, missing = "\u2014") => {
       if (typeof spec !== "object") return () => spec;
       const i = inputs.push(spec) - 1;
-      return () => node.bindings[i].value;
+      return () => node.bindings[i].value ?? missing;
     };
-    const value = read(w.value), title = read(w.title), label = read(w.label), max = read(w.max);
+    const optional = w.type === "field" || w.type === "section";
+    const value = read(w.value, optional ? null : "\u2014"), title = read(w.title), label = read(w.label), max = read(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
-    const series = w.series?.map(read);
+    const series = w.series?.map(sample => read(sample));
     const node = {
       inputs, bindings: [], command: w.command, remove: view.remove,
       render() {
         if (node.bindings.some(b => b.value === undefined)) return;
-        view.draw({ value: value(), title: title(), label: label(), max: max(), visible: visible(), highlight: highlight(), series: series?.map(get => get()) });
+        const show = optional && value() == null ? false : visible();
+        view.draw({ value: value(), title: title(), label: label(), max: max(), visible: show, highlight: highlight(), series: series?.map(get => get()) });
       },
     };
     ext.nodes.push(node);
@@ -167,7 +207,7 @@ export function createUI(host) {
         throw err;
       }
       const { manifest, subscriptions, legend } = checked;
-      const ends = current?.ends ?? new Map([stats, head, bar, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
+      const ends = current?.ends ?? new Map([stats, head, bar, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       current?.nodes.forEach(n => n.remove());
       current = { manifest, subscriptions, legend, nodes: [], ends };
       extensions.set(manifest.id, current);
@@ -178,6 +218,10 @@ export function createUI(host) {
         }
         if (widget.type === "legend") {
           attach(current, widget, foot);
+          continue;
+        }
+        if (point === "inspector.sections") {
+          attach(current, widget, widget.type === "field" ? fields : widget.type === "button" ? actions : sections, false, true);
           continue;
         }
         const alert = point === "alerts";
@@ -206,11 +250,11 @@ export function createUI(host) {
     },
     get ready() { return ready; },
     get diagnostics() { return structuredClone(errors); },
-    get metrics() { return { subscriptions: bindings.length, evaluationMs: elapsed, renderMs: renderTime }; },
+    get metrics() { return { subscriptions: bindings.length + local.length, evaluationMs: elapsed, renderMs: renderTime }; },
   });
   install(hud);
   return {
-    ui, update, rows,
+    ui, update, rows, inspect,
     command(name, action) {
       if (action) commands.set(name, action); else commands.delete(name);
       for (const ext of extensions.values()) for (const node of ext.nodes) if (node.command === name) node.render();

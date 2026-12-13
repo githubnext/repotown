@@ -4,6 +4,8 @@ import { dependencies } from "./bindings.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 const fields = new Set(schema.definitions.field.enum);
+const inspectorFields = new Set(schema.definitions.inspectorField.enum);
+export const isInspectorField = name => inspectorFields.has(name);
 const camera = ["rotate-left", "rotate-right", "zoom-in", "zoom-out"];
 
 // Only the keywords used by the bundled draft-07 schema. No external refs,
@@ -62,10 +64,10 @@ export function validate(input, picks) {
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
   const ids = new Set();
-  function node(w, nested = false) {
+  function node(w, inspector, nested = false) {
     nodes++;
     if (w.type === "legend") {
-      check(!nested && !legend, "the legend must be a single top-level widget");
+      check(!inspector && !nested && !legend, "the legend must be a single top-level HUD widget");
       check(Object.keys(w).every(key => ["type", "label", "visible"].includes(key)), "unsupported legend property");
       legend = true;
     }
@@ -77,7 +79,11 @@ export function validate(input, picks) {
     for (const { icon } of w.markers ?? []) {
       if (icon != null) check(Object.hasOwn(OCTICONS, icon) || icon === "people" || icon === "copilot", `unknown legend icon ${icon}`);
     }
-    if (w.type === "button") check(!nested && !w.command.startsWith("pick."), `invalid toolbar command ${w.command}`);
+    if (w.type === "field" || w.type === "section") check(inspector && !nested, `${w.type} requires an inspector section`);
+    if (inspector && w.command) {
+      check(!nested && w.type === "button" && w.command === "session.create", `invalid inspector command ${w.command}`);
+      check(w.label == null && w.title == null && w.icon == null, "Session labels belong to the host");
+    } else if (w.type === "button") check(!nested && !w.command.startsWith("pick.") && w.command !== "session.create", `invalid toolbar command ${w.command}`);
     else if (w.command) check(w.type === "counter" && picks.has(w.command), `unknown counter command ${w.command}`);
     if (w.command?.startsWith("github.")) check(w.label == null && w.title == null && w.icon == null, "GitHub write labels belong to the host");
     for (const b of [w.value, w.label, w.title, w.max, w.visible, w.highlight?.when, ...(w.series ?? [])]) {
@@ -89,15 +95,15 @@ export function validate(input, picks) {
       for (const text of [b.template, b.then, b.else]) {
         if (text != null) check(!/[{}]/.test(text.replace(/\{[a-zA-Z]+\}/g, "")), "invalid template");
       }
-      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field), `unknown field ${field}`);
+      for (const field of dependencies(b)) check(field === "entities" && b.aggregate || fields.has(field) || inspector && isInspectorField(field), `unknown field ${field}`);
     }
-    for (const child of w.children ?? []) node(child, true);
+    for (const child of w.children ?? []) node(child, inspector, true);
   }
   for (const { id, point, widget, item } of manifest.contributes) {
     check(!ids.has(id), `duplicate contribution ${id}`);
     ids.add(id);
     if (point === "alerts") check(widget.type === "badge", `unsupported contribution at ${point}`);
-    node(item ?? widget);
+    node(item ?? widget, point === "inspector.sections");
   }
   return { manifest, nodes, subscriptions, legend };
 }
