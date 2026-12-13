@@ -38,10 +38,11 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
     await navigate("?demo&cityTime");
     await evaluate(`window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       town.viewer.ui.ready.then(() => Promise.all([...town.viewer.el.querySelectorAll("img.ccity-face")].map(i => i.decode().catch(() => {})))).then(frames2)`);
-    if (preview?.cloverUrl) assert.ok(await evaluate(`(async () => {
-      for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
-      return !location.hash && !!document.querySelector(".clover-toggle");
-    })()`));
+    assert.ok(await evaluate(`(async () => {
+      for (let i = 0; i < 60 && !town.viewer.el.querySelector(".clover-toggle"); i++) await frames2();
+      return !!town.viewer.el.querySelector(".clover-toggle");
+    })()`), "Clover did not finish loading");
+    if (preview?.cloverUrl) assert.equal(await evaluate("location.hash"), "");
     await run({ send, evaluate, navigate, waitForNavigation });
     assert.deepEqual(await evaluate(`window.errors`), []);
   });
