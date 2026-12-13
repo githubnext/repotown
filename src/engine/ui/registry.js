@@ -7,6 +7,7 @@ import sourcePack from "./source.json" with { type: "json" };
 
 // Tooltips share the built-in inspector's rows, not third-party contributions.
 const tooltipRows = [];
+const sessionButton = hud.contributes.find(c => c.widget?.command === "session.create").widget;
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
@@ -170,22 +171,40 @@ export function createUI(host) {
     }
     update({ entities });
   }
-  function rebuild(lotsChanged) {
-    const context = [], review = [];
+  function rebuild(lotsChanged, previous, next) {
+    const context = [], review = [], crates = [];
+    const tabs = new Map();
+    let attention;
+    const groups = new Map(), lotActions = new Map(), templates = [];
     const controls = new Map();
     const lots = new Map();
     interactions = {};
-    for (const { manifest, dialogs, interactions: overrides, lots: styles } of extensions.values()) {
+    for (const ext of extensions.values()) {
+      const { manifest, dialogs, interactions: overrides, lots: styles, tabs: stations, attention: rules } = ext;
+      for (const [kind, group] of ext.groups) groups.set(kind, { ...groups.get(kind), ...group });
+      for (const [kind, action] of ext.lotActions) lotActions.set(kind, { ...lotActions.get(kind), ...action });
+      templates.unshift(...ext.templates);
+      if (rules) attention = rules;
+      for (const [key, tab] of stations) tabs.set(key, { ...tabs.get(key), ...tab });
       if (lotsChanged) for (const [district, style] of styles) lots.set(district, { ...lots.get(district), ...style });
       for (const [key, control] of dialogs) controls.set(key, control);
       Object.assign(interactions, overrides);
       for (const { point, widget } of manifest.contributes) {
+        if (point === "queue.review") crates.push(widget);
         if (point === "session.context" || point === "session.review") {
           (point === "session.review" ? review : context).push({ ...widget, extension: manifest.id });
         }
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    const ordered = entries => [...entries.values()].sort((a, b) => a.order - b.order);
+    if (previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
+    if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
+    if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
+    if (attention) minimap?.setAttention(attention);
+    host.agentTable?.setTabs(tabs);
+    host.actionsTable?.setTabs(tabs);
+    host.queueTable?.setReview(facts => itemRows(crates, facts));
     for (const [target, dialog] of Object.entries(host.dialogs)) {
       dialog?.arrange([...controls.values()].filter(c => c.target === target).sort((a, b) => a.order - b.order));
     }
@@ -215,11 +234,13 @@ export function createUI(host) {
     }
     inspect(inspected);
     host.replaceActions([...extensions.values()].flatMap(ext => ext.actions));
+    host.replaceRecipes([...extensions.values()].flatMap(ext => ext.recipes));
     dirty = true;
     rows();
     schedule();
   }
   function attach(ext, id, w, parent, alert = false, nested = false) {
+    if (w.command === "session.create") w = { ...sessionButton, ...w };
     if (w.picker) w = { ...w, command: `pick.${w.picker}` };
     const view = mount(parent, w, alert, nested, ext.ends.get(parent) ?? null);
     if (id) ext.snapshots.set(id, view.diagnostics);
@@ -288,7 +309,7 @@ export function createUI(host) {
           subscriptions += ext.subscriptions;
         }
         if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (views > 39) throw new RangeError("UI exceeds 39 picker views");
+        if (views > 41) throw new RangeError("UI exceeds 41 picker views");
         if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
         if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 65)) throw new RangeError("UI capacity exceeded");
         if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
@@ -309,9 +330,14 @@ export function createUI(host) {
       for (const [key, brand] of checked.brands) brands.set(key, brand);
       current?.nodes.forEach(n => n.remove());
       // A reload replaces the completion even if it reuses the same id and heading.
-      const searches = Array.from(checked.views, ([id, view]) => Object.freeze({
-        id, heading: view.heading.trim(), ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
-      }));
+      const searches = Array.from(checked.views, ([id, view]) => {
+        const { heading } = commands.get(`pick.${id}`);
+        return Object.freeze({
+          id, get heading() { return heading().trim(); },
+          ...(view.aliases && { aliases: Object.freeze(view.aliases) }),
+        });
+      });
+      const previous = current;
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item, dialog, view } of manifest.contributes) {
@@ -328,7 +354,7 @@ export function createUI(host) {
             { mounted: false, visible: false, open: null, enabled: null });
           continue;
         }
-        if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots") continue;
+        if (point === "minimap.layers" || point === "queue.review" || point === "brands" || view || point.startsWith("session.") || point === "actions" || point === "interactions" || point === "lots" || point === "craft.recipes") continue;
         if (point === "legend.items") {
           attach(current, id, { type: "legend-item", ...item }, legendItems);
           continue;
@@ -349,7 +375,7 @@ export function createUI(host) {
         const alert = point === "alerts";
         attach(current, id, widget, alert ? head : widget.type === "button" ? bar : stats, alert);
       }
-      rebuild(lotsChanged);
+      rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();
     }
     load(input);
@@ -363,7 +389,7 @@ export function createUI(host) {
         for (const key of current.brands.keys()) brands.delete(key);
         current.nodes.forEach(n => n.remove());
         current.ends.forEach(end => end.remove());
-        rebuild(current.lots.size);
+        rebuild(current.lots.size, current, null);
         if (current.brands.size) host.brandsChanged();
       },
     });

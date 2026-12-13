@@ -53,7 +53,6 @@ function liveProfile(base, drafts, ctx) {
     ...base,
     stations,
     groups: Object.fromEntries(Object.entries(base.groups).filter(([prefix]) => prefixes.has(prefix))),
-    recipes: [],
     home: stations[0].id,
     spec: e => drafts.spec(e.id),
     set: (_world, id, spec) => drafts.set(id, spec),

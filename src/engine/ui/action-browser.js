@@ -32,7 +32,7 @@ export function actionBrowser(h, host, selection, buttons, searches, openSearch)
     const focused = host.ownerDocument.activeElement;
     const query = filter.value.trim().toLowerCase();
     const item = selection();
-    const actions = buttons(item, choose).filter(b => b.textContent.toLowerCase().includes(query));
+    const actions = buttons(item, choose, query);
     const all = searches();
     const views = all.filter(({ search }) => matchesSearch(search, query)).map(({ search, count }) => {
       const duplicate = all.some(other => other.search !== search && other.search.heading.toLowerCase() === search.heading.toLowerCase());

@@ -3,6 +3,58 @@
   "version": 1,
   "id": "repotown.hud",
   "contributes": [
+    { "id": "recipe.issue-triage", "point": "craft.recipes", "recipe": {
+      "title": "Issue triage", "icon": "issue-opened", "tone": "open",
+      "agent": {"on": "issues", "reaction": "eyes", "tools": ["github"], "outputs": ["add-labels", "add-comment"], "permissions": ["issues"], "prompt": "Triage the new issue: label it and ask for any missing details."}
+    }},
+    { "id": "recipe.daily-status", "point": "craft.recipes", "recipe": {
+      "title": "Daily status", "icon": "calendar", "tone": "run",
+      "agent": {"on": "schedule", "tools": ["github", "web-search"], "outputs": ["create-discussion"], "permissions": ["issues", "pull-requests", "discussions"], "prompt": "Summarize yesterday's issues, pull requests and runs as a short status report."}
+    }},
+    { "id": "recipe.ci-doctor", "point": "craft.recipes", "recipe": {
+      "title": "CI doctor", "icon": "workflow", "tone": "fail",
+      "agent": {"on": "workflow_run", "tools": ["github", "web-fetch"], "outputs": ["create-issue", "add-comment"], "permissions": ["actions", "checks"], "network": ["defaults"], "timeoutMinutes": 20, "prompt": "Investigate the failed run, find the root cause and report it."}
+    }},
+    { "id": "recipe.pr-reviewer", "point": "craft.recipes", "recipe": {
+      "title": "PR reviewer", "icon": "eye", "tone": "info",
+      "agent": {"on": "pull_request", "reaction": "eyes", "tools": ["github"], "outputs": ["create-pull-request-review-comment", "add-comment"], "permissions": ["pull-requests", "contents"], "prompt": "Review the pull request and comment on bugs and risky changes."}
+    }},
+    { "id": "recipe.plan-command", "point": "craft.recipes", "recipe": {
+      "title": "/plan command", "icon": "command-palette", "tone": "agent",
+      "agent": {"on": "slash_command", "reaction": "rocket", "tools": ["github"], "outputs": ["create-issue"], "permissions": ["issues"], "prompt": "Break the request into a plan of sub-issues."}
+    }},
+    { "id": "recipe.docs-updater", "point": "craft.recipes", "recipe": {
+      "title": "Docs updater", "icon": "book", "tone": "done",
+      "agent": {"on": "push", "tools": ["github", "edit", "bash"], "outputs": ["create-pull-request"], "permissions": ["contents"], "network": ["defaults", "node"], "prompt": "Update the documentation to match the pushed code changes."}
+    }},
+    { "id": "recipe.weekly-research", "point": "craft.recipes", "recipe": {
+      "title": "Weekly research", "icon": "search", "tone": "agent",
+      "agent": {"on": "schedule", "tools": ["web-search", "web-fetch", "cache-memory"], "outputs": ["create-discussion"], "network": ["defaults"], "stopAfter": "+30d", "timeoutMinutes": 30, "prompt": "Research the latest news about this project's ecosystem and write a digest."}
+    }},
+    { "id": "recipe.node-ci", "point": "craft.recipes", "recipe": {
+      "title": "Node CI", "icon": "check-circle", "tone": "ok",
+      "actions": {"on": ["push", "pull_request", "workflow_dispatch"], "jobs": [{"id": "lint"}, {"id": "build"}, {"id": "test", "needs": ["build"]}], "permissions": ["contents:read"]}
+    }},
+    { "id": "recipe.release", "point": "craft.recipes", "recipe": {
+      "title": "Release", "icon": "rocket", "tone": "done",
+      "actions": {"on": ["release", "workflow_dispatch"], "jobs": [{"id": "build", "steps": ["checkout", "setup-node", "install", "build", "upload-artifact"]}, {"id": "release", "needs": ["build"]}], "permissions": ["contents:write"]}
+    }},
+    { "id": "recipe.pages-deploy", "point": "craft.recipes", "recipe": {
+      "title": "Pages deploy", "icon": "globe", "tone": "open",
+      "actions": {"on": ["push", "workflow_dispatch"], "jobs": [{"id": "docs"}, {"id": "deploy", "needs": ["docs"]}], "permissions": ["contents:read", "pages:write", "id-token:write"], "concurrency": "pages", "cancelInProgress": false}
+    }},
+    { "id": "recipe.codeql", "point": "craft.recipes", "recipe": {
+      "title": "CodeQL", "icon": "shield", "tone": "fail",
+      "actions": {"on": ["push", "pull_request", "schedule", "workflow_dispatch"], "jobs": [{"id": "security"}], "permissions": ["contents:read", "actions:read", "security-events:write"], "cron": "0 6 * * 1"}
+    }},
+    { "id": "recipe.nightly-e2e", "point": "craft.recipes", "recipe": {
+      "title": "Nightly e2e", "icon": "browser", "tone": "info",
+      "actions": {"on": ["schedule", "workflow_dispatch"], "jobs": [{"id": "build"}, {"id": "e2e", "needs": ["build"]}], "permissions": ["contents:read"], "cron": "0 3 * * *", "timeoutMinutes": 30}
+    }},
+    { "id": "recipe.container", "point": "craft.recipes", "recipe": {
+      "title": "Container", "icon": "container", "tone": "info",
+      "actions": {"on": ["push", "workflow_dispatch"], "jobs": [{"id": "test"}, {"id": "package", "needs": ["test"]}], "permissions": ["contents:read", "packages:write"], "concurrency": "container-${{ github.ref }}", "cancelInProgress": true}
+    }},
     { "id": "lot.issue", "point": "lots", "lot": { "district": "issue", "tone": "ok", "pattern": "corners", "scenes": ["meadow", "garden"] } },
     { "id": "lot.pull", "point": "lots", "lot": { "district": "pull", "tone": "info", "pattern": "grid", "scenes": ["lawn", "parking"] } },
     { "id": "lot.run", "point": "lots", "lot": { "district": "run", "tone": "run", "pattern": "stripes", "scenes": ["parking", "lawn"] } },
@@ -10,10 +62,36 @@
     { "id": "lot.queue", "point": "lots", "lot": { "district": "queue", "tone": "warn", "pattern": "rails", "scenes": ["garden", "parking"] } },
     { "id": "lot.deployment", "point": "lots", "lot": { "district": "deployment", "tone": "idle", "pattern": "checkerboard", "scenes": ["lawn", "meadow"] } },
     { "id": "lot.dependency", "point": "lots", "lot": { "district": "dependency", "tone": "done", "pattern": "boardwalk", "scenes": ["trees", "meadow"] } },
-    { "id": "issue.title", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10 } },
-    { "id": "issue.description", "point": "dialog.fields", "dialog": { "target": "issue", "control": "description", "order": 20 } },
+    { "id": "build.issue", "point": "lots.actions", "view": { "kind": "issue", "order": 10, "label": "Issue", "aboutLabel": "Issue about {label}", "icon": "issue-opened", "hint": "Stake out a zoned plot and file an issue" } },
+    { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow", "hint": "Build an agent factory and open its crafting table" } },
+    { "id": "build.task", "point": "lots.actions", "view": { "kind": "task", "order": 30, "label": "Agent session", "icon": "copilot", "hint": "Start a simulated Copilot session", "cloudHint": "Start a Copilot cloud session without opening a PR" } },
+    { "id": "nav.hall", "point": "navigation.groups", "view": { "kind": "hall", "order": 10 } },
+    { "id": "nav.feature", "point": "navigation.groups", "view": { "kind": "feature", "heading": "Features", "order": 20 } },
+    { "id": "nav.issue", "point": "navigation.groups", "view": { "kind": "issue", "heading": "Issues", "order": 30 } },
+    { "id": "nav.pull", "point": "navigation.groups", "view": { "kind": "pull", "heading": "Pull requests", "order": 40 } },
+    { "id": "nav.run", "point": "navigation.groups", "view": { "kind": "run", "heading": "Actions runs", "order": 50 } },
+    { "id": "nav.deployment", "point": "navigation.groups", "view": { "kind": "deployment", "heading": "Deployments", "order": 60 } },
+    { "id": "nav.release", "point": "navigation.groups", "view": { "kind": "release", "order": 70 } },
+    { "id": "nav.agent", "point": "navigation.groups", "view": { "kind": "agent", "order": 80 } },
+    { "id": "nav.memory", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Repo memory", "order": 90 } },
+    { "id": "nav.queue", "point": "navigation.groups", "view": { "kind": "queue", "heading": "Work queues", "order": 100 } },
+    { "id": "nav.dependency", "point": "navigation.groups", "view": { "kind": "dependency", "heading": "Dependencies", "order": 110 } },
+    { "id": "nav.person", "point": "navigation.groups", "view": { "kind": "person", "heading": "People", "order": 120 } },
+    { "id": "draft.person", "point": "issue.templates", "view": { "kind": "person", "assignee": "avatar" } },
+    { "id": "draft.build", "point": "issue.templates", "view": { "kind": "hall", "state": "failure", "title": "Fix the failing {label} build", "labels": ["bug"] } },
+    { "id": "draft.hall", "point": "issue.templates", "view": { "kind": "hall" } },
+    { "id": "draft.failure", "point": "issue.templates", "view": { "kind": "run", "state": "failure", "title": "Fix failing run: {label}", "labels": ["bug"] } },
+    { "id": "draft.run", "point": "issue.templates", "view": { "kind": "run", "title": "Investigate run: {label}" } },
+    { "id": "draft.rework", "point": "issue.templates", "view": { "kind": "pull", "healthBelow": 50, "title": "Rework: {label}", "labels": ["bug"] } },
+    { "id": "draft.retry", "point": "issue.templates", "view": { "kind": "pull", "state": "closed", "title": "Retry: {label}" } },
+    { "id": "draft.pull", "point": "issue.templates", "view": { "kind": "pull", "title": "Follow-up: {label}" } },
+    { "id": "draft.feature", "point": "issue.templates", "view": { "kind": "feature", "title": "{label}: next step", "labels": ["enhancement"] } },
+    { "id": "draft.agent", "point": "issue.templates", "view": { "kind": "agent", "title": "Improve the {label} workflow", "assignee": "engine", "labels": ["enhancement"] } },
+    { "id": "draft.issue", "point": "issue.templates", "view": { "kind": "issue", "title": "Follow-up: {label}" } },
+    { "id": "issue.title", "point": "dialog.fields", "dialog": { "target": "issue", "control": "title", "order": 10, "label": "Title", "placeholder": "What needs doing?" } },
+    { "id": "issue.description", "point": "dialog.fields", "dialog": { "target": "issue", "control": "description", "order": 20, "label": "Description", "placeholder": "Add a description (Markdown supported)" } },
     { "id": "issue.timeline", "point": "dialog.timeline", "dialog": { "target": "issue", "control": "timeline", "order": 30 } },
-    { "id": "issue.comment", "point": "dialog.fields", "dialog": { "target": "issue", "control": "comment", "order": 40 } },
+    { "id": "issue.comment", "point": "dialog.fields", "dialog": { "target": "issue", "control": "comment", "order": 40, "label": "Add a comment", "placeholder": "Write a comment (Markdown supported)" } },
     { "id": "issue.labels", "point": "dialog.labels", "dialog": { "target": "issue", "control": "labels", "order": 50 } },
     { "id": "issue.assignee", "point": "dialog.users", "dialog": { "target": "issue", "control": "assignee", "order": 60 } },
     { "id": "issue.github", "point": "dialog.actions", "dialog": { "target": "issue", "control": "github", "order": 10 } },
@@ -26,7 +104,7 @@
       "when": { "field": "itemBlockingPR" }
     }},
     { "id": "investigate-checks", "point": "actions", "action": {
-      "title": "Investigate failing checks", "command": "session.create", "placements": ["clover"],
+      "title": "Investigate failing checks", "aliases": ["debug"], "command": "session.create", "placements": ["clover"],
       "when": { "field": "itemChecks", "equals": "failure" }
     }},
     { "id": "checks.scope", "point": "session.context", "widget": {
@@ -39,6 +117,12 @@
     }},
     { "id": "checks.status", "point": "session.review", "widget": {
       "type": "field", "forAction": "investigate-checks", "label": "Source PR checks", "value": { "field": "itemChecks" }
+    }},
+    { "id": "agents", "point": "picker.views", "view": {
+      "heading": "Agentic workflows", "headingWithLab": "Agents", "filter": { "kind": "agent" }, "order": "runningFirst"
+    }},
+    { "id": "people", "point": "picker.views", "view": {
+      "heading": "People", "filter": { "kind": "person" }
     }},
     { "id": "checksRunning", "point": "picker.views", "view": {
       "heading": "Pull requests with checks in progress", "filter": { "kind": "pull", "state": ["open", "draft"], "checks": ["pending", "running"] }
@@ -146,7 +230,7 @@
       "type": "counter", "icon": "tag", "tone": "ok", "picker": "releases", "visible": { "field": "releases" },
       "label": "releases", "title": "Shipyard: GitHub releases"
     }},
-    { "id": "agents", "point": "hud.widgets", "widget": {
+    { "id": "counter.agents", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
     }},
     { "id": "counter.queues", "point": "hud.widgets", "widget": {
@@ -167,7 +251,7 @@
       "type": "counter", "icon": "zap", "tone": "fail", "picker": "alerts", "visible": { "field": "alerts" },
       "label": "! Dependabot alerts", "title": "Sinking boats: dependencies with a Dependabot alert"
     }},
-    { "id": "people", "point": "hud.widgets", "widget": {
+    { "id": "counter.people", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
     }},
     { "id": "credits", "point": "hud.widgets", "widget": {
@@ -344,8 +428,36 @@
     { "id": "item.flows", "point": "inspector.sections", "widget": { "type": "field", "label": "Flows", "value": { "field": "itemFlows" } }},
     { "id": "item.prompt", "point": "inspector.sections", "widget": { "type": "section", "value": { "field": "itemPrompt" } }},
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
-    { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create" }},
+    { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create", "label": "Create agent session", "icon": "copilot" }},
 
+    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "title": "Crafting", "tab": "Craft", "icon": "workflow", "empty": "Nothing to add" } },
+    { "id": "agent.engine", "point": "crafting.tabs", "view": { "target": "agent", "station": "engine", "title": "Engine", "icon": "cpu", "hint": "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults.", "empty": "Nothing to add" } },
+    { "id": "agent.network", "point": "crafting.tabs", "view": { "target": "agent", "station": "network", "title": "Network", "icon": "globe", "empty": "Nothing to add" } },
+    { "id": "agent.permissions", "point": "crafting.tabs", "view": { "target": "agent", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "agent.settings", "point": "crafting.tabs", "view": { "target": "agent", "station": "settings", "title": "Settings", "icon": "gear" } },
+    { "id": "agent.recipes", "point": "crafting.tabs", "view": { "target": "agent", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Budgets stay the same. Applying it does not start a run." } },
+    { "id": "agent.search", "point": "crafting.tabs", "view": { "target": "agent", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: trigger, tool, output, engine, network, permission…", "empty": "No block matches" } },
+    { "id": "agent.md", "point": "crafting.tabs", "view": { "target": "agent", "station": "md", "title": "gh-aw", "icon": "file-code" } },
+    { "id": "run.jobs", "point": "crafting.tabs", "view": { "target": "run", "station": "jobs", "title": "Jobs", "icon": "stack", "empty": "Nothing to add" } },
+    { "id": "run.steps", "point": "crafting.tabs", "view": { "target": "run", "station": "steps", "title": "Steps", "icon": "terminal", "empty": "Nothing to add" } },
+    { "id": "run.needs", "point": "crafting.tabs", "view": { "target": "run", "station": "needs", "title": "Needs", "icon": "git-merge", "empty": "Add another job on the Jobs tab first" } },
+    { "id": "run.triggers", "point": "crafting.tabs", "view": { "target": "run", "station": "triggers", "title": "Triggers", "tab": "on", "icon": "zap", "empty": "Nothing to add" } },
+    { "id": "run.runner", "point": "crafting.tabs", "view": { "target": "run", "station": "runner", "title": "Runner", "icon": "cpu", "empty": "Nothing to add" } },
+    { "id": "run.permissions", "point": "crafting.tabs", "view": { "target": "run", "station": "permissions", "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },
+    { "id": "run.settings", "point": "crafting.tabs", "view": { "target": "run", "station": "settings", "title": "Settings", "icon": "gear" } },
+    { "id": "run.recipes", "point": "crafting.tabs", "view": { "target": "run", "station": "recipes", "title": "Recipe book", "tab": "Recipes", "icon": "book", "hint": "Review a recipe before replacing every station. Applying it does not start a run." } },
+    { "id": "run.search", "point": "crafting.tabs", "view": { "target": "run", "station": "search", "title": "Search", "icon": "search", "hint": "Search blocks: job, step, need, trigger, runner, permission…", "empty": "No block matches" } },
+    { "id": "run.yaml", "point": "crafting.tabs", "view": { "target": "run", "station": "yaml", "title": "YAML", "icon": "file-code" } },
+
+    { "id": "crate.target", "point": "queue.review", "widget": {
+      "type": "section", "value": { "when": { "field": "crateTarget" }, "then": "Target: {crateTarget}", "else": "No target" }
+    }},
+    { "id": "crate.workflow", "point": "queue.review", "widget": {
+      "type": "field", "label": "Workflow", "value": { "field": "crateWorkflow" }
+    }},
+    { "id": "crate.scope", "point": "queue.review", "widget": {
+      "type": "section", "visible": { "field": "crateWorkflow" }, "value": "Check that the target and workflow match the requested work."
+    }},
     { "id": "session.package", "point": "session.context", "widget": {
       "type": "field", "visible": { "field": "itemKind", "equals": "dependency" },
       "label": { "when": { "field": "itemState", "equals": "alert" }, "then": "Dependabot alert", "else": "Dependency" },
@@ -359,6 +471,38 @@
     { "id": "session.version", "point": "session.context", "widget": { "type": "field", "label": "Current version", "value": { "field": "itemVersion" } }},
     { "id": "session.latest", "point": "session.context", "widget": { "type": "field", "label": "Latest reported version", "value": { "field": "itemLatest" } }},
     { "id": "session.severity", "point": "session.context", "widget": { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } }},
+    { "id": "alert.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "alert" },
+      "value": "Check the affected range and patched versions. Specify whether to update the dependency and lockfile and which tests to run."
+    }},
+    { "id": "alert.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "alert" },
+      "value": "Verify the resolved version is outside the affected range, the lockfile matches and relevant tests pass."
+    }},
+    { "id": "outdated.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "outdated" },
+      "value": "Choose a suitable reported version and specify which compatibility tests to run."
+    }},
+    { "id": "outdated.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "outdated" },
+      "value": "Confirm the chosen version is compatible and review the test results."
+    }},
+    { "id": "healthy.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "itemState", "equals": "healthy" }, "then": "Ask whether an update is needed before changing a current dependency.", "else": "" }
+    }},
+    { "id": "healthy.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "dependency" },
+      "value": { "when": { "field": "initialState", "equals": "healthy" }, "then": "Check that any version change has a clear justification.", "else": "" }
+    }},
+    { "id": "failure.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemState", "equals": "failure" },
+      "value": "Specify whether you want a diagnosis or a fix, and which tests to run."
+    }},
+    { "id": "failure.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "initialState", "equals": "failure" },
+      "value": "Compare the root cause with the failure logs and check the rerun or test evidence for any fix."
+    }},
     { "id": "session.labels", "point": "session.context", "widget": { "type": "field", "label": "Labels", "value": { "field": "itemLabels" } }},
     { "id": "session.assignee", "point": "session.context", "widget": { "type": "field", "label": "Assignee", "value": { "field": "itemAssignee" } }},
     { "id": "session.branch", "point": "session.context", "widget": { "type": "field", "label": "Branch", "value": { "field": "itemBranch" }, "visible": { "field": "itemKind", "equals": "pull" } }},
@@ -368,13 +512,13 @@
 
     { "id": "switch", "point": "hud.widgets", "widget": { "type": "button", "command": "repository.switch", "label": "Switch repository" }},
     { "id": "islands", "point": "hud.widgets", "widget": { "type": "button", "command": "islands.toggle" }},
-    { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left", "title": "Rotate left (Shift+R)" }},
-    { "id": "right", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.right", "icon": "rotate-right", "title": "Rotate right (R)" }},
-    { "id": "out", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.out", "icon": "zoom-out", "title": "Zoom out (-)" }},
-    { "id": "in", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.in", "icon": "zoom-in", "title": "Zoom in (+)" }},
-    { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center", "title": "Fit the city (0)" }},
-    { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶", "title": "Full screen (F)" }},
-    { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound", "title": "Sound (M)" }},
+    { "id": "left", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.left", "icon": "rotate-left" }},
+    { "id": "right", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.right", "icon": "rotate-right" }},
+    { "id": "out", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.out", "icon": "zoom-out" }},
+    { "id": "in", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.in", "icon": "zoom-in" }},
+    { "id": "fit", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.fit", "icon": "focus-center" }},
+    { "id": "fullscreen", "point": "hud.widgets", "widget": { "type": "button", "command": "fullscreen", "label": "⛶" }},
+    { "id": "sound", "point": "hud.widgets", "widget": { "type": "button", "command": "sound" }},
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},
@@ -383,7 +527,7 @@
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
     { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
     { "id": "minimap", "point": "hud.widgets", "widget": {
-      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap (N)"
+      "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},
     { "id": "status", "point": "minimap.layers", "layer": {
       "name": "Status", "hint": "Every building in its state colour",
@@ -393,6 +537,18 @@
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
     }},
+    { "id": "attention.rules", "point": "minimap.attention", "view": { "rules": [
+      { "when": "failing", "kind": "pull", "tone": "fail", "reason": "Checks failed" },
+      { "when": "failing", "tone": "fail", "reason": "Failed" },
+      { "when": "blocker", "tone": "fail", "reason": "Blocked by {blocker}" },
+      { "when": "conflict", "tone": "fail", "reason": "Merge conflict" },
+      { "when": "alert", "tone": "fail", "reason": "Dependency alert" },
+      { "when": "poorHealth", "tone": "fail", "reason": "Health {health}/100" },
+      { "when": "blocked", "kind": "pull", "tone": "warn", "reason": "Needs approval" },
+      { "when": "blocked", "tone": "warn", "reason": "{blocked} blocked" },
+      { "when": "outdated", "tone": "warn", "reason": "Outdated" },
+      { "when": "lowHealth", "tone": "warn", "reason": "Health {health}/100" }
+    ] }},
     { "id": "attention", "point": "minimap.layers", "layer": {
       "name": "Attention", "hint": "Failures, blocked pull requests, alerts and poor health",
       "query": "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL", "empty": "All clear"

@@ -1154,8 +1154,9 @@ the prompt also includes the workflow's Markdown path when available. Only
 The table edits a local world, so a viewer drawing a connected client replica
 has no crafting table, and a [for real](#for-real-mode) city opens it read
 only. It uses the viewer's theme tokens. New blocks join the
-catalog in `src/engine/catalog.js`, and new recipes the `RECIPES` list in
-`src/engine/editor.js`.
+catalog in `src/engine/catalog.js`. Add [crafting recipes](contributes.md#add-a-crafting-recipe)
+through `craft.recipes`, like the built-ins in `src/engine/ui/hud.json`.
+Choose a card to review it, then **Apply recipe** to fill the table without running it.
 
 ### Actions crafting table
 
@@ -1619,15 +1620,20 @@ buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
-`actions` (contextual choices), `session.context` (new session details),
-`session.review` (completed work), [`interactions`](contributes.md#item-clicks) (item clicks),
+`actions` (contextual choices), [`craft.recipes`](contributes.md#add-a-crafting-recipe)
+(agent and Actions presets), `session.context` (new session details),
+`session.review` (completed work), [`queue.review` and `crafting.tabs`](contributes.md#review-work-and-customize-crafting-tabs),
+[`minimap.attention`](contributes.md#prioritize-attention), [`interactions`](contributes.md#item-clicks) (item clicks),
 [`dialog.views`](contributes.md#assemble-a-details-dialog)
 (kind-specific inspector rows), [dialog controls](contributes.md#arrange-the-issue-dialog)
 (`dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions`), `brands`
-(SVG marks) and `picker.views` (saved searches). Reserved names
+(SVG marks), `picker.views` (saved searches) and
+[town choices and drafts](contributes.md#customize-town-choices-and-new-issues)
+(`lots.actions`, `navigation.groups`, `issue.templates`). Reserved names
 `entity.decorations` and `panels` are not listed or accepted.
-Contributions append in registration and array order except dialog controls,
-which use numeric order within the body or footer. Timeline, comment and state
+Most contributions append in registration and array order. Dialog controls,
+lot actions and navigation groups use numeric order within their surface.
+Issue templates use the first match, newest extension first. Timeline, comment and state
 controls are edit-only. The GitHub link is available only when filing with links enabled.
 Use lowercase ids beginning with a letter, up to 64 characters, with digits,
 dots or hyphens. Extension ids are unique per viewer; contribution ids are
@@ -1684,8 +1690,14 @@ requests with failing checks. The counter, picker and map use the same matches.
 ]
 ```
 
-Use a nonblank heading of up to 80 characters. Filters match `kind` and
-any supplied `state`, `checks`, `review` and `severity` exactly, on buildings only.
+Use a nonblank heading of up to 80 characters. The `people` picker uses
+`"filter":{"kind":"person"}` for selectable people only; no other filter
+terms apply. For `kind: "agent"`, the `agents` picker uses `"order":"runningFirst"`
+to put running agents first without changing order within each group, and
+`"headingWithLab":"Agents"` to replace its heading when a lab is present
+(same heading limits). Other searches keep model order by default.
+Building filters match `kind` and any supplied `state`, `checks`, `review`
+and `severity` exactly.
 Use a state valid for that kind (`hall` uses the default branch status),
 or a nonempty array of distinct states to match any of them.
 Only `pull` accepts `checks` (`success`, `failure`, `running`, `pending`)
@@ -1716,7 +1728,9 @@ even without a counter. Escape returns focus to Clover or, if unavailable,
 the town canvas. `viewer.ui.searchHeadings` lists the current unique
 headings; `viewer.ui.searches` lists nonempty searches (`id`, `heading` and
 optional `aliases`). Set `view.aliases` to 1–8 distinct nonblank strings of
-up to 64 characters. `viewer.ui.savedSearches` includes empty searches as
+up to 64 characters. Both autocomplete and `/clover` Town Guide ranking
+use these aliases without changing the displayed heading.
+`viewer.ui.savedSearches` includes empty searches as
 `{ search, count }` entries. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in
 picker (including `drafts` and `awaitingReview`) or one in its own manifest,
@@ -1847,8 +1861,9 @@ the field remains plain text. Relations require the matching direct field,
 not a template, command or URL.
 
 The dialog also accepts the regular world bindings. Its only widget command is the
-built-in `session.create` button. The host supplies its label, icon,
-availability, destination and editable prompt. Extensions cannot submit
+built-in `session.create` button. `inspector.sections` can set its static
+`label`, `title` and `icon`; the host controls availability, destination
+and editable prompt. Extensions cannot submit
 tasks or supply prompt text. The title, links, copy, stars, repo-memory file
 viewer, focus and dismissal stay under host control.
 
@@ -1862,6 +1877,8 @@ characters), a `command` and one or more distinct `placements`: `clover`
 visibility; `enablement` can disable a visible action. Each tests one
 `inspectorField` with `field` and optionally `equals` or `above`. Missing
 facts fail the test. Conditions never override host availability.
+Optional `action.aliases` add up to eight search terms to the case-insensitive
+substring match on visible button text in **Actions and saved searches**.
 
 `inspect.blockingPR`, `inspect.closes` and `inspect.feature` follow a real
 PR relation with **Back to PR**. `session.create` opens a host draft titled
@@ -1901,6 +1918,7 @@ simulated session succeeds or a cloud task is ready. Both points accept
 `widget.forAction` to restrict a row to one `session.create` action in that
 manifest. Omit it for all item-based sessions. Review uses the latest facts
 for the original item, falling back to the captured facts if it disappears.
+The review-only `initialState` always refers to the captured source state.
 An issue's `itemRelatedPRs` lists the PRs that close it. The association
 lasts only for this viewer and task; it is not sent to GitHub or restored
 after a page reload. Review text never enters follow-up messages.
@@ -1924,13 +1942,16 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, source browser and brands**: 65 extensions,
-2,048 nodes (widgets, legend items, up to 16 actions, 39 picker views, 32 minimap layers
+2,048 nodes (widgets, legend items, up to 16 actions, 41 picker views, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
 over 4,096 rows report a diagnostic instead of showing partial counts.
 
-**HUD inventory.** The reference manifest defines open issues, open/draft
+**HUD inventory.** `src/engine/ui/shortcuts.json` supplies shortcut descriptions
+for `/controls`, toolbar hints and canvas accessibility labels. It describes
+existing controls only; keyboard handlers remain in code.
+The reference manifest defines open issues, open/draft
 PRs, merged PRs, features, blocked PRs, running/failing builds, deployments,
 releases, agents, waiting work, dependencies/outdated counts, repo memory,
 Dependabot alerts and people. Pickable counts retain their filter, focus
@@ -2085,7 +2106,8 @@ Each select compiles to one ghql root field with Hasura-style arguments:
 Building rows hold the item's own fields (`id`, `kind`, `label`, `state`,
 `url`, `number`, `checks`, `stack` and so on) plus `title` (its label), `tone`
 (its state colour's name), `busy` (running, building or writing, or a PR with
-checks running), `attention` (`"fail"`, `"warn"` or `null`, as the Attention
+checks running), `attention` (a [semantic tone](contributes.md#prioritize-attention)
+or `null`; by default `"fail"`, `"warn"` or `null`, as the Attention
 layer draws) and `health` (0–100 or `null`).
 
 ### Debugging

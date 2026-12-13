@@ -10,6 +10,33 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("craft recipes are bounded workflow data, never commands or budget overrides", () => {
+  const agent = { on: "issues", prompt: "Read the issue.", outputs: [] };
+  const actions = { on: ["push"], jobs: [{ id: "build" }] };
+  const check = recipe => validate(manifest({ point: "craft.recipes", id: "starter", recipe: { title: "Starter", ...recipe } }), new Set());
+  for (const recipe of [
+    { agent, actions }, { agent, command: "run" }, { agent: { ...agent, maxAic: 5 } },
+    { agent: { ...agent, outputs: ["unknown"] } }, { agent: { ...agent, permissions: ["contents:write"] } },
+    { actions: { ...actions, jobs: [{ id: "build", run: "anything" }] } },
+    { actions: { ...actions, jobs: [{ id: "build", needs: ["test"] }, { id: "test", needs: ["build"] }] } },
+  ]) assert.throws(() => check(recipe), /extension\.contributes\[0\]\.recipe/);
+  assert.throws(() => validate(manifest({ ...widget(), recipe: { title: "Starter", agent } }), new Set()), /recipe/);
+});
+
+test("town views only configure known contexts and cannot supply commands or draft bodies", () => {
+  const check = (point, view) => validate(manifest({ id: "entry", point, view }), new Set());
+  for (const view of [{ kind: "issue", body: "send this" }, { kind: "issue", assignee: "engine" },
+    { kind: "run", state: "merged" }, { kind: "pull", healthBelow: 101 }, { kind: "issue", labels: ["bug", "bug"] }]) {
+    assert.throws(() => check("issue.templates", view), TypeError);
+  }
+  for (const view of [{ kind: "hall" }, { kind: "issue", icon: "unknown" }, { kind: "task", command: "session.create" }]) {
+    assert.throws(() => check("lots.actions", view), TypeError);
+  }
+  assert.throws(() => check("navigation.groups", { kind: "memory", heading: " " }), TypeError);
+  assert.throws(() => validate(manifest({ id: "save", point: "dialog.actions",
+    dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
+});
+
 test("lot contributions accept only distinct districts and bounded terrain choices", () => {
   const entry = { id: "orchard", point: "lots", lot: { district: "issue", tone: "accent", pattern: "rails", scenes: ["trees", "garden"] } };
   const check = (...entries) => validate(manifest(...entries), new Set());
@@ -163,6 +190,11 @@ test("saved searches validate terms against the selected building kind, not curr
     id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
   }), new Set());
   check({ kind: "hall", state: "pending" });
+  check({ kind: "person" });
+  check({ kind: "agent" }, { order: "runningFirst", headingWithLab: "Agents" });
+  assert.throws(() => check({ kind: "person", state: "running" }), /person allows only kind/);
+  assert.throws(() => check({ kind: "issue" }, { order: "runningFirst" }), /requires kind agent/);
+  assert.throws(() => check({ kind: "person" }, { headingWithLab: "Guests" }), /requires kind agent/);
   check({ kind: "feature", state: "building" });
   check({ kind: "pull", state: "draft", review: "", checks: "" });
   check({ kind: "pull", state: ["open", "draft"], blocked: false, ready: false, conflict: true }, { secondary: "review" });
@@ -224,14 +256,31 @@ test("context actions accept only explicit placements and host commands, never t
   const review = { id: "check", point: "session.review", widget: { type: "section", forAction: "goal", value: "Check the result" } };
   const check = (...entries) => validate(manifest(...entries), new Set());
   check(review, goal);
+  check({ ...goal, action: { ...action, aliases: ["debug", "troubleshoot"] } });
   assert.throws(() => check(review), /widget.forAction/);
   assert.throws(() => check(review, { ...goal, action: { ...action, command: "inspect.closes" } }), /widget.forAction/);
   assert.throws(() => check({ ...goal, ...widget() }), TypeError);
   for (const patch of [
     { command: "github.merge" }, { prompt: "Do this" }, { submit: true }, { placements: [] },
+    { aliases: [" "] }, { aliases: ["debug", "debug"] }, { aliases: ["x".repeat(65)] },
     { placements: ["clover", "clover"] }, { when: { field: "openIssues" } },
     { enablement: { field: "itemNumber", equals: 1, above: 0 } },
   ]) assert.throws(() => check({ ...goal, action: { ...action, ...patch } }), TypeError);
+});
+
+test("crate, crafting and attention contributions cannot change host mechanics", () => {
+  const check = entry => validate(manifest({ id: "custom", ...entry }), new Set());
+  const tab = { target: "run", station: "jobs", title: "Tasks" };
+  for (const patch of [{ station: "engine" }, { groups: [] }, { size: 1 }, { icon: "missing" }]) {
+    assert.throws(() => check({ point: "crafting.tabs", view: { ...tab, ...patch } }), TypeError);
+  }
+  for (const patch of [{ tone: "#abc" }, { when: "script" }, { reason: "{blocker}" }]) {
+    const rules = [{ when: "failing", reason: "Failed", tone: "fail", ...patch }];
+    assert.throws(() => check({ point: "minimap.attention", view: { rules } }), TypeError);
+  }
+  for (const patch of [{ command: "session.create" }, { value: { field: "itemPrompt" } }, { value: { aggregate: "count" } }]) {
+    assert.throws(() => check({ point: "queue.review", widget: { type: "section", value: "Review", ...patch } }), TypeError);
+  }
 });
 
 for (const point of ["session.context", "session.review"]) test(`${point} only permits display rows bound to the source item`, () => {
@@ -255,12 +304,13 @@ test("inspector bindings stay local and only the host can supply session prompts
   const action = { type: "button", command: "session.create" };
   check(field);
   check(action);
+  check({ ...action, label: "Draft a session", icon: "copilot" });
   for (const spec of [field, action, { type: "text", value: field.value }, { type: "row", children: [{ type: "text", value: { field: "itemId" } }] }]) {
     assert.throws(() => validate(manifest(widget(spec)), new Set()), TypeError);
   }
   for (const spec of [
     { ...field, value: { field: "sessionPrompt" } }, { ...action, prompt: "Submit without review" },
-    { ...action, label: "Start now" }, { ...action, command: "github.merge" }, { ...counter, command: "pick.issues" },
+    { ...action, label: { field: "itemLabel" } }, { ...action, command: "github.merge" }, { ...counter, command: "pick.issues" },
   ]) assert.throws(() => check(spec), TypeError);
 });
 

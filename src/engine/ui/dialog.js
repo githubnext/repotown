@@ -1,5 +1,6 @@
 import { textBox } from "../dictation/control.js";
 import { SIGNS } from "../catalog.js";
+import hud from "./hud.json" with { type: "json" };
 
 export function workState(h, octicon, item) {
   const state = item.closeReason === "not planned" ? "not-planned" : item.state;
@@ -67,19 +68,33 @@ export function workDetails(h, octicon, authorFace, load) {
 }
 
 export function dialogFields(h, n, maxTitle, maxBody) {
-  const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(maxTitle), required: "", autocomplete: "off", placeholder: "What needs doing?" });
-  const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(maxBody), placeholder: "Add a description (Markdown supported)" });
-  const bodyField = h("div", { class: "ccity-is-fields" }, h("label", { for: body.id }, "Description"), textBox(body));
-  const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(maxBody), placeholder: "Write a comment (Markdown supported)" });
+  const title = h("input", { type: "text", id: `ccity-is-name-${n}`, class: "ccity-is-name", maxlength: String(maxTitle), required: "", autocomplete: "off" });
+  const body = h("textarea", { id: `ccity-is-body-${n}`, class: "ccity-is-body", rows: "5", maxlength: String(maxBody) });
+  const comment = h("textarea", { id: `ccity-is-comment-${n}`, class: "ccity-is-comment", rows: "3", maxlength: String(maxBody) });
+  const captions = new Map();
+  function field(control, input) {
+    const label = h("label", { for: input.id });
+    const help = h("small", { id: `${input.id}-help` });
+    const defaults = hud.contributes.find(c => c.dialog?.target === "issue" && c.dialog.control === control).dialog;
+    captions.set(control, entry => {
+      label.textContent = entry.label ?? defaults.label;
+      input.placeholder = entry.placeholder ?? defaults.placeholder;
+      help.textContent = entry.guidance || "";
+      help.hidden = !entry.guidance;
+      if (entry.guidance) input.setAttribute("aria-describedby", help.id);
+      else input.removeAttribute("aria-describedby");
+    });
+    return [label, textBox(input), help];
+  }
   const post = h("button", { type: "button", class: "ccity-is-post" }, "Comment");
   const feedback = h("span", { role: "status" });
-  const composer = h("div", { class: "ccity-is-fields", hidden: true }, h("label", { for: comment.id }, "Add a comment"), textBox(comment),
+  const composer = h("div", { class: "ccity-is-fields", hidden: true }, ...field("comment", comment),
     h("div", { class: "ccity-is-comment-actions" }, feedback, post));
   const fields = {
-    title: [h("label", { for: title.id }, "Title"), textBox(title)],
-    description: [bodyField], comment: [composer],
+    title: field("title", title),
+    description: [h("div", { class: "ccity-is-fields" }, ...field("description", body))], comment: [composer],
   };
-  return { fields, title, body, comment, post, feedback, composer };
+  return { fields, captions, title, body, comment, post, feedback, composer };
 }
 
 export function dialogChip(h, text, pressed, color, onClick) {
@@ -94,12 +109,13 @@ export function dialogChip(h, text, pressed, color, onClick) {
 }
 
 // Contributions position host-owned nodes, never commands or draft values.
-export function dialogLayout(h, form, fields, status, actions) {
+export function dialogLayout(h, form, fields, status, actions, captions) {
   const footer = h("div", { class: "ccity-is-actions" });
   let layout = [];
   function arrange(next) {
     if (layout.length === next.length && layout.every((c, i) => c === next[i])) return;
     layout = next;
+    for (const entry of layout) captions.get(entry.control)?.(entry);
     const active = form.ownerDocument.activeElement;
     const restore = form.contains(active);
     footer.replaceChildren(...layout.flatMap(({ control }) => actions[control] ?? []));

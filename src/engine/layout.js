@@ -142,7 +142,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   return { lots, blocks, bounds, river, terrain, map, features };
 }
 
-// Building kinds a player may raise on an empty lot, in menu order.
+// Building kinds a player may raise on an empty lot.
 const BUILDABLE = ["issue", "agent"];
 /**
  * The free lot of plan under the world point (x, z), or null: { bx, bz, slot, x, z, kinds, district } where kinds

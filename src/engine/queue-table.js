@@ -1,5 +1,6 @@
 function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, onClose, onChange, onDispatch }) {
   let id = null, selected = null, returnFocus = null, previous = [];
+  let rows;
   const count = h("p", { class: "ccity-wf-meta" });
   const close = h("button", { type: "button", class: "ccity-wf-x", "aria-label": "Close work queue (Escape)" }, octicon("x", "currentColor"));
   const header = tableHeader(null, close, count);
@@ -19,8 +20,15 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
     const factory = agent?.kind === "agent" && !agent.lab ? agent : null;
     const target = world.model.byId.get(item?.target || factory?.for);
     detail.replaceChildren(h("h3", {}, item ? item.title : pool.count ? "Select a crate" : "Queue empty"));
-    if (item) detail.append(h("span", {}, target ? `Target: ${target.ref || target.id} · ${target.label}` : "No target"));
-    if (item && factory) detail.append(h("p", {}, `Workflow: ${factory.label}`));
+    if (item) {
+      const facts = { crateId: item.id, crateTitle: item.title, crateWorkflow: factory?.label,
+        crateTarget: target ? `${target.ref || target.id} · ${target.label}` : null };
+      for (const { type, label, value, title } of rows(facts)) {
+        if (value === "") continue;
+        detail.append(h(type === "field" ? "span" : "p", { title: title ?? "" },
+          label == null ? "" : `${label}: `, String(value)));
+      }
+    }
     if (item && !readOnly && !factory) detail.append(h("p", {}, "This queue has no workflow configured for dispatch."));
     dispatch.disabled = !item || !factory;
     cancel.disabled = !item;
@@ -61,6 +69,7 @@ function createQueueTable({ h, octicon, world, tableHeader, readOnly, onOpen, on
   }
   const api = {
     el, kind: "queue", get id() { return id; }, refresh, cancel: () => false,
+    setReview(resolve) { rows = resolve; refresh(); },
     open(next) {
       const pool = world.model.byId.get(next);
       if (pool?.kind !== "queue") return false;

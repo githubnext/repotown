@@ -6,7 +6,7 @@ import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex, DARK } from "./render/style.js";
 import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
-import { stackBlockerReason } from "./model.js";
+import { shortcuts } from "./ui/shortcuts.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", queues: "queue", deployments: "deployment", releases: "release", memories: "memory" };
@@ -82,7 +82,7 @@ function bright(c) {
 function createMinimap(h, on, host, { layer: wanted = "status", open = false, layers: custom } = {}) {
   const groups = new Map();
   let layers = new Map(), layer = wanted;
-  let attention;
+  let attention, attentionRules;
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
@@ -96,18 +96,17 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   function database(reasons) {
     const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
     function attentionFor(e, health) {
-      const mark = (tone, reason) => {
-        reasons?.set(e.id, reason);
-        return tone;
+      const facts = {
+        blocker: e.stack?.conflict && model.byId.get(e.stack.blockingPR)?.ref,
+        failing: host.failing(e), conflict: e.stack?.conflict, blocked: e.stack?.blocked,
+        alert: e.kind === "dependency" && e.state === "alert",
+        outdated: e.kind === "dependency" && e.state === "outdated",
+        poorHealth: health != null && health < 50, lowHealth: health != null && health < 75,
       };
-      if (host.failing(e)) return mark("fail", e.kind === "pull" ? "Checks failed" : "Failed");
-      if (e.stack?.conflict) return mark("fail", stackBlockerReason(model, e));
-      if (e.kind === "dependency" && e.state === "alert") return mark("fail", "Dependency alert");
-      if (health != null && health < 50) return mark("fail", `Health ${health}/100`);
-      if (e.stack?.blocked) return mark("warn", e.kind === "pull" ? "Needs approval" : `${e.stack.blocked} blocked`);
-      if (e.kind === "dependency" && e.state === "outdated") return mark("warn", "Outdated");
-      if (health != null && health < 75) return mark("warn", `Health ${health}/100`);
-      return null;
+      const rule = attentionRules?.find(r => (!r.kind || r.kind === e.kind) && facts[r.when]);
+      if (!rule) return null;
+      reasons?.set(e.id, rule.reason.replace(/\{(\w+)\}/g, (_, key) => String(key === "health" ? health : facts[key])));
+      return rule.tone;
     }
     const entities = model.entities.map(e => {
       const health = host.health(e) ?? null;
@@ -312,7 +311,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const parts = [buildings && plural(buildings, "building", "buildings"), crowd && plural(crowd, "person", "people"), elsewhere && `${elsewhere} off the map`].filter(Boolean);
     summary = error ? `query failed: ${error}` : parts.length ? parts.join(" \u00B7 ") : l.empty;
     caption.textContent = hoverText || `${l.name}: ${summary}`;
-    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, N to hide.`);
+    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, ${shortcuts["minimap.toggle"].key} to hide.`);
   }
 
   function dotAt(px, py) {
@@ -378,6 +377,13 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
 
   return {
     el, canvas, draw, contribute, listButton,
+    setAttention(rules) {
+      if (attentionRules === rules) return;
+      const initial = !attentionRules;
+      attentionRules = rules;
+      result = null;
+      if (!initial) host.changed();
+    },
     get picker() { return layers.get(layer)?.picker; },
     get listCount() { return this.queryList && result?.model === host.model() ? result.items.length : null; },
     get hasRows() { return !!result?.rows.length; },

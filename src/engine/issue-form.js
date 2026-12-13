@@ -36,7 +36,7 @@ function createIssueForm(env) {
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", class: "ccity-wf-x", title: "Cancel (Escape)", "aria-label": "Cancel the issue (Escape)" }, octicon("x", "currentColor"));
   const header = env.tableHeader(`ccity-is-title-${n}`, close, about);
-  const { fields, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
+  const { fields, captions, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
@@ -54,7 +54,7 @@ function createIssueForm(env) {
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
   const form = h("form", { class: "ccity-is-form", novalidate: "" });
   const dialog = dialogLayout(h, form, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
-    status, { github, cancel, state: split, submit });
+    status, { github, cancel, state: split, submit }, captions);
   const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
 
   let closeReason = CLOSE_REASONS[0];
@@ -218,8 +218,10 @@ function createIssueForm(env) {
     /** Opens the permit prefilled for target (an entity, a person or null), to stake the plot on lot (see lotAt) or null. */
     open(target, at = null) {
       editing = null;
-      const next = suggestIssue(target || null);
-      if (env.labels) { const names = new Set(offered().map(l => l.name)); next.labels = next.labels.filter(l => names.has(l)); }
+      const next = suggestIssue(target || null, env.templates());
+      const names = new Set(offered().map(l => l.name));
+      next.labels = next.labels.filter(l => names.has(l));
+      if (env.assignees && !choices.some(([id]) => id === next.assignee)) next.assignee = "";
       return show(next, at, target || null);
     },
     /** Opens the permit to edit the issue id; returns false when it is not an issue or the world cannot edit issues. */

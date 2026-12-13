@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
@@ -123,6 +124,7 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     issues: ["open"], merged: ["merged"], features: ["feature"], running: ["build"], failing: ["failure"],
     deployments: ["prod"], releases: ["release"], dependencies: ["old", "alert"], memories: ["memory/default"],
     queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
+    agents: ["active", "failed"], people: ["visitor"],
   };
   const result = await evaluate(`(async () => {
     const v = town.viewer;
@@ -132,7 +134,8 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
       deployments: [{ id: "prod" }], releases: [{ id: "release", tag: "v1" }],
       dependencies: [{ id: "old", state: "outdated" }, { id: "alert", state: "alert" }],
       memories: [{ id: "memory/default" }], queues: [{ id: "queue", items: [{ id: "1" }, { id: "2" }] }],
-      agents: [{ id: "active", engine: "copilot", status: "running" }, { id: "failed", engine: "copilot", status: "failure" }]
+      people: [{ id: "visitor", avatar: "mona" }],
+      agents: [{ id: "failed", engine: "copilot", status: "failure" }, { id: "active", engine: "copilot", status: "running" }]
     });
     await v.ui.ready;
     const rows = {};
@@ -202,6 +205,29 @@ cityTest("Clover opens exact built-in PR and issue searches with the HUD's live 
   }, "3PRs (1 draft)", "1blocked PRs"]);
 });
 
+cityTest("agent headings follow labs in Clover and on the map; People excludes unselectable walkers", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    const update = lab => v.update({ name: "sample/test", agents: [{ id: "a", engine: "copilot", lab }],
+      people: [{ id: "visitor", avatar: "mona" }] });
+    update(false);
+    v.ui.install({ version: 1, id: "staff", contributes: [
+      { id: "staff", point: "minimap.layers", layer: { name: "Staff", picker: "agents" } }
+    ] });
+    v.minimap(true); v.minimapLayer("staff");
+    const list = v.el.querySelector(".ccity-minimap-footer button");
+    list.click();
+    const headings = () => [v.ui.searches.find(s => s.id === "agents").heading, list.title,
+      v.el.querySelector(".ccity-pick .ccity-build-head").textContent];
+    const before = headings();
+    update(true);
+    const after = headings();
+    v.model.people.push({ id: "walker", kind: "person", avatar: "ducky" });
+    v.el.querySelector('.ccity-stats [data-pick="people"]').click();
+    return [before, after, v.pickingVital(), [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id)];
+  })()`), [Array(3).fill("Agentic workflows"), Array(3).fill("Agents"), "people", ["visitor"]]);
+});
+
 cityTest("the bundled HUD leaves sixteen saved search slots across extensions", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const ui = town.viewer.ui;
@@ -216,7 +242,7 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 39 picker views", 8]);
+  })()`), ["UI exceeds 41 picker views", 8]);
 });
 
 cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
@@ -303,10 +329,12 @@ cityTest("Clover finds words and aliases, and Browse keeps empty searches visibl
     v.closeVital();
     el.querySelector(".clover-toggle").click();
     out.push(suggest("approv"), suggest("/clover sign off"));
+    const actions = v.guideActions();
     ext.dispose();
-    return out;
+    return { out, actions };
   })()`);
-  assert.deepEqual(result, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
+  assert.deepEqual(result.out, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
+  assert.equal(commandCandidates("show sign off", result.actions)[0]?.id, "list:waiting");
 });
 
 cityTest("one contextual action follows the picker row, inspector and Clover selection, with keyboard return", async ({ evaluate, send }) => {
@@ -352,6 +380,22 @@ cityTest("one contextual action follows the picker row, inspector and Clover sel
     out.push(!!button(catalog), dialog.open);
     return out;
   })()`), [false, false, true, true, false, false]);
+});
+
+cityTest("action aliases supplement visible text without changing the draft", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "octo/test", pulls: [{ id: "p", number: 7, checks: "failure" }] });
+    v.select("p"); v.browseActions();
+    const catalog = v.el.querySelector(".ccity-catalog"), input = catalog.querySelector("input");
+    const find = query => {
+      input.value = query; input.dispatchEvent(new Event("input"));
+      return catalog.querySelector('[data-action="repotown.hud:investigate-checks"]');
+    };
+    const visible = find("ailing che"), alias = find(" DeBuG ");
+    alias.click();
+    return [visible.textContent, alias.textContent, v.el.querySelector(".ccity-chat textarea").value];
+  })()`), ["Draft session: Investigate failing checks", "Draft session: Investigate failing checks", "Work on pull request octo/test#7."]);
 });
 
 cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
@@ -539,6 +583,62 @@ cityTest("dialog views scope rows to the inspected kind and reload in place", as
   assert.ok(result.reloaded && result.removed);
 });
 
+cityTest("issue templates seed only new drafts and field copy never changes the player's text", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock $&", body: "Original" }] });
+    const rules = title => ({ version: 1, id: "drafts", contributes: [
+      { id: "draft", point: "issue.templates", view: { kind: "issue", title, labels: ["bug", "not offered"], assignee: "ducky" } },
+      { id: "title", point: "dialog.fields", dialog: { target: "issue", control: "title", order: 10,
+        label: "Goal", placeholder: "What changes?", guidance: "Describe <scope>" } }
+    ] });
+    const ext = v.ui.install(rules("Repair {label}"));
+    v.newIssue("i");
+    const field = v.el.querySelector(".ccity-is-name"), body = v.el.querySelector(".ccity-is-body");
+    const out = { draft: field.value, label: field.labels[0].textContent, placeholder: field.placeholder,
+      help: document.getElementById(field.getAttribute("aria-describedby")).textContent,
+      selected: [...v.el.querySelectorAll('.ccity-is-chip[aria-pressed=true]')].map(b => b.textContent) };
+    field.value = "Player"; body.value = "Scope";
+    ext.reload(rules("New title"));
+    out.retained = [field.value, body.value, document.activeElement === field];
+    v.closeIssue(); v.newIssue("i"); out.next = field.value;
+    v.closeIssue(); v.editIssue("i"); out.edit = [field.value, body.value];
+    field.value = "Edited"; ext.dispose();
+    out.restored = [field.value, field.labels[0].textContent, field.placeholder, field.hasAttribute("aria-describedby")];
+    return out;
+  })()`);
+  assert.deepEqual(result, { draft: "Repair Clock $&", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
+    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: "New title", edit: ["Clock $&", "Original"],
+    restored: ["Edited", "Title", "What needs doing?", false] });
+});
+
+cityTest("town views reorder eligible lot actions and make repo memory keyboard accessible", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", memories: [{ id: "memory/docs" }], issues: [{ id: "i", title: "Clock" }] });
+    const list = v.el.querySelector('[aria-label="Buildings"]');
+    const memory = () => list.querySelector('[data-id="memory/docs"]');
+    const out = { heading: memory().previousElementSibling.textContent };
+    v.select("i"); v.buildMenu();
+    const items = () => [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.textContent);
+    out.before = items();
+    const ext = v.ui.install({ version: 1, id: "town", contributes: [
+      { id: "memory", point: "navigation.groups", view: { kind: "memory", heading: "Notes", order: 0 } },
+      { id: "workflow", point: "lots.actions", view: { kind: "agent", label: "Automate", hint: "Create a workflow", order: 0 } },
+      { id: "issue", point: "lots.actions", view: { kind: "issue", aboutLabel: "Plan: {label}" } }
+    ] });
+    out.after = [list.firstElementChild.textContent, ...items(), v.el.querySelector(".ccity-build-item").title, document.activeElement.dataset.kind];
+    ext.dispose(); out.restored = items(); v.closeIssue();
+    memory().click(); out.open = v.el.querySelector("dialog[open]").textContent.includes("memory/docs");
+    return out;
+  })()`);
+  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow", "Agent session"]);
+  assert.deepEqual(result.after, ["Notes", "Automate", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
+  assert.deepEqual(result.restored, result.before);
+  assert.equal(result.heading, "Repo memory");
+  assert.equal(result.open, true);
+});
+
 cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
@@ -617,7 +717,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   })()`);
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -918,15 +1018,20 @@ cityTest("every item inspector can draft a session without submitting or confusi
     }
     el.querySelector(".ccity-sr [data-id=dep-axios]").click();
     const start = el.querySelector("dialog[open] .ccity-session");
-    start.click();
-    const draft = prompt.value, before = v.model.entities.some(e => e.lab);
+    const custom = { version: 1, id: "session", contributes: [
+      { id: "draft", point: "inspector.sections", widget: { type: "button", command: "session.create", label: "Draft a session", icon: "issue-opened" } }
+    ] };
+    v.ui.install(custom);
+    el.querySelector('dialog[open] button[aria-label="Draft a session"]').click();
+    const draft = prompt.value, before = v.model.entities.some(e => e.lab), guidance = chat.querySelector(".ccity-task-context").textContent;
     prompt.value += " Include regression coverage.";
     chat.querySelector("form").requestSubmit();
     const box = document.body.appendChild(document.createElement("div"));
     const locked = RepoTown.view(box, { name: "octo/test" }, { renderer: "none", sessions: false, sound: false });
     try {
+      locked.ui.install(custom);
       box.querySelector(".ccity-sr [data-id=branch]").click();
-      return { drafts, draft, before, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
+      return { drafts, draft, before, guidance, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
         disabled: !box.querySelector("dialog[open] .ccity-session") };
     } finally { locked.destroy(); box.remove(); }
   })()`);
@@ -942,7 +1047,8 @@ cityTest("every item inspector can draft a session without submitting or confusi
   assert.match(result.drafts.issue, /issue octo-org\/hello-city#101/);
   assert.match(result.draft, /Fix the Dependabot security alert for axios in octo-org\/hello-city\.\nDependabot alert: #3/);
   assert.match(result.draft, /npm\nCurrent version: 0\.21\.1\nLatest reported version: 1\.7\.9\nSeverity: high/);
-  assert.match(result.draft, /patched versions.*lockfile.*tests/);
+  assert.match(result.guidance, /patched versions.*lockfile.*tests/);
+  assert.doesNotMatch(result.draft, /patched versions|lockfile/);
   assert.equal(result.sent, `${result.draft} Include regression coverage.`);
 });
 
@@ -1148,13 +1254,22 @@ cityTest("Attention explains map matches and refreshes reasons for the same IDs"
     const before = reasons();
     const tones = Object.fromEntries(v.minimapQuery(v.minimapLayers().find(l => l.id === "attention").query).map(r => [r.id, r.status]));
     update("failure");
-    return [before, tones, reasons().top];
+    const failed = reasons().top;
+    const rules = [{ when: "blocker", tone: "info", reason: "Wait for {blocker}" },
+      { when: "failing", tone: "warn", reason: "Inspect logs" }];
+    const manifest = rules => ({ version: 1, id: "priority", contributes: [{ id: "order", point: "minimap.attention", view: { rules } }] });
+    const ext = v.ui.install(manifest(rules));
+    const custom = [reasons().top, v.minimapQuery("SELECT attention AS status FROM entities WHERE id = 'top'")[0].status];
+    ext.reload(manifest(rules.reverse()));
+    const changed = reasons().top;
+    ext.dispose();
+    return [before, tones, failed, custom, changed, reasons().top];
   })()`);
   assert.deepEqual(result, [
     { f: "2 blocked", base: "Needs approval", top: "Blocked by #12", weak: "Health 49/100", fair: "Health 50/100",
       run: "Failed", pkg: "Dependency alert", old: "Outdated" },
     { f: "warn", base: "warn", top: "fail", weak: "fail", fair: "warn", run: "fail", pkg: "fail", old: "warn" },
-    "Checks failed",
+    "Checks failed", ["Wait for #12", "info"], "Inspect logs", "Checks failed",
   ]);
 });
 
