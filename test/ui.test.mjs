@@ -53,11 +53,14 @@ test("only alert badges and legend rows can add a picker to descriptive text", (
   assert.throws(() => check({ ...alert, widget: { ...alert.widget, command: "pick.issues" } }, view), TypeError);
 });
 
-test("only direct inspector issue fields can navigate the host-defined closes relation", () => {
+test("inspector relations require the corresponding direct host field", () => {
   const field = { type: "field", label: "Issue", relation: "closes", value: { field: "itemCloses" } };
   const check = spec => validate(manifest({ ...widget(spec), point: "inspector.sections" }), new Set());
   check(field);
+  check({ ...field, relation: "feature", value: { field: "itemFeature" } });
+  check({ ...field, relation: "blockingPR", value: { field: "itemBlockingPR" } });
   for (const patch of [
+    { relation: "feature" }, { relation: "blockingPR" },
     { relation: "other" }, { url: "https://example.com" }, { command: "session.create" },
     { type: "section" }, { value: { field: "itemId" } }, { value: { template: "{itemCloses}" } },
   ]) assert.throws(() => check({ ...field, ...patch }), TypeError);
@@ -66,12 +69,24 @@ test("only direct inspector issue fields can navigate the host-defined closes re
 });
 
 test("saved searches validate terms against the selected building kind, not current matches", () => {
-  const check = filter => validate(manifest(widget(), {
-    id: "search", point: "picker.views", view: { heading: "Search", filter },
+  const check = (filter, options = {}) => validate(manifest(widget(), {
+    id: "search", point: "picker.views", view: { heading: "Search", filter, ...options },
   }), new Set());
   check({ kind: "hall", state: "pending" });
   check({ kind: "feature", state: "building" });
   check({ kind: "pull", state: "draft", review: "", checks: "" });
+  check({ kind: "pull", state: ["open", "draft"], blocked: false, ready: false, conflict: true }, { secondary: "review" });
+  check({ kind: "dependency", state: ["alert"] }, { secondary: "severity" });
+  for (const state of [[], ["open", "open"], ["open", "queued"], [1], [["open"]]]) {
+    assert.throws(() => check({ kind: "pull", state }), TypeError);
+  }
+  for (const field of ["blocked", "ready", "conflict"]) {
+    assert.throws(() => check({ kind: "issue", [field]: false }), TypeError);
+    assert.throws(() => check({ kind: "pull", [field]: "true" }), TypeError);
+  }
+  for (const [kind, secondary] of [["pull", "severity"], ["issue", "checks"], ["dependency", "review"], ["pull", "title"]]) {
+    assert.throws(() => check({ kind }, { secondary }), TypeError);
+  }
   for (const [filter, message] of [
     [{ kind: "pull", review: "typo" }, "review: expected one of approved, changes, pending, \"\""],
     [{ kind: "pull", checks: "queued" }, "checks: expected one of success, failure, running, pending, \"\""],

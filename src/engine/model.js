@@ -34,16 +34,17 @@ function stack(entities, byId) {
   }
   for (const [id, pulls] of floors) {
     const feature = byId.get(id);
-    let y = LOBBY, floor = 0, below = true, broke = 0;
+    let y = LOBBY, floor = 0, blocker = null, broke = 0;
     const count = { merged: 0, open: 0, draft: 0, closed: 0, blocked: 0 };
     for (const p of pulls) {
       count[p.state]++;
       if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, blocked: false, conflict: false, ready: false, debris: broke++, last: false }; continue; }
-      const h = constructionHeight(p) + 0.08, conflict = !below && p.state !== "merged";
+      const h = constructionHeight(p) + 0.08, conflict = blocker !== null && p.state !== "merged";
       const blocked = p.state === "open" && (p.review !== "approved" || conflict);
       if (blocked) count.blocked++;
       p.stack = { feature: id, floor: floor++, base: y, top: y + h, blocked, conflict, ready: p.state === "open" && !blocked && green(p), last: false };
-      if (p.state !== "merged") below = false;
+      if (conflict) p.stack.blockingPR = blocker;
+      if (p.state !== "merged") blocker ??= p.id;
       y += h;
     }
     const roof = pulls.filter(p => p.state !== "closed").pop();

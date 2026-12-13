@@ -251,7 +251,9 @@ export function createUI(host) {
       for (const key of current?.brands.keys() ?? []) brands.delete(key);
       for (const [key, brand] of checked.brands) brands.set(key, brand);
       current?.nodes.forEach(n => n.remove());
-      current = { ...checked, nodes: [], ends };
+      // A reload replaces the completion even if it reuses the same id and heading.
+      const searches = Array.from(checked.views, ([id, view]) => Object.freeze({ id, heading: view.heading.trim() }));
+      current = { ...checked, searches, nodes: [], ends };
       extensions.set(manifest.id, current);
       for (const { widget, point, item } of manifest.contributes) {
         if (point === "minimap.layers" || point === "brands" || point === "picker.views" || point === "session.context") continue;
@@ -295,12 +297,11 @@ export function createUI(host) {
   }
   const ui = Object.freeze({
     install: input => install(input), points,
+    get searches() {
+      return [...extensions.values()].flatMap(ext => ext.searches).filter(search => commands.get(`pick.${search.id}`).count);
+    },
     get searchHeadings() {
-      const headings = new Set();
-      for (const ext of extensions.values()) for (const [key, view] of ext.views) {
-        if (commands.get(`pick.${key}`).count) headings.add(view.heading.trim());
-      }
-      return [...headings];
+      return [...new Set(ui.searches.map(search => search.heading))];
     },
     /** @returns {import("./state.js").WorldState} */
     get state() {

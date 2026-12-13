@@ -261,6 +261,12 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
     };
     for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
     const input = document.querySelector(".clover-console input"), log = document.querySelector(".clover-log");
+    document.querySelector(".clover-toggle").click();
+    [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "Open issues").click();
+    input.form.requestSubmit();
+    await frames2();
+    if (commands.length || town.viewer.pickingVital() !== "issues") throw Error("Saved searches should bypass model setup");
+    town.viewer.closeVital();
     const say = async text => {
       document.querySelector(".clover-toggle").click();
       input.value = text;

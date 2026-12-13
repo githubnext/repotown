@@ -95,6 +95,7 @@ export async function cloverConsole(viewer, key, footer) {
   host.append(chat);
   const history = [];
   let chatId, cursor, draft, matches = [], completion = -1, busy = false, guiding = false;
+  let selectedSearch;
   const guide = townGuide(host, text => { if (busy) thinking.lastChild.textContent = text; });
   let thinking = null;
 
@@ -135,27 +136,37 @@ export async function cloverConsole(viewer, key, footer) {
     // Notify the field controls without restarting the current Tab completion cycle.
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  function choose({ word, value }, cycling = false) {
+  function choose({ word, value, search }, cycling = false) {
     replaceDraft(`${value} `);
+    selectedSearch = search && { search, draft: input.value };
     updateSend();
     input.focus();
-    if (word === GUIDE && (!cycling || matches.length === 1)) suggest();
+    if (!search && word === GUIDE && (!cycling || matches.length === 1)) suggest();
     else suggestions.replaceChildren();
   }
   function updateSend() {
     send.disabled = busy && !builtins.has(input.value.trim());
   }
   function suggest() {
+    selectedSearch = null;
     updateSend();
     completion = -1;
     const explicit = input.value.startsWith(`${GUIDE} `);
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
-    const words = slash ? commands : (explicit || guiding || !key) ? [...SEARCH_STARTERS, ...viewer.ui.searchHeadings] : [];
-    matches = [...new Set(words)].filter(word => word.toLowerCase().startsWith(prefix)).map(word => {
+    const searching = !slash && (explicit || guiding || !key);
+    const words = slash ? commands : searching ? SEARCH_STARTERS : [];
+    const searches = searching ? viewer.ui.searches : [];
+    const choices = words.map(word => ({ word, search: null }));
+    for (const search of searches) {
+      const heading = search.heading.toLowerCase();
+      const duplicate = words.includes(heading) || searches.some(s => s !== search && s.heading.toLowerCase() === heading);
+      choices.push({ word: duplicate ? `${search.heading} (${search.id})` : search.heading, search });
+    }
+    matches = choices.filter(({ word }) => word.toLowerCase().startsWith(prefix)).map(({ word, search }) => {
       // A contributed heading that starts with "/" is still a search, not a command.
       const addGuide = !slash && (explicit || !guiding || word.startsWith("/"));
-      return { word, value: addGuide ? `${GUIDE} ${word}` : word };
+      return { word, search, value: addGuide ? `${GUIDE} ${word}` : word };
     });
     suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
@@ -259,6 +270,8 @@ export async function cloverConsole(viewer, key, footer) {
     const text = input.value.trim();
     const local = builtins.get(text);
     if (busy && !local) return;
+    const search = selectedSearch?.draft === input.value && selectedSearch.search;
+    selectedSearch = null;
     hide();
     if (!text || text === "/") return;
     if (history.at(-1) !== text) history.push(text);
@@ -270,6 +283,12 @@ export async function cloverConsole(viewer, key, footer) {
     const request = guideRequest(text);
     if (request !== null) guiding = true;
     else if (text.startsWith("/")) guiding = false;
+    if (search) {
+      message("You", text);
+      const action = viewer.ui.searches.includes(search) && viewer.guide(`list:${search.id}`);
+      message("Clover", action ? action.label : "That saved search is no longer available or has no matches.");
+      return;
+    }
     if (request !== null || (guiding && !text.startsWith("/"))) return navigate(text, request ?? text);
     if (!key) {
       message("You", text);
