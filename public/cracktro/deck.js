@@ -223,6 +223,7 @@
      */
     function town(opts) {
       const variants = opts.variants ?? [opts];
+      const focusTimers = [];
       let index = opts.initial ?? 0, frame = null, timer = 0, active = false, waiters = [], invited = false;
       const name = h("span", { class: "rt-name" }, opts.title);
       const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
@@ -259,7 +260,13 @@
       }
       function unload() {
         clearTimeout(timer); timer = 0;
-        if (frame) { frame.src = "about:blank"; frame.remove(); frame = null; }
+        for (const id of focusTimers) clearTimeout(id);
+        focusTimers.length = 0;
+        if (frame) {
+          frame.contentDocument?.defaultView?.town?.destroy();
+          frame.remove();
+          frame = null;
+        }
         idle.hidden = false;
       }
       function load() {
@@ -275,7 +282,7 @@
           try { w = frame?.contentWindow; w.document; } catch { return; }
           if (!w || w.location.href === "about:blank") return;
           w.addEventListener("pointerdown", () => { invited = true; }, true);
-          for (const ms of [0, 200, 600, 1500, 3000]) setTimeout(() => { if (frame === f) guard(before); }, ms);
+          for (const ms of [0, 200, 600, 1500, 3000]) focusTimers.push(setTimeout(() => guard(before), ms));
           w.addEventListener("keydown", e => {
             if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); e.stopPropagation(); invited = false; play.focus(); }
           }, true);

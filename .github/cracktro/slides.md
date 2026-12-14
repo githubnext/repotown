@@ -555,7 +555,6 @@ runway, control tower, production, on-call rotation, telemetry, error budget, av
 
 #### Reading
 
-```json
 [
   {"type":"text","text":"One synthetic deployment airport, two developers and a fixed storm. The experimental production simulation uses seed 546. Inspect airport shows deployment and service details. Inspect owner shows the current responder’s activity and fatigue. Step advances the paused clock to the next checkpoint."},
   {"type":"table","caption":"Simulated hours since the airport opened","columns":["Hour","What changes"],"rows":[
@@ -571,7 +570,6 @@ runway, control tower, production, on-call rotation, telemetry, error budget, av
   ]},
   {"type":"text","text":"Throughput counts successful requests per second. Cumulative failures and fixes count from the start. The error budget instead tracks observed failures over a rolling week, with a 15-minute delay. The 99% availability target allows 6,048 failures in 604,800 observed requests. The 8,100 failures spent about 134% of that allowance. This policy does not freeze releases for budget exhaustion alone."}
 ]
-```
 
 #### Evidence
 
@@ -2137,7 +2135,6 @@ playbook editor, New playbook, + table, Start from scratch, Templates, Tile cata
 
 #### Reading
 
-```json
 [
   {"type":"text","text":"The paused synthetic town has two residents and five open pull requests. Checks fail on #11 and #12. Each example reopens the editor, replacing unsaved edits. The Locked variant turns off playbook editing and resident grids."},
   {"type":"table","caption":"Try the investigation starter","columns":["Example","What to look for"],"rows":[
@@ -2152,7 +2149,6 @@ playbook editor, New playbook, + table, Start from scratch, Templates, Tile cata
   ]},
   {"type":"text","text":"Play moves focus into the town. Tab to controls, use left and right arrows on tabs and Space on buttons or disclosures. Escape cancels an edit. Shift+Escape returns to the slides."}
 ]
-```
 
 #### Evidence
 
@@ -2265,7 +2261,7 @@ verified: 167c09fd6e8259a504797fc1dcc42a10e0cf7faa 2026-12-13
 code: public/random-world.js
 code: public/play.js
 code: src/engine/random-recipe.js
-code: recipes/Review rush.json
+code: recipes/
 code: scripts/scan-town.mjs
 docs: skills/repotown/references/city.md
 
