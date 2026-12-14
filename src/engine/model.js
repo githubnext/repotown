@@ -25,8 +25,9 @@ export function pullStatus(pull, hasBlocker) {
   const { state, review } = pull;
   const conflict = hasBlocker && (state === "open" || state === "draft");
   const blocked = state === "open" && (review !== "approved" || conflict);
-  const ready = state === "open" && !blocked && checksAllowMerge(pull);
-  return { blocked, conflict, ready };
+  const ciBlocked = state === "open" && !checksAllowMerge(pull);
+  const ready = state === "open" && !blocked && !ciBlocked;
+  return { blocked, conflict, ciBlocked, ready };
 }
 
 /**
@@ -52,7 +53,7 @@ function stack(entities, byId) {
     const count = { merged: 0, open: 0, draft: 0, closed: 0, blocked: 0 };
     for (const p of pulls) {
       count[p.state]++;
-      if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, blocked: false, conflict: false, ready: false, debris: broke++, last: false }; continue; }
+      if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, ...pullStatus(p, false), debris: broke++, last: false }; continue; }
       const h = constructionHeight(p) + 0.08;
       p.stack = { feature: id, floor: floor++, base: y, top: y + h, ...pullStatus(p, blocker !== null), last: false };
       if (p.stack.blocked) count.blocked++;

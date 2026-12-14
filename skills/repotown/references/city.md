@@ -968,8 +968,9 @@ to `true` to require success even when no workflow reports a result, or `false`
 to allow advisory checks. `work.requireCI` on a PR overrides the branch rule.
 See [repository checks](playbooks.md#repository-checks-and-merge-rules).
 Missing approval or a dependency
-conflict makes an open PR `blocked`; failing or pending checks alone prevent
-readiness but do not count as blocked. A PR can
+conflict makes an open PR `blocked`. `stack.ciBlocked` separately reports
+whether the check rule prevents an open PR from merging. Either gate prevents
+readiness, but CI alone does not count toward `blocked`. A PR can
 merge only once every construction below it has merged. Otherwise it has a
 simulated **merge conflict** (`stack.conflict`): a red cross, red barrier and
 conflict sign explain why it cannot merge even with approval and green checks.

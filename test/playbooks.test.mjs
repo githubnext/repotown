@@ -917,20 +917,42 @@ test("a factory adoption waits for the remaining human, including across a save,
   conserved(copy.playbooks);
 });
 
-test("two simultaneous adoptions recheck conflicts before the second earns Value", () => {
+test("a conflicting adoption cannot overwrite a merged build break or earn Value", () => {
+  const broken = { path: "ui:x", build: false, test: true, use: true };
+  const fixed = { ...broken, build: true };
   const input = data({ agents: [{ id: "factory", engine: "copilot" }],
-    pulls: ["a", "b"].map(id => ({ ...green(id), work: { head: "start", regions: ["x"] } })) });
-  const options = { ...game({ conflictPercent: 100 }), seed: 18, step: 0.25 };
-  const w = C.createWorld(input, options);
-  w.playbooks.enable(short(review, 2), both);
-  const save = saveOf(w);
-  save.playbooks.work.adoptions = input.pulls.map(p => ({ target: p.id, agent: "factory", remaining: 3, adopted: true }));
-  const copy = restore(save, options);
-  ticks(copy, 14);
+    pulls: ["a", "b"].map(id => ({ ...green(id), work: { head: "start", regions: ["x"], files: [id === "a" ? broken : fixed] } })) });
+  function adopt(conflictPercent) {
+    const options = { ...game({ conflictPercent }), seed: 18, step: 0.25 };
+    const w = C.createWorld(input, options);
+    w.playbooks.enable(short(review, 2), both);
+    const save = saveOf(w);
+    save.playbooks.work.adoptions = input.pulls.map(p => ({ target: p.id, agent: "factory", remaining: 3, adopted: true }));
+    const world = restore(save, options);
+    ticks(world, 14);
+    return world;
+  }
+  const copy = adopt(100);
   assert.equal(copy.playbooks.snapshot().stats.merges, 1);
+  assert.equal(copy.model.byId.get("a").state, "merged");
+  assert.equal(copy.model.byId.get("b").state, "open");
+  assert.equal(copy.model.byId.get("b").stack.conflict, false, "the collision is not a stack dependency");
   assert.equal(copy.playbooks.inspect("b").conflicts, 1);
+  assert.deepEqual(copy.playbooks.snapshot().main, [broken]);
   assert.equal(copy.economy().pending, 1);
   assert.equal(copy.economy().value, 10);
+  const resumed = restore(json(saveOf(copy)), copy.game);
+  assert.equal(resumed.playbooks.inspect("b").conflicts, 1);
+  resumed.update({ ...C.toState(resumed.model), issues: [{ id: "later", work: { regions: ["x"] } }] });
+  resumed.playbooks.enable(short(code), ["ducky"]);
+  resumed.step();
+  assert.deepEqual(resumed.playbooks.inspect("later").files, [broken]);
+  assert.deepEqual(resumed.playbooks.snapshot().main, [broken]);
+
+  const clean = adopt(0);
+  assert.equal(clean.model.byId.get("b").state, "merged");
+  assert.deepEqual(clean.playbooks.snapshot().main, [fixed]);
+  assert.equal(clean.economy().value, 20);
 });
 
 test("personal edits debug one build break, replay the retry and carry the remaining break through review to main", () => {
@@ -1068,10 +1090,18 @@ test("manual merge respects required, advisory and absent checks without bypassi
     { id: "optional", review: "approved", work: { ...work, requireCI: false } },
     { id: "missing", review: "approved" },
     { id: "pending", checks: "pending", review: "approved" },
+    { id: "running", checks: "running", review: "approved" },
+    { id: "passing", checks: "success", review: "approved" },
     { id: "unapproved", checks: "failure", work: { requireCI: false } },
   ] }), game());
   assert.equal(w.resolve("required").checks, "failure");
-  for (const id of ["required", "missing", "pending", "unapproved"]) assert.equal(w.merge(id), false);
+  for (const id of ["required", "missing", "pending", "running"]) {
+    assert.equal(w.resolve(id).stack.ciBlocked, true);
+    assert.equal(w.merge(id), false);
+  }
+  for (const id of ["passing", "optional", "unapproved"]) assert.equal(w.resolve(id).stack.ciBlocked, false);
+  assert.equal(w.merge("unapproved"), false);
+  assert.ok(w.merge("passing"));
   assert.ok(w.merge("optional"));
   assert.equal(w.resolve("optional").checks, "failure");
   assert.equal(w.model.branch.requireCI, true);

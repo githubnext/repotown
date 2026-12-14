@@ -80,7 +80,11 @@ no source text, history traversal or branch stacking.
    and path sets one flag false (5% each) or leaves the file unchanged
    (85%). The retry does not draw new tickets. Submission carries the
    complete write set to the PR, without updating main.
-3. **External input.** Only a merge notification writes files into current main.
+3. **CI gate.** When `branch.requireCI` or its `work.requireCI` override
+   requires passing checks, only `success` permits a merge. An advisory
+   rule permits a merge even when checks fail. Approval and conflicts
+   remain independent gates.
+4. **External input.** Only a merge notification writes files into current main.
    Replace the entire record at an existing path, retaining its position.
    Append new paths in branch order. Overlaps use the last merged record;
    disjoint changes preserve one another. Simulated conflict effort affects
@@ -88,11 +92,17 @@ no source text, history traversal or branch stacking.
 
 For example, A and B fork while `form` and `menu` are healthy. A submits
 `form` with `build: false` and `menu` with `test: false`. B submits only a
-healthy `form`. If A merges first, both failures reach main. Merging B next
+healthy `form`. With advisory CI, if A merges first, both failures reach main.
+A conflict can hold B open without changing main. Merging B next
 restores `form` but leaves `menu` failing. Reversing the order leaves both
 failures. A subsequent issue touching `menu` inherits its failing test.
 
 ## Evidence and limits
+
+`CityCoding.tla` explores every combination of required and advisory PRs.
+`PassCI` models a build-and-test workflow, not manual use. Missing, pending
+and failed checks all lack a pass. `RequiredCI` checks that every merged
+required PR passed. Review and conflict handling remain outside this model.
 
 | Check | Scope |
 | --- | --- |

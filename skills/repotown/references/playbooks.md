@@ -827,7 +827,8 @@ session slots, two possible heads, two required votes and three coins
 (`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityCoding.tla` interleaves
 two developers on shared or separate files. Coding ends at submission,
 independently of CI, review and merge. TLC checks phase order, progress to
-submission and isolation of optional external merges.
+submission, isolation of optional external merges and the `RequiredCI` gate
+for a build-and-test workflow.
 `lean spec/CityCoding.lean` checks the build prerequisite and
 proves untouched-file preservation, last-writer wins and commutation of
 disjoint updates for arbitrary file indexes. Represent random branches as

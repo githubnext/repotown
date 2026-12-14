@@ -2,13 +2,14 @@
 EXTENDS Naturals
 \* Two independent developers, each writing one file directly off main.
 \* A file records the first failing check, or "ok".
-VARIABLES jobs, main, merged
-vars == <<jobs, main, merged>>
+VARIABLES jobs, main, merged, required, passed
+vars == <<jobs, main, merged, required, passed>>
 Devs == 1..2
 Files == 1..2
 Results == {"ok", "build", "test", "use"}
 Init ==
   /\ merged = {}
+  /\ required \in SUBSET Devs /\ passed = {}
   /\ main = [i \in Files |-> "ok"]
   /\ jobs \in [Devs -> [phase : {"edit"}, file : Files, result : {"ok"}, retry : {FALSE},
                          checks : {"test", "use", "both"}]]
@@ -27,18 +28,27 @@ Step(d) ==
   /\ \E r \in IF j.phase = "edit" THEN Results ELSE {j.result} :
        jobs' = [jobs EXCEPT ![d].phase = Advance(j), ![d].result = r,
                             ![d].retry = j.retry \/ j.phase = "debug"]
-  /\ UNCHANGED <<main, merged>>
+  /\ UNCHANGED <<main, merged, required, passed>>
 Coding == \E d \in Devs : Step(d)
 
-\* Optional environment event. CI and review are outside this model.
+\* An optional build-and-test run. Missing, pending and failed runs grant no pass.
+PassCI(d) ==
+  /\ jobs[d].phase = "submitted" /\ d \notin (passed \cup merged)
+  /\ jobs[d].result \notin {"build", "test"}
+  /\ passed' = passed \cup {d}
+  /\ UNCHANGED <<jobs, main, merged, required>>
+
 ExternalMerge(d) ==
   LET j == jobs[d] IN
   /\ j.phase = "submitted" /\ d \notin merged
+  /\ d \notin required \/ d \in passed
   /\ main' = [main EXCEPT ![j.file] = j.result]
   /\ merged' = merged \cup {d}
-  /\ UNCHANGED jobs
-Next == Coding \/ (\E d \in Devs : ExternalMerge(d))
+  /\ UNCHANGED <<jobs, required, passed>>
+Next == Coding \/ (\E d \in Devs : PassCI(d) \/ ExternalMerge(d))
 Spec == Init /\ [][Next]_vars /\ WF_vars(Coding)
+RequiredCI == \A d \in merged \cap required :
+  d \in passed /\ jobs[d].result \notin {"build", "test"}
 Ordered == \A d \in Devs :
   /\ (jobs[d].phase \in {"test","use"} => jobs[d].result # "build")
   /\ (jobs[d].phase = "test" => jobs[d].checks # "use")
