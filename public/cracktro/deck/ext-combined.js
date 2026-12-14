@@ -153,7 +153,7 @@ window.CracktroDeck.slide({
       if (layer !== "exposure") { v.minimapLayer("attention"); }
       const box = w.document.querySelector(".ccity-town-layer input");
       if (box && !box.checked) box.click();
-      w.document.querySelector('[data-control="minimap.data"]')?.click();
+      w.document.querySelector(".ccity-minimap canvas")?.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
       setTimeout(() => {
         const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(text);
         say(layer === "exposure" ? `Map → Security exposure, applied to town:\n${items.join("\n") || "No open findings"}` :
@@ -162,7 +162,7 @@ window.CracktroDeck.slide({
     });
     const readAttention = () => t.run((v, w) => {
       closeAll(v, w); v.minimap(true); v.minimapLayer("attention");
-      w.document.querySelector('[data-control="minimap.data"]')?.click();
+      w.document.querySelector(".ccity-minimap canvas")?.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
       setTimeout(() => {
         const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(text);
         say(`Attention (${custom() ? "security rules" : "built-in rules"}):\n${items.join("\n") || "All clear"}`, "ok");

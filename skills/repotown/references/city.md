@@ -2452,9 +2452,9 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
-**Data** opens a keyboard-accessible list of the matched names and statuses,
+Focus the minimap and press **Enter** to list the matched names and statuses,
 attention reasons or exact numeric readings, even for layers without a
-picker. Escape returns to Data. Reopen for a fresh snapshot. **Layers**
+picker. Escape returns focus to the map. Reopen for a fresh snapshot. **Layers**
 lists connection endpoints; the Buildings list describes city bar percentages.
 Town tints are supplementary: opaque roof markers retain a contrasting rim
 when tinting would otherwise hide the reading.

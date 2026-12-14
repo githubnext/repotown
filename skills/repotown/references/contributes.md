@@ -207,7 +207,7 @@ status `town.levels`. Existing `status` queries and pickers need no changes.
 
 In **Extension preview → Themes and palettes**, compare each skin and
 check the reported ratios against the indicated background. Then try
-**Map → Data**, **Apply layer to town**, **Layers → connections** and
+**Enter** on the focused map, **Apply layer to town**, **Layers → connections** and
 the keyboard Buildings list. Verify actual text, silhouettes, highlights
 and focus with forced colors too. A rejected reload leaves the previous
 contributions installed. Schema checks cannot establish WCAG conformance.

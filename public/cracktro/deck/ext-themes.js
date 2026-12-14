@@ -270,13 +270,13 @@ window.CracktroDeck.slide({
     // ---------- Palettes ----------
     const palettesPane = pane(
       note(tags("implemented", "simulated"), " ", h("b", {}, "categorical"), " charts colour series by order (blue, vermilion, neutral; at most three) and print values. ",
-        h("b", {}, "balance"), " shows differences around a midpoint; ", h("b", {}, "cividis"), " shows order. Map ", h("b", {}, "Data"), " lists every reading in words."),
+        h("b", {}, "balance"), " shows differences around a midpoint; ", h("b", {}, "cividis"), " shows order. Press ", h("b", {}, "Enter"), " on the map to list every reading in words."),
       json(MANIFESTS.palettes, { "aria-label": "Palette manifest" }),
       row("Map", button("Read Map data", null, { "aria-label": "List the active Map layer's readings as text", onclick: () => t.run((v, w) => {
         v.minimap(true);
-        const btn = w.document.querySelector('[data-control="minimap.data"]');
-        if (!btn) return say("Map Data not found.", "bad");
-        btn.click();
+        const map = w.document.querySelector(".ccity-minimap canvas");
+        if (!map) return say("Map not found.", "bad");
+        map.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
         setTimeout(() => {
           const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(li => li.textContent);
           say(`${v.minimapLayer()}:\n${items.join("\n") || "(no readings)"}`, "ok");

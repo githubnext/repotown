@@ -168,9 +168,9 @@ window.CracktroDeck.slide({
     // Reads the Map's Data list (the same readings the panel shows) into the side.
     const readData = (prefix) => t.run((v, w) => {
       v.minimap(true);
-      const btn = w.document.querySelector('[data-control="minimap.data"]');
-      if (!btn) return say("Map Data not found.", "bad");
-      btn.click();
+      const map = w.document.querySelector(".ccity-minimap canvas");
+      if (!map) return say("Map not found.", "bad");
+      map.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
       const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(li => li.textContent);
       say(`${prefix} (${v.minimapLayer()}):\n${items.join("\n")}`, "ok");
     });
@@ -203,7 +203,7 @@ window.CracktroDeck.slide({
     }
     const layersPane = pane(
       note(tag("implemented"), " Two ", h("b", {}, "Map layers"), " from SQL: review decisions as theme tones with ", h("b", {}, "town levels"),
-        " and a legend, and PR size on the colour-blind-safe ", h("b", {}, "Cividis"), " scale. Each lists its readings in Data."),
+        " and a legend, and PR size on the colour-blind-safe ", h("b", {}, "Cividis"), " scale. Press Enter on the map to list readings."),
       json(MANIFESTS.layers, { "aria-label": "minimap.layers manifest" }),
       row("Map", ...layerBtns),
       row("Town", paint, button("Read Data", null, { "aria-label": "Open the Map's Data list for the current layer", onclick: () => readData("Data") })),
