@@ -59,7 +59,7 @@ window.CracktroDeck.slide({
       evidence.replaceChildren(facts([
         ["Map repair", world.model.byId.get("patch").state],
         ["Issue", ticket?.state ?? (issueId ? "Closed · lot expired" : "Not filed")],
-        ["Pull request", pr ? `${pr.state} · checks: ${pr.checks}` : "Not delivered"],
+        ["Pull request", pr ? `${pr.state} · checks: ${pr.checks || "none"}` : "Not delivered"],
         ["Jo", decision("jo")],
         ["Sam", decision("sam")],
         ["Approvals", `${approvals} of ${required} · ${value} Value`],
@@ -88,8 +88,7 @@ window.CracktroDeck.slide({
       } else if (approvals && !assigned.includes("sam")) {
         turn("Who can still approve?", `${work.reason}. Jo can’t vote twice. Give Sam the review playbook or wait with Jo alone.`, "Assign Sam + 1 day", assign);
       } else {
-        const ready = !approvals && pr.checks === "success";
-        turn("Run the review playbook", ready ? "The checks passed. Jo can now review the factory’s pull request." : work?.reason,
+        turn("Run the review playbook", !approvals && !pr.checks ? "No CI checks are configured. Jo can review the factory’s pull request." : work?.reason,
           "Advance one day", advance);
       }
     }
@@ -145,7 +144,7 @@ window.CracktroDeck.slide({
         evidence,
         h("div", { class: "rt-card" }, h("b", {}, "Inspect the evidence"), h("div", { class: "rt-seg" }, factory, report, proposal)),
       ],
-      notes: "File the issue and deliver Map repair’s pull request. Advance one day for Jo’s review. Wait or assign Sam the same playbook. Two distinct approvals let the pull request merge, closing the linked issue. Inspect the issue, then advance one day to see its lot disappear while the merged pull request remains.",
+      notes: "File the issue and deliver Map repair’s pull request. No CI checks are configured. Advance one day for Jo’s review. Wait or assign Sam the same playbook. Two distinct approvals let the pull request merge, closing the linked issue. Inspect the issue, then advance one day to see its lot disappear while the merged pull request remains.",
     });
     out.el.classList.add("s-auto-mixed");
     return out;
