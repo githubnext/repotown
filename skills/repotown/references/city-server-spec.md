@@ -92,6 +92,13 @@ unsubscribe function, or equivalent `MessagePort` operations.
 | [Shared multiplayer](city.md#shared-multiplayer) | The browser sends the join token as the first WebSocket message at `/.repotown/multiplayer/socket`. Admission checks the token and player cap. `hello` supplies an assigned ID, player count and invitation. The server binds that ID; roster and keepalive messages are not deltas. |
 | [Room](room.md#pipe) | `hostRoom` binds each `city` pipe link to the participant ID supplied by the room. `roomEndpoint` uses an existing connection or WebSocket with SSE/long-poll fallbacks. Leave/reset releases links. The adapter MUST detach from borrowed connections, not close them. |
 
+The room adapter splits presenter frames longer than 262,144 UTF-16 code
+units into at most 32 consecutive slices of that size (the last may be
+shorter), prefixed `~city:<zero-based index>/<count>:`. Reassemble on
+the same connection before RPC delivery. Fragments do not consume extra
+Watch credit. Oversized responses or out-of-order slices fail the link
+with `UNAVAILABLE`. Participant request limits are unchanged.
+
 `clientId` MUST be a string of 1-64 UTF-16 code units. A bound server
 MUST supply the bound ID when omitted and reject a different claim with
 `PERMISSION_DENIED` before dispatch. An ID is not an authentication
@@ -168,6 +175,14 @@ MUST be driven by an authorized state request, not by startup or an
 unattended timer. The poll interval limits refresh frequency. An authorized
 action may still refresh state immediately. Existing mode, room, repository
 and write checks apply independently of admission.
+
+Single-player polls may start one background `gh aw logs` read at most
+every five minutes for a changed or incomplete sample of up to 20 completed
+factory runs. Skip low API budgets. Publish only the grouped episode graph
+in `state`, independently of the document version. A failed read MUST NOT
+discard the last good graph or block repository updates. Recovering none
+of the requested runs counts as a failure even if the command succeeds.
+Recovered runs with no edges are a valid sample.
 
 For [Clover](city.md#clover-console), `GET` returns the repository, skills and command names without starting
 the SDK. `POST` accepts a prompt, optional chat ID and town snapshot.
@@ -272,11 +287,21 @@ Absent lists represent no entries. The following rules define one capture:
 | `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |
 | `economy` | Whole economy or `null` | Whole replacement only on change; `null` disables it |
 | `production` | Public production snapshot or `null` | Whole replacement only on change, even at the same document revision; `null` disables it |
+| `episodes` | `{ runs, traits, episodes, limited? }` weighted town graph and grouped evidence | Whole replacement only on change, even at the same document revision |
 | `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
 
 The production snapshot MUST NOT include the simulator's private fault
 journal. A replica reads `client.production` and MUST NOT run a second
 production simulation or predict deployment outcomes.
+
+The server groups connected work on initial load and samples changed
+relationships and run history at most once per simulated second, including
+when nobody is watching. Only observed handoffs have run IDs. The sample
+is capped at 400 traits, with `limited: true` on overflow. Replicas emit
+`episodes:changed` when replacing `client.episodes()`, even without a
+`model:changed` event. They MUST NOT reconstruct causal traits from
+possibly dropped events. This observation does not replace configured
+`flows` rows.
 
 NPC samples include position rounded to thousandths, direction, activity,
 script and presentation state, including optional `carrying`. A person
@@ -330,7 +355,7 @@ rows. An unseen concurrent addition is therefore not an implied deletion.
    state, skipping any batch that no longer applies. A successful unary
    response alone MUST NOT retire a prediction. On RPC rejection remove
    that prediction if still pending, rebuild and report `tx:rejected`.
-4. Replace supplied economy, production and NPC state, remove `gone` NPCs and deliver
+4. Replace supplied economy, production, episodes and NPC state, remove `gone` NPCs and deliver
    live events. `ready` resolves only after the first image is installed.
    Renderers MAY interpolate between samples (default delay: two
    intervals); displayed positions are not committed rows.
@@ -397,11 +422,12 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Flush)
 
 Safety == [](StreamSafety /\ DeletionSafety)
 Convergence == \A c \in Clients : (<>[]Live(c)) =>
-    <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = production
+    <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = observation
          /\ watch[c].credit = Window)
 ```
 
-This is the **row and production Watch projection**: changes are bounded, so
+This is the **row and sample Watch projection** for either independent
+observation (production or the episode graph): changes are bounded, so
 both eventually stop changing. `Live(c)` means a Watch is registered,
 not that its first image has arrived. No fairness assumption forces a
 connection to open or stay open. `history` records snapshots for the
@@ -410,7 +436,7 @@ checker only; neither the server nor the wire stores this history.
 | TLC model and bounds | Implementation correspondence and obligations |
 | --- | --- |
 | `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
-| `spec/CityWatch.tla`: two clients, two keys, three changes (at most one production observation), two credits | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, production sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
+| `spec/CityWatch.tla`: two clients, two keys, three changes (at most one sample change), two credits | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
 | `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2, one game subscription per participant | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits, successful writes and controller-only input independent of city revisions against `Authority`. |
 | `spec/CityClover.tla`: disabled, two launches, four key scopes, one chat, three listeners | `LocalAuthority` checks per-endpoint key scope, listener, peer, origin and anonymous phone lookup. `Launch` invalidates earlier keys. `Finish` can propose work but cannot accept it. |
 

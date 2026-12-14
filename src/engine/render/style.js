@@ -93,7 +93,9 @@ const CSS = `
 .ccity-map-scale:not([hidden]){display:flex;align-items:center;gap:3px;width:272px;padding:3px 6px;color:white;font:11px var(--mono,monospace)}
 .ccity-map-scale i{flex:1;height:8px}
 .ccity-layers::backdrop{background:transparent}
-.ccity-layers form,.ccity-layers label{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ccity-layers form,.ccity-layers label:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ccity-episodes:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
+.ccity-episodes select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
 .ccity-layers form{padding-bottom:8px;border-bottom:1px solid var(--_cc-line)}
 .ccity-layers label{min-height:40px;cursor:pointer;overflow-wrap:anywhere}
 .ccity-layers input{accent-color:var(--_cc-accent);width:16px;height:16px;flex:none}

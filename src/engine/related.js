@@ -1,5 +1,81 @@
 import { fail } from "./util.js";
 import { parseRef } from "./refs.js";
+import { freeze } from "./playbooks/manifest.js";
+import { MAX_FLOWS } from "./catalog.js";
+
+export const EPISODE_RUN_LIMIT = 20;
+
+// Keep the run pairs behind each wire, but never expose raw episode identifiers.
+export function groupEpisodes(runs, edges, model = null) {
+  const groups = new Map(), traits = new Map(), seen = new Set();
+  for (const { episode, source, target, from, to, trait } of edges) {
+    if (!from || !to || from === to || seen.has(`${source}:${target}`)) continue;
+    seen.add(`${source}:${target}`);
+    if (!groups.has(episode)) groups.set(episode, []);
+    groups.get(episode).push({ from, to, source, target, trait });
+    const key = JSON.stringify([from, to, trait]);
+    if (!traits.has(key)) traits.set(key, { from, to, trait, count: 0 });
+    traits.get(key).count++;
+  }
+  const report = { runs, traits: [...traits.values()], episodes: [...groups.values()] };
+  if (model) mineWork(model, report);
+  return freeze(report);
+}
+
+export const EMPTY_EPISODES = groupEpisodes(0, []);
+
+// A work component describes the current town, not a sequence of workflow calls.
+// Traverse both ends to keep forks and cycles together, but retain each arrow's direction.
+function mineWork({ entities, byId, flows }, report) {
+  const incident = new Map(), seen = new Set();
+  function add(from, to, trait, label = "") {
+    if (!to || from === to || !byId.has(from) || !byId.has(to) || byId.get(from).kind === "person" || byId.get(to).kind === "person") return;
+    const key = JSON.stringify([from, to, trait, label]);
+    if (seen.has(key)) return;
+    if (report.traits.length >= MAX_FLOWS) { report.limited = true; return; }
+    seen.add(key);
+    const edge = { from, to, trait, ...(label && { label }) };
+    report.traits.push({ ...edge, count: 1 });
+    for (const id of [from, to]) {
+      if (!incident.has(id)) incident.set(id, []);
+      incident.get(id).push(edge);
+    }
+  }
+  for (const { from, to, label } of flows) {
+    if (["about", "dispatch-workflow", "gh-aw-episode"].includes(label)) add(from, to, label);
+    else add(from, to, "flow", label);
+  }
+  for (const item of entities) {
+    if (report.limited) break;
+    if (item.for) add(item.id, item.for, "for");
+    if (item.feature) add(item.id, item.feature, "feature");
+    if (item.kind === "queue" && item.items.length) {
+      if (item.agent) add(item.id, item.agent, "worker");
+      for (const { target } of item.items) {
+        add(item.id, target, "queued");
+        if (report.limited) break;
+      }
+    }
+    // linkWork already resolved aliases and inverses. Only take the canonical direction.
+    for (const { id, relation } of item.related ?? []) {
+      if (["closes", "blocks", "parent", "mentions"].includes(relation)) add(item.id, id, relation);
+      if (report.limited) break;
+    }
+  }
+  for (const start of incident.keys()) {
+    const pending = [start], component = [];
+    while (pending.length) {
+      const id = pending.pop(), links = incident.get(id);
+      if (!links) continue;
+      incident.delete(id);
+      for (const edge of links) {
+        if (edge.from === id) component.push(edge);
+        pending.push(edge.from === id ? edge.to : edge.from);
+      }
+    }
+    report.episodes.push(component);
+  }
+}
 
 const inverse = {
   closes: "closedBy", closedBy: "closes", blocks: "blockedBy", blockedBy: "blocks",

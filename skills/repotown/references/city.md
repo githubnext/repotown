@@ -1218,6 +1218,45 @@ from source to destination along streets and between floors. Reduced
 motion leaves the arrows in place without moving dots. See
 [city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
 
+Turn on **Layers → Episodes** to explore connected work and factory
+handoffs. The graph updates even when the layer is off. Each arrow
+represents a distinct pair of buildings. Expand the connections to see
+the relationship, or filter to isolate one group.
+
+**Work groups** are mined from the current synthetic town, even before
+any workflows run. For example, a CI run points to its pull request,
+which points to the issue it closes. Links sharing a building form one
+group, including branches and cycles. The miner also follows blockers,
+parents, mentions, agent targets, feature floors, queued work and town
+flows. It skips unresolved references and people. A configured dispatch
+route is a relationship, not proof that either factory ran.
+
+**Run episodes** show observed handoffs separately, with trigger counts
+and parent and child run IDs. A shared work target never creates a call.
+
+In a simulation, the town samples changed links and the last 20 started
+factory runs at most once per game second, without contacting GitHub.
+The graph holds up to 400 traits, prioritizing observed handoffs.
+Connected players receive the server's graph. For example, let a factory create an issue,
+then let a triage factory react to **Issue opened**. Once triage starts,
+the next sample shows the link. Delivered pull requests and comments also carry
+lineage, as does work another factory takes from a queue. Runs that merely
+share a target stay separate. Run numbers are local to this game session.
+
+In a single-player `--city-read` or `--city-write` preview with
+[github/gh-aw](https://github.com/github/gh-aw) installed and Actions read
+access, mining passes up to 20 recent completed runs of visible agent factories from the
+current poll to `gh aw logs --stdin --artifacts=info,usage --json`. It
+reads only this repository and removes its temporary download directory.
+The viewer gets only the sample count and grouped links, not raw logs.
+Missing artifacts, runs outside the sample and calls within one factory
+can leave gaps. Authenticated polls start background mining at most once
+every five minutes, skipping unchanged complete samples, low API budgets
+and samples with fewer than two factories. Failed reads leave the last
+graph visible and retry on a later poll. Offline scenarios can show the same layer with
+`{ from: "triage", to: "fix", label: "gh-aw-episode", active: false }`
+in `flows`.
+
 ## GitHub references
 
 `number` is the real issue, pull request or Actions run number (the run id
@@ -1433,6 +1472,16 @@ The world adds:
   characters) or an open or draft pull request (one line, up to 80 characters).
   It returns `false` for a blank message or unavailable target. A successful
   post emits `comment:added` and can trigger `issue_comment` workflows.
+- `episodes()`: in a simulation or replica, returns a cached, read-only
+  `{ runs, traits, episodes }` with the sampled factory run count, the
+  weighted graph and [groups of directed edges](#related-work). Work
+  groups contain `{ from, to, trait }` building links, with an optional
+  `label` for custom flows. They count once per distinct link. Run groups
+  also carry `source` and `target` run numbers. Their `count` is the number
+  of distinct run pairs for each factory pair and trigger (`issues`,
+  `pull_request`, `issue_comment` or `enqueue`). Live clients report
+  `dispatch_workflow` and `workflow_call` instead. `limited: true` marks a
+  truncated graph.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
@@ -3531,6 +3580,8 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
   minutes per workflow. The browser asks for state every 5 seconds. Only
   an authorized request can trigger a scheduled refresh when it is due.
+  For [Episodes](#related-work), the server can also read `gh aw` info
+  and usage artifacts in the background at most once every five minutes.
 - Before each repository poll, `gh api rate_limit` checks REST (core requests)
   and GraphQL (points). The live HUD shows remaining/limit for each available
   budget, with its reset time on hover. At 10% or less in either, the HUD

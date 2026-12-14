@@ -138,9 +138,9 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, changes: new Map(), movements: new Map() };
+    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, episodes: world.episodes(), changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, production, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, production, episodes, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval });
@@ -160,6 +160,7 @@ function createServer(data, gameInput, options = {}) {
     if (full || economyKey !== w.economy) { out.economy = economy; w.economy = economyKey; changed = true; }
     // The host replaces the frozen public observation independently of repository edits.
     if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
+    if (full || episodes !== w.episodes) { out.episodes = episodes; w.episodes = episodes; changed = true; }
     // Watchers caught up on the same flush share their previous NPC sample, even when nobody moved.
     if (!movements.has(w.npcs)) {
       const moved = [], gone = [];

@@ -683,6 +683,141 @@ test("agentic workflows run on their trigger and their safe outputs edit the cit
   assert.ok(m.events.some(e => /Triage/.test(e.text)), "runs reach the advisor ticker");
 });
 
+test("synthetic episodes mine preloaded work, preserving directions through forks, cycles and disconnected flows", () => {
+  const data = {
+    name: "octo/city",
+    issues: [{ id: "bug", number: 1, related: [{ relation: "closedBy", ref: "fix" }, { relation: "mentions", ref: "other/repo#1" }] },
+      { id: "next", related: [{ relation: "blockedBy", ref: "#1" }] }],
+    pulls: [{ id: "fix", closes: "#1" }],
+    runs: [{ id: "ci", for: "fix", status: "success" }],
+    agents: [{ id: "a", engine: "copilot" }, { id: "b", engine: "copilot" }],
+    flows: [{ from: "fix", to: "ci", label: "checks" }, { from: "fix", to: "ci", label: "checks" },
+      { from: "a", to: "b", label: "dispatch-workflow", active: false }],
+  };
+  const world = C.createWorld(data);
+  const sample = world.episodes();
+  assert.equal(sample.runs, 0);
+  assert.equal(sample.episodes.length, 2);
+  assert.deepEqual(new Set(sample.episodes[0]), new Set([
+    { from: "fix", to: "ci", trait: "flow", label: "checks" },
+    { from: "ci", to: "fix", trait: "for" },
+    { from: "fix", to: "bug", trait: "closes" },
+    { from: "bug", to: "next", trait: "blocks" },
+  ]));
+  assert.deepEqual(sample.episodes[1], [{ from: "a", to: "b", trait: "dispatch-workflow" }]);
+  assert.ok(sample.traits.every(edge => edge.count === 1));
+  assert.equal(sample.traits.length, 5);
+  world.update({ ...data, stars: 5 });
+  run(world, 1.2);
+  assert.equal(world.episodes(), sample);
+  world.update({ ...data, flows: [{ from: "b", to: "next" }, ...data.flows] });
+  run(world, .5);
+  assert.equal(world.episodes(), sample);
+  run(world, .6);
+  assert.equal(world.episodes().episodes.length, 1);
+  assert.equal(world.episodes().traits.length, 6);
+  world.update({ name: "other/city", issues: [{ id: "bug" }] });
+  assert.deepEqual(world.episodes(), { runs: 0, traits: [], episodes: [] });
+});
+
+test("synthetic episodes follow new and removed work without agents or a viewer", () => {
+  const world = C.createWorld({ issues: [{ id: "bug" }] });
+  const pull = world.code("bug");
+  run(world, 1.2);
+  assert.deepEqual(world.episodes().episodes, [[{ from: pull, to: "bug", trait: "closes" }]]);
+  world.update({ issues: [{ id: "bug" }], pulls: [{ id: pull }] });
+  run(world, 1.2);
+  assert.deepEqual(world.episodes().episodes, []);
+  assert.deepEqual(world.errors, []);
+});
+
+test("dense work episodes stay bounded and recover when links are removed", () => {
+  const issues = Array.from({ length: 22 }, (_, i) => ({ id: `task-${i}` }));
+  const dense = issues.map(item => ({ ...item, related: issues.map(({ id }) => ({ ref: id, relation: "mentions" })) }));
+  const world = C.createWorld({ issues: dense });
+  assert.equal(world.episodes().limited, true);
+  assert.equal(world.episodes().traits.length, 400);
+  assert.equal(world.episodes().episodes.flat().length, 400);
+  world.update({ issues });
+  run(world, 1.2);
+  assert.deepEqual(world.episodes(), { runs: 0, traits: [], episodes: [] });
+});
+
+test("synthetic episodes sample dirty runs at most once per game second", () => {
+  const world = C.createWorld({ agents: ["a", "b"].map(id => ({ id, engine: "copilot", workflow: { outputs: ["noop"] } })) });
+  const empty = world.episodes();
+  world.dispatch("a");
+  run(world, .9);
+  assert.equal(world.episodes(), empty);
+  run(world, .2);
+  const first = world.episodes();
+  assert.equal(first.runs, 1);
+  world.dispatch("b");
+  run(world, .7);
+  assert.equal(world.episodes(), first);
+  run(world, .4);
+  const second = world.episodes();
+  assert.equal(second.runs, 2);
+  run(world, 5);
+  assert.equal(world.episodes(), second);
+});
+
+test("synthetic episodes follow delivered issues, comments and PRs, not shared targets", () => {
+  const world = C.createWorld({ agents: [
+    { id: "report", engine: "copilot", workflow: { outputs: ["create-issue"] } },
+    { id: "triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-comment", "create-pull-request"] } },
+    { id: "listen", engine: "copilot", workflow: { on: "issue_comment", outputs: ["noop"] } },
+    { id: "review", engine: "copilot", workflow: { on: "pull_request", outputs: ["noop"] } },
+  ] }, { economy: false });
+  world.dispatch("report");
+  run(world, 2.5);
+  assert.deepEqual(world.episodes(), { runs: 1, traits: [], episodes: [] }, "the courier is still travelling");
+  run(world, 12);
+  const chain = [
+    { from: "report", to: "triage", source: 1, target: 2, trait: "issues" },
+    { from: "triage", to: "listen", source: 2, target: 3, trait: "issue_comment" },
+    { from: "triage", to: "review", source: 2, target: 4, trait: "pull_request" },
+  ];
+  const handoffs = () => world.episodes().episodes.filter(([edge]) => edge.source != null);
+  assert.equal(world.episodes().runs, 4);
+  assert.deepEqual(handoffs(), [chain]);
+  const issue = world.model.entities.find(e => e.kind === "issue");
+  world.comment(issue.id, "My own comment");
+  run(world, 3);
+  assert.equal(world.episodes().runs, 5);
+  assert.deepEqual(handoffs(), [chain]);
+  world.dispatch("triage", issue.id);
+  run(world, 10);
+  assert.deepEqual(handoffs(), [chain, [
+    { from: "triage", to: "listen", source: 6, target: 7, trait: "issue_comment" },
+    { from: "triage", to: "review", source: 6, target: 8, trait: "pull_request" },
+  ]]);
+  assert.deepEqual(world.episodes().traits.filter(t => t.trait !== "for").map(t => t.count), [1, 2, 2]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("synthetic episodes count started queue handoffs and expire old lineage", () => {
+  const world = C.createWorld({ queues: [{ id: "q", agent: "worker" }], agents: [
+    { id: "producer", engine: "copilot", workflow: { outputs: ["enqueue"] } },
+    { id: "worker", engine: "copilot", workflow: { outputs: ["noop"] } },
+  ] }, { economy: false });
+  world.dispatch("producer", "q");
+  run(world, 5);
+  const item = world.resolve("q").items[0];
+  assert.ok(world.dispatchWork("q", item.id));
+  assert.equal(world.episodes().runs, 1);
+  assert.deepEqual(world.episodes().episodes, [[{ from: "q", to: "worker", trait: "worker" }]]);
+  run(world, 1.1);
+  const edge = { from: "producer", to: "worker", trait: "enqueue" };
+  assert.deepEqual(world.episodes(), { runs: 2, traits: [{ ...edge, count: 1 }], episodes: [[{ ...edge, source: 1, target: 2 }]] });
+  for (let i = 0; i < 19; i++) {
+    world.dispatch("worker");
+    run(world, 3);
+  }
+  assert.deepEqual(world.episodes(), { runs: 20, traits: [], episodes: [] });
+  assert.deepEqual(world.errors, []);
+});
+
 test("agentic workflow memory grows with successful runs that use a memory tool", () => {
   assert.throws(() => C.normalize({ name: "o/r", agents: [{ id: "a", engine: "copilot", memory: 9 }] }), /agent a: memory must be an integer from 0 to 8/);
   const world = C.createWorld(state({ agents: [

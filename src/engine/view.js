@@ -1295,6 +1295,7 @@ function view(container, input, options = {}, surface = {}) {
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     updateSpotlight();
+    if (cityLayers.syncEpisodes()) staticDirty = true;
     if (!theme) theme = readTheme();
     const layer = minimap?.townLayer() ?? null;
     if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
@@ -3015,7 +3016,8 @@ function view(container, input, options = {}, surface = {}) {
   applyTheme(readTheme());
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); });
+  const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes);
   commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
@@ -3276,6 +3278,10 @@ function view(container, input, options = {}, surface = {}) {
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
+  function refreshEpisodes() {
+    if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
+  }
+  unsync.push(world.on("episodes:changed", refreshEpisodes));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);
@@ -3286,6 +3292,7 @@ function view(container, input, options = {}, surface = {}) {
     if (destroyed) return;
     const townChanged = live.data && live.version !== liveVersion;
     try { if (townChanged) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
+    refreshEpisodes();
     refreshLive(townChanged);
     refreshLink();
   });

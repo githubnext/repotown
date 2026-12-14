@@ -1847,6 +1847,143 @@ cityTest("city layers draw independent street circuits and track extensions and 
   })()`), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
 });
 
+cityTest("Episodes filters synthetic work components without inventing workflow runs", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "synthetic/graph", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "patch", title: "Patch", closes: "bug" }],
+      runs: [{ id: "ci", name: "Checks", for: "patch", status: "success" }],
+      agents: ["a", "b"].map(id => ({ id, engine: "copilot" })),
+      flows: [{ from: "a", to: "b", label: "gh-aw-episode", active: false }] });
+    v.el.querySelector('[title="Layers"]').click(); await frames2();
+    const panel = v.el.querySelector(".ccity-layers");
+    const input = panel.querySelector('[data-layer="repotown.hud:layers.episodes"]');
+    input.click(); await frames2();
+    const count = () => input.parentElement.lastChild.textContent;
+    const list = input.parentElement.nextElementSibling.nextElementSibling;
+    const select = panel.querySelector(".ccity-episodes select");
+    const out = [count(), select.options.length, list.textContent.includes("Scenario handoff")];
+    select.selectedIndex = 2; select.dispatchEvent(new Event("change")); await frames2();
+    return [...out, count(), list.textContent.includes("Patch → Bug"), list.textContent.includes("Checks → Patch"),
+      !list.textContent.includes("Scenario handoff"), !list.textContent.includes("undefined"), v.world.episodes().runs];
+  })()`), ["3", 3, true, "2", true, true, true, true, 0]);
+});
+
+cityTest("inactive replicas redraw graph-only changes and preserve the selected work group across edge reordering", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    box.style.cssText = "position:fixed;inset:0";
+    const flows = [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "d", to: "e" }];
+    const server = RepoTown.createServer({ issues: [..."abcde"].map(id => ({ id })), flows });
+    const { port1, port2 } = new MessageChannel();
+    server.serve(port1);
+    const client = RepoTown.connect(port2, { id: "viewer" });
+    await client.ready;
+    const v = RepoTown.view(box, null, { world: client, active: false, motion: false, sound: false });
+    try {
+      await v.ui.ready;
+      box.querySelector('[title="Layers"]').click(); await frames2();
+      const input = box.querySelector('[data-layer="repotown.hud:layers.episodes"]');
+      input.click(); await frames2();
+      const filter = box.querySelector(".ccity-episodes select");
+      filter.selectedIndex = 1; filter.dispatchEvent(new Event("change")); await frames2();
+      const count = () => input.parentElement.lastChild.textContent;
+      const out = [count()];
+      async function edit(...ops) {
+        for (const op of ops) await client.transact([op]);
+        server.flush();
+        for (let i = 0; i < 30 && client.pending; i++) await frames2();
+        await frames2();
+        const revision = client.revision;
+        const triangles = v.stats().triangles;
+        const previous = client.episodes();
+        for (let i = 0; i < 35; i++) server.step();
+        server.flush();
+        for (let i = 0; i < 30 && client.episodes() === previous; i++) await frames2();
+        await frames2();
+        out.push(client.revision === revision, count(), filter.selectedIndex);
+        return v.stats().triangles < triangles;
+      }
+      await edit({ op: "delete", key: "flows/a>b" }, { op: "put", key: "flows/a>b", value: {} });
+      const fewer = await edit({ op: "delete", key: "flows/b>c" });
+      out.push(fewer);
+      return out;
+    } finally { v.destroy(); client.close(); server.close(); port1.close(); port2.close(); box.remove(); }
+  })()`), ["2", true, "2", 1, true, "1", 2, true]);
+});
+
+cityTest("Episodes mines synthetic gameplay locally and resets when the repository changes", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer, agents = [
+      { id: "a", name: "Report", engine: "copilot", workflow: { outputs: ["create-issue"] } },
+      { id: "b", name: "Triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }
+    ];
+    v.update({ name: "octo/city", agents });
+    v.world.dispatch("a");
+    v.el.querySelector('[title="Layers"]').click(); await frames2();
+    const panel = v.el.querySelector(".ccity-layers");
+    const input = panel.querySelector('[data-layer="repotown.hud:layers.episodes"]');
+    input.click(); await frames2();
+    const empty = input.parentElement.lastChild.textContent;
+    RepoTown.advanceTime(v.debugId, { game: 10 }); await frames2();
+    const out = [empty, input.checkVisibility(), input.parentElement.lastChild.textContent, panel.textContent.includes("Issue opened"),
+      panel.textContent.includes("Report → Triage"), panel.textContent.includes("1 → 2")];
+    v.update({ name: "other/city", agents }); await frames2();
+    return [...out, input.parentElement.lastChild.textContent, v.world.episodes().runs, !panel.textContent.includes("Report → Triage")];
+  })()`), ["0", true, "2", true, true, true, "0", 0, true]);
+});
+
+cityTest("gh-aw episode connections show recorded runs and filter street wires without mining on open", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const box = document.createElement("div"); document.body.append(box);
+    box.style.cssText = "position:fixed;inset:0";
+    const data = { name: "octo/city", agents: ["Triage", "Fix", "Review"].map(name => ({ id: name, name, engine: "copilot" })) };
+    let reads = 0, episodes = { runs: 0, traits: [], episodes: [], pending: true };
+    const client = RepoTown.live({ token: "t".repeat(32), fetch: async url => {
+      if (!url.endsWith("/state")) throw new Error("unexpected request");
+      reads++;
+      return Response.json({ mode: "read", repo: data.name, version: 1, data, episodes });
+    } });
+    await client.refresh();
+    const v = RepoTown.view(box, null, { live: client, active: false, motion: false, sound: false });
+    try {
+      await v.ui.ready;
+      box.querySelector('[title="Layers"]').click(); await frames2();
+      const input = box.querySelector('[data-layer="repotown.hud:layers.episodes"]');
+      const panel = box.querySelector(".ccity-layers");
+      const count = () => input.parentElement.lastChild.textContent;
+      input.click(); await frames2();
+      const triangles = () => v.stats().triangles;
+      const baseline = triangles(), out = [reads, count(), panel.innerText.includes("Mining recent runs")];
+      episodes = { runs: 5, traits: [
+        { from: "Triage", to: "Fix", trait: "dispatch_workflow", count: 2 },
+        { from: "Fix", to: "Review", trait: "workflow_call", count: 1 }
+      ], episodes: [
+        [{ from: "Triage", to: "Fix", source: 1, target: 2, trait: "dispatch_workflow" },
+         { from: "Fix", to: "Review", source: 2, target: 3, trait: "workflow_call" }],
+        [{ from: "Triage", to: "Fix", source: 4, target: 5, trait: "dispatch_workflow" }]
+      ] };
+      await client.refresh(); await frames2();
+      const all = triangles();
+      out.push(reads, count(), all > baseline, panel.textContent.includes("Fix → Review"), panel.textContent.includes("Workflow dispatch × 2"));
+      const filter = panel.querySelector("select");
+      filter.selectedIndex = 1; filter.dispatchEvent(new Event("change")); await frames2();
+      episodes.episodes[0].reverse();
+      await client.refresh(); await frames2();
+      out.push(filter.selectedIndex, !panel.textContent.includes("4 → 5"));
+      filter.selectedIndex = 2; filter.dispatchEvent(new Event("change")); await frames2();
+      out.push(count(), triangles() > baseline && triangles() < all, panel.textContent.includes("4 → 5"), !panel.textContent.includes("1 → 2"));
+      input.click(); await frames2();
+      out.push(triangles() === baseline);
+      input.click(); await frames2();
+      episodes.episodes.reverse();
+      episodes.error = true;
+      await client.refresh(); await frames2();
+      return [...out, reads, count(), panel.innerText.includes("out of date"), panel.textContent.includes("4 → 5")];
+    } finally { v.destroy(); box.remove(); }
+  })()`), [1, "0", true, 2, "2", true, true, true, 1, true, "1", true, true, true, true, 4, "1", true, true]);
+});
+
 cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
   assert.deepEqual(await evaluate(`
