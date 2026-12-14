@@ -50,7 +50,7 @@ window.CracktroDeck.slide({
         { manifest: "town.repair", developers: [ids[5]] },
       ],
     };
-    const t = town({ title: "demo/repotown", config, minimal: true, flags: ["cityTime"],
+    const t = town({ title: "demo/repotown", config, minimal: true,
       hint: "A live synthetic preview: residents investigate, review, code and repair on their own." });
 
     const pillar = (glyph, text) => h("li", {}, h("b", { "aria-hidden": "true" }, glyph), h("span", {}, text));
@@ -65,24 +65,13 @@ window.CracktroDeck.slide({
       h("a", { class: "s-title-play", href: GAME, target: "_top" }, h("span", { "aria-hidden": "true" }, "▶"), "Play"),
       h("p", { class: "s-title-keys" },
         h("span", {}, h("b", {}, "Play"), " opens the full game. ", kbd("←"), " ", kbd("→"), " keep exploring the slides.")));
-    // ?cityTime freezes the preview; drive it at RATE x real time while shown, dropping stalls instead of catching up.
-    const RATE = 0.1, MAX_STEP = 0.1;
-    let raf = 0, last = 0;
-    const drive = now => {
-      raf = requestAnimationFrame(drive);
-      const dt = Math.min((now - last) / 1000, MAX_STEP);
-      last = now;
-      const w = t.win();
-      if (document.hidden || document.body.classList.contains("cracktro-reading") || !w?.town?.viewer || !(dt > 0)) return;
-      w.RepoTown.advanceTime("town", { wall: dt * RATE });
-    };
     const el = h("section", { class: "slide rt rt-hero-slide s-title" }, h("div", { class: "rt-hero" }, copy, t.el));
     return {
       group: "intro",
       el,
-      notes: "Open on a live, synthetic town: six residents with starter playbooks triage, review and repair work in a made-up repository. The preview clock runs at 0.1 times normal speed so the work is easy to follow. The green Play button opens the full RepoTown game in this tab with no setup.",
-      enter() { t.enter(); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(drive); },
-      leave() { cancelAnimationFrame(raf); raf = 0; t.leave(); },
+      notes: "Open on a live, synthetic town: six residents with starter playbooks triage, review and repair work in a made-up repository. The green Play button opens the full RepoTown game in this tab with no setup.",
+      enter() { t.enter(); },
+      leave() { t.leave(); },
     };
   },
 });
