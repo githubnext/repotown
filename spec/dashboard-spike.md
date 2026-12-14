@@ -125,6 +125,13 @@ The same snapshot includes worker-prepared panel data: formatted stat values,
 labeled table cells, and time-sorted chart points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
 represents missing values as gaps. The overlay renders those datasets.
+Charts show a legend and an accessible summary but do not list raw
+observations; use a `Table` panel when exact values matter.
+Optional `spec.dock` (`left` or `right`) opens the dashboard as a compact,
+non-modal column beside the town, placed below the HUD and above the minimap,
+legend or ticker, so the map stays interactive. Its disclosure title toggles
+between docked and the full modal overlay, and `dashboardView=dock|full` keeps
+that choice in the URL.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`

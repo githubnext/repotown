@@ -568,7 +568,8 @@ export function createAnalytics() {
         return { schemaVersions: [DASHBOARD_API_VERSION], visualizations: DASHBOARD_VISUALIZATIONS,
           dashboards: [...dashboards].map(([id, value]) => ({ id, extension: id.slice(0, id.indexOf(":")),
             contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
-            name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "" })) };
+            name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "",
+            dock: value.definition.spec.dock ?? null })) };
       case "getDashboard": {
         const dashboard = currentDashboard(message.dashboard);
         const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, hasRangeQueries: _hasRangeQueries, ...publicDashboard } = dashboard;

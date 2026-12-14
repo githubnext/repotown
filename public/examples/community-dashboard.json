@@ -122,6 +122,52 @@
             { "x": 0, "y": 14, "width": 12, "height": 5, "content": { "$ref": "#/spec/panels/throughput" } }
           ] } }]
         }
+      } },
+      { "id": "pulse", "point": "dashboards", "view": {
+        "apiVersion": "repotown.dev/v1alpha1",
+        "kind": "Dashboard",
+        "metadata": { "name": "pulse" },
+        "spec": {
+          "display": { "name": "Community pulse", "description": "Compact graphs docked beside the town." },
+          "dock": "right",
+          "duration": "15m",
+          "panels": {
+            "open": { "kind": "Panel", "spec": {
+              "display": { "name": "Open" },
+              "plugin": { "kind": "Stat", "spec": { "unit": "pulls", "decimals": 0 } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "open", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"
+              } } } }]
+            } },
+            "health": { "kind": "Panel", "spec": {
+              "display": { "name": "Health" },
+              "plugin": { "kind": "Stat", "spec": { "unit": "%", "decimals": 0 } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "health", "query": "SELECT AVG(health) AS value FROM pulls"
+              } } } }]
+            } },
+            "trend": { "kind": "Panel", "spec": {
+              "display": { "name": "Open pull requests" },
+              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls", "decimals": 0 } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "open", "query": "SELECT time, value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
+              } } } }]
+            } },
+            "throughput": { "kind": "Panel", "spec": {
+              "display": { "name": "Merge throughput" },
+              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls/s", "decimals": 3, "transform": "rate" } },
+              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
+                "id": "merged", "query": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
+              } } } }]
+            } }
+          },
+          "layouts": [{ "kind": "Grid", "spec": { "items": [
+            { "x": 0, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/open" } },
+            { "x": 6, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/health" } },
+            { "x": 0, "y": 2, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/trend" } },
+            { "x": 0, "y": 6, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/throughput" } }
+          ] } }]
+        }
       } }
     ]
   }]

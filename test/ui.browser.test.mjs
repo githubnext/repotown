@@ -346,8 +346,8 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     viewer.el.style.setProperty("--_cc-info", "#79c0ff");
     visual.dark = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
     for (const token of ["--_cc-bg", "--_cc-fg", "--_cc-line", "--_cc-muted", "--_cc-info"]) viewer.el.style.removeProperty(token);
-    const details = chart.querySelector("details"), summary = details.querySelector("summary");
-    summary.click(); summary.focus();
+    const toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+    toggle.focus();
     const card = chart.closest("section"), table = dialog.querySelector(".ccity-dashboard-table");
     card.style.height = "100px"; table.style.width = "60px";
     card.scrollTop = 20; table.scrollLeft = 10;
@@ -355,7 +355,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     RepoTown.advanceTime(viewer.debugId, { wall: 5 });
     await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     for (let i = 0; i < 120 && status.textContent === previous; i++) await frames2();
-    visual.interaction = [status.textContent !== previous, details.open, summary === document.activeElement,
+    visual.interaction = [status.textContent !== previous, !chart.isConnected, toggle === document.activeElement,
       card.scrollTop, table.scrollLeft, table.isConnected];
     card.style.height = ""; table.style.width = "";
     const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
@@ -449,6 +449,51 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
       dialog.querySelector('[aria-label="Simulation time range"]')?.value];
   })()`), [true, "draft", "300"]);
+});
+
+cityTest("docked dashboards stay compact beside the HUD and leave the town interactive", async ({ evaluate, navigate, send }) => {
+  const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
+  await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse`);
+  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  const docked = await evaluate(`(async () => {
+    const viewer = town.viewer, dialog = viewer.el.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 240 && (!dialog.open || !dialog.querySelector(".ccity-dashboard-card")); i++) await frames2();
+    await frames2();
+    const box = dialog.getBoundingClientRect(), map = viewer.el.querySelector(".ccity-map").getBoundingClientRect();
+    const bar = viewer.el.querySelector(".ccity-bar").getBoundingClientRect();
+    const minimap = viewer.el.querySelector(".ccity-minimap").getBoundingClientRect();
+    const toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+    const zoom = viewer.camera().zoom;
+    viewer.el.querySelector(".ccity-gl").focus();
+    return { open: dialog.open, modal: dialog.matches(":modal"), expanded: toggle.getAttribute("aria-expanded"),
+      pressed: viewer.el.querySelector('[data-control="dashboards.open"]').getAttribute("aria-pressed"),
+      right: Math.round(map.right - box.right), width: box.width, belowBar: box.top >= bar.bottom, aboveMinimap: box.bottom <= minimap.top,
+      stats: [...dialog.querySelectorAll('[data-kind="Stat"]')].map(card => Math.round(card.getBoundingClientRect().width)),
+      view: new URL(location.href).searchParams.get("dashboardView"), zoom };
+  })()`);
+  assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed, docked.view], [true, false, "false", "true", "dock"]);
+  assert.equal(docked.right, 10);
+  assert.ok(docked.width <= 296);
+  assert.ok(docked.belowBar && docked.aboveMinimap);
+  assert.equal(docked.stats.length, 2);
+  assert.ok(docked.stats.every(width => width < docked.width / 2));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "+", text: "+", code: "Equal" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "+", code: "Equal" });
+  assert.ok(await evaluate(`town.viewer.camera().zoom`) > docked.zoom, "town keys still work while docked");
+  assert.deepEqual(await evaluate(`(async () => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+    toggle.click();
+    await frames2();
+    const expanded = [dialog.matches(":modal"), toggle.getAttribute("aria-expanded"), new URL(location.href).searchParams.get("dashboardView")];
+    toggle.click();
+    await frames2();
+    toggle.focus();
+    return [...expanded, dialog.matches(":modal"), dialog.open];
+  })()`), [true, "true", "full", false, true]);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.deepEqual(await evaluate(`frames2().then(() => [town.viewer.el.querySelector(".ccity-dashboard").open,
+    new URL(location.href).searchParams.get("dashboard")])`), [false, null]);
 });
 
 cityTest("read-only embedded towns allow dashboard filters without protected writes", async ({ evaluate }) => {

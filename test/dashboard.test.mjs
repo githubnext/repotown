@@ -100,6 +100,19 @@ test("panel field bindings are checked before committing replacement or approvin
   assert.equal(retained["definitionRevision"], first["definitionRevision"]);
 });
 
+test("dashboards may dock to a side of the town as compact graphs", () => {
+  const runtime = createAnalytics();
+  const docked = dashboard();
+  docked.spec.dock = "left";
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition: docked });
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:full", definition: dashboard() });
+  assert.deepEqual(runtime.dispatch({ op: "listDashboards" }).dashboards.map(item => [item.id, item.dock]),
+    [["sample:community", "left"], ["sample:full", null]]);
+  const invalid = dashboard();
+  invalid.spec.dock = "top";
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: invalid }), /dock/);
+});
+
 test("dashboard reload is atomic and snapshots share query results with subscribers", () => {
   const runtime = createAnalytics();
   const definition = dashboard(), sql = definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query;

@@ -2521,7 +2521,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open || dashboardView?.open) return;
+    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open || dashboardView?.modal || dashboardView?.contains(e.target)) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -2786,7 +2786,7 @@ function view(container, input, options = {}) {
     },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
-  dashboardView = dashboardOverlay({ h, doc, host, bar, request: hud.analytics, beforeSnapshot: feedAnalytics });
+  dashboardView = dashboardOverlay({ h, doc, host, map, bar, request: hud.analytics, beforeSnapshot: feedAnalytics });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
