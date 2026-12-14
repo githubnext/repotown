@@ -368,6 +368,11 @@ thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover
 through Fusion instead.
 
+Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
+Use `/level` for your current attempt or `/level agent-context` to see a
+specific brief, TownByte revision names, review criteria and practice path.
+These commands run locally without a model and never start or complete work.
+
 `/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
 enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
 to enable the SDK's built-in `/research` command.
@@ -387,6 +392,10 @@ modes or tasks.
   records, cites sources and flags uncertainty.
 - `/dev How should we fix the empty config crash?` investigates code and
   suggests a focused change and tests.
+- `/level-design Review agent-context for missing edge cases` inspects
+  campaign data from this tab. Ask it to draft a new lesson or propose a
+  revision as an agent session. It cannot install campaign data as a HUD
+  extension or start the session for you.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
@@ -2784,6 +2793,8 @@ code.
   |---|---|
   | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
+  | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
+  | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |

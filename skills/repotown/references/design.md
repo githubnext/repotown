@@ -96,6 +96,14 @@ again. Verify prerequisites and saved progress separately outside practice
 mode. Update campaign expectations in `test/levels.test.mjs` and
 `test/play.browser.test.mjs` when changing the sequence.
 
+**Inspect without changing the attempt.** In [Clover](city.md#clover-console),
+use `/levels paddle` and `/level paddle-boundaries`. With the SDK skill
+available, try `/level-design Review paddle-boundaries for regressions`.
+For automation, query `repotown_city_query` with `{"what":"levels"}` then
+`{"what":"level","ref":"paddle-boundaries"}`. Compare the authored sources
+with the intended behavior and watch `attempt.step` separately from saved
+progress. These reads neither play the PR nor prove the criteria passed.
+
 ### Design NPC behavior
 
 For a local synthetic town, start with a [playbook](playbooks.md) rather

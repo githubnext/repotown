@@ -3519,7 +3519,7 @@ function view(container, input, options = {}, surface = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    viewer: catalog ? api : null,
+    viewer: catalog ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),

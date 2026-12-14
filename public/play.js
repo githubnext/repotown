@@ -255,6 +255,10 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
+    if (campaign.length) options.campaign = () => ({
+      attempt: mission?.snapshot() ?? null,
+      progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
+    });
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;

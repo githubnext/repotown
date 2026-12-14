@@ -114,6 +114,10 @@ export function playLevel(level, world, refresh) {
   }
   return {
     action, canBuild,
+    snapshot() {
+      return { id: level.id, index, step: index < 0 ? "briefing" : step() ?? "complete",
+        action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
+    },
     get index() { return index; },
     get busy() { return index < 0 || !!issue && (!pull || step() === "mona-merge"); },
     choose(tile) {

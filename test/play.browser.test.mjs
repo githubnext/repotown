@@ -621,6 +621,59 @@ cityTest("guided levels can search with Clover without the SDK", async ({ evalua
   })()`), "issues");
 });
 
+cityTest("Clover inspects campaign designs and current attempts offline without changing progress", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=agent-context&cityTime");
+  const result = await evaluate(`(async () => {
+    await town.viewer.ui.ready;
+    const read = (what, extra) => RepoTown.query("town", { what, ...extra });
+    const chat = text => {
+      document.querySelector(".clover-toggle").click();
+      const input = document.querySelector(".clover-line input");
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild.textContent;
+    };
+    const before = read("level");
+    const list = read("levels", {match:"agent-", offset:1, limit:1});
+    before.level.reviewCriteria.length = 0;
+    const answers = [chat("/levels agent-context"), chat("/level"), chat("/level unknown")];
+    const current = read("level");
+    RepoTown.advanceTime("town", {wall:4.2});
+    document.querySelector(".ccity-goal button").click();
+    document.querySelector("#mission [type=submit]").click();
+    RepoTown.advanceTime("town", {game:30});
+    const review = read("level");
+    return {answers, total:list.total, id:list.items[0].id, before:current.attempt.step,
+      criteria:current.level.reviewCriteria.length, step:review.attempt.step, count:review.progress.count,
+      source:town.viewer.world.resolve(review.attempt.pull).files[0].content === review.sources.head,
+      other:read("level",{ref:"agent-review"}).attempt};
+  })()`);
+  assert.match(result.answers[0], /Give Copilot context and verify/);
+  assert.match(result.answers[1], /paddle.*on screen/s);
+  assert.match(result.answers[2], /unknown level/);
+  assert.partialDeepStrictEqual(result, { total: 5, id: "agent-context", before: "briefing",
+    criteria: 2, step: "review", count: 0, source: true, other: null });
+});
+
+cityTest("Clover can request a filtered level list and inspect the matching design from the tab", async ({ evaluate }) => {
+  assert.match(await evaluate(`(async () => {
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "Review the movement lesson";
+    input.form.requestSubmit();
+    const log = document.querySelector(".clover-log");
+    for (let i = 0; i < 100 && !log.textContent.includes("movement:"); i++) await frames2();
+    return log.textContent;
+  })()`), /movement: agent-context/);
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send(_prompt, _town, inspect) {
+    const list = await inspect({ what: "levels", match: "agent-", offset: 1, limit: 1 });
+    const detail = await inspect({ what: "level", ref: list.items[0].id });
+    return { answer: `${detail.level.townbyte.head}: ${detail.id}` };
+  },
+  async close() {},
+}) }));
+
 cityTest("Clover completes just the first search word without submitting or loading a model", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const console = document.querySelector(".clover-console");
@@ -689,7 +742,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
   assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/review", "/plan", "/clover", "/research", "/triage"]);
+    ["/help", "/controls", "/skills", "/review", "/plan", "/clover", "/research", "/triage", "/levels", "/level"]);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
