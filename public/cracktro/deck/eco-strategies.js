@@ -150,7 +150,10 @@ window.CracktroDeck.slide({
           if (!still()) await sleep(120);
         }
         if (g !== gen) return;
-        const top = key => STRATS[stats.map((st, i) => [st[key], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1])[0][1]].label;
+        const top = key => {
+          const best = Math.max(...stats.map(st => st[key]));
+          return STRATS.filter((_, i) => stats[i][key] === best).map(st => st.label).join(" & ");
+        };
         const auto = stats[2];
         say.textContent = `Day ${days}: most merges ${top("merged")}; most issues addressed ${top("issues")}. Automate: ${auto.aic.toFixed(0)} AIC spent` +
           (auto.wallet <= 0 ? ", budget dry, factories broken until next month." : `, ${auto.wallet.toFixed(0)} left.`);
