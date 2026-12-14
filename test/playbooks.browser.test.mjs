@@ -23,14 +23,6 @@ async function fixture({ navigate, evaluate }, data = rows, simulation = {}, the
     window.control = key => find('[data-control="playbooks.' + key + '"],[data-tab="' + key + '"]') ||
       (key === "dismiss" ? find('[data-act="close"]') : null);
     window.act = key => control(key).click();
-    window.exportBook = async () => {
-      const click = HTMLAnchorElement.prototype.click;
-      let name, blob;
-      HTMLAnchorElement.prototype.click = function () { name = this.download; blob = fetch(this.href).then(r => r.json()); };
-      try { act("export"); }
-      finally { HTMLAnchorElement.prototype.click = click; }
-      return { name, manifest:await blob };
-    };
     window.assignBook = (resident, id) => {
       v.editPlaybooks(resident);
       const grid = v.el.querySelector('[data-table="person"]');
@@ -190,7 +182,7 @@ cityTest("the review badge stays on the side away from the PR as the camera turn
   assert.deepEqual(clear, [true, true, true, true]);
 });
 
-cityTest("typed slots preserve shared references and independent conditions through keyboard edits, undo, redo and save", async browser => {
+cityTest("typed slots preserve shared references and independent conditions through keyboard edits, undo and save", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   const choices = await evaluate(`(() => {
@@ -236,14 +228,13 @@ cityTest("typed slots preserve shared references and independent conditions thro
     const moved = lastRule();
     act("undo");
     const undone = lastRule();
-    act("redo");
     control("rules").focus();
-    return { palette, hover, moved, undone, redone:lastRule(), actions:options("work offer"), targets:options("rule targets"),
+    return { palette, hover, moved, undone, actions:options("work offer"), targets:options("rule targets"),
       checks, sources, denominator, locked,
       strategy:!!field("rule strategy"), missingNames:[...pb.querySelectorAll(".ccity-program :is(input,select,button)")]
         .filter(e => !e.getAttribute("aria-label")).length };
   })()`);
-  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", redone:"work", actions:["code", "delegate", "assign", "place"],
+  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -256,25 +247,24 @@ cityTest("typed slots preserve shared references and independent conditions thro
     field("Add work Preference choice").click();
     const opened = find('[data-model="work"]').open && document.activeElement === field("work Preference 4 value");
     set("work Preference 1 weight", 10);
-    const invalid = control("save").disabled && control("export").disabled && find("[role=alert]").textContent.includes("total 100");
+    const invalid = control("save").disabled && find("[role=alert]").textContent.includes("total 100");
     set("work Preference 4 weight", 40);
     set("work Work duration units", "Minutes");
     set("work Work duration 1 value", 230);
     const hoursDisabled = field("work Work duration units").options[0].disabled;
     set("work priority", 101);
     const range = field("work priority").getAttribute("aria-invalid") === "true" && control("save").disabled;
-    set("work priority", -10);
-    act("undo");
     set("work priority", -9);
-    const branched = control("redo").disabled;
+    const noRedo = !control("redo");
     act("save");
     const saved = board.entries()[0].manifest;
-    return [opened, invalid, hoursDisabled, range, branched, saved.contributes.at(-1).rule.priority, saved.contributes.map(c => c.id),
+    const savedWork = saved.contributes.find(c => c.id==="work").rule;
+    return [opened, invalid, hoursDisabled, range, noRedo, savedWork.priority, saved.contributes.map(c => c.id),
       saved.contributes.find(c => c.id==="query2").query.from, saved.contributes.find(c => c.metric).metric.ratioOfCounts,
       saved.contributes.filter(c => c.rule).map(c => c.rule.when.abovePercent),
-      saved.contributes.at(-1).rule.model.workMinutes, board.snapshot()];
-  })()`), [true, true, true, true, true, -9, ["open", "rule", "failures", "query2", "metric", "work"],
-    "failures", ["query2", "failures"], [70, 20], [[230, 50], [6, 35], [18, 15]], null]);
+      savedWork.model.workMinutes, board.snapshot()];
+  })()`), [true, true, true, true, true, -9, ["open", "work", "failures", "query2", "metric", "rule"],
+    "failures", ["query2", "failures"], [20, 70], [[230, 50], [6, 35], [18, 15]], null]);
 });
 
 cityTest("gallery covers every tile and template, fits mobile in both themes and leaves the board inert", async browser => {
@@ -316,19 +306,15 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
     for (const page of pages.slice(1)) {
       input(select,page);
       gallery.querySelector("[data-gallery]:not([hidden]) button").click();
-      const {manifest:draft} = await exportBook();
-      for (const [tab,type] of [["queries","query"],["metrics","metric"],["rules","rule"]]) {
+      for (const tab of ["queries","metrics","rules"]) {
         act(tab);
         const visible = pb.querySelectorAll("[role=tabpanel]:not([hidden])");
-        const ids = [...visible[0].querySelectorAll("[data-row]")].map(e=>e.dataset.row);
         if (visible.length!==1 || visible[0].id!==control(tab).getAttribute("aria-controls") ||
-            ids.join()!==draft.contributes.filter(c=>c[type]).map(c=>c.id).join() ||
             pb.scrollWidth>pb.clientWidth) overflow.push(page+":"+tab);
       }
-      if (JSON.stringify((await exportBook()).manifest)!==JSON.stringify(draft)) throw new Error("Tabs changed "+page);
       act("templates");
     }
-    act("cancel");
+    act("dismiss");
     v.inspect("playbook:town.review");
     const compact = v.el.querySelector("dialog[open] .ccity-program");
     const offer = compact.querySelector("[data-tile=review]");
@@ -506,7 +492,7 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
   await evaluate(`v.editPlaybooks(); act("rules"); input(find('[aria-label="work priority"]'), 17)`);
   assert.ok(await evaluate(`control("save").focus(); RepoTown.advanceTime("town", { game:0.1 });
     document.activeElement === control("save")`));
-  await evaluate(`act("cancel")`);
+  await evaluate(`act("dismiss")`);
   assert.deepEqual(await evaluate(`[v.editing(), document.activeElement.dataset.id]`), [null, "playbook:team.code"]);
   assert.deepEqual(await evaluate(`v.editPlaybooks(); act("rules"); [board.entries()[0].developers, find('[aria-label="work priority"]').value]`), [[], "23"]);
   await evaluate(`input(find('[aria-label="Playbook ID"]'), "invalid id")`);
@@ -530,7 +516,7 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
     const initial = find("[data-preview]").innerText;
     input(threshold, 40);
     const equal = find("[data-preview]").innerText;
-    const pct = (await exportBook()).manifest.contributes.at(-1).rule.when.abovePercent;
+    const pct = Number(threshold.value);
     input(threshold, 101);
     const invalid = !!find("[role=alert]").textContent && control("save").disabled;
     input(threshold, 25);
@@ -556,9 +542,9 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
     v.editPlaybooks("team.triage");
     act("rules");
     const restored = badge() === "Enabled" && find('[aria-label="investigate priority"]').value==="10";
-    const more = find("[data-explanation]");
-    await new Promise(done => { more.addEventListener("toggle", done, { once: true }); more.open = true; });
-    const explained = pb.innerText.includes("reserved") && pb.innerText.includes("expected");
+    const removedControls = ["import", "export", "cancel", "redo"].every(key => !control(key)) &&
+      !find('[type="file"]') && !find("[data-explanation]") && !pb.innerText.includes("More");
+    const timeline = !!find(".ccity-is-timeline");
     const tilesOnly = !find("textarea") && !control("json") && !control("tiles") && !pb.innerText.includes("JSON");
     RepoTown.advanceTime("town", { game: 0.1 });
     const jobs = ["ducky", "mona"].map(id => RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
@@ -567,7 +553,7 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
     const held = board.save().jobs.length;
     const disabled = !v.editing() && v.editPlaybooks() && badge();
     return { tabs, unlabelled, tilesOnly, renderer: v.stats().renderer, editing:v.editing(), initial, equal, pct, invalid, before, unassigned, jobs, held, activity, disabled,
-      applied, unsaved, duplicate, copy:[copy.enabled, copy.developers], restored, explained, enabled:board.entries().some(e => e.enabled) };
+      applied, unsaved, duplicate, copy:[copy.enabled, copy.developers], restored, removedControls, timeline, enabled:board.entries().some(e => e.enabled) };
   })()`);
   assert.deepEqual(preview.tabs, ["Queries", "Metrics", "Rules"]);
   assert.ok(preview.unlabelled && preview.tilesOnly);
@@ -584,7 +570,7 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
   assert.match(preview.applied[2], /Ducky: investigate #/);
   assert.match(preview.applied[2], /Mona: investigate #/);
   assert.deepEqual(preview.copy, [false, []]);
-  assert.ok(preview.unsaved && preview.restored && preview.explained);
+  assert.ok(preview.unsaved && preview.restored && preview.removedControls && preview.timeline);
   assert.deepEqual(preview.activity, ["Enabled for Ducky, Mona", "Ducky claimed #1: investigate", "Mona claimed #2: investigate"]);
   assert.equal(preview.disabled, "Disabled");
   assert.deepEqual(new Set(preview.jobs.map(j => j.target)), new Set(["p0", "p1"]));
@@ -868,34 +854,25 @@ cityTest("lessons opt into NPC crafting independently of workflows and locked re
   assert.deepEqual(result.errors, []);
 });
 
-cityTest("static imports stay unbound and export portable JSON, not payroll or developer IDs", async browser => {
-  const { evaluate, send } = browser;
-  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+cityTest("playbook editor keeps rules unassigned without file transfer controls", async browser => {
+  const { evaluate } = browser;
   await fixture(browser);
   const result = await evaluate(`(async () => {
     const v = town.viewer, board = v.world.playbooks;
-    v.editPlaybooks();
-    const table = v.el.querySelector('[data-table="playbook"]'), file = table.querySelector('[type=file]');
-    const book = structuredClone(RepoTown.playbooks[1]);
-    book.id = "library.review";
-    book.contributes.reverse();
-    book.contributes[0].rule.model.preferenceOffset = [[-6,25],[1,75]];
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([JSON.stringify(book)], "review.json", { type: "application/json" }));
-    file.files = transfer.files;
-    file.dispatchEvent(new Event("change"));
-    for (let i=0; i<10 && v.editing() !== "playbook:library.review"; i++) await paint();
-    const assignmentHint = table.innerText.includes("resident's crafting grid");
+    v.editPlaybooks("playbook:+");
+    const table = v.el.querySelector('[data-table="playbook"]');
+    const removedControls = ["import", "export", "cancel", "redo"].every(key => !control(key)) &&
+      !table.querySelector('[type="file"]') && !table.querySelector("[data-explanation]") && !table.innerText.includes("More");
+    table.querySelector('[data-template="town.review"]').click();
+    input(find('[aria-label="Playbook ID"]'), "library.review");
     act("rules");
     input(find('[aria-label="review priority"]'), 12);
-    book.contributes[0].rule.priority = 12;
-    const { name, manifest } = await exportBook();
-    table.querySelector("[data-explanation]").open = true;
-    return { editing:v.editing(), portable: JSON.stringify(manifest) === JSON.stringify(book), name, assignmentHint, entries:board.entries(),
-      coverage:table.innerText.includes("reach / assertion"), fits:table.scrollWidth <= table.clientWidth };
+    act("save");
+    const saved = board.entries().find(entry => entry.manifest.id === "library.review");
+    return { editing:v.editing(), removedControls, priority:saved?.manifest.contributes.find(c => c.rule)?.rule.priority,
+      developers:saved?.developers, active:board.snapshot(), fits:table.scrollWidth <= table.clientWidth };
   })()`);
-  assert.deepEqual(result, { editing:"playbook:library.review", portable: true, name: "library.review.json", assignmentHint:true,
-    entries: [], coverage: true, fits: true });
+  assert.deepEqual(result, { editing:null, removedControls:true, priority:12, developers:[], active:null, fits:true });
 });
 
 cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fresh", async ({ evaluate }) => {
