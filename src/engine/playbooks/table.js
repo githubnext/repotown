@@ -1,6 +1,7 @@
 import { PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { textBox } from "../dictation/control.js";
+import { SESSION_PROMPT_LIMIT } from "../workflow.js";
 import { dialogForm, stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { createUserPicker } from "../ui/users.js";
@@ -9,7 +10,7 @@ import { buildBand } from "./attention.js";
 import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
 import { renderGallery } from "./render.js";
-import { declaration, projectPlaybook, specs } from "./language.js";
+import { declaration, describePlaybook, projectPlaybook, specs } from "./language.js";
 import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
@@ -79,7 +80,13 @@ export function createPlaybookTable(env) {
   const diagnostics = h("details", { hidden: true });
   const validation = h("p", { class: "ccity-is-status", role: "alert", id: `${prefix}-error` });
   name.setAttribute("aria-errormessage", validation.id);
+  const description = h("textarea", { id: `${prefix}-description`, rows: 3, maxLength: SESSION_PROMPT_LIMIT,
+    placeholder: "Review open pull requests with passing checks." });
+  const generate = button("generate", [octicon("clover", "currentColor"), "Generate with Copilot"]);
+  const feedback = h("span", { role: "status" });
   const fields = h("div", { class: "ccity-is-fields ccity-pb-form" },
+    env.generatePlaybook ? [h("label", { for: description.id }, "Playbook description"), textBox(description),
+      h("div", { class: "ccity-pb-tabs" }, generate, feedback)] : null,
     textBox(name), h("div", { class: "ccity-pb-tabs" }, tabs, undo, redo, back),
     canvas, more, timeline.el, preview, assignments);
   const enable = button("enable", [octicon("check-circle", "currentColor"), "Enable playbook"], { class: "ccity-is-file" });
@@ -89,6 +96,45 @@ export function createPlaybookTable(env) {
   cancel.after(disable);
   footer.append(enable);
   let draft, returnFocus, key, reading, id = null, roster = "";
+
+  function syncDescription() {
+    if (!env.generatePlaybook) return;
+    const summary = draft.book && describePlaybook(draft.book);
+    if (summary !== draft.summary) {
+      draft.summary = summary;
+      description.value = summary ?? "";
+      description.scrollTop = 0;
+    }
+    resetGeneration();
+  }
+  function resetGeneration() {
+    if (!draft) return;
+    draft.request = null;
+    const tooLong = description.value.length > SESSION_PROMPT_LIMIT;
+    feedback.textContent = tooLong ? `Shorten the description to ${SESSION_PROMPT_LIMIT} characters to generate.` : "";
+    generate.disabled = !draft.book || !description.value.trim() || description.value === draft.summary || tooLong;
+  }
+  description.oninput = resetGeneration;
+  generate.onclick = async () => {
+    const request = draft.request = {};
+    generate.disabled = true;
+    feedback.textContent = "Generating playbook…";
+    try {
+      const result = await env.generatePlaybook(draft.book, description.value.trim());
+      if (draft?.request !== request) return;
+      const book = definePlaybook(result);
+      if (book.id !== draft.book.id) throw new Error("Copilot changed the playbook ID.");
+      edit(format(book));
+      tiles();
+      description.value = draft.summary;
+      resetGeneration();
+      feedback.textContent = "Review the draft before saving.";
+    } catch (error) {
+      if (draft?.request !== request) return;
+      resetGeneration();
+      feedback.textContent = `Generation failed: ${error.message}`;
+    }
+  };
 
   function fromTemplate(book) {
     const base = book ? book.id.replace(/^town\./, "my.") : "my.playbook";
@@ -323,6 +369,7 @@ export function createPlaybookTable(env) {
     }
     undo.disabled = !draft.undo.length;
     redo.disabled = !draft.redo.length;
+    syncDescription();
     for (const control of tabs.children) control.disabled = !draft.book;
     refresh();
   }

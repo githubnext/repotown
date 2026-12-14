@@ -9,8 +9,8 @@ const rows = {
   pulls: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, number: i + 1, checks: i < 2 ? "failure" : "success" })),
 };
 
-async function fixture({ navigate, evaluate }, data = rows) {
-  const game = { seed: "triage", step: 1 / 72, simulation: { meetings: [] } };
+async function fixture({ navigate, evaluate }, data = rows, features = undefined) {
+  const game = { seed: "triage", step: 1 / 72, simulation: { meetings: [] }, features };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game }))}`);
   await evaluate(`(async () => {
     window.v = town.viewer;
@@ -38,12 +38,70 @@ async function fixture({ navigate, evaluate }, data = rows) {
   })()`);
 }
 
+cityTest("Copilot generates a validated, undoable draft and descriptions follow tile edits", async browser => {
+  const { evaluate } = browser;
+  await fixture(browser);
+  assert.ok(await evaluate(`(() => {
+    v.editPlaybooks("playbook:+");
+    find("[data-template=blank]").click();
+    window.description = find(".ccity-pb-form textarea");
+    window.generateBook = async text => {
+      input(description, text);
+      act("generate");
+      for (let i = 0; i < 120 && pb.textContent.includes("Generating playbook"); i++) await paint();
+    };
+    return description.value.includes("open issues") && control("generate").disabled;
+  })()`));
+  assert.ok(await evaluate(`(async () => {
+    await generateBook("Review open PRs");
+    act("rules");
+    return description.value.includes("Review open pull requests") && find('[aria-label="work offer"]').value === "review" &&
+      !tables().some(t => t.playbookId === "my.playbook") && board.save() === null;
+  })()`));
+  assert.ok(await evaluate(`(async () => {
+    act("undo");
+    if (!description.value.includes("open issues")) return false;
+    act("redo");
+    input(find('[aria-label="work priority"]'), "42");
+    if (!description.value.includes("Priority 42")) return false;
+    await generateBook("Invalid output");
+    return pb.textContent.includes("invalid playbook") && description.value === "Invalid output" &&
+      find('[aria-label="work priority"]').value === "42" && !control("generate").disabled;
+  })()`));
+  assert.ok(await evaluate(`(async () => {
+    input(description, "Review open PRs");
+    const pending = control("generate").onclick();
+    input(find('[aria-label="work priority"]'), "13");
+    await pending;
+    return description.value.includes("Priority 13") && find('[aria-label="work priority"]').value === "13";
+  })()`));
+  await fixture(browser, rows, { clover: false });
+  assert.ok(await evaluate(`(() => {
+    v.editPlaybooks("playbook:+");
+    find("[data-template=blank]").click();
+    return !control("generate") && !find(".ccity-pb-form textarea");
+  })()`));
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async ({ playbook: isolated }) => ({
+  async send(prompt) {
+    assert.equal(isolated, true);
+    const { playbook, description } = JSON.parse(prompt);
+    if (description === "Invalid output") return { answer: '{"contributes":[]}' };
+    assert.equal(description, "Review open PRs");
+    playbook.contributes[0].query.kind = "pull";
+    playbook.contributes[1].rule.action.id = "review";
+    playbook.contributes[1].rule.priority = 5;
+    return { answer: JSON.stringify(playbook) };
+  },
+  async close() {},
+}) }));
+
 cityTest("typed slots preserve shared references and independent conditions through keyboard edits, undo, redo and save", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   const choices = await evaluate(`(() => {
     v.editPlaybooks("playbook:+");
     find("[data-template=blank]").click();
+    if (control("generate")) throw new Error("Copilot generation requires SDK access");
     window.field = label => find('.ccity-pb-form [role=tabpanel]:not([hidden]) [aria-label="' + label + '"]');
     window.options = label => [...field(label).options].map(o => o.value);
     window.set = (label, value) => input(field(label), value);

@@ -35,6 +35,7 @@ function mount(container, options = {}) {
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
           editor: options.editor, playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
+          generatePlaybook: options.generatePlaybook,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
         });
         options.onReady?.(neighbor);

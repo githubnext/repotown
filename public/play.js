@@ -402,22 +402,24 @@ window.citySim = citySim;
       trace.hidden = !!viewer.world.live || !(configured && !generated || params.has("debug"));
       output.textContent = "";
     }
+    const askClover = clover && (async body => {
+      const response = await fetch("/.repotown/clover", {
+        method: "POST", mode: "same-origin", redirect: "error",
+        headers: { Authorization: `Bearer ${clover}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      return result;
+    });
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
         onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
         savedPlanetariums: session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town"),
-        extensionFiles: clover && (async body => {
-          const response = await fetch("/.repotown/clover", {
-            method: "POST", mode: "same-origin", redirect: "error",
-            headers: { Authorization: `Bearer ${clover}`, "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error);
-          return result;
-        }),
+        extensionFiles: askClover,
+        generatePlaybook: askClover && (async (playbook, description) => (await askClover({ playbook, description })).playbook),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
         onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
       });

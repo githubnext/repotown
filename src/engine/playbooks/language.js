@@ -47,6 +47,42 @@ const defaults = new Map(STARTERS.map(book => {
 export const modelOf = rule => rule.model ?? defaults.get(rule.action.id);
 export const distributionId = key => key.replace(/Hours$|Minutes$/, "");
 
+function describeQuery(query) {
+  const source = query.from ? `items from "${query.from}"` : query.kind === "pull" ? "pull requests" : "issues";
+  const checks = { failure: "failing", success: "passing", running: "running", pending: "pending" };
+  const filters = [
+    query.checks && `${checks[query.checks]} checks`, query.domain && `the ${query.domain} domain`,
+    query.priority && `${query.priority} priority`, query.minDebt && `at least ${query.minDebt} min of debt`,
+    query.minForecast && `at least ${query.minForecast} min of forecast interest`,
+  ].filter(Boolean);
+  return `${query.state ? "open " : ""}${source}${filters.length ? ` with ${filters.join(" and ")}` : ""}`;
+}
+
+export function describePlaybook(book) {
+  const simple = book.contributes.length === 2;
+  const verbs = { code: "Code", review: "Review", investigate: "Investigate", repair: "Repair findings on", delegate: "Delegate" };
+  return book.contributes.map(({ id, query, metric, rule }) => {
+    if (query) return simple ? "" : `Select ${describeQuery(query)} as "${id}".`;
+    if (metric) {
+      const [a, b] = metric.ratioOfCounts;
+      return `Calculate "${id}" by dividing the count of "${a}" by the count of "${b}".`;
+    }
+    const { action, when, priority, cooldownMinutes, model } = rule;
+    const target = simple ? describeQuery(book.contributes.find(c => c.query).query) : `items in "${action.targets}"`;
+    const condition = when ? ` when "${when.metric}" exceeds ${when.abovePercent}%` : "";
+    const strategy = action.strategy ? ` using the ${action.strategy} strategy` : "";
+    const custom = Object.entries(model).filter(([key, rows]) =>
+      key !== "version" && JSON.stringify(rows) !== JSON.stringify(defaults.get(action.id)[key]));
+    const details = custom.map(([key, rows]) => {
+      const unit = key.endsWith("Hours") ? " h" : key.endsWith("Minutes") ? " min" : "";
+      return `${specs.get(distributionId(key)).label}: ${rows.map(([x, w]) => `${x}${unit} (${w}%)`).join(", ")}.`;
+    });
+    const offer = `${verbs[action.id]} ${target}${action.id === "delegate" ? " to Copilot" : ""}`;
+    return [`${simple ? "" : `${id}: `}${offer}${strategy}${condition}. Priority ${priority}, cooldown ${cooldownMinutes} min.`,
+      ...details].join(" ");
+  }).filter(Boolean).join("\n");
+}
+
 // Each edge is a slot in the editable syntax, including both operands of a self-ratio.
 export function references({ query, metric, rule }) {
   if (query) return query.from ? [[query, "from"]] : [];

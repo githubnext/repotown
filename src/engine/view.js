@@ -219,7 +219,8 @@ function view(container, input, options = {}) {
       if (list.contains(doc.activeElement)) [...list.querySelectorAll("button")].find(b => b.dataset.id === id)?.focus({ preventScroll: true });
     },
   };
-  const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
+  const playbookTable = catalog ? createPlaybookTable({ ...bookEnv,
+    generatePlaybook: features.clover !== false && options.generatePlaybook }) : null;
   const residentTable = catalog ? createResidentTable(bookEnv) : null;
   const grids = [agentTable, actionsTable, queueTable, residentTable].filter(Boolean);
   const tables = playbookTable ? [...grids, playbookTable] : grids;

@@ -80,6 +80,13 @@ files. Invalid edits cannot be saved, enabled or exported.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
 
+With the private `--copilot-sdk` link and Clover enabled, edit **Playbook
+description** above the ID, then choose **Generate with Copilot**. For example,
+“Investigate failing pull requests when more than 25% of open PRs fail.”
+Only that button sends the description and current definition to Copilot.
+The text updates locally from the generated rules, tile edits, undo and redo.
+Review the preview before saving. Generation never assigns or enables work.
+
 - **+ Query** starts from an entity or another query (`@name`). **+ Metric**
   starts a ratio; choose the numerator and denominator from the same kind.
   **+ Rule** adds an offer on a query. Each rule can test a different metric
