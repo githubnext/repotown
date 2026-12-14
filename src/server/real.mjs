@@ -277,6 +277,8 @@ function episodeGraph(report, selected, repo) {
     throw new Error("Expected a gh-aw logs report with episode data");
   const local = name => !name || (typeof name === "string" && name.toLowerCase() === repo.toLowerCase());
   const runs = new Set(report.runs.filter(r => selected.has(r?.run_id) && local(r.repository)).map(r => r.run_id));
+  // gh-aw can return an empty report with exit code zero when every artifact read fails.
+  if (selected.size && !runs.size) throw new Error("gh-aw returned none of the requested runs");
   const members = new Map();
   for (const episode of report.episodes) {
     if (typeof episode?.episode_id !== "string" || !episode.episode_id.trim() || !Array.isArray(episode.run_ids)) continue;

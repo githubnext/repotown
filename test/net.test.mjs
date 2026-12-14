@@ -212,10 +212,15 @@ test("Watch delivers initial work episodes and graph-only changes from repositor
     await sync();
     assert.equal(a.episodes(), initial);
     const revision = a.revision;
+    const updates = [];
+    b.on("episodes:changed", () => updates.push(b.episodes()));
+    const model = b.model;
     for (let i = 0; i < 35; i++) server.step();
     server.flush();
     await until(() => a.episodes().traits.length === 1 && b.episodes().traits.length === 1, "work graph refresh");
     assert.equal(a.revision, revision);
+    assert.equal(b.model, model);
+    assert.deepEqual(updates, [b.episodes()]);
     assert.deepEqual(b.episodes().episodes, [[{ from: "ci", to: "patch", trait: "for" }]]);
     assert.deepEqual(a.episodes(), server.world.episodes());
   } finally { close(); }
@@ -266,6 +271,55 @@ test("Watch publishes cached episode traits at the same revision and coalesces s
     server.watch({ clientId: "late" }, d => sent.push(d));
     assert.deepEqual(sent[5].episodes, a.episodes());
   } finally { close(); }
+});
+
+test("reusing deleted issue and pull IDs does not replay factory handoffs", () => {
+  const server = C.createServer({ agents: [
+    { id: "report", engine: "copilot", workflow: { outputs: ["create-issue", "create-pull-request"] } },
+    { id: "triage", engine: "copilot", workflow: { on: "issues", outputs: ["noop"] } },
+    { id: "review", engine: "copilot", workflow: { on: "pull_request", outputs: ["noop"] } },
+  ] }, { economy: false });
+  try {
+    const step = () => { for (let i = 0; i < 300; i++) server.step(); };
+    const handoffs = () => server.world.episodes().episodes.filter(([edge]) => edge.source != null);
+    server.world.dispatch("report");
+    step();
+    const initial = handoffs();
+    assert.equal(initial.flat().length, 2);
+    const { issues, pulls } = server.data();
+    const keys = [`issues/${issues[0].id}`, `pulls/${pulls[0].id}`];
+    server.transact({ clientId: "a", seq: 1, ops: [
+      ...["triage", "review"].map(id => ({ op: "merge", key: `agents/${id}`, value: { for: "" } })),
+      ...keys.map(key => ({ op: "delete", key })),
+    ] });
+    server.transact({ clientId: "a", seq: 2, ops: keys.map(key => ({ op: "put", key, value: { title: "Manual" } })) });
+    step();
+    assert.equal(server.world.episodes().runs, 5);
+    assert.deepEqual(handoffs(), initial);
+  } finally { server.close(); }
+});
+
+test("external queue replacement and removal invalidate handoffs before the next tick", () => {
+  const server = C.createServer({ queues: [{ id: "q", agent: "worker" }], agents: [
+    { id: "producer", engine: "copilot", workflow: { outputs: ["enqueue"] } },
+    { id: "worker", engine: "copilot", workflow: { outputs: ["noop"] } },
+  ] }, { economy: false });
+  try {
+    const step = () => { for (let i = 0; i < 160; i++) server.step(); };
+    let seq = 0;
+    const replace = items => server.transact({ clientId: "a", seq: ++seq, ops: [{ op: "merge", key: "queues/q", value: { items } }] });
+    for (const remove of [false, true]) {
+      server.world.dispatch("producer", "q");
+      step();
+      const [item] = server.data().queues[0].items;
+      if (remove) replace([]);
+      replace([remove ? item : { ...item, title: "New work" }]);
+      assert.ok(server.world.dispatchWork("q", item.id));
+      step();
+      assert.deepEqual(server.world.episodes().episodes, []);
+    }
+    assert.equal(server.world.episodes().runs, 4);
+  } finally { server.close(); }
 });
 
 test("clients mirror the server's AI Credits economy", async () => {
@@ -929,6 +983,42 @@ test("hostRoom binds each room participant to its id, frees it on leave and lets
     assert.equal(server.watchers, 0);
     assert.throws(() => C.hostRoom(server, { room: {} }), { status: "FAILED_PRECONDITION" });
   } finally { for (const c of open) c.close(); hosted.close(); server.close(); }
+});
+
+test("room responses reassemble escaped Unicode once and fail closed on a missing fragment", async () => {
+  const { LIMITS } = await import("../src/room/server.mjs");
+  const parts = [], frames = [];
+  /** @type {(from: string, data: string) => void} */
+  let message;
+  /** @type {(data: string[]) => void} */
+  let receive;
+  const room = {
+    pipe(ch, handlers) {
+      message = handlers.message;
+      return { send(to, data) {
+        const body = JSON.stringify({ ch, messages: [[to, data]] });
+        assert.ok(Buffer.byteLength(body) <= LIMITS.pipeBody);
+        parts.push(JSON.parse(body).messages[0][1]);
+      }, close() {} };
+    },
+  };
+  const response = frame({ k: "msg", id: 1, p: '城"🌆'.repeat(180000) });
+  const hosted = C.hostRoom({ serve(link) { link.post(response); } }, { room });
+  const endpoint = C.roomEndpoint({ connection: {
+    subscribe(ch, listener) { receive = data => listener({ ch, data }); },
+    post() { assert.fail("no participant requests expected"); },
+  } });
+  try {
+    endpoint.listen(d => frames.push(d));
+    message("ada", "request");
+    assert.ok(parts.length >= 3);
+    receive(parts.slice(0, -1));
+    assert.equal(frames.length, 0);
+    receive(parts.slice(-1));
+    assert.deepEqual(frames, [response]);
+    receive([parts[0], parts[2]]);
+    assert.equal(JSON.parse(frames[1]).s.code, C.Code.UNAVAILABLE);
+  } finally { endpoint.close(); hosted.close(); }
 });
 
 test("a borrowed participant stream filters channels and detaches without closing the room", async () => {

@@ -92,6 +92,13 @@ unsubscribe function, or equivalent `MessagePort` operations.
 | [Shared multiplayer](city.md#shared-multiplayer) | The browser sends the join token as the first WebSocket message at `/.repotown/multiplayer/socket`. Admission checks the token and player cap. `hello` supplies an assigned ID, player count and invitation. The server binds that ID; roster and keepalive messages are not deltas. |
 | [Room](room.md#pipe) | `hostRoom` binds each `city` pipe link to the participant ID supplied by the room. `roomEndpoint` uses an existing connection or WebSocket with SSE/long-poll fallbacks. Leave/reset releases links. The adapter MUST detach from borrowed connections, not close them. |
 
+The room adapter splits presenter frames longer than 262,144 UTF-16 code
+units into at most 32 consecutive slices of that size (the last may be
+shorter), prefixed `~city:<zero-based index>/<count>:`. Reassemble on
+the same connection before RPC delivery. Fragments do not consume extra
+Watch credit. Oversized responses or out-of-order slices fail the link
+with `UNAVAILABLE`. Participant request limits are unchanged.
+
 `clientId` MUST be a string of 1-64 UTF-16 code units. A bound server
 MUST supply the bound ID when omitted and reject a different claim with
 `PERMISSION_DENIED` before dispatch. An ID is not an authentication
@@ -173,7 +180,9 @@ Single-player polls may start one background `gh aw logs` read at most
 every five minutes for a changed or incomplete sample of up to 20 completed
 factory runs. Skip low API budgets. Publish only the grouped episode graph
 in `state`, independently of the document version. A failed read MUST NOT
-discard the last good graph or block repository updates.
+discard the last good graph or block repository updates. Recovering none
+of the requested runs counts as a failure even if the command succeeds.
+Recovered runs with no edges are a valid sample.
 
 For [Clover](city.md#clover-console), `GET` returns the repository, skills and command names without starting
 the SDK. `POST` accepts a prompt, optional chat ID and town snapshot.
@@ -288,9 +297,11 @@ production simulation or predict deployment outcomes.
 The server groups connected work on initial load and samples changed
 relationships and run history at most once per simulated second, including
 when nobody is watching. Only observed handoffs have run IDs. The sample
-is capped at 400 traits, with `limited: true` on overflow. Replicas read `client.episodes()` and
-MUST NOT reconstruct causal traits from possibly dropped events. This
-observation does not replace configured `flows` rows.
+is capped at 400 traits, with `limited: true` on overflow. Replicas emit
+`episodes:changed` when replacing `client.episodes()`, even without a
+`model:changed` event. They MUST NOT reconstruct causal traits from
+possibly dropped events. This observation does not replace configured
+`flows` rows.
 
 NPC samples include position rounded to thousandths, direction, activity,
 script and presentation state, including optional `carrying`. A person

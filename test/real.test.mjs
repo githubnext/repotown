@@ -531,6 +531,8 @@ test("authenticated polls mine gh-aw traits in the background, cache complete sa
     calls.push({ args, input, cwd });
     await gate;
     if (calls.length === 2) throw new Error("private log message");
+    if (calls.length === 3) return JSON.stringify({ runs: [], episodes: [], edges: [] });
+    if (calls.length === 5) return JSON.stringify({ runs: report.runs, episodes: [], edges: [] });
     return JSON.stringify(report);
   } });
   const { base, close } = await serve(city);
@@ -573,8 +575,17 @@ test("authenticated polls mine gh-aw traits in the background, cache complete sa
   time++;
   await city.poll();
   await settle();
-  assert.deepEqual(client.episodes(), graph);
+  assert.deepEqual(client.episodes(), { ...graph, error: true }, "empty artifact recovery must not erase the last graph");
   assert.equal(calls.length, 3);
+  time += EPISODE_INTERVAL;
+  await city.poll();
+  await settle();
+  assert.deepEqual(client.episodes(), graph);
+  time += EPISODE_INTERVAL;
+  raw.runs[0].updatedAt = "2026-01-07T12:00:00Z";
+  await city.poll();
+  await settle();
+  assert.deepEqual(client.episodes(), { runs: 3, traits: [], episodes: [] }, "recovered runs with no edges are a valid sample");
   raw.runs = [];
   await city.poll();
   await client.refresh();

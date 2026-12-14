@@ -3264,6 +3264,10 @@ function view(container, input, options = {}, surface = {}) {
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
+  function refreshEpisodes() {
+    if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
+  }
+  unsync.push(world.on("episodes:changed", refreshEpisodes));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);
@@ -3274,7 +3278,7 @@ function view(container, input, options = {}, surface = {}) {
     if (destroyed) return;
     const townChanged = live.data && live.version !== liveVersion;
     try { if (townChanged) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
-    if (cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
+    refreshEpisodes();
     refreshLive(townChanged);
     refreshLink();
   });

@@ -521,10 +521,8 @@ function createWorld(state, gameInput, options = {}) {
       const invalid = building ? dest || next.entities.length >= MAX_ENTITIES : (dest || reserved.get(n.target))?.kind !== kind;
       if (next.byId.has(id) || invalid) finishDelivery(n, r, true);
     }
-    if (next.name !== model.name || next.host !== model.host) {
-      expires.clear();
-      workflows.clearEpisodes?.(next);
-    }
+    if (next.name !== model.name || next.host !== model.host) expires.clear();
+    workflows.syncEpisodes?.(next);
     trackClosures(next);
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);

@@ -228,9 +228,21 @@ function createRunner(host) {
     if (graph.runs !== sample.runs || graph.limited !== sample.limited ||
         JSON.stringify(graph.episodes) !== JSON.stringify(sample.episodes)) graph = sample;
   }
-  function clearEpisodes(model) {
-    recent.clear();
-    if (mine) sampleEpisodes(host.time, model);
+  function syncEpisodes(model) {
+    if (!mine) return;
+    if (model.name !== host.model.name || model.host !== host.model.host) {
+      recent.clear();
+      createdBy.clear();
+      sampleEpisodes(host.time, model);
+    } else if (!editing) {
+      // External edits can replace a crate between ticks, without changing the queue length.
+      for (const run of recent.values()) {
+        if (!run.work) continue;
+        const { queue, item } = run.work;
+        const current = model.byId.get(queue)?.items?.find(i => i.id === item.id);
+        if (!current || current.title !== item.title || current.target !== item.target) delete run.work;
+      }
+    }
   }
   // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
   // with their latest raw state so a data update that does not mention them carries them over.
@@ -273,6 +285,7 @@ function createRunner(host) {
   host.on("entity:removed", e => {
     runs.delete(e.id);
     economy.forget(e.id);
+    if (e.kind === "issue" || e.kind === "pull") createdBy.delete(e.id);
     if (e.kind === "agent") for (const [id, run] of recent) if (run.agent === e.id) {
       recent.delete(id);
       dirty = true;
@@ -466,8 +479,6 @@ function createRunner(host) {
       } else if (output === "enqueue") {
         const ref = host.model.byId.get(item.target);
         state.queues.find(q => q.id === target).items.push({ ...item, target: ["issue", "pull", "feature"].includes(ref?.kind) ? ref.id : "" });
-        const origin = recent.get(run.id);
-        if (origin) origin.work = { queue: target, item: item.id };
       } else if (output === "add-comment") host.emit("comment:added", { agent: agent.id, target, depth: run.depth, [commentRun]: run.id });
       else if (output === "close-pull-request") state.pulls.find(p => p.id === target).state = "closed";
       else if (current.kind === "issue") {
@@ -477,6 +488,10 @@ function createRunner(host) {
         if (output === "remove-labels") issue.labels = issue.labels.filter(l => l !== "agentic-workflow");
       }
     });
+    if (output === "enqueue") {
+      const origin = recent.get(run.id);
+      if (origin) origin.work = { queue: target, item: host.model.byId.get(target).items.find(i => i.id === item.id) };
+    }
     economy.deliver(agent, output, target);
     return true;
   }
@@ -746,7 +761,7 @@ function createRunner(host) {
     const index = pool.items.findIndex(item => item.id === String(itemId));
     if (index < 0) return false;
     const item = pool.items[index], agent = cancel ? "" : String(agentId ?? pool.agent);
-    const origin = [...recent].find(([, run]) => run.work?.queue === pool.id && run.work.item === item.id);
+    const origin = [...recent].find(([, run]) => run.work?.queue === pool.id && run.work.item.id === item.id);
     if (!cancel && !dispatch(agent, item.target || null, origin?.[0])) return false;
     if (origin) delete origin[1].work;
     edit(state => { state.queues.find(q => q.id === pool.id).items.splice(index, 1); });
@@ -1084,7 +1099,7 @@ function createRunner(host) {
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch, status, episodes: () => graph, clearEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
+  return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },

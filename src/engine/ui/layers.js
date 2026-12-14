@@ -10,7 +10,7 @@ function episodeControls(h, read, changed) {
   let report, message, connections = [];
   const details = new Map();
   const pair = (from, to) => JSON.stringify([from, to]);
-  const key = ([e]) => e.source == null ? JSON.stringify([e.from, e.to, e.trait, e.label]) : `${e.source}:${e.target}`;
+  const edgeKey = e => e.source == null ? JSON.stringify([e.from, e.to, e.trait, e.label]) : `${e.source}:${e.target}`;
   function select() {
     details.clear();
     connections = [];
@@ -51,9 +51,12 @@ function episodeControls(h, read, changed) {
       ...report.episodes.map((edges, i) => {
         const structural = edges[0].source == null;
         const label = message(structural ? "layers.workGroup" : "layers.episode").replace("{number}", String(structural ? ++group : i + 1));
-        return h("option", { value: key(edges) }, label);
+        // Keep a surviving anchor even if the sample reorders or extends this group.
+        const anchor = value && edges.some(edge => edgeKey(edge) === value) ? value : edgeKey(edges[0]);
+        return h("option", { value: anchor }, label);
       }));
-    if (!filter.hidden && report.episodes.some(edges => key(edges) === value)) filter.value = value;
+    if (!filter.hidden && value) filter.value = value;
+    if (filter.selectedIndex < 0) filter.selectedIndex = 0;
     select();
   }
   filter.onchange = () => { select(); changed(); };

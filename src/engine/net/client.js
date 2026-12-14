@@ -107,7 +107,8 @@ function connect(endpoint, options = {}) {
     for (const key of d.removed || []) if (rows.delete(key)) dirty = true;
     if (Object.hasOwn(d, "economy")) economy = isObject(d.economy) ? Object.freeze(d.economy) : null;
     if (d.full || Object.hasOwn(d, "production")) production = isObject(d.production) ? freeze(d.production) : null;
-    if (d.full || Object.hasOwn(d, "episodes")) episodes = freeze(d.episodes);
+    const hasEpisodes = d.full || Object.hasOwn(d, "episodes");
+    if (hasEpisodes) episodes = freeze(d.episodes);
     revision = d.revision;
     if (d.ack > ack) {
       ack = d.ack;
@@ -136,6 +137,7 @@ function connect(endpoint, options = {}) {
     time = lastTime = d.time; frame = d.frame; recvAt = clock();
     renderedAt = null;
     if (!readyDone) { readyDone = true; resolveReady(client); }
+    if (hasEpisodes) notify("episodes:changed", { type: "episodes:changed", revision });
     if (d.dropped) record({ message: `${d.dropped} server events dropped` });
     for (const e of d.events || []) notify(e.type, Object.freeze(e));
   }
