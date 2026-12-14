@@ -17,6 +17,11 @@ For a hosted simulation behind GitHub App sign-in, read the
 [setup guide](city.md#hosted-github-app-sign-in) and
 [authentication specification](hosted-auth-spec.md).
 
+For a proposed language that lets players **play a PR**, see the
+[TownByte design](townbyte-spec.md). It includes two small games, deterministic
+source edits for NPCs and a worker-hosted Simulator. These are design examples,
+not features of the current runtime.
+
 Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
