@@ -1517,15 +1517,19 @@ cityTest("HUD chips stay readable and reachable across screen sizes", async ({ s
         const a = chips[i].getBoundingClientRect(), b = el.getBoundingClientRect();
         return Math.abs(a.top - b.top) < 1 && a.right > b.left;
       });
-      stats.scrollLeft = stats.scrollWidth;
-      const last = chips.at(-1).getBoundingClientRect(), row = stats.getBoundingClientRect();
-      return { clipped, overlapping, lastVisible: last.right <= row.right + 1,
+      const row = stats.getBoundingClientRect();
+      const hidden = chips.filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.left < row.left - 1 || r.right > row.right + 1 || r.top < row.top - 1 || r.bottom > row.bottom + 1;
+      }).map(el => el.textContent);
+      return { clipped, overlapping, hidden, scrolls: stats.scrollWidth > stats.clientWidth + 1,
         contained: row.left >= 0 && row.right <= innerWidth,
         buttons: chips.filter(el => el.tagName === "BUTTON").length };
     })()`);
     assert.deepEqual(layout.clipped, [], `${width}x${height}: labels fit their chips`);
     assert.equal(layout.overlapping, false, `${width}x${height}: chips do not overlap`);
-    assert.equal(layout.lastVisible, true, `${width}x${height}: the last chip is reachable`);
+    assert.deepEqual(layout.hidden, [], `${width}x${height}: chips wrap inside the stats row`);
+    assert.equal(layout.scrolls, false, `${width}x${height}: the stats row wraps instead of scrolling`);
     assert.equal(layout.contained, true, `${width}x${height}: the stats row fits the viewport`);
     assert.ok(layout.buttons > 0, "pickable chips are covered");
   }
