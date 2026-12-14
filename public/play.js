@@ -15,9 +15,12 @@ window.citySim = citySim;
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
+  const title = document.title;
   const themes = menu.querySelector("#theme");
   let theme = "night";
   const params = new URLSearchParams(location.search);
+  const fragment = () => new URLSearchParams(location.hash.slice(1));
+  const requestedLevel = () => fragment().get("level") ?? params.get("level");
   const practice = params.has("practice");
   const minimal = practice && window !== window.parent && params.has("minimal");
   document.querySelector("main").classList.toggle("minimal", minimal);
@@ -143,7 +146,7 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const requested = params.get("theme");
+    const requested = fragment().get("theme") ?? params.get("theme");
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
     const configured = params.has("config") || params.has("configz");
@@ -197,7 +200,7 @@ window.citySim = citySim;
     // A shared practice link starts at the named lesson without reading or writing campaign saves.
     const practiceProgress = new Map();
     if (practice) {
-      const start = levels.findIndex(level => level.id === params.get("level"));
+      const start = levels.findIndex(level => level.id === requestedLevel());
       for (const level of levels.slice(0, Math.max(0, start))) {
         practiceProgress.set(`repotown-level:${level.id}`, String(level.metric.target));
       }
@@ -228,7 +231,7 @@ window.citySim = citySim;
         steps = params.has("review") ? citySim.review.map(({ focus }, i) => ({ focus, data: citySim.reviewState(i) })) : citySim.story;
         return { data: steps[0].data, links: false };
       }
-      const id = params.get("level");
+      const id = requestedLevel();
       const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");
       if (id !== null && !freePlay) {
         const level = campaign.find(level => level.id === id);
@@ -287,12 +290,17 @@ window.citySim = citySim;
     }
     let levelViewer;
     let celebrated = false;
+    const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
+      !["creative", "demo", "town", "islands", "picker", "history", "build", "review", "story", "room"].some(key => params.has(key));
     function levelUrl(level) {
-      const query = new URLSearchParams({ level: level.id });
-      display.forEach((value, key) => query.set(key, value));
-      if (practice) query.set("practice", "");
-      if (theme !== "night") query.set("theme", theme);
-      return `?${query}`;
+      if (!hashLevels) {
+        const query = new URLSearchParams({ level: level.id });
+        display.forEach((value, key) => query.set(key, value));
+        if (practice) query.set("practice", "");
+        if (theme !== "night") query.set("theme", theme);
+        return `?${query}`;
+      }
+      return `#${new URLSearchParams({ level: level.id, theme })}`;
     }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -433,9 +441,6 @@ window.citySim = citySim;
         menu.querySelector("h2").textContent = "Choose a level";
         showLevels();
         menu.show();
-        window.addEventListener("pageshow", event => {
-          if (event.persisted) { campaign = createLevels(levels, campaignHost); showLevels(); }
-        });
         return;
       }
       if (active) {
@@ -539,6 +544,42 @@ window.citySim = citySim;
       });
       if (!stageVisible) window.town.viewer?.cancel();
     };
+    if (hashLevels) {
+      window.addEventListener("pageshow", event => {
+        if (event.persisted && admission) { campaign = createLevels(levels, campaignHost); showLevels(); }
+      });
+      window.addEventListener("hashchange", () => {
+        try {
+          const requested = fragment().get("theme") ?? params.get("theme");
+          theme = Object.hasOwn(citySim.skins, requested) ? requested : "night";
+          citySim.skin(theme);
+          themes.querySelectorAll("input").forEach(input => { input.checked = input.value === theme; });
+          if (menu.open) menu.close();
+          if (dialog.open) dialog.close();
+          window.town?.destroy();
+          unfollow = null;
+          active = undefined;
+          mission = undefined;
+          levelViewer = undefined;
+          admission = false;
+          celebrated = false;
+          const main = document.querySelector("main");
+          main.inert = false;
+          main.classList.remove("campaign", "failed");
+          menu.classList.remove("admission");
+          document.getElementById("startup-error").hidden = true;
+          document.title = title;
+          options = scenario();
+          options.campaign = () => ({
+            attempt: mission?.snapshot() ?? null,
+            progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
+          });
+          start();
+        } catch (error) {
+          failed(error);
+        }
+      });
+    }
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();
   } catch (error) {
