@@ -222,6 +222,45 @@ cityTest("the town keeps running after P and while the menu is open", async ({ e
   }
 });
 
+cityTest("Creative's Town pulse shows live work and recent pull requests", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime");
+  const result = await evaluate(`(async () => {
+    const { el, world } = town.viewer;
+    const button = el.querySelector('[data-control="dashboards.open"]');
+    const dialog = el.querySelector(".ccity-dashboard");
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    for (let i = 0; i < 120 && button.hidden; i++) await frame();
+    button.click();
+    const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
+    RepoTown.advanceTime("town", { game: 3 });
+    await snapshot();
+    const issues = world.model.entities.filter(e => e.kind === "issue" && e.state === "open");
+    world.editIssue(issues[0].id, { state: "closed" });
+    RepoTown.advanceTime("town", { game: 3 });
+    const { results } = await snapshot();
+    const count = () => dialog.querySelector('[data-panel="issues"] strong')?.textContent;
+    for (let i = 0; i < 120 && count() !== String(issues.length - 1); i++) await frame();
+    const trend = results.find(r => r.panel === "trend").rows;
+    const pulls = world.model.entities.filter(e => e.kind === "pull" && ["open", "draft"].includes(e.state));
+    return {
+      opened: dialog.open && dialog.querySelector("h2").textContent,
+      updated: count() === String(issues.length - 1),
+      history: trend.filter(row => row.series === "Issues").map(row => row.value),
+      initial: issues.length,
+      series: dialog.querySelectorAll(".ccity-dashboard-plot .ccity-dashboard-line").length,
+      latest: [...dialog.querySelectorAll("tbody tr")].map(row => [...row.cells].map(cell => cell.textContent)),
+      expected: pulls.sort((a, b) => b.number - a.number).slice(0, 5).map(p => [p.ref, p.checks, p.review]),
+    };
+  })()`);
+  assert.equal(result.opened, "Town pulse");
+  assert.ok(result.updated);
+  assert.deepEqual(result.history.slice(-2), [result.initial, result.initial - 1]);
+  assert.equal(result.series, 2);
+  assert.deepEqual(result.latest, result.expected);
+  await navigate(`?creative&config=${encodeURIComponent(JSON.stringify({ extensions: [] }))}`);
+  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)`), []);
+});
+
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {
@@ -685,7 +724,13 @@ cityTest("Clover completes just the first search word without submitting or load
     Worker.prototype.postMessage = () => { posts++; };
     document.querySelector(".clover-toggle").click();
     const initial = words();
+    type("s");
+    const starters = words();
+    type("");
+    tab(false);
+    const cleared = [input.value, words()];
     const wand = console.querySelector(".ccity-cleanup");
+    type("f");
     tab(false);
     if (!input.value || wand.disabled) throw Error("Tab completion should enable cleanup");
     type("Fi");
@@ -693,7 +738,7 @@ cityTest("Clover completes just the first search word without submitting or load
     const clicked = [input.value, document.activeElement === input, words()];
     type("/clo");
     tab(false);
-    const completed = [input.value, words().includes("list")];
+    const completed = [input.value, words()];
     type("/clover f");
     const filtered = words();
     tab(true);
@@ -701,9 +746,22 @@ cityTest("Clover completes just the first search word without submitting or load
     tab(false);
     const forward = input.value;
     type("/clover find blo");
-    return [initial.includes("show"), clicked, completed, filtered, reverse, forward, input.value, words(), posts];
-  })()`), [true, ["/clover find ", true, []], ["/clover ", true], ["find", "failing"],
+    return [initial, starters.includes("show"), cleared, clicked, completed, filtered, reverse, forward, input.value, words(), posts];
+  })()`), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
     "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
+});
+
+cityTest("Clover suggestions wrap within narrow screens without clipping labels", async ({ send, evaluate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await evaluate(`(() => {
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "p";
+    input.dispatchEvent(new Event("input"));
+    const list = document.querySelector(".clover-suggestions");
+    return list.childElementCount > 1 && list.getBoundingClientRect().right <= innerWidth &&
+      list.scrollWidth <= list.clientWidth && [...list.children].every(b => b.scrollWidth <= b.clientWidth);
+  })()`));
 });
 
 cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
@@ -741,8 +799,12 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.deepEqual(await evaluate("window.cloverRequests"), []);
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/list", "/weather", "/review", "/plan", "/clover", "/research", "/triage", "/levels", "/level"]);
+  const suggestions = () => evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`);
+  assert.deepEqual(await suggestions(), []);
+  await send("Input.insertText", { text: "r" });
+  assert.deepEqual(await suggestions(), ["/review", "/research"]);
+  await key("Backspace", "Backspace", 8);
+  assert.deepEqual(await suggestions(), []);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");

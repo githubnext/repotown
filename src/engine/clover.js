@@ -278,6 +278,11 @@ export async function cloverConsole(viewer, key, footer) {
     const explicit = input.value.startsWith(`${GUIDE} `);
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
+    if (!/\p{L}/u.test(prefix)) {
+      matches = [];
+      suggestions.replaceChildren();
+      return;
+    }
     const searching = !slash && (explicit || guiding || !key);
     const words = slash ? commands : searching ? SEARCH_STARTERS : [];
     const searches = searching ? viewer.ui.searches : [];

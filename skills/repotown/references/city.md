@@ -304,8 +304,9 @@ The reply stays open. Choose **Inspect PR** or, for a local closing issue,
 **Show related issue** and **Back to PR**. These controls do not edit or
 merge work. Ask again for updated evidence.
 
-After `/clover ` or at the start of a follow-up, click a starter such as
-`find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
+After `/clover ` or at the start of a follow-up, type a letter to see matching
+starters such as `find`, `list` or `failing` and nonempty saved searches such
+as `Open issues`. Suggestions wrap within the chat and scroll vertically.
 Type a heading prefix, or two or more characters at the start of a word or
 alias, to narrow the suggestions. Cycle with
 **Tab** and **Shift+Tab**. Duplicate headings show their picker ids.
@@ -353,8 +354,8 @@ The browser removes the key from the address bar and retains it for the
 tab. A plain preview in a fresh tab has no assistant. After restarting the
 server, open the new private link. See [local GitHub access](city-server-spec.md#31-local-github-access).
 
-Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash
-and shows commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
+Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash.
+Type a letter to see matching commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
 to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
 and **Page Up/Down** or the mouse wheel to scroll. Recent messages disappear
 after 10 seconds; reopen chat to see the conversation. The transcript grows
@@ -520,6 +521,10 @@ grant additional tools or permissions.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
+In the bundled Creative town, choose **Dashboards** to open **Town pulse**
+beside the map. It tracks open issues and pull requests (including drafts)
+over simulation time and shows checks and reviews for the five newest open
+pull requests. Try closing an issue and watch the count and trend change.
 Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
