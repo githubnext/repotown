@@ -243,6 +243,12 @@ verified navigation or diagnostics fix as a draft PR. While its previous PR
 is open (including a draft), it skips activation. Merge or close that PR
 to allow another run. A healthy path needs no PR.
 
+Daily Agent Playtest and the factory browser workflows run
+`node .github/scripts/playtest-server.mjs` after building. Run it as a
+foreground command, without shell backgrounding or redirection. It prints
+the loopback URL and PID after HTTP readiness. Stop only that PID with
+`kill PID` when finished, including on failure.
+
 ### Game development factory
 
 The four Daily City specialists and Factory Dreamer each run independently
@@ -255,7 +261,7 @@ handoff for a ready, same-repository PR per run. No repository variable is requi
 | Daily City Playtest | SimCity/Minecraft-informed player journeys; one reproduced bug or evidence-backed missing-feature issue |
 | Daily City Accessibility | Keyboard, focus, semantics, motion and non-color feedback; one specific accessibility issue |
 | Daily City Performance | Three identical 1/8/32-repository benchmark runs; one attributable bottleneck or measurement-gap issue |
-| Daily City Backend | Synthetic multiplayer/room/hosted tests; one reliability or scalability issue, private handoff for sensitive security findings |
+| Daily City Backend | Existing synthetic multiplayer/room/hosted tests; one reproduced issue, private handoff for sensitive security findings, or `noop` if checks pass without reproduction |
 | Factory Dreamer | Bounded anonymous public run outcomes; one reversible improvement experiment, no self-modification |
 | Factory Coding Worker | One maintainer-approved issue; focused, verified draft PR |
 | Factory Design and Test Review | One advisory comment combining proposed ADR, test-quality and pinned Matt Pocock skills |

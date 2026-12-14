@@ -22,6 +22,10 @@ services, launch a listener on a public interface, access credentials or
 modify infrastructure. Build then run the relevant existing selection:
 `node --test test/multiplayer.test.mjs test/room.test.mjs test/net.test.mjs`
 or `node --test test/hosted.test.mjs test/serve.test.mjs`.
+Use only existing fixtures; do not create probes or run inline scripts.
+If the required checks pass and no candidate reproduces with those fixtures,
+use `noop` and summarize the evidence and limits. Missing required evidence
+or a failed required check still means `report_incomplete`.
 
 Rotate one lens by assigned day: participant identity and transaction
 authority; bounded frames, queues, rate limits and admission; disconnect,
