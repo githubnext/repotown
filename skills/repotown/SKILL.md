@@ -8,7 +8,7 @@ license: MIT
 
 Use Node.js 24+. Choose the path that matches the work:
 
-- **Embed in Cracktro:** follow the [slide recipe](references/runtime.md#embed-repotown-in-cracktro).
+- **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
   Use the deck's runtime, not the downloader below.
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.

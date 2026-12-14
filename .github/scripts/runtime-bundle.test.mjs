@@ -28,6 +28,7 @@ const designReferences = [
   "references/city-server-spec.md",
   "references/city.md",
   "references/copilot-sdk-commands.md",
+  "references/cracktro.md",
   "references/design.md",
   "references/hosted-auth-spec.md",
   "references/playbooks.md",
