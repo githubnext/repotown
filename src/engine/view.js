@@ -28,7 +28,7 @@ import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COL
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { drawSignals } from "./render/layers.js";
-import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
+import { placed, seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
@@ -91,7 +91,7 @@ function badgePosition(p, radius, obstacles, width, height) {
 }
 
 let tooltipId = 0;
-function view(container, input, options = {}) {
+function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   const locale = canonicalLocale(options.locale ?? win.navigator?.language ?? "en");
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
@@ -129,9 +129,11 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.` });
+  const canvasLabel = `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.`;
+  let canvas = surface.canvas ??= h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": canvasLabel });
   // Let the browser handle modified clicks and context menus on the underlying item link.
-  const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
+  const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 });
+  if (!surface.release) cover.append(canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const stats = h("div", { class: "ccity-stats", role: "list" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar" });
@@ -403,8 +405,14 @@ function view(container, input, options = {}) {
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
   container.append(host, themeProbe);
 
-  const listeners = [dictation(host)];
-  const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
+  const listeners = [dictation(host)], canvasListeners = [];
+  const on = (el, event, fn, opts) => {
+    if (el === canvas) canvasListeners.push({ event, fn, opts });
+    else {
+      el.addEventListener(event, fn, opts);
+      listeners.push(() => el.removeEventListener(event, fn, opts));
+    }
+  };
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
@@ -564,10 +572,12 @@ function view(container, input, options = {}) {
 
   // ----- WebGL -----
   let gl = null, prog = null, sprite = null, atlasTexture = null, glBuffers = null;
-  const atlas = doc.createElement("canvas"); atlas.width = ATLAS_CELL * ATLAS_COLS; atlas.height = ATLAS_CELL * ATLAS_ROWS;
+  const atlas = surface.atlas ??= h("canvas", { width: ATLAS_CELL * ATLAS_COLS, height: ATLAS_CELL * ATLAS_ROWS });
   const images = {};
   const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL("../", import.meta.url).href;
-  const staticSolid = buffer(), staticAlpha = buffer(), staticLines = buffer(), dynSolid = buffer(), dynAlpha = buffer();
+  const { staticSolid, staticAlpha, staticLines, dynSolid, dynAlpha } = surface.meshes ??= {
+    staticSolid: buffer(), staticAlpha: buffer(), staticLines: buffer(), dynSolid: buffer(), dynAlpha: buffer(),
+  };
   const buildingRanges = new Map();
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
   function compile(type, source) {
@@ -582,9 +592,9 @@ function view(container, input, options = {}) {
     return { p, a: Object.fromEntries(attributes.map(n => [n, gl.getAttribLocation(p, n)])), u: Object.fromEntries(uniforms.map(n => [n, gl.getUniformLocation(p, n)])) };
   }
   function initGL() {
-    try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
+    try { gl = canvas.getContext("webgl", { antialias: !surface.lowPower, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
-    if (!gl || options.renderer === "none") { gl = null; return false; }
+    if (!gl || gl.isContextLost() || options.renderer === "none") { gl = null; return false; }
     prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
@@ -635,7 +645,7 @@ function view(container, input, options = {}) {
     });
   }
   function uploadAtlas() {
-    if (!gl) return;
+    if (!gl || gl.isContextLost()) return;
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
     try { drawAtlas(true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); }
     catch {
@@ -859,6 +869,14 @@ function view(container, input, options = {}) {
   }
   let townLayer = null;
   const signals = [];
+  let inView = [], localVisible = true;
+  function cullTowns() {
+    if (!islands) return;
+    const next = visibleTowns(islands.towns, camera, width, height);
+    if (next.length !== inView.length || next.some((t, i) => t !== inView[i])) staticDirty = true;
+    inView = next;
+    localVisible = inView[0]?.slot === islands.current;
+  }
   function buildStatic() {
     buildingRanges.clear();
     for (const buf of [staticSolid, staticLines, staticAlpha]) ranges.get(buf).length = 0;
@@ -866,15 +884,25 @@ function view(container, input, options = {}) {
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
     if (islands) {
       drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
-      for (const t of islands.tiles) {
-        if (!t.viewer || t.slot === islands.current) continue;
+      for (const [rank, t] of inView.entries()) {
+        if (t.slot === islands.current) continue;
+        if (rank >= islands.budget.limit) {
+          flat(staticSolid, t.x - t.w, t.z - t.h, t.x + t.w, t.z + t.h, -0.02, c(theme.ground), -1000);
+          for (const lot of t.viewer.layout.lots.values()) {
+            const x = lot.x + t.x - t.cx, z = lot.z + t.z - t.cz;
+            const r = lot.hall ? 1 : 0.4;
+            box(staticSolid, x - r, 0, z - r, x + r, r, z + r, c(theme.road), -1000, c(theme.roof));
+          }
+          continue;
+        }
         const offset = g => placed(g, t.x - t.cx, t.z - t.cz);
         buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, false);
       }
     }
+    signals.length = 0;
+    if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    signals.length = 0;
     if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
@@ -970,6 +998,7 @@ function view(container, input, options = {}) {
     for (const buf of [dynSolid, dynAlpha, sprites]) ranges.get(buf).length = 0;
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
     boatMarkers.length = 0;
+    npcAt.clear();
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
@@ -979,7 +1008,29 @@ function view(container, input, options = {}) {
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
-    if (islands) drawShipping(fx, islands.lanes, camera.k);
+    if (islands) {
+      drawShipping(fx, islands.lanes, camera.k);
+      for (const [rank, tile] of inView.entries()) {
+        if (rank >= islands.budget.limit) break;
+        if (tile.slot === islands.current) continue;
+        const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
+        const production = viewer.world.production;
+        const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
+          production, airport: production && viewer.model.entities.find(e => e.kind === "deployment")?.id, arrival: 0,
+          sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
+        for (const e of viewer.model.entities) {
+          const lot = viewer.layout.lots.get(e.id);
+          if (!lot) continue;
+          const sign = signOf(e);
+          if (!islands.overview && sign && e.kind !== "agent") {
+            neighbor.sprite(ATLAS_SLOTS.indexOf(sign), lot.x + signShift(e), signHeight(e, lot), lot.z, Math.max(0.2, 9 / camera.k), ALWAYS);
+          }
+          EFFECTS[e.kind]?.(neighbor, e, lot, ALWAYS);
+        }
+        drawResidents(neighbor, viewer.world, viewer.model, false);
+      }
+      if (!localVisible) { boat = null; return; }
+    }
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) { markDynamic(boat.id); drawBoat(fx, entityOf(boat.id), boat); }
     for (const e of model.entities) {
@@ -1048,30 +1099,41 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
-    npcAt.clear();
+    drawResidents(fx, world, model, !islands?.overview);
     if (islands?.overview) { beacon = null; return; }
-    const t = still ? 1 : world.alpha, walkers = visibleNpcs();
+    const glow = beaconState();
+    if (glow && !buildingRanges.has(glow.id)) {
+      markDynamic(glow.id);
+      ring(dynAlpha, glow.x, glow.z, 0.36, 0.44, 0.023, 0.023, c(T.accent, still ? 1 : 1 - glow.p, 1), ALWAYS, 48);
+    }
+    return glow;
+  }
+  function drawResidents(fx, world, model, interactive) {
+    if (world.plan.features?.people === false) return;
+    const { still, time, basis: b, T, c, solid: dynSolid, alpha: dynAlpha, sprite, arrival: progress } = fx;
+    const ALWAYS = -1000, t = still ? 1 : world.alpha, walkers = world.npcs;
+    const radius = islands?.overview ? Math.min(7, camera.k * 0.52) : 11;
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (board) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
+    if (world.playbooks) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
     for (const n of walkers) {
-      markDynamic(n.id);
+      if (interactive) markDynamic(n.id);
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
       const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
       const offset = index >= 0 && group.length > 1 ?
-        (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
+        (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 2 * radius / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
-      const spot = n === greeting?.npc ? greeting.spot : null;
+      const spot = interactive && n === greeting?.npc ? greeting.spot : null;
       let x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
       let z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
-      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, 11 / camera.k);
-      if (arrival?.id === n.id) {
+      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, radius / camera.k);
+      if (interactive && arrival?.id === n.id) {
         // Catch up to the actual walker without ever holding back simulation time.
         const gate = lotOf(world.portal.id), p = clamp((progress - 0.3) / 0.7, 0, 1);
         const arc = Math.sin(Math.PI * p), weight = 1 - p * p * (3 - 2 * p);
@@ -1082,8 +1144,8 @@ function view(container, input, options = {}) {
       }
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
-      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
-      if (n.carrying) {
+      if (!n.person.photo || !interactive) sprite(ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
+      if (n.carrying && !islands?.overview) {
         const { output } = n.carrying, h = y + Math.max(0.41, 17 / camera.k);
         const memory = MEMORY_TOOLS.includes(output);
         if (memory) {
@@ -1091,16 +1153,10 @@ function view(container, input, options = {}) {
           flat(dynSolid, x - 0.09, z + 0.06, x + 0.09, z + 0.1, h + 0.082, c(T.info, 1, 1), ALWAYS);
         } else box(dynSolid, x - 0.13, h - 0.13, z - 0.13, x + 0.13, h + 0.13, z + 0.13, c(output === "session" ? T.agent : T[OUTPUTS[output][2]], 1, 1), ALWAYS);
         const badge = output === "session" ? "copilot" : `${memory ? "do" : "out"}:${output}`;
-        addSprite(b, ATLAS_SLOTS.indexOf(badge), x, h + Math.max(0.29, 12 / camera.k), z, Math.max(0.22, 10 / camera.k), ALWAYS);
+        sprite(ATLAS_SLOTS.indexOf(badge), x, h + Math.max(0.29, 12 / camera.k), z, Math.max(0.22, 10 / camera.k), ALWAYS);
       }
-      npcAt.set(n.id, { x, y, z });
+      if (interactive) npcAt.set(n.id, { x, y, z });
     }
-    const glow = beaconState();
-    if (glow && !buildingRanges.has(glow.id)) {
-      markDynamic(glow.id);
-      ring(dynAlpha, glow.x, glow.z, 0.36, 0.44, 0.023, 0.023, c(T.accent, still ? 1 : 1 - glow.p, 1), ALWAYS, 48);
-    }
-    return glow;
   }
   const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
@@ -1137,19 +1193,32 @@ function view(container, input, options = {}) {
     staticDirty = false;
   }
   let previewFrame = -1, boardAt = 0;
+  function advanceTowns(dt) {
+    world.advance(dt);
+    if (!islands) return;
+    let changed = false;
+    for (const [rank, tile] of inView.entries()) {
+      if (rank >= islands.budget.limit) break;
+      if (tile.slot === islands.current || tile.viewer.world.live) continue;
+      if (tile.viewer.advanceNeighbor(dt)) changed = true;
+    }
+    if (changed) islands.refresh();
+  }
   function render() {
     frame = 0;
-    if (destroyed) return;
+    if (destroyed || canvas.parentNode !== cover || (!active && host.hidden)) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
       const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
+    cullTowns();
     if (!manual && active) {
+      if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, inView.length)) staticDirty = true;
       const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
       simTime += dt;
-      world.advance(dt);
+      advanceTowns(dt);
     }
     lastTick = now;
     draw(now, still);
@@ -1170,6 +1239,7 @@ function view(container, input, options = {}) {
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
+    cullTowns();
     const seconds = unit === "wall" ? amount * GAME_SECONDS_PER_SECOND : amount;
     // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
     const step = world.game.step, from = wall, fraction = world.alpha;
@@ -1177,7 +1247,7 @@ function view(container, input, options = {}) {
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
       wall = from + next / GAME_SECONDS_PER_SECOND;
-      world.advance(next - elapsed);
+      advanceTowns(next - elapsed);
       elapsed = next;
     }
     simTime += seconds;
@@ -1203,11 +1273,11 @@ function view(container, input, options = {}) {
       trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
-    if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
+    if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
     const glow = buildDynamic(simTime, still);
     const night = updateLighting();
     const b = basis();
-    if (gl) {
+    if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
       const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
@@ -1301,7 +1371,7 @@ function view(container, input, options = {}) {
       canvas.classList.toggle("ccity-island-hit", !!tile);
       drawSlots(ctx, (x, z) => project(b, x, 0, z), theme, islands.tiles, islands.focused() || tile);
     }
-    if (islands?.overview) return;
+    if (islands?.overview || !localVisible) return;
     const T = theme, fg = hex(T.fg), bg = hex(T.bg);
     const radius = Math.max(11, camera.k * 0.26), obstacles = [];
     for (const at of npcAt.values()) {
@@ -2846,26 +2916,31 @@ function view(container, input, options = {}) {
   });
   // Keep wheel and pointer input local to the game.
   for (const event of ["wheel", "pointerdown", "pointerup", "touchstart", "touchmove", "touchend"]) on(host, event, e => e.stopPropagation());
-  on(canvas, "webglcontextlost", e => { e.preventDefault(); win.cancelAnimationFrame(frame); frame = 0; });
-  on(canvas, "webglcontextrestored", () => { initGL(); uploadAtlas(); staticDirty = true; schedule(); });
+  on(canvas, "webglcontextlost", e => { e.preventDefault(); rendererStatus(); });
+  on(canvas, "webglcontextrestored", () => { initGL(); rendererStatus(); schedule(); });
 
   function resize() {
+    if (canvas.parentNode !== cover) return;
     const r = canvas.getBoundingClientRect();
     width = Math.max(1, canvas.clientWidth || r.width); height = Math.max(1, canvas.clientHeight || r.height);
-    ratio = Math.min(2, win.devicePixelRatio || 1);
-    for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
+    ratio = Math.min(surface.lowPower ? 1 : 2, win.devicePixelRatio || 1);
+    for (const c of [canvas, labels]) {
+      if (c.width !== Math.round(width * ratio)) c.width = Math.round(width * ratio);
+      if (c.height !== Math.round(height * ratio)) c.height = Math.round(height * ratio);
+    }
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
     if (minimap) minimap.el.hidden = width < 560 || height < 420;
     if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
-    if (host.hidden) return;
-    const fresh = !width || width === 1;
+    if (host.hidden || canvas.parentNode !== cover) return;
+    const previousWidth = width, previousHeight = height;
     resize();
-    if ((fresh || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
+    const changed = width !== previousWidth || height !== previousHeight;
+    if (changed && (previousWidth === 1 || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
   });
-  observer.observe(canvas);
+  observer.observe(labels);
   function applyTheme(next) {
     theme = next;
     host.classList.toggle("ccity-light", theme.light);
@@ -3026,11 +3101,69 @@ function view(container, input, options = {}) {
     ledger = live || world.live ? null : world.economy?.();
     hud.update(economy(ledger));
   }
-  const hasGL = initGL();
-  if (!hasGL) {
-    host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
-    map.appendChild(h("p", { class: "ccity-nogl-msg" }, "WebGL is unavailable, so the city is shown as a list."));
-  } else uploadAtlas();
+  // All islands draw into one context. Move its canvas and GPU resources together
+  // so visiting a town never evicts another context or retains a second map mesh.
+  let recovery;
+  function detachCanvas() {
+    win.clearTimeout(recovery);
+    for (const { event, fn, opts } of canvasListeners) canvas.removeEventListener(event, fn, opts);
+    pointers.clear();
+  }
+  listeners.push(detachCanvas);
+  function attachCanvas() {
+    canvas = surface.canvas;
+    cover.append(canvas);
+    canvas.className = "ccity-gl";
+    for (const { event, fn, opts } of canvasListeners) canvas.addEventListener(event, fn, opts);
+  }
+  function claimSurface() {
+    if (surface.release) {
+      ({ gl, prog, sprite, atlasTexture, glBuffers } = surface.release());
+    } else initGL();
+    attachCanvas();
+    surface.release = () => {
+      detachCanvas();
+      const resources = { gl, prog, sprite, atlasTexture, glBuffers };
+      gl = prog = sprite = atlasTexture = glBuffers = null;
+      labels.width = labels.height = 1;
+      return resources;
+    };
+    rendererStatus();
+  }
+  // Some browsers never restore an evicted context. Retry once without MSAA
+  // or Retina scaling, retaining the camera and all simulation state.
+  function recoverCanvas() {
+    if (!gl?.isContextLost() || canvas.parentNode !== cover) return;
+    const focused = doc.activeElement === canvas;
+    detachCanvas();
+    surface.lowPower = true;
+    surface.canvas = canvas.cloneNode(false);
+    canvas.remove();
+    attachCanvas();
+    resize();
+    initGL();
+    rendererStatus();
+    if (focused) canvas.focus({ preventScroll: true });
+  }
+  function rendererStatus() {
+    win.clearTimeout(recovery);
+    if (gl && !gl.isContextLost()) {
+      host.classList.remove("ccity-nogl");
+      map.querySelector(".ccity-nogl-msg")?.remove();
+      canvas.setAttribute("aria-label", canvasLabel);
+      uploadAtlas();
+      syncOwnerPhotos();
+    } else {
+      if (gl && !surface.lowPower) recovery = win.setTimeout(recoverCanvas, 1000);
+      canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
+      if (!host.classList.contains("ccity-nogl")) {
+        host.classList.add("ccity-nogl");
+        map.appendChild(h("p", { class: "ccity-nogl-msg" }, "WebGL is unavailable, so the city is shown as a list."));
+      }
+    }
+    staticDirty = true;
+  }
+  if (!surface.release) claimSurface();
   function seedBirths(previous) {
     const now = clock();
     for (const e of model.entities) if (!previous || !previous.has(e.id) || previous.get(e.id).work?.unplaced) {
@@ -3137,6 +3270,7 @@ function view(container, input, options = {}) {
     },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
+      if (!scene) { greeting = null; inView = []; localVisible = true; }
       host.classList.toggle("ccity-overview", !!scene?.overview);
       staticDirty = true;
       if (frame) {
@@ -3149,10 +3283,24 @@ function view(container, input, options = {}) {
         }
         moveTo(fitCamera(), origin || scene?.overview ? 420 : 0);
       }
+      cullTowns();
       schedule();
     },
     get model() { return model; },
     get layout() { return plan; },
+    advanceNeighbor(dt) {
+      const before = model;
+      simTime += dt;
+      if (manual) wall += dt / GAME_SECONDS_PER_SECOND;
+      world.advance(dt);
+      if (world.version !== seenVersion || catalog?.dirty) sync();
+      return model !== before;
+    },
+    get islandRendering() {
+      if (!islands) return null;
+      const { budget } = islands;
+      return { fps: budget.fps, slots: inView.slice(0, budget.limit).map(t => t.slot) };
+    },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),
@@ -3267,12 +3415,17 @@ function view(container, input, options = {}) {
     stats: () => ({ entities: model.entities.length, people: model.people.length, flows: model.flows.length, blocks: plan.blocks.size, triangles: Math.round(triangles), renderer: gl ? "webgl" : "none" }),
     /** Renders now and returns a PNG data URL of the map, labels included. */
     snapshot() {
+      if (canvas.parentNode !== cover) fail("snapshot requires the current island");
+      cullTowns();
       if (!destroyed) draw(clock(), reducedMotion());
       const out = doc.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
       const ctx = out.getContext("2d"); if (gl) ctx.drawImage(canvas, 0, 0); ctx.drawImage(labels, 0, 0);
       return out.toDataURL("image/png");
     },
-    resume() { active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule(); },
+    resume() {
+      if (canvas.parentNode !== cover) claimSurface();
+      active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
+    },
     cancel() { active = false; syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;

@@ -81,9 +81,9 @@ repositories with at most 16 developers each, or specify a higher count up to
 the developer count. The workforce is divided evenly across repository islands.
 Generating starts simulated work, including reviews and repairs.
 
-Select an island or use **Q** and **E** to switch repositories. Only the active
-repository runs. The map loads up to eight consecutive repositories at once.
-Use **Random town → Visit repository** or append `&repo=9` to start the
+Select an island or use **Q** and **E** to switch repositories. The map loads
+up to nine consecutive repositories and runs those within the [render budget](#repository-islands).
+Use **Random town → Visit repository** or append `&repo=10` to start the
 map at a particular repository. Each repository saves its own progress.
 
 Open **RepoTown → Random town → Previous towns** to resume local progress
@@ -97,7 +97,8 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 ```
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
-from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
+from 0 to 100, and workload 1 or 2. The only other setting accepted alongside
+`world` is [`view.renderBudget`](#repository-islands).
 Each generated repository also includes one program manager per developer
 team (one team per six developers, rounded up), in addition to the requested
 developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
@@ -230,11 +231,32 @@ free tiles. At the limit, empty tiles disappear but travel still works.
 Use `1` to turn off the map, even with `?islands`. Omit the option to keep
 the scenario's default: free play and custom scenarios have no limit.
 
+The map shares one WebGL canvas across towns. Only towns intersecting the
+viewport count toward the render budget, including partially visible rooftops.
+Visible towns get priority in order of distance from the selected town.
+Other visible towns remain selectable as labeled silhouettes. Configure this separately from
+`game.maxRepos` with `{"view":{"renderBudget":{"minFps":30,"minRepos":1,"maxRepos":9}}}`
+in standalone config, or pass `renderBudget` directly to `RepoTown.mount`.
+These defaults start at up to nine detailed towns, including the current one.
+Each second below the target drops one town; three consecutive seconds at
+least 20% above it restore one. The FPS target is best effort: the map never
+drops below `minRepos` unless fewer towns are visible. Use equal positive
+integer bounds for fixed detail. `viewer.islandRendering` reports the latest
+sampled `fps` (null before sampling or with manual time) and detailed `slots`,
+or is null outside island mode.
+
+If the browser loses its WebGL context, the building list stays available.
+After one second without restoration the map retries once at standard pixel
+density without antialiasing, preserving the simulation and camera.
+
 Select a town to enter it. **E** cycles forward from the starting town
 through the initial tiles clockwise at the starting camera angle, then
 through new tiles in the order they appeared. **Q** goes back. Both
 skip empty tiles and wrap around. **G** toggles the map;
-**Escape** returns to the current town. Only the active town runs or polls.
+**Escape** returns to the current town. Detailed simulated towns run together:
+their residents move and work even before you visit. Offscreen neighbors and
+those outside the detail budget pause until they return to detail. The selected
+town keeps running even when panned offscreen. Only it polls GitHub.
 Switching keeps each town's work, lots and simulation state separate, even
 when two towns use the same issue numbers. The island arrangement and
 additional towns last until reload or a new picker selection. Only the

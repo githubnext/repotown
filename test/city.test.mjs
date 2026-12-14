@@ -10,7 +10,8 @@ import { KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
-import { expandSlots, islandLayout, shippingLanes, sailingPosition } from "../src/engine/islands.js";
+import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
+import { visibleTowns } from "../src/engine/render/islands.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -83,6 +84,44 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
   }
   assert.equal(small.blocks.size, 1);
   assert.ok(grown.river.bank < small.river.bank);
+});
+
+test("town culling retains edge and rooftop intersections but rejects rotated empty corners", () => {
+  const camera = { x: 0, z: 0, yaw: 0, pitch: Math.PI / 4, k: 100 };
+  const tile = { w: 1, h: 1, x: 0, z: 0, roof: 3 };
+  const edge = { ...tile, x: 5.9 }, roof = { ...tile, z: 10 }, behind = { ...tile, z: -10 };
+  assert.deepEqual(visibleTowns([edge, roof, behind], camera, 1000, 1000), [edge, roof]);
+  camera.yaw = Math.PI / 4;
+  assert.deepEqual(visibleTowns([{ ...tile, x: -10 }, tile], camera, 1000, 1000), [tile]);
+});
+
+test("island detail responds to frame cadence, not isolated fast frames or suspended tabs", () => {
+  const budget = renderBudget({ maxRepos: 4 });
+  const sample = (fps, count = 6) => {
+    for (let i = 0; i < fps; i++) budget.sample(1 / fps, count);
+    return budget.limit;
+  };
+  assert.equal(sample(16), 3);
+  assert.equal(budget.fps, 16);
+  assert.equal(sample(16), 2);
+  assert.equal(sample(16), 1);
+  assert.equal(sample(16), 1);
+  assert.equal(sample(64), 1);
+  assert.equal(sample(64), 1);
+  budget.sample(5, 6);
+  assert.equal(sample(64), 1);
+  assert.equal(sample(32), 1);
+  assert.deepEqual(Array.from({ length: 12 }, () => sample(64)), [1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4]);
+  assert.equal(sample(16, 2), 1);
+});
+
+test("island detail honors configured frame and repository bounds", () => {
+  const budget = renderBudget({ minFps: 45, minRepos: 2, maxRepos: 3 });
+  assert.equal(budget.limit, 3);
+  for (let i = 0; i < 64; i++) budget.sample(1 / 32, 6);
+  assert.equal(budget.limit, 2);
+  for (const options of [null, { minFps: 0 }, { minFps: Infinity }, { minRepos: 0 }, { maxRepos: 1.5 },
+    { minRepos: 3, maxRepos: 2 }, { fps: 60 }]) assert.throws(() => renderBudget(options), /renderBudget/);
 });
 
 test("island channels clear unequal towns and carry matching upstream releases across the map", () => {

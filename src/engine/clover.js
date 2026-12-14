@@ -65,7 +65,7 @@ export async function cloverConsole(viewer, key, footer) {
   }
   const host = viewer.el;
   const h = elements(host.ownerDocument);
-  const canvas = host.querySelector(".ccity-gl");
+  const canvas = () => host.querySelector(".ccity-gl");
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
@@ -193,7 +193,7 @@ export async function cloverConsole(viewer, key, footer) {
     form.hidden = true;
     log.inert = true;
     input.value = "";
-    canvas.focus({ preventScroll: true });
+    canvas()?.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
   }
   const { planetariums } = viewer;
@@ -220,7 +220,7 @@ export async function cloverConsole(viewer, key, footer) {
     function clear() {
       proposal.hidden = true;
       proposal.replaceChildren();
-      (form.hidden ? canvas : input).focus({ preventScroll: true });
+      (form.hidden ? canvas() : input)?.focus({ preventScroll: true });
     }
     dismiss.onclick = clear;
     create.onclick = async () => {
