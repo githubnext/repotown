@@ -511,8 +511,9 @@
         step = n;
         for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
       }
-      // Mark in the capture phase: a trusted click runs microtasks between listeners, so a card's own run() could
-      // otherwise check aria-pressed first. A pointer click leaves no focus behind, so Space and Enter keep stepping.
+      // Capture so the step is marked before the card's own handler checks aria-pressed: a real click
+      // runs microtasks between listeners, unlike b.click() from the keyboard path. A pointer click
+      // leaves no focus behind, so Space and Enter keep stepping the deck instead of re-clicking it.
       stops.forEach((b, i) => b.addEventListener("click", e => { mark(i + 1); if (e.detail) b.blur(); }, true));
       opts.overviewButton?.addEventListener("click", () => show(0));
       function show(n, entering = false) {
