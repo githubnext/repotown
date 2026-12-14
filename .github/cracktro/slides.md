@@ -72,7 +72,7 @@ isometric city, camera controls, pan, zoom, rotate, keyboard shortcuts, Town Hal
 
 [
   {"type":"text","text":"A small synthetic town with three issues, two pull requests, one CI run and two residents. Each card selects and centres its item; Inspect opens the item's details."},
-  {"type":"table","caption":"GitHub concept to town object","columns":["GitHub","Town"],"rows":[["Repository and default branch","Town Hall (icon shows default-branch CI)"],["Issue","Zoned plot"],["Pull request","Construction scaled by lines changed"],["Person","Resident who walks to their work"],["Actions run","Factory"],["Deployment","Stadium"],["Release","Cargo boat"],["Agentic workflow","Farm or agent factory"]]},
+  {"type":"table","caption":"GitHub concept to town object","columns":["GitHub","Town"],"rows":[["Repository and default branch","Town Hall (icon shows default-branch CI)"],["Issue","Zoned plot"],["Pull request","Construction scaled by lines changed"],["Person","Resident who walks to their work"],["Actions run","Factory"],["Deployment","Airport"],["Release","Cargo boat"],["Agentic workflow","Farm or agent factory"]]},
   {"type":"table","caption":"How to play","columns":["Action","Controls"],"rows":[["Explore","Drag or arrow keys to pan; scroll or + and - to zoom; R and Shift+R to rotate; 0 fits the town"],["Select","Click an item to centre it; [ and ] step through buildings; Esc clears"],["Inspect","Click the centred item again, or press Enter"]]}
 ]
 
@@ -256,12 +256,12 @@ One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 re
 
 #### Keywords
 
-scale, busy town, residents, playbooks, Copilot session, agentic workflows, farm, Actions factory, deployment stadium, shipyard, releases, live totals, query API, same seed, simulated
+scale, busy town, residents, playbooks, Copilot session, agentic workflows, farm, Actions factory, deployment airport, shipyard, releases, live totals, query API, same seed, simulated
 
 #### Captions
 
 - What does it look like when everything happens at once?
-- This is one generated repository with the clock running. Residents code, review, delegate, triage and repair, beside Copilot labs, workflow farms, stadiums and a shipyard.
+- This is one generated repository with the clock running. Residents code, review, delegate, triage and repair, beside Copilot labs, workflow farms, airports and a shipyard.
 - Does it still hold up with a big team?
 - Switch to 48 residents. Same generator, same seed, more people and a bigger backlog. The totals on the side count submissions, reviews, merges and AI Credits as they happen.
 - Are those numbers real?
@@ -313,7 +313,7 @@ RepoTown gives every kind of repository object its own building, and one synthet
 
 #### Keywords
 
-field guide, legend, building catalog, issue plot, construction, feature stack, factory, agent factory, farm, R&D lab, data center, crate stack, work queue, stadium, deployment, Shipyard, release, prerelease, dependency boat, Dependabot alert, code scanning hazard, Town Hall, crafting table, playbook, resident
+field guide, legend, building catalog, issue plot, construction, feature stack, factory, agent factory, farm, R&D lab, data center, crate stack, work queue, airport, deployment, Shipyard, release, prerelease, dependency boat, Dependabot alert, code scanning hazard, Town Hall, crafting table, playbook, resident
 
 #### Captions
 
@@ -339,7 +339,7 @@ field guide, legend, building catalog, issue plot, construction, feature stack, 
     ["Agent factory / farm / R&D lab","Agentic workflow / scheduled issue-filing workflow / Copilot agent session","data.agents[] (lab: true for labs)"],
     ["Data center","Repo memory branch","data.memories[]"],
     ["Crate stack","Work queue","data.queues[]"],
-    ["Stadium","Deployment environment","data.deployments[]"],
+    ["Airport","Deployment environment","data.deployments[]"],
     ["Shipyard dock","Release or prerelease","data.releases[]"],
     ["Cargo boat","Dependency (healthy, outdated, alert)","data.dependencies[]"],
     ["Residents and walkers","People and coding agents","data.people[]"],
@@ -595,7 +595,7 @@ RepoTown shows how work connects: Layers draw closing PRs, blockers, parent issu
 
 #### Keywords
 
-related work, Layers, city layers, closing pull request, closes, blocked by, blocks, sub-issue, parent issue, mentions, feature stack, stacked PR, runs and agents, streets, walking routes, patrol, river, cargo boat, dependency, outdated, Dependabot alert, Shipyard, release, deployment stadium, flows, extension, repository islands, repository map, upstream, minimap, districts
+related work, Layers, city layers, closing pull request, closes, blocked by, blocks, sub-issue, parent issue, mentions, feature stack, stacked PR, runs and agents, streets, walking routes, patrol, river, cargo boat, dependency, outdated, Dependabot alert, Shipyard, release, deployment airport, flows, extension, repository islands, repository map, upstream, minimap, districts
 
 #### Captions
 
@@ -613,7 +613,7 @@ related work, Layers, city layers, closing pull request, closes, blocked by, blo
   {"type":"text","text":"One live RepoTown with three synthetic variants. Every value is simulated."},
   {"type":"table","caption":"Variants","columns":["Variant","Town","What connects"],"rows":[
     ["Related work","demo/offline-mode","Epic #10 with sub-issues #11 and #12; #12 blocked by #13; PRs #21 and #22 close issues; #14 mentions #21; feature stack #23–#25 where #25 waits on #24; a CI run and a triage agent with targets. Slide toggles switch the built-in Layers: Closing PRs (3 wires), Blockers (2), Parent issues (2), Mentions (1), Runs and agents (2)."],
-    ["Streets & river","demo/harbor","Two residents patrol fixed routes; healthy, outdated and alert dependency boats; Shipyard docks for a release and a prerelease; two deployment stadiums; an extension from the URL config adds layers that draw the deploy and publish flows."],
+    ["Streets & river","demo/harbor","Two residents patrol fixed routes; healthy, outdated and alert dependency boats; Shipyard docks for a release and a prerelease; two deployment airports; an extension from the URL config adds layers that draw the deploy and publish flows."],
     ["Islands","demo/harbor on the repository map","The slide adds a simulated neighbour island that depends on demo/harbor; a boat carries release v2.3.0 to it. Keys: G map, E or Q next or previous island, Escape back to town."]
   ]},
   {"type":"text","text":"Gaps: no duplicate-of link kind (only closes, blocks, parent and mentions); neighbour islands cannot be preloaded from a URL config."}

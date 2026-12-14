@@ -98,7 +98,7 @@ window.CracktroDeck.slide({
         tags("implemented", "simulated"),
         genLine,
         readout,
-        h("p", { class: "s-pb-note" }, "Residents follow code, review, delegate, triage and repair playbooks; Copilot labs, Actions factories, a farm, stadiums and a shipyard run beside them."),
+        h("p", { class: "s-pb-note" }, "Residents follow code, review, delegate, triage and repair playbooks; Copilot labs, Actions factories, a farm, airports and a shipyard run beside them."),
       ],
       towns: [t],
       enter: () => { stop(); reset(); poll = setInterval(read, 1000); },

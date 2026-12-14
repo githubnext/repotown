@@ -358,8 +358,10 @@
         },
         /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control. */
         async run(fn) {
-          const v = await this.viewer(), before = document.activeElement;
-          try { return await fn(v, frame.contentWindow); } finally { setTimeout(() => guard(before)); }
+          const v = await this.viewer(), w = this.win();
+          if (w?.town?.viewer !== v) return;
+          const before = document.activeElement;
+          try { return await fn(v, w); } finally { setTimeout(() => guard(before)); }
         },
         setVariant(config) { variants[index] = { ...variants[index], ...config }; syncOpen(); if (active) load(); },
       };

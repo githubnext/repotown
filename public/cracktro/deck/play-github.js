@@ -75,7 +75,7 @@ window.CracktroDeck.slide({
       side: [
         tags("implemented", "simulated"),
         cards,
-        h("p", { class: "s-pg-map" }, "Also: ", h("b", {}, "Actions run"), " → factory · ", h("b", {}, "deployment"), " → stadium · ",
+        h("p", { class: "s-pg-map" }, "Also: ", h("b", {}, "Actions run"), " → factory · ", h("b", {}, "deployment"), " → airport · ",
           h("b", {}, "release"), " → cargo boat · ", h("b", {}, "agentic workflow"), " → farm or agent factory"),
         h("p", { class: "s-pg-label" }, "How to play"),
         keys,

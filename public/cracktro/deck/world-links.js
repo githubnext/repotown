@@ -58,7 +58,7 @@ window.CracktroDeck.slide({
       view: { motion: false, focus: "i-cache" },
     };
 
-    // Streets and river: walkers on fixed routes, boats, docks, stadiums, and a URL-installed layer that draws flows.
+    // Streets and river: walkers on fixed routes, boats, docks, airports, and a URL-installed layer that draws flows.
     const harbor = {
       data: {
         name: "demo/harbor",
@@ -187,8 +187,8 @@ window.CracktroDeck.slide({
 
     // ----- Streets & river -----
     const harborCards = inventory(t, [
-      { name: "Walker on a route", glyph: "☺", text: "Ada patrols PR → run → stadium", id: "dev01" },
-      { name: "Stadium", glyph: "◎", text: "Deployment, fed by the run", id: "d-pages" },
+      { name: "Walker on a route", glyph: "☺", text: "Ada patrols PR → run → airport", id: "dev01" },
+      { name: "Airport", glyph: "◎", text: "Deployment, fed by the run", id: "d-pages" },
       { name: "Shipyard dock", glyph: "⚓", text: "Release v2.3.0 sails from here", id: "rel-1" },
       { name: "Healthy boat", glyph: "✓", text: "demo/parser 4.1.0", id: "dep-ok" },
       { name: "Outdated boat", glyph: "⌛", text: "demo/http 1.2.0 → 2.0.0", id: "dep-old" },
@@ -235,7 +235,7 @@ window.CracktroDeck.slide({
       side: [tags("implemented", "simulated"), ...panes],
       towns: [t],
       enter: () => { setTimeout(applyLayers, 400); },
-      notes: "Three synthetic towns. Related work (demo/offline-mode): an epic with two sub-issues, a blocked issue, closing PRs, a mention, a three-floor feature stack, a CI run and a triage agent; slide toggles drive the town's built-in Layers checkboxes. Streets & river (demo/harbor): residents patrol fixed routes, boats show healthy, outdated and alert dependencies, the Shipyard docks releases, stadiums show deployments, and a URL-installed extension draws deploy and publish flows as wires. Islands: the repository map, where the slide adds a simulated neighbour that depends on the home release and a boat carries it over. All data is simulated. Gaps: no duplicate link kind, and neighbour islands can't be preloaded from a URL config.",
+      notes: "Three synthetic towns. Related work (demo/offline-mode): an epic with two sub-issues, a blocked issue, closing PRs, a mention, a three-floor feature stack, a CI run and a triage agent; slide toggles drive the town's built-in Layers checkboxes. Streets & river (demo/harbor): residents patrol fixed routes, boats show healthy, outdated and alert dependencies, the Shipyard docks releases, airports show deployments, and a URL-installed extension draws deploy and publish flows as wires. Islands: the repository map, where the slide adds a simulated neighbour that depends on the home release and a boat carries it over. All data is simulated. Gaps: no duplicate link kind, and neighbour islands can't be preloaded from a URL config.",
     });
     sl.el.classList.add("s-world-links");
     return sl;

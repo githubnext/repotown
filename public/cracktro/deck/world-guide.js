@@ -138,8 +138,8 @@ window.CracktroDeck.slide({
         card("Crate stack", "▣", "Work queue items", "q-inbox", "data.queues[]"),
       ]],
       ["Ship", [
-        card("Stadium", "◎", "Deployment: GitHub Pages", "d-pages", "data.deployments[]"),
-        card("Stadium, live", "◎", "Deployment running", "d-staging", "deployments[].status"),
+        card("Airport", "◎", "Deployment: GitHub Pages", "d-pages", "data.deployments[]"),
+        card("Airport, live", "◎", "Deployment running", "d-staging", "deployments[].status"),
         card("Shipyard dock", "⚓", "Published release", "rel-stable", "data.releases[]"),
         card("Prerelease dock", "⌛", "Release candidate", "rel-rc", "state: \"prerelease\""),
         card("Cargo boat", "⛴", "Healthy dependency", "dep-ok", "data.dependencies[]"),
@@ -193,7 +193,7 @@ window.CracktroDeck.slide({
       towns: [t],
       // One game second raises the buildings without letting the simulation change their states.
       enter: () => t.run((v, w) => { if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 }); }),
-      notes: "Synthetic town demo/field-guide with 33 building kinds and states from one URL config: issue plots (open, completed, not planned), code scanning hazard plots, pull request constructions (draft wireframe, approval barrier, merge conflict, ready, merged, low health, rubble) and a feature stack, Town Hall, an Actions factory, agent factory, farm, R&D lab, data center, work queue, deployment stadiums, Shipyard release docks, dependency boats (healthy, outdated, alert), residents, a coding agent walker and playbook crafting tables. Each card selects and centres the real object. All data is simulated; Planetariums are a gap because they can't be set from a URL.",
+      notes: "Synthetic town demo/field-guide with 33 building kinds and states from one URL config: issue plots (open, completed, not planned), code scanning hazard plots, pull request constructions (draft wireframe, approval barrier, merge conflict, ready, merged, low health, rubble) and a feature stack, Town Hall, an Actions factory, agent factory, farm, R&D lab, data center, work queue, deployment airports, Shipyard release docks, dependency boats (healthy, outdated, alert), residents, a coding agent walker and playbook crafting tables. Each card selects and centres the real object. All data is simulated; Planetariums are a gap because they can't be set from a URL.",
     });
     out.el.classList.add("s-world-guide");
     return out;
