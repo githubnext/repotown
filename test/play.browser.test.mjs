@@ -12,6 +12,23 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Minimal practice HUD is scoped to embeds and preserves selected counters", async ({ evaluate, navigate }) => {
+  const search = "?practice&minimal&counters=issues&config=%7B%7D";
+  const visible = `doc => [".ccity-stats", ".ccity-bar", ".ccity-foot", "main footer", "#trace"]
+    .map(selector => doc.querySelector(selector).getClientRects().length > 0)`;
+  await navigate(search);
+  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => (${visible})(document))`), [true, true, true, true, true]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const frame = document.createElement("iframe");
+    const loaded = new Promise(resolve => frame.onload = resolve);
+    frame.src = location.href;
+    document.body.append(frame);
+    await loaded;
+    await frame.contentWindow.town.viewer.ui.ready;
+    return (${visible})(frame.contentDocument);
+  })()`), [true, false, false, false, false]);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
@@ -105,6 +122,18 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
   await navigate(`${previous}&cityTime`);
   await evaluate(ready);
   assert.equal(await evaluate("town.viewer.world.playbooks.save().now"), now);
+  await navigate(`${previous}&repo=2&practice&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), true);
+  const visit = waitForNavigation();
+  await evaluate(`(() => {
+    document.querySelector("#generate").click();
+    const form = document.querySelector("#visit-repo");
+    form.querySelector("input").value = "1";
+    form.requestSubmit();
+  })()`);
+  await visit;
+  assert.equal(await evaluate(`new URLSearchParams(location.search).has("practice")`), true);
   await navigate(`${previous}&repo=2&cityTime`);
   await evaluate(ready);
   assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
@@ -941,6 +970,322 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
+cityTest("slide URLs focus the live HUD without disabling keyboard navigation", async ({ evaluate, send, waitForNavigation }) => {
+  const camera = `.ccity-bar [aria-keyshortcuts="R"]`;
+  assert.ok(await evaluate(`document.querySelector('${camera}') && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3`));
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-industry" });
+  await loaded;
+  for (const [id, expected] of Object.entries({ "world-industry": ["builds running", "! failing", "agents active"], "eco-aic": ["AIC", "month 1"] })) {
+    assert.deepEqual(await evaluate(`(async () => {
+      location.hash = "${id}";
+      for (let i = 0; i < 100; i++) {
+        const frame = document.querySelector(".s-${id} .rt-frame iframe"), w = frame?.contentWindow;
+        if (w?.town?.viewer) {
+          const v = w.town.viewer;
+          await v.ui.ready;
+          const canvas = w.document.querySelector(".ccity-gl"), yaw = v.camera().yaw;
+          const panel = frame.closest(".rt-town");
+          panel.querySelector(".rt-tools > button").click();
+          panel.querySelector(".rt-primary").click();
+          canvas.dispatchEvent(new w.KeyboardEvent("keydown", { key: "r", bubbles: true }));
+          if (location.hash === "#world-industry") {
+            v.el.querySelector('[data-pick="running"]').click();
+            if (v.el.querySelector(".ccity-pick").hidden) throw Error("Running builds picker stayed closed");
+          }
+          return [[...v.el.querySelectorAll(".ccity-stats .ccity-chip-label")].map(el => el.textContent),
+            !!v.el.querySelector('${camera}'), v.camera().yaw !== yaw,
+            frame.src === frame.closest(".rt-town").querySelector("a.rt-btn").href, w.errors];
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw Error("Town did not mount");
+    })()`), [expected, false, true, true, []], id);
+  }
+});
+
+cityTest("the deck's landing Play link opens the standalone game without the preview scenario", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#title" });
+  await loaded;
+  assert.equal(await evaluate(`(async () => {
+    for (let i = 0; i < 150; i++) {
+      const viewer = document.querySelector(".s-title iframe")?.contentWindow.town?.viewer;
+      if (viewer?.world.frame > 0) return viewer.timeTravel;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Title town did not start");
+  })()`), false);
+  const play = await evaluate(`(() => {
+    const link = document.querySelector(".s-title-play");
+    const rect = link.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  })()`);
+  const opened = waitForNavigation();
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, ...play, button: "left", clickCount: 1 });
+  }
+  await opened;
+  assert.deepEqual(await evaluate(`[location.href, document.querySelector("#menu").open]`), [base + "/index.html", true]);
+});
+
+cityTest("Waypoint places an issue before a developer claims it without assignment", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#dev-planning" });
+  await loaded;
+  await evaluate(`window.planningReady = async () => {
+    for (let i = 0; i < 150; i++) {
+      const side = document.querySelector(".slide.active .rt-side");
+      if (side?.innerText.includes("Backlog only")) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Planning town did not reset");
+  }; planningReady()`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const side = document.querySelector(".slide.active .rt-side");
+    const { world } = document.querySelector(".rt-frame iframe").contentWindow.town.viewer;
+    const state = () => [world.plan.lots.has("search"), world.resolve("search").work.assigneeId ?? null,
+      world.playbooks.currentWork("dev")?.target ?? null];
+    const states = [state()];
+    for (let i = 0; i < 2; i++) {
+      side.querySelector(".rt-primary").click();
+      await new Promise(requestAnimationFrame);
+      states.push(state());
+    }
+    side.querySelector("button:last-of-type").click();
+    await planningReady();
+    return states;
+  })()`), [[false, null, null], [true, null, null], [true, null, "search"]]);
+});
+
+cityTest("Cracktro owns one audible score and mounts silent towns regardless of game preferences", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(`localStorage.setItem("repotown-city-sound", "on");
+    localStorage.setItem("repotown-city-volume", '{"music":0.7,"effects":1}');
+    location.origin`);
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.contexts = [];
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args);
+        contexts.push(this);
+        this.meter = this.createAnalyser();
+      }
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(target, ...args) {
+      if (target === this.context.destination) connect.call(this, this.context.meter);
+      return connect.call(this, target, ...args);
+    };
+    window.audible = () => contexts.some(ctx => {
+      const samples = new Float32Array(ctx.meter.fftSize);
+      ctx.meter.getFloatTimeDomainData(samples);
+      return samples.some(v => Math.abs(v) > 0.0001);
+    });
+  ` });
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html?slide=com-recipes&sound=1" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.waitUntil = async check => {
+      for (let i = 0; i < 150; i++) {
+        if (check()) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Timed out: " + check);
+    };
+    window.towns = () => [...document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow);
+    waitUntil(() => towns()[0]?.town?.viewer)`);
+  assert.deepEqual(await evaluate("[deck.soundState().on, contexts.length, towns()[0].town.viewer.sound, towns()[0].contexts.length]"), [true, 0, null, 0]);
+  const key = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: "Key" + key.toUpperCase() });
+  };
+  await key("a");
+  await evaluate("waitUntil(audible)");
+  for (const [id, count] of [["com-ab", 2], ["learn-first", 1]]) {
+    await evaluate(`deck.go("${id}"); waitUntil(() => towns().length === ${count} && towns().every(w => w.town?.viewer))`);
+    assert.ok(await evaluate("towns().every(w => w.town.viewer.sound === null && !w.contexts.length)"));
+    await evaluate("waitUntil(audible)");
+    assert.equal(await evaluate("contexts.length"), 1);
+  }
+  await key("m");
+  await evaluate("waitUntil(() => !deck.soundState().on && !audible())");
+  const button = await evaluate(`(() => {
+    const r = document.querySelector('[aria-label="Toggle sound (M)"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
+  await evaluate("waitUntil(audible)");
+  assert.deepEqual(await evaluate(`[contexts.length, localStorage.getItem("repotown-city-sound"),
+    localStorage.getItem("repotown-city-volume")]`), [1, "on", '{"music":0.7,"effects":1}']);
+  const opened = waitForNavigation();
+  await send("Page.navigate", { url: await evaluate("towns()[0].location.href") });
+  await opened;
+  assert.deepEqual(await evaluate("[town.viewer.sound.muted, town.viewer.sound.volume.music]"), [false, 0.7]);
+});
+
+cityTest("Play GitHub card steps follow clicks and focus the matching town item", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-github" });
+  await loaded;
+  const arrow = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key });
+  };
+  await evaluate(`window.cards = [...document.querySelectorAll(".s-play-github button.rt-card")];
+    window.selection = () => document.querySelector(".rt-frame iframe")?.contentWindow.RepoTown?.query("town", "navigation")?.selected`);
+  await arrow("ArrowRight");
+  assert.ok(await evaluate(`(async () => {
+    for (let i = 0; i < 150; i++) {
+      if (selection() === "branch") return true;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return false;
+  })()`));
+  const state = () => evaluate(`[cards.map(b => b.ariaPressed).indexOf("true"), selection()]`);
+  assert.deepEqual(await state(), [0, "branch"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [-1, null]);
+  await evaluate("cards[2].click()");
+  assert.deepEqual(await state(), [2, "p1"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [1, "i1"]);
+  await arrow("ArrowRight");
+  await arrow("ArrowRight");
+  assert.deepEqual(await state(), [3, "dev01"]);
+  await arrow("ArrowRight");
+  assert.equal(await evaluate("location.hash"), "#play-residents");
+  await arrow("ArrowLeft");
+  assert.equal(await evaluate("cards[3].ariaPressed"), "true");
+});
+
+cityTest("card steps reveal the matching tab, town variant and trailing cast sections", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.activeCards = () => [...document.querySelectorAll(".slide.active button.rt-card")];
+    window.selectedCard = async id => {
+      for (let i = 0; i < 150; i++) {
+        const w = document.querySelector(".slide.active .rt-frame iframe")?.contentWindow;
+        if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === id)
+          return activeCards().filter(b => b.ariaPressed === "true" && b.getClientRects().length).map(b => b.querySelector("b").textContent);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Expected selected town item " + id);
+    }`);
+  assert.deepEqual(await evaluate(`activeCards()[5].click(); deck.step(1); selectedCard("p-draft")`), ["Wireframe"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("cs-dismissed")`), ["Dismissed hazard"]);
+  assert.deepEqual(await evaluate(`deck.go("world-links"); activeCards()[3].click(); deck.step(1); selectedCard("dev01")`), ["Walker on a route"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("p-c3")`), ["Stacked floor"]);
+  assert.deepEqual(await evaluate(`deck.go("dev-cast"); activeCards().at(-1).click(); deck.step(1); deck.step(1);
+    [location.hash, document.querySelector("#s-dc-attrs").hidden]`), ["#dev-cast", false]);
+  assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
+});
+
+cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-big" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.framesOnSlide = () => [...document.querySelectorAll(".rt-frame iframe")];
+    window.readyTowns = async count => {
+      for (let i = 0; i < 150; i++) {
+        const frames = framesOnSlide();
+        if (frames.length === count && frames.every(f => !f.parentElement.inert && f.contentWindow.town?.viewer)) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Expected " + count + " ready towns");
+    };
+    readyTowns(1)`);
+  for (const hash of ["#band-world", "#world-guide"]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
+    assert.equal(await evaluate("location.hash"), hash);
+  }
+  await evaluate("readyTowns(1)");
+  assert.ok(await evaluate("document.activeElement !== framesOnSlide()[0]"));
+  await evaluate(`deck.go("world-people"); readyTowns(1)`);
+  assert.deepEqual(await evaluate(`window.first = framesOnSlide()[0];
+    window.viewer = first.contentWindow.town.viewer;
+    window.more = first.closest(".rt-town").querySelector(".rt-tools > button");
+    window.play = first.closest(".rt-town").querySelector(".rt-primary");
+    [first === document.activeElement, new URL(first.src).searchParams.has("practice"), first.contentWindow.errors]`), [false, true, []]);
+  await evaluate(`more.click(); play.click()`);
+  assert.ok(await evaluate(`document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")`));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === more && first.inert`));
+  const paused = await evaluate(`deck.setView("reading"); viewer.world.frame`);
+  await evaluate(`new Promise(resolve => setTimeout(resolve, 300))`);
+  assert.equal(await evaluate(`viewer.world.frame`), paused);
+  assert.ok(await evaluate(`(async () => {
+    deck.setView("stage");
+    for (let i = 0; i < 60 && viewer.world.frame === ${paused}; i++) await new Promise(requestAnimationFrame);
+    return first.contentWindow.town.viewer === viewer && viewer.world.frame > ${paused} && first.inert;
+  })()`));
+  await evaluate(`deck.go("com-ab"); readyTowns(2)`);
+  assert.deepEqual(await evaluate(`window.pair = framesOnSlide();
+    window.originals = pair.map(f => f.contentWindow.town);
+    [first.isConnected, viewer.el.isConnected, ...pair.map(f => f.contentWindow.errors)]`), [false, false, [], []]);
+  assert.deepEqual(await evaluate(`pair.map(f => {
+    const panel = f.closest(".rt-town"), name = panel.querySelector(".rt-name");
+    return [name.offsetHeight > 0 && name.textContent, panel.querySelector(".rt-bar").offsetHeight];
+  })`), [["A · 1 required review", 0], ["B · 2 required reviews", 0]]);
+  await evaluate(`pair[0].closest(".rt-town").querySelector(".rt-tools > button").click();
+    pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); readyTowns(2)`);
+  assert.ok(await evaluate(`!pair[0].isConnected && !originals[0].el.isConnected &&
+    pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src`));
+  await evaluate(`deck.go("play-loop"); deck.setView("reading"); new Promise(resolve => setTimeout(resolve, 500))`);
+  assert.equal(await evaluate(`framesOnSlide().length`), 0);
+  await evaluate(`deck.setView("stage"); readyTowns(1)`);
+  assert.ok(await evaluate(`window.oldFrame = framesOnSlide()[0];
+    window.panel = oldFrame.closest(".rt-town");
+    window.toggle = panel.querySelector(".rt-tools > button");
+    toggle.focus();
+    !panel.querySelector(".rt-bar").offsetHeight && oldFrame.offsetHeight === panel.clientHeight`));
+  const expand = async () => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    assert.ok(await evaluate(`panel.querySelector(".rt-bar").offsetHeight > 0`));
+  };
+  await expand();
+  await evaluate(`panel.querySelector(".rt-primary").click()`);
+  assert.ok(await evaluate(`document.activeElement === oldFrame && !oldFrame.inert`));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === toggle && oldFrame.inert`));
+  await expand();
+  await evaluate(`panel.querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
+  assert.ok(await evaluate(`!oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
+    framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href`));
+  await evaluate(`deck.go("ext-hud"); readyTowns(1)`);
+  assert.ok(await evaluate(`framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0`));
+  await evaluate(`deck.go("auto-factory"); readyTowns(1)`);
+  assert.ok(await evaluate(`(() => {
+    const v = framesOnSlide()[0].contentWindow.town.viewer;
+    const before = v.camera();
+    const { camera } = v.fitEntities(["checks", "review", "search"]);
+    return ["x", "z", "zoom"].every(key => Math.abs(camera[key] - before[key]) < 1e-6);
+  })()`), "The two factories and their shared pull request should already be framed");
+});
+
+cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=poem-workflow");
+  assert.deepEqual(await evaluate(`(() => {
+    const levels = document.querySelector("#levels");
+    return [document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
+      levels.querySelector("[aria-current]").textContent, levels.querySelector("a").search,
+      document.querySelector("#creative").search, localStorage.getItem("repotown-level:pages-action")];
+  })()`), [false, 2, "3. Add an Agentic Workflow0/1", "?level=poem-generator&practice=", "?creative&practice", null]);
+  await evaluate(`localStorage.setItem("repotown-level:poem-generator", "1")`);
+  await navigate("?practice&level=poem-generator");
+  assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 2);
+});
+
 cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
@@ -1195,6 +1540,8 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     const tooltip = document.getElementById(chip.getAttribute("aria-describedby"));
     const labels = [...stats.querySelectorAll(".ccity-chip-label")];
     return { cityWidth: town.viewer.el.clientWidth, chipWidth: chip.getBoundingClientRect().width,
+      visibleSparks: [...stats.querySelectorAll(".ccity-ui-spark")].filter(spark => spark.checkVisibility()).length,
+      historyVisible: tooltip.querySelector(".ccity-ui-history").checkVisibility(),
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
       hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
@@ -1202,12 +1549,15 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
   assert.ok(wide.visibleLabels > 0);
+  assert.ok(wide.visibleSparks > 0);
   const name = await issueName();
   assert.match(name, /\d+ open issues/i);
 
   const compact = await sample(900);
   assert.equal(compact.cityWidth, 900);
   assert.equal(compact.visibleLabels, 0);
+  assert.equal(compact.visibleSparks, 0);
+  assert.equal(compact.historyVisible, true);
   assert.ok(compact.chipWidth < wide.chipWidth);
   assert.equal(compact.hasIcon, true);
   assert.equal(compact.count, wide.count);
@@ -1232,15 +1582,19 @@ cityTest("HUD chips stay readable and reachable across screen sizes", async ({ s
         const a = chips[i].getBoundingClientRect(), b = el.getBoundingClientRect();
         return Math.abs(a.top - b.top) < 1 && a.right > b.left;
       });
-      stats.scrollLeft = stats.scrollWidth;
-      const last = chips.at(-1).getBoundingClientRect(), row = stats.getBoundingClientRect();
-      return { clipped, overlapping, lastVisible: last.right <= row.right + 1,
+      const row = stats.getBoundingClientRect();
+      const hidden = chips.filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.left < row.left - 1 || r.right > row.right + 1 || r.top < row.top - 1 || r.bottom > row.bottom + 1;
+      }).map(el => el.textContent);
+      return { clipped, overlapping, hidden, scrolls: stats.scrollWidth > stats.clientWidth + 1,
         contained: row.left >= 0 && row.right <= innerWidth,
         buttons: chips.filter(el => el.tagName === "BUTTON").length };
     })()`);
     assert.deepEqual(layout.clipped, [], `${width}x${height}: labels fit their chips`);
     assert.equal(layout.overlapping, false, `${width}x${height}: chips do not overlap`);
-    assert.equal(layout.lastVisible, true, `${width}x${height}: the last chip is reachable`);
+    assert.deepEqual(layout.hidden, [], `${width}x${height}: chips wrap inside the stats row`);
+    assert.equal(layout.scrolls, false, `${width}x${height}: the stats row wraps instead of scrolling`);
     assert.equal(layout.contained, true, `${width}x${height}: the stats row fits the viewport`);
     assert.ok(layout.buttons > 0, "pickable chips are covered");
   }

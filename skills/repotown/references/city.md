@@ -107,6 +107,29 @@ playbooks and adjust personal priorities on their crafting grid.
 Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
+Add `practice` to a scenario or lesson URL for a repeatable synthetic session.
+For example, `?practice&level=poem-workflow` starts the third lesson with its
+prerequisites complete, independently of the player's saved campaign. Practice
+does not connect to live repositories, shared sessions, local model or checkout
+services, or persist Planetariums. For a `world` recipe, practice skips saved
+towns and starts with the recipe's playbooks. Visiting another repository from
+Random town keeps practice on. Reload the URL to start again.
+
+For a focused embed, use `?practice&counters=running,failing,agents&navigationButtons=0`.
+Add `&minimal` in a practice iframe to hide the toolbar, bottom HUD, page
+footer and automatic trace while keeping the chosen counters and in-town
+labels. Explicit `&debug` still shows the trace. Standalone tabs ignore `minimal`.
+`counters=` hides all built-in counters; omit it for the normal HUD. The list
+filters the usual live counters, without changing their order, visibility
+conditions, pickers or extension widgets. `navigationButtons=0` removes only
+rotate, zoom and fit buttons; keyboard shortcuts, gestures and game actions
+still work. These URL settings override `config.view` and also work on lessons
+and random worlds. In `config.view` or options to `RepoTown.mount` and
+`RepoTown.view`, use `counters: ["running", "failing", "agents"]` and
+`navigationButtons: false`. Counter names are the built-in widget IDs without
+the `counter.` prefix, e.g. `issues`, `pulls`, `people`, `credits`, `calendar`,
+`value` or `debt`.
+
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
 station clock playtest repository. For a custom scenario, encode an object like:
@@ -121,7 +144,16 @@ station clock playtest repository. For a custom scenario, encode an object like:
 `data` replaces the sample [repository data](#data). `locale` selects a
 [language pack](contributes.md#localize-the-ux) instead of using the browser language. `extensions` adds
 [declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
-game id or game options including a seed and map. Use only synthetic data:
+game id or game options including a seed and map. `view` sets the initial
+view: `select` and `focus` take an item id, `minimap` takes the same
+`{ layer, open }` options as an embed, and `motion: false` or `sound: false`
+turn off animation effects or sound for that page. `playbooks` lists `{ manifest, developers }`
+assignments that start enabled, like **Enable** on the board; `manifest` is a
+playbook manifest or a starter id such as `"town.review"`. For example,
+`"playbooks": [{ "manifest": "town.review", "developers": ["mona"] }]`.
+Assignments need `game.features.npcEditor`, which is on by default. For scenarios too
+large for a link, pass the same JSON as `?configz=`, compressed with deflate-raw and
+base64url encoded (`deflateRawSync(json).toString("base64url")` in Node). Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
 Invalid configurations show a startup recovery page with technical details.
@@ -2420,9 +2452,9 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
-**Data** opens a keyboard-accessible list of the matched names and statuses,
+Focus the minimap and press **Enter** to list the matched names and statuses,
 attention reasons or exact numeric readings, even for layers without a
-picker. Escape returns to Data. Reopen for a fresh snapshot. **Layers**
+picker. Escape returns focus to the map. Reopen for a fresh snapshot. **Layers**
 lists connection endpoints; the Buildings list describes city bar percentages.
 Town tints are supplementary: opaque roof markers retain a contrasting rim
 when tinting would otherwise hide the reading.
@@ -2679,7 +2711,8 @@ code.
 `RepoTown.fitEntities("town", ["bug", "#2"])` or `viewer.fitEntities(["bug", "#2"])`
 pans and zooms the visible town once, keeping the current angle, selection and
 simulation clock. It fits the projected buildings, signs and people between
-the host insets with up to 24 CSS pixels of padding and a maximum zoom of 220.
+the host insets with at least 10% of the available width and height on each
+side and a maximum zoom of 180.
 Pass 1–500 string IDs or GitHub references. The result is `{ city, ids, camera }`
 with duplicate targets removed. An invalid or unplaced target rejects the
 whole command without moving the camera. Use `viewer.fit()` or **0** to

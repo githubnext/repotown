@@ -15,6 +15,7 @@
   main footer .version { padding:8px 12px; border:0; color:color-mix(in srgb,var(--_cc-muted) 75%,var(--_cc-fg)); font:11px var(--mono,ui-monospace,monospace); white-space:nowrap; pointer-events:auto }
   main footer .version:hover, main footer .version:focus-visible { text-decoration:underline }
   main .ccity-foot { bottom:42px }
+  main.minimal :is(.ccity-bar,.ccity-foot,footer) { display:none }
   main .clover-toggle { display:flex; align-items:center; gap:6px; pointer-events:auto; margin:4px 0 4px 6px; padding:2px 8px }
   .clover-toggle img { width:19px; height:19px; border-radius:50% }
   .clover-toggle kbd { font:12px var(--mono,monospace); color:var(--_cc-muted) }
@@ -213,7 +214,9 @@
     main.campaign .ccity-goal { width:100% }
     main .ccity-hud { flex-direction:column; gap:6px }
     main .ccity-head { width:100%; max-width:100% }
-    main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start }
+    main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; justify-content:flex-start }
+    main .ccity-stats { flex-wrap:wrap }
+    main .ccity-bar { flex-wrap:nowrap; overflow-x:auto }
     main .ccity-stats>*, main .ccity-bar>* { flex:none }
     main .ccity-bar [aria-haspopup=dialog] { order:-1 }
     body:has(.crr-pill) .ccity-hud { right:10px }

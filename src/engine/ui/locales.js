@@ -27,7 +27,6 @@ const controls = {
   "picker.view": "View",
   "picker.viewLabel": "View {value}",
   "map.list": "View list",
-  "map.data": "Data",
   "map.dataLabel": "{heading} data",
   "map.unknown": "Unknown",
   "layers.connections": "{name} connections",

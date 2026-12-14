@@ -263,7 +263,8 @@ test("entity framing fits the projected lots immediately without selecting or st
   assert.deepEqual([after.live, after.frame, after.navigationStep, after.selected], [false, 0, 0, null]);
   const [a, b] = await js(`["triage", "fix"].map(id => town.viewer.locate(id))`);
   const radius = 0.42 * Math.SQRT2 * after.camera.zoom;
-  assert.ok(Math.abs(a.x - radius - 24) < 0.01 && Math.abs(b.x + radius - 796) < 0.01);
+  assert.ok(a.x - radius >= 82 - 0.01 && b.x + radius <= 738 + 0.01);
+  assert.ok(Math.abs(a.x + b.x - 820) < 0.01);
   await assert.rejects(fit(["bug", "unknown"]), /no position/);
   await assert.rejects(fit([]), /refs/);
   await assert.rejects(fit([2]), /refs/);

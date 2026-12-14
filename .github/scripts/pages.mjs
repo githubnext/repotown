@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
 
@@ -11,3 +11,7 @@ for (const file of PUBLIC_FILES) {
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(new URL(`../../public/${file}`, import.meta.url), target);
 }
+// The Cracktro deck embeds the game above from ../index.html.
+cpSync(new URL("../../public/cracktro/", import.meta.url), join(out, "cracktro"), {
+  recursive: true, filter: source => !source.endsWith(".d.ts") && !source.endsWith("README.md"),
+});

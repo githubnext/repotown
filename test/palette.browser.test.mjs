@@ -32,9 +32,10 @@ cityTest("numeric layers keep a keyboard-readable equivalent and visible canvas 
     for (const bad of [metrics("rainbow"), metrics("balance", "title")]) {
       try { handle.reload(bad); } catch (e) { errors.push(e.message); }
     }
-    panel.querySelector('[data-control="minimap.data"]').focus();
+    canvas.focus();
     return { renderer: v.stats().renderer, before, after, low: dot("low"), high: dot("high"), errors };
   })()`);
+  assert.equal(await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-control="minimap.data"]') === null`), true);
   assert.equal(result.renderer, "webgl");
   assert.ok(result.after > result.before, JSON.stringify(result));
   assert.deepEqual(result.low, [102, 105, 112, 255]);
@@ -54,7 +55,7 @@ cityTest("numeric layers keep a keyboard-readable equivalent and visible canvas 
   assert.ok(names.some(text => /Clock.*: 0/.test(text)));
   assert.ok(names.some(text => /Tower.*: 100/.test(text)));
   await press("Escape", 27);
-  assert.equal(await evaluate("document.activeElement.dataset.control"), "minimap.data");
+  assert.equal(await evaluate(`document.activeElement.matches(".ccity-minimap canvas")`), true);
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer;
     handle.reload(metrics("balance")); await frames2();
