@@ -255,6 +255,7 @@
   const ICON = {
     more: "M1 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m5.5 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M12 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",
     play: "M4 2.5v11l9-5.5z",
+    pause: "M4 2.5h3v11H4zm5 0h3v11H9z",
     reset: "M8 2.5a5.5 5.5 0 1 1-5.2 3.7l1.4.5A4 4 0 1 0 8 4v2L4.5 3.2 8 .5z",
     open: "M9 2h5v5h-1.5V4.6L7.6 9.5 6.5 8.4l4.9-4.9H9zM3 4h4v1.5H3.5v7h7V9H12v4.5H2V4z",
     code: "M5.2 4.2 1.4 8l3.8 3.8 1-1L3.5 8l2.7-2.8zm5.6 0-1 1L12.5 8l-2.7 2.8 1 1L14.6 8z",
@@ -333,7 +334,7 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay }
+     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay, onPlay(playing) }
      * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
@@ -348,8 +349,21 @@
       const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
         button("Load town", "play", { onclick: () => load() }));
       const box = h("div", { class: "rt-frame" }, idle);
-      const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
-        title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
+      // opts.onPlay(playing) turns Play into a Play/Pause toggle for towns on a paused (?cityTime) clock.
+      let playing = false;
+      const play = opts.onPlay
+        ? button("Play", "play", { class: "rt-btn rt-primary", "aria-pressed": "false", "aria-label": `Play: run the clock of ${opts.title}`,
+          title: "Run or pause the town clock", onclick: () => { closeTools(); setPlaying(!playing); } })
+        : button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
+          title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
+      function setPlaying(on) {
+        if (!opts.onPlay || playing === on) return;
+        playing = on;
+        play.replaceChildren(svg(ICON[on ? "pause" : "play"]), on ? "Pause" : "Play");
+        play.setAttribute("aria-pressed", String(on));
+        play.setAttribute("aria-label", `${on ? "Pause" : "Play"}: ${on ? "stop" : "run"} the clock of ${opts.title}`);
+        opts.onPlay(on);
+      }
       const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => toggle ? show(index) : load() });
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
@@ -395,6 +409,7 @@
         for (const resolve of waiters.splice(0)) resolve(viewer);
       }
       function unload() {
+        setPlaying(false);
         generation++;
         clearTimeout(timer); timer = 0;
         controller?.leave();
