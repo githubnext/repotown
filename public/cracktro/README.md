@@ -84,7 +84,8 @@ choose **Run 3 pairs** to vary merge conflict risk instead.
 
 ## Update Cracktro
 
-The Cracktro skill is local tooling and is not committed. To update this deck,
+Use the committed `cracktro-setup` skill to load the pinned release on a fresh
+checkout. The full Cracktro skill stays local. To upgrade to a newer release,
 ask your coding agent to follow these steps from the repository root:
 
 1. Read `release` from `.github/cracktro.md` front matter. Missing: stop; ask the user.
