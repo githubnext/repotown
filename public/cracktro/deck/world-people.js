@@ -57,7 +57,7 @@ window.CracktroDeck.slide({
       view: { sound: false },
     };
     const t = town({ title: "demo/people", config,
-      hint: "Pick an inhabitant on the left; the readout follows it live. Alt-click a resident in town for its playbook activity." });
+      hint: "Pick a card to follow someone live. Hover over or select a working resident to see the action and target." });
 
     let current = "dev01", poll = 0;
     const out = { name: h("dd", {}, "…"), state: h("dd", {}, "…"), says: h("dd", {}, "…"), work: h("dd", {}, "…"), clock: h("dd", {}, "…") };
@@ -97,7 +97,7 @@ window.CracktroDeck.slide({
       group: "world",
       kicker: "The world of RepoTown · people",
       title: "Every inhabitant is a script or a playbook you can watch live",
-      lede: "Residents wear Mona or Ducky, agents wear their engine. Scripts move them; playbooks give residents paid work.",
+      lede: "At rest: a clock for idle or paused, an action icon for work. Only parcel and error badges travel with residents.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated"),
@@ -115,7 +115,7 @@ window.CracktroDeck.slide({
         poll = setInterval(() => { if (t.win()?.town?.viewer) read(); }, 600);
       },
       leave: () => { clearInterval(poll); poll = 0; },
-      notes: "Synthetic town demo/people isolates six inhabitants. Ada (Mona avatar) runs the built-in reviewer script and walks to open pull requests. An unlabeled Ducky gets the default Contributor name and patrols its visits. Cy and Dee are residents bound to the town.code and town.review starter playbooks, teammates and buddies, so the readout shows playbook phases and off-shift or stand-up pauses. A Copilot coding agent sits on its assigned issue and a Claude agent stands by its draft pull request. The readout polls RepoTown.query for the selected person while the slide is shown. All activity is simulated.",
+      notes: "Synthetic town demo/people isolates six inhabitants. Ada (Mona avatar) runs the built-in reviewer script and walks to open pull requests. An unlabeled Ducky gets the default Contributor name and patrols its visits. Cy and Dee are residents bound to the town.code and town.review starter playbooks, teammates and buddies, so the readout shows playbook phases and off-shift or stand-up pauses. A Copilot coding agent sits on its assigned issue and a Claude agent stands by its draft pull request. Residents walk without destination announcements or routine activity hints. Once they stop, hover over or select a worker to see the action and target. Alt-click a resident for playbook activity. The readout polls RepoTown.query for the selected person while the slide is shown. All activity is simulated.",
     });
     sl.el.classList.add("s-world-people");
     return sl;
