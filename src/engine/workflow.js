@@ -471,7 +471,11 @@ function createRunner(host) {
     edit(state => {
       for (const p of due) {
         const pull = p.output === "create-pull-request" && state.pulls.find(o => o.id === p.target && o.state === "open");
-        if (pull) { pull.state = p.adopted ? "merged" : "closed"; say(state, `${pull.title}: ${p.adopted ? `merged (+${p.value} value)` : "closed unmerged"}`); }
+        if (pull) {
+          if (p.adopted) mergePull(state, pull);
+          else pull.state = "closed";
+          say(state, `${pull.title}: ${p.adopted ? `merged (+${p.value} value)` : "closed unmerged"}`);
+        }
         const issue = p.output === "create-issue" && state.issues.find(o => o.id === p.target && o.state === "open");
         if (issue) {
           issue.state = "closed";
@@ -733,12 +737,26 @@ function createRunner(host) {
     host.emit("dependency:upgraded", { id: dep.id, by });
     return true;
   }
+  function mergePull(state, pull) {
+    pull.state = "merged";
+    const links = host.model.byId.get(pull.id).related;
+    const closes = new Set(links.filter(link => link.relation === "closes" && link.id).map(link => link.id));
+    for (const issue of state.issues) {
+      if (issue.state !== "open" || !closes.has(issue.id)) continue;
+      issue.state = "closed";
+      issue.closeReason = "completed";
+      recordIssue(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
+    }
+  }
   /** Merges a pull request that is ready: approved, checks green and every floor below it merged. */
   function merge(id, by = "") {
     const pull = pullOf(id, "merge");
     if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
-    edit(state => { state.pulls.find(x => x.id === pull.id).state = "merged"; say(state, `${by ? `${by} ` : ""}merged ${pull.label}`); });
+    edit(state => {
+      mergePull(state, state.pulls.find(x => x.id === pull.id));
+      say(state, `${by ? `${by} ` : ""}merged ${pull.label}`);
+    });
     host.emit("pull:merged", { id: pull.id, by });
     return true;
   }

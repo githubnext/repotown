@@ -150,7 +150,7 @@ test("a player merge cannot substitute for Mona's review and merge", () => {
   });
   for (let i = 0; i < 600; i++) world.step();
   assert.equal(world.model.entities.find(e => e.kind === "pull").state, "merged");
-  assert.equal(world.model.entities.find(e => e.kind === "issue").state, "open");
+  assert.equal(world.model.entities.find(e => e.kind === "issue").state, "closed");
   assert.equal(first.complete, false);
   assert.deepEqual(world.errors, []);
 });

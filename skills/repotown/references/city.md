@@ -1004,7 +1004,10 @@ direction. For example, follow **Blocked by** to a prerequisite, then
 **Closing PR** to see the change and its requested reviewers. **Back**
 retraces the path without changing the town selection. Numbered items outside
 the loaded town open on the configured GitHub host, or appear as text when
-links are off. The graph is read-only; links do not close issues or gate merges.
+links are off. Navigating the graph is read-only. In the simulation, merging
+a pull request closes each open issue in town linked by `closes` or its inverse
+`closedBy` as completed. Closing without merging leaves issues unchanged.
+Mentions do not close issues, and related links do not gate merges.
 
 ```js
 {
