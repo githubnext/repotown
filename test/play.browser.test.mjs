@@ -12,7 +12,7 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
-cityTest("Random world shares a recipe and resumes local work from Previous worlds", async ({ navigate, evaluate, waitForNavigation }) => {
+cityTest("Random town shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const loaded = waitForNavigation();
   await evaluate(`(() => {

@@ -33,7 +33,7 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
-The landing page offers predefined levels, **Random world**, or **Creative**, which starts with
+The landing page offers predefined levels, **Random town**, or **Creative**, which starts with
 every feature enabled. Creative adds four Settings tabs: **Town** for town hall
 size, maps, animation and sound; **Work** for issues, pull requests, people
 and [NPC behavior editing](playbooks.md#lock-npc-behavior);
@@ -51,7 +51,7 @@ The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
-**Random world** generates one synthetic town per repository without connecting to GitHub.
+**Random town** generates one synthetic town per repository without connecting to GitHub.
 Choose a developer count, agentic affinity (the percentage who delegate issues to
 Copilot instead of coding manually), experience among delegators, and one or two
 issues per resident. The nearest whole number of residents gets each role.
@@ -62,12 +62,12 @@ Generating starts simulated work, including reviews and repairs.
 
 Select an island or use **Q** and **E** to switch repositories. Only the active
 repository runs. The map loads up to eight consecutive repositories at once.
-Use **Random world → Visit repository** or append `&repo=9` to start the
+Use **Random town → Visit repository** or append `&repo=9` to start the
 map at a particular repository. Each repository saves its own progress.
 
-Open **RepoTown → Random world → Previous worlds** to resume local progress
+Open **RepoTown → Random town → Previous towns** to resume local progress
 saved in IndexedDB. The address contains only the starting recipe, not local
-changes. Opening it in a new browser reproduces the initial world; in the same
+changes. Opening it in a new browser reproduces the starting towns; in the same
 browser it resumes the matching save. To construct a link:
 
 ```js

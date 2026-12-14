@@ -4,7 +4,7 @@ import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
 import { randomWorld } from "../public/random-world.js";
 
-test("random world recipes reproduce a bounded synthetic workforce with the requested delegation mix", () => {
+test("random town recipes reproduce a bounded synthetic workforce with the requested delegation mix", () => {
   const recipe = { seed: 42, size: 63, affinity: 25, experience: 50, workload: 2 };
   const town = randomWorld(recipe);
   assert.deepEqual(randomWorld(JSON.parse(JSON.stringify(recipe))), town);

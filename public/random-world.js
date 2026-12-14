@@ -87,10 +87,10 @@ export async function openWorld(town) {
       }
     }
     if (!store) return;
-    if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save world:", error));
+    if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save town:", error));
     savers.push(autosave(world, { repo: name, put: (_, value) => store.put(name, value) }));
   }
-  if (!store) console.warn("World storage unavailable. Bookmark the address to keep the starting world.");
+  if (!store) console.warn("Town storage unavailable. Bookmark the address to keep the starting town.");
   const flush = () => Promise.all(savers.map(saver => saver.flush()));
   window.addEventListener("pagehide", flush);
   return { start, flush, stop() {
@@ -147,17 +147,17 @@ export function worldDialog(theme, current) {
   };
   document.getElementById("generate").onclick = async () => {
     dialog.showModal();
-    previous.textContent = "Loading worlds…";
+    previous.textContent = "Loading towns…";
     listing = listSaved(storage);
     const keys = await listing;
-    previous.textContent = keys.length ? "" : "No worlds saved in this browser.";
+    previous.textContent = keys.length ? "" : "No towns saved in this browser.";
     for (const key of keys) {
       let config;
       try {
         config = recipe(JSON.parse(key));
       } catch (error) {
-        console.warn("Invalid saved world:", error);
-        previous.append("A saved world could not be read.");
+        console.warn("Invalid saved town:", error);
+        previous.append("A saved town could not be read.");
         continue;
       }
       const link = document.createElement("a"), detail = document.createElement("small");

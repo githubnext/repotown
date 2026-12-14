@@ -233,7 +233,7 @@
     <h2>Levels</h2>
     <div id="levels"></div>
     <a id="creative" href="?creative">Creative<small>All features enabled. Customize them in Settings.</small></a>
-    <button id="generate" aria-haspopup="dialog">Random world<small>Create a world of synthetic towns or resume a previous one.</small></button>
+    <button id="generate" aria-haspopup="dialog">Random town<small>Generate a synthetic town or resume a previous one.</small></button>
   </nav>
   <div class="menu-foot">
     <div id="theme" role="radiogroup" aria-labelledby="theme-title"><span id="theme-title">Theme</span></div>
@@ -241,7 +241,7 @@
   </div>
 </dialog>
 <dialog id="world" aria-labelledby="world-title">
-  <header><h2 id="world-title">Random world</h2><form method="dialog"><button>Close</button></form></header>
+  <header><h2 id="world-title">Random town</h2><form method="dialog"><button>Close</button></form></header>
   <form id="visit-repo" hidden>
     <label>Repository number<input name="repo" type="number" min="1" required></label>
     <button>Visit repository</button>
@@ -254,10 +254,10 @@
     <label>Agentic affinity (%)<input name="affinity" type="number" min="0" max="100" value="50" required></label>
     <label>Experienced delegators (%)<input name="experience" type="number" min="0" max="100" value="60" required></label>
     <label>Issues per resident<input name="workload" type="number" min="1" max="2" value="2" required></label>
-    <button>Generate world</button>
+    <button>Generate town</button>
   </form>
-  <p>Share the address to recreate the starting world. Progress stays in this browser.</p>
-  <h3>Previous worlds</h3>
+  <p>Share the address to recreate the starting town. Progress stays in this browser.</p>
+  <h3>Previous towns</h3>
   <div id="previous" role="status"></div>
 </dialog>
 <dialog id="mission" aria-labelledby="mission-title">
