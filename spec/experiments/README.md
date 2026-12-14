@@ -144,7 +144,9 @@ priority 12 with five single changes: focus chance 45% to 75%, recovery
 10 to 0 minutes, age bonus after 12 to 4 hours, code pay 5 to 3 coins, or
 repair pay 4 to 8 coins. A stable workload/change key identifies each of
 the 50 comparisons. The runner excludes archived policy sets and keys in
-`attempts.json` on the `memory/npc-exploration` repo-memory branch. It
+`attempts.json` on the `memory/npc-exploration` repo-memory branch. Workflow
+setup initializes missing history to `[]` and runs the planner before the
+agent starts. The plan in `/tmp/gh-aw/agent/behavior-plan.json`
 offers the untried combinations with the fewest prior attempts across
 their workload and behavior. The agent picks one, states a prediction and
 tests it once. When coverage is complete the workflow stops with `noop`.
