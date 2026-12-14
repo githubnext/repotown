@@ -215,6 +215,7 @@ window.CracktroDeck.slide({
         live,
       ],
       towns: [t],
+      cardOverview: () => showEntry("ag-triage"),
       enter: () => {
         gen++;
         say("pick one to follow"); buttons.forEach(b => b.disabled = false);

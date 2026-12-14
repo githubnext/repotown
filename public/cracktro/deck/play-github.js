@@ -44,20 +44,24 @@ window.CracktroDeck.slide({
     const t = town({ title: "demo/lighthouse", config,
       hint: "Drag to pan, scroll to zoom, R to rotate. Click once to select and centre, click again to inspect." });
 
-    let picked = "branch";
-    const cards = inventory(t, [
+    const items = [
       { name: "Repository → Town Hall", glyph: "⌂", text: "its icon shows default-branch CI", id: "branch" },
       { name: "Issue → zoned plot", glyph: "◇", text: "planned work, nothing built yet", id: "i1" },
       { name: "Pull request → construction", glyph: "▲", text: "lines changed set its scale", id: "p1" },
       { name: "Person → resident", glyph: "●", text: "walks to the work they touch", id: "dev01" },
-    ], { cols: 2, action: (v, id) => { picked = id; v.select(id); v.focus(id); } });
+    ];
+    const cards = inventory(t, items);
 
     const tryBar = h("div", { class: "s-pg-try", role: "group", "aria-label": "Try the camera and inspector" },
       button("Rotate", "reset", { "aria-label": "Rotate the town camera right", onclick: () => t.run(v => v.rotate(1)) }),
       button("Zoom in", null, { "aria-label": "Zoom the town camera in", onclick: () => t.run(v => v.zoom(1.4)) }),
       button("Fit", null, { "aria-label": "Fit the whole town in view", onclick: () => t.run(v => v.fit()) }),
       button("Inspect", null, { class: "rt-btn rt-primary", "aria-label": "Inspect the chosen card's item in the town",
-        onclick: () => t.run(v => { v.select(picked); v.focus(picked); v.inspect(picked); }) }));
+        onclick: () => t.run(v => {
+          const picked = [...cards.children].findIndex(b => b.getAttribute("aria-pressed") === "true");
+          const { id } = items[Math.max(0, picked)];
+          v.select(id); v.focus(id); v.inspect(id);
+        }) }));
 
     const key = (...ks) => ks.flatMap((x, i) => (i ? [" ", kbd(x)] : [kbd(x)]));
     const keys = h("dl", { class: "s-pg-keys", "aria-label": "How to play" },
@@ -70,7 +74,7 @@ window.CracktroDeck.slide({
       group: "play",
       kicker: "A game to play GitHub",
       title: "A repository becomes a town you can explore, select and inspect",
-      lede: "Every GitHub object has a place on the map. Pick a card to find it in the town.",
+      lede: "Every GitHub object has a place on the map. Use ← and → to step through the cards, or pick one.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated"),

@@ -44,6 +44,14 @@ to a list of IDs to frame a particular group instead. Scripted demos such
 as `play-loop` fit after stepping to their subject. Don't refit on polling:
 players should be able to pan and zoom without fighting the camera.
 
+Game-linked `button.rt-card` controls (or buttons marked `data-town-card`)
+become Cracktro steps in DOM order. Step zero is the overview. Arrow keys
+and the dock activate the same buttons as a click. For multiple groups,
+use `cardPanel(index)` to reveal the matching tab or town before selection.
+Use `cardOverview()` to restore the initial panel and `clearCard(viewer, window)`
+to close any card-specific dialogs when stepping back to the overview.
+Keep actions that change the simulation separate from the cards.
+
 ## Update Cracktro
 
 The Cracktro skill is local tooling and is not committed. To update this deck,

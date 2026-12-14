@@ -267,6 +267,12 @@ window.CracktroDeck.slide({
       layout: "narrow",
       side: [tags("implemented", "simulated"), ladderBox, watchBox],
       towns: [t],
+      cardPanel: i => { if (mode !== 0) t.show(0); pick(i); },
+      cardOverview: () => {
+        if (mode !== 0) t.show(0);
+        pick(1);
+        live.replaceChildren(h("span", {}, "Live: "), "pick a state");
+      },
       enter: () => {
         step = 0; renderSteps();
         frame();

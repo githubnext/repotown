@@ -198,11 +198,10 @@ window.CracktroDeck.slide({
           h("code", {}, "skills"), " for stable 60–95 in every domain; in a map, a missing domain is ineligible. Agents wear their engine and never hold playbooks.")),
     };
     const order = ["cast", "verbs", "attrs"], labels = { cast: "Cast", verbs: "Verbs", attrs: "Resident fields" };
-    let pane = 0;
     const tabBtns = order.map((key, i) => button(labels[key], null, { "aria-pressed": String(!i), "aria-controls": `s-dc-${key}`,
       "aria-label": `Show ${labels[key].toLowerCase()}`, onclick: () => show(i) }));
     function show(i) {
-      pane = i;
+      if (i) t.run(v => v.closeInspector());
       order.forEach((key, j) => { panes[key].hidden = j !== i; tabBtns[j].setAttribute("aria-pressed", String(j === i)); });
     }
 
@@ -220,16 +219,16 @@ window.CracktroDeck.slide({
       towns: [t],
       enter: () => {
         show(0); current = "dev01";
-        start().then(() => t.run(v => { v.select("dev01"); v.fitEntities(config.data.people.map(p => p.id)); return read(); }));
+        start();
+        t.run(v => { v.select("dev01"); v.fitEntities(config.data.people.map(p => p.id)); });
         poll = setInterval(() => t.win()?.town?.viewer && start(), 1000);
       },
       leave: () => { clearInterval(poll); poll = 0; },
       notes: "Synthetic town demo/cast, clock paused at Monday 11:00 after two simulated hours. Six residents carry different scenario profiles from game.simulation.developers and are bound to different playbooks: Ada codes, Bo reviews at a personal priority of 12, Cy delegates issues to Copilot and can supervise three sessions, Dee investigates failing pull requests, Eli repairs and reviews, and Fay holds a custom team.security playbook that codes only security issues with the refactor strategy. Gus runs the scripted reviewer instead of a playbook. Selecting a card opens that resident's inspector; the readout combines the scenario profile with the live board status. The Verbs and Resident fields tabs list this example's five developer actions with their starters and pay, and the profile fields with ranges and defaults. All work and outcomes are simulated.",
-      extra: {
-        onNext: () => { if (pane >= order.length - 1) return false; show(pane + 1); return true; },
-        onPrev: () => { if (pane <= 0) return false; show(pane - 1); return true; },
-        stepNav: true,
-      },
+      cardPanel: () => show(0),
+      overviewButton: tabBtns[0],
+      afterCards: tabBtns.slice(1),
+      clearCard: v => v.closeInspector(),
     });
     sl.el.classList.add("s-dev-cast");
     return sl;

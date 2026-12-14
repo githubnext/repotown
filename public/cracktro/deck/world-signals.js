@@ -132,12 +132,10 @@ window.CracktroDeck.slide({
 
     async function start() {
       await openLegend(true);
+      if (!cards.querySelector('[aria-pressed="true"]')) return;
       await pick(current, true);
       await t.run(v => v.fitEntities(["branch", current.id].filter(id => id && v.locate(id))));
     }
-    show(current);
-    say(SAY[0]);
-
     const out = slide({
       group: "world",
       kicker: "The world of RepoTown",
@@ -151,6 +149,7 @@ window.CracktroDeck.slide({
         h("div", { class: "s-ws-ctl" }, legendBtn, live),
       ],
       towns: [t],
+      cardOverview: () => { show(SIGNALS[4]); say(SAY[t.index]); },
       enter: start,
       notes: "Synthetic town demo/signals on a paused clock, with one example of each signal: the Town Hall CI badge, a running and a failed Actions run, an approved open PR with a crane, a PR awaiting approval behind barrier tape, a stacked feature floor in merge conflict, a merged PR with health 28 (cracks, dark windows), a closed PR as rubble, an outdated and an alerting dependency (sinking, leaking oil), an open code scanning alert, and two Advisor events. The in-game Legend panel is opened by clicking its own summary. Variants reload the same town with the Night, Daylight, Dimmed and High contrast themes, and with view.motion false, which freezes smoke, pulses and the Advisor while every badge and shape stays. Sound cues exist for town events but the deck mutes them. All states are simulated.",
     });

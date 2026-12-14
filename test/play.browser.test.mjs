@@ -1126,6 +1126,66 @@ cityTest("Cracktro owns one audible score and mounts silent towns regardless of 
   assert.deepEqual(await evaluate("[town.viewer.sound.muted, town.viewer.sound.volume.music]"), [false, 0.7]);
 });
 
+cityTest("Play GitHub card steps follow clicks and focus the matching town item", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-github" });
+  await loaded;
+  const arrow = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key });
+  };
+  await evaluate(`window.cards = [...document.querySelectorAll(".s-play-github button.rt-card")];
+    window.selection = () => document.querySelector(".rt-frame iframe")?.contentWindow.RepoTown?.query("town", "navigation")?.selected`);
+  await arrow("ArrowRight");
+  assert.ok(await evaluate(`(async () => {
+    for (let i = 0; i < 150; i++) {
+      if (selection() === "branch") return true;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return false;
+  })()`));
+  const state = () => evaluate(`[cards.map(b => b.ariaPressed).indexOf("true"), selection()]`);
+  assert.deepEqual(await state(), [0, "branch"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [-1, null]);
+  await evaluate("cards[2].click()");
+  assert.deepEqual(await state(), [2, "p1"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [1, "i1"]);
+  await arrow("ArrowRight");
+  await arrow("ArrowRight");
+  assert.deepEqual(await state(), [3, "dev01"]);
+  await arrow("ArrowRight");
+  assert.equal(await evaluate("location.hash"), "#play-residents");
+  await arrow("ArrowLeft");
+  assert.equal(await evaluate("cards[3].ariaPressed"), "true");
+});
+
+cityTest("card steps reveal the matching tab, town variant and trailing cast sections", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.activeCards = () => [...document.querySelectorAll(".slide.active button.rt-card")];
+    window.selectedCard = async id => {
+      for (let i = 0; i < 150; i++) {
+        const w = document.querySelector(".slide.active .rt-frame iframe")?.contentWindow;
+        if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === id)
+          return activeCards().filter(b => b.ariaPressed === "true" && b.getClientRects().length).map(b => b.querySelector("b").textContent);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Expected selected town item " + id);
+    }`);
+  assert.deepEqual(await evaluate(`activeCards()[5].click(); deck.step(1); selectedCard("p-draft")`), ["Wireframe"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("cs-dismissed")`), ["Dismissed hazard"]);
+  assert.deepEqual(await evaluate(`deck.go("world-links"); activeCards()[3].click(); deck.step(1); selectedCard("dev01")`), ["Walker on a route"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("p-c3")`), ["Stacked floor"]);
+  assert.deepEqual(await evaluate(`deck.go("dev-cast"); activeCards().at(-1).click(); deck.step(1); deck.step(1);
+    [location.hash, document.querySelector("#s-dc-attrs").hidden]`), ["#dev-cast", false]);
+  assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();

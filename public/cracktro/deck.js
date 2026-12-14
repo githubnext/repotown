@@ -469,6 +469,53 @@
       };
     }
 
+    // Use the same buttons for direct picks and deck steps, including cards in other panels.
+    function cardSteps(el, opts) {
+      const cards = [...el.querySelectorAll("button.rt-card, button[data-town-card]")];
+      if (!cards.length) return null;
+      const groups = [...new Set(cards.map(b => b.parentElement))];
+      const stops = [...cards, ...(opts.afterCards ?? [])];
+      const town = opts.towns[0];
+      let step = 0;
+      function mark(n) {
+        step = n;
+        for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
+      }
+      stops.forEach((b, i) => b.addEventListener("click", () => mark(i + 1)));
+      opts.overviewButton?.addEventListener("click", () => show(0));
+      function show(n, entering = false) {
+        if (n < 0 || n > stops.length) return false;
+        if (n === 0) {
+          opts.cardOverview?.();
+          mark(0);
+          if (!entering) town.run((v, w) => {
+            if (step !== 0) return;
+            opts.clearCard?.(v, w);
+            v.select(null);
+            v.fit();
+          });
+        } else {
+          const b = stops[n - 1];
+          if (n <= cards.length) opts.cardPanel?.(groups.indexOf(b.parentElement));
+          b.click();
+        }
+        return true;
+      }
+      return {
+        enter: dir => show(dir < 0 ? stops.length : 0, true),
+        stepNav: true,
+        steps: () => [step, stops.length],
+        onNext: () => show(step + 1),
+        onPrev: () => show(step - 1),
+        describe(n) {
+          const b = stops[n - 1];
+          if (!b) return "Town overview.";
+          const name = b.querySelector("b")?.textContent;
+          return name ? `${name}: ${b.querySelector("small")?.textContent ?? ""}` : b.getAttribute("aria-label");
+        },
+      };
+    }
+
     /**
      * A standard slide: kicker, takeaway title, lede, a side column and a stage of live towns.
      * opts: { group, kicker, title, lede, side: [...], towns: [town], stage: el (instead of towns), layout: "wide"|"narrow",
@@ -480,9 +527,11 @@
       const el = h("section", { class: `slide rt${opts.layout ? " rt-" + opts.layout : ""}` },
         head(opts.kicker, opts.title, opts.lede),
         h("div", { class: "rt-body" }, opts.side ? h("div", { class: "rt-side" }, opts.side) : null, stage));
+      const steps = cardSteps(el, opts);
       return {
         group: opts.group, notes: opts.notes, el, reading: opts.reading, experimental: opts.experimental,
-        enter(dir) { for (const t of towns) t.enter(); opts.enter?.(dir); },
+        ...steps,
+        enter(dir) { for (const t of towns) t.enter(); opts.enter?.(dir); steps?.enter(dir); },
         leave(dir) { for (const t of towns) t.leave(); opts.leave?.(dir); },
         ...(opts.extra ?? {}),
       };
@@ -495,14 +544,13 @@
           item.text && h("small", {}, item.text)];
         if (!item.id) return h("div", { class: "rt-card" }, body);
         const b = h("button", { type: "button", class: "rt-card", "aria-pressed": "false",
-          "aria-label": `${item.name}: show it in the town`, onclick: async () => {
-            for (const c of wrap.querySelectorAll("button.rt-card")) c.setAttribute("aria-pressed", String(c === b));
-            await t.run(v => action(v, item.id, item));
-          } }, body);
+          "aria-label": `${item.name}: show it in the town`, onclick: () => t.run(v => {
+            // A later step may have switched town variants while the iframe was loading.
+            if (b.getAttribute("aria-pressed") === "true") return action(v, item.id, item);
+          }) }, body);
         return b;
       });
-      const wrap = h("div", { class: "rt-cards", style: `--cols:${cols}` }, cards);
-      return wrap;
+      return h("div", { class: "rt-cards", style: `--cols:${cols}` }, cards);
     }
 
     const facts = pairs => h("dl", { class: "rt-facts" }, pairs.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));

@@ -191,6 +191,8 @@ window.CracktroDeck.slide({
         h("p", { class: "s-wg-gap" }, tag("gap"), " Planetariums (Clover's UI extension tiles) are saved from Clover in the browser and can't be set in a URL config."),
       ],
       towns: [t],
+      cardPanel: show,
+      cardOverview: () => { show(0); field.replaceChildren(h("span", {}, "Config: "), "pick a card"); },
       // One game second raises the buildings without letting the simulation change their states.
       enter: () => t.run((v, w) => { if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 }); }),
       notes: "Synthetic town demo/field-guide with 33 building kinds and states from one URL config: issue plots (open, completed, not planned), code scanning hazard plots, pull request constructions (draft wireframe, approval barrier, merge conflict, ready, merged, low health, rubble) and a feature stack, Town Hall, an Actions factory, agent factory, farm, R&D lab, data center, work queue, deployment airports, Shipyard release docks, dependency boats (healthy, outdated, alert), residents, a coding agent walker and playbook crafting tables. Each card selects and centres the real object. All data is simulated; Planetariums are a gap because they can't be set from a URL.",
