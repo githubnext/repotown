@@ -1823,3 +1823,28 @@ test("SQL time buckets group numeric simulation-time observations", () => {
   assert.throws(() => Q.rows(Q.compile("SELECT TIME_BUCKET(10, time) AS bucket, COUNT(*) AS n FROM observations GROUP BY bucket"),
     { observations: () => [{ time: "bad" }] }), /requires a finite number/);
 });
+
+test("SQL ORDER BY LIMIT top-K preserves exact tie stability and GHQL error paths stay intact", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    id: `r${String(i).padStart(2, "0")}`,
+    score: i % 5,
+    title: i % 7 === 0 ? null : `Item ${i % 4}`,
+  }));
+  const root = { pulls: args => Q.table(rows, args) };
+  for (const limit of [0, 1, 5, 9, 40]) {
+    const top = Q.rows(Q.compile(`SELECT id, score, title FROM pulls ORDER BY score ASC, title DESC LIMIT ${limit}`), root);
+    const full = Q.rows(Q.compile("SELECT id, score, title FROM pulls ORDER BY score ASC, title DESC"), root).slice(0, limit);
+    assert.deepEqual(top, full, `limit=${limit}`);
+  }
+  // Single-key tie-breaking must keep original input order identically to full sort.
+  const singleTop = Q.table(rows, { order_by: [{ score: "asc" }], limit: 6 });
+  const singleFull = Q.table(rows, { order_by: [{ score: "asc" }] }).slice(0, 6);
+  assert.deepEqual(singleTop, singleFull);
+
+  // GHQL error path formatting across nested arrays, objects and aliases.
+  assert.throws(() => execute("{ items: list { nested { leaf } } }", { list: [{ nested: { leaf: { bad: 1 } } }] }),
+    { message: /^items\[0\]\.nested\.leaf is an object; select its fields$/ });
+  assert.throws(() => execute("{ items: list { sub: nested { x } } }", { list: [{ nested: 42 }] }),
+    { message: /^items\[0\]\.sub \(nested\) has no fields to select$/ });
+});
+

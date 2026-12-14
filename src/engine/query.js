@@ -307,47 +307,167 @@ function compile(source, { tables, parameters = {} } = {}) {
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
-function folded(char) {
-  const upper = char.toUpperCase();
-  return upper.length !== 1 || char.charCodeAt(0) >= 128 && upper.charCodeAt(0) < 128 ? char : upper;
+const nonAsciiFold = new Map();
+function foldNonAscii(code) {
+  let cached = nonAsciiFold.get(code);
+  if (cached !== undefined) return cached;
+  const upper = String.fromCharCode(code).toUpperCase();
+  cached = upper.length !== 1 || upper.charCodeAt(0) < 128 ? code : upper.charCodeAt(0);
+  if (nonAsciiFold.size < 4096) nonAsciiFold.set(code, cached);
+  return cached;
 }
-function like(text, pattern, budget) {
-  let at = 0, index = 0, wildcard = -1, restart = 0;
-  while (at < text.length) {
-    if (--budget.remaining < 0) throw new RangeError(`LIKE evaluation exceeds ${MAX_LIKE_STEPS} steps`);
-    if (index < pattern.length && (pattern[index] === "_" ||
-        pattern[index] !== "%" && folded(pattern[index]) === folded(text[at]))) {
-      at++; index++;
-    } else if (pattern[index] === "%") {
-      while (pattern[index] === "%") index++;
-      if (index === pattern.length) return true;
-      wildcard = index - 1; restart = at;
-    }
-    else if (wildcard >= 0) { index = wildcard + 1; at = ++restart; }
-    else return false;
+function foldPattern(pattern) {
+  const codes = new Uint16Array(pattern.length);
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern.charCodeAt(i);
+    codes[i] = c >= 97 && c <= 122 ? c - 32 : c >= 128 ? foldNonAscii(c) : c;
   }
-  while (pattern[index] === "%") index++;
-  return index === pattern.length;
+  return codes;
+}
+function likeCodes(text, pattern, budget) {
+  const textLen = text.length, patLen = pattern.length;
+  let at = 0, index = 0, wildcard = -1, restart = 0;
+  while (at < textLen) {
+    if (--budget.remaining < 0) throw new RangeError(`LIKE evaluation exceeds ${MAX_LIKE_STEPS} steps`);
+    const p = index < patLen ? pattern[index] : -1;
+    if (p === 95) { // "_"
+      at++; index++;
+    } else if (p === 37) { // "%"
+      while (index < patLen && pattern[index] === 37) index++;
+      if (index === patLen) return true;
+      wildcard = index - 1; restart = at;
+    } else if (p >= 0) {
+      let c = text.charCodeAt(at);
+      if (c >= 97 && c <= 122) c -= 32;
+      else if (c >= 128) c = foldNonAscii(c);
+      if (p === c) { at++; index++; }
+      else if (wildcard >= 0) { index = wildcard + 1; at = ++restart; }
+      else return false;
+    } else if (wildcard >= 0) {
+      index = wildcard + 1; at = ++restart;
+    } else return false;
+  }
+  while (index < patLen && pattern[index] === 37) index++;
+  return index === patLen;
 }
 const ordered = (a, b) => (typeof a === "number" && typeof b === "number") || (typeof a === "string" && typeof b === "string");
 
-/** Whether item passes a Hasura-style where condition. */
-function test(item, where, budget) {
+/** Compiles a Hasura-style where condition into a row predicate. */
+function compilePredicate(where) {
+  const checks = [];
   for (const [k, cond] of Object.entries(where)) {
-    if (k === "_and" ? !cond.every(c => test(item, c, budget)) : k === "_or" ? !cond.some(c => test(item, c, budget)) : k === "_not" ? test(item, cond, budget) : false) return false;
+    if (k === "_and") {
+      const parts = cond.map(compilePredicate);
+      checks.push((item, budget) => {
+        for (let i = 0; i < parts.length; i++) if (!parts[i](item, budget)) return false;
+        return true;
+      });
+      continue;
+    }
+    if (k === "_or") {
+      const parts = cond.map(compilePredicate);
+      checks.push((item, budget) => {
+        for (let i = 0; i < parts.length; i++) if (parts[i](item, budget)) return true;
+        return false;
+      });
+      continue;
+    }
+    if (k === "_not") {
+      const inner = compilePredicate(cond);
+      checks.push((item, budget) => !inner(item, budget));
+      continue;
+    }
     if (k.startsWith("_")) continue;
-    const v = item?.[k] ?? null;
     for (const [op, want] of Object.entries(cond)) {
-      if (!op.startsWith("_")) { if (!isObject(v) || !test(v, { [op]: want }, budget)) return false; continue; }
-      const pass = op === "_eq" ? v === want : op === "_neq" ? v !== want
-        : op === "_in" ? want.includes(v) : op === "_nin" ? !want.includes(v)
-        : op === "_is_null" ? (v === null) === want
-        : op === "_like" ? typeof v === "string" && like(v, want, budget) : op === "_nlike" ? typeof v === "string" && !like(v, want, budget)
-        : ordered(v, want) && (op === "_lt" ? v < want : op === "_lte" ? v <= want : op === "_gt" ? v > want : op === "_gte" ? v >= want : false);
-      if (!pass) return false;
+      if (!op.startsWith("_")) {
+        const nested = compilePredicate({ [op]: want });
+        checks.push((item, budget) => {
+          const v = item?.[k] ?? null;
+          return isObject(v) && nested(v, budget);
+        });
+        continue;
+      }
+      if (op === "_eq") checks.push(item => (item?.[k] ?? null) === want);
+      else if (op === "_neq") checks.push(item => (item?.[k] ?? null) !== want);
+      else if (op === "_in") {
+        const set = want.length > 4 ? new Set(want) : null;
+        checks.push(set ? item => set.has(item?.[k] ?? null) : item => want.includes(item?.[k] ?? null));
+      } else if (op === "_nin") {
+        const set = want.length > 4 ? new Set(want) : null;
+        checks.push(set ? item => !set.has(item?.[k] ?? null) : item => !want.includes(item?.[k] ?? null));
+      } else if (op === "_is_null") checks.push(item => ((item?.[k] ?? null) === null) === want);
+      else if (op === "_like") {
+        const pattern = foldPattern(want);
+        checks.push((item, budget) => { const v = item?.[k] ?? null; return typeof v === "string" && likeCodes(v, pattern, budget); });
+      } else if (op === "_nlike") {
+        const pattern = foldPattern(want);
+        checks.push((item, budget) => { const v = item?.[k] ?? null; return typeof v === "string" && !likeCodes(v, pattern, budget); });
+      } else if (op === "_lt") checks.push(item => { const v = item?.[k] ?? null; return ordered(v, want) && v < want; });
+      else if (op === "_lte") checks.push(item => { const v = item?.[k] ?? null; return ordered(v, want) && v <= want; });
+      else if (op === "_gt") checks.push(item => { const v = item?.[k] ?? null; return ordered(v, want) && v > want; });
+      else if (op === "_gte") checks.push(item => { const v = item?.[k] ?? null; return ordered(v, want) && v >= want; });
+      else checks.push(() => false);
     }
   }
-  return true;
+  if (checks.length === 0) return () => true;
+  if (checks.length === 1) return checks[0];
+  return (item, budget) => {
+    for (let i = 0; i < checks.length; i++) if (!checks[i](item, budget)) return false;
+    return true;
+  };
+}
+
+function compareValues(x, y) {
+  if (x === y) return 0;
+  if (x === null) return 1;
+  if (y === null) return -1;
+  if (ordered(x, y)) return x < y ? -1 : 1;
+  const left = String(x), right = String(y);
+  if (left !== right) return left < right ? -1 : 1;
+  return typeof x === typeof y ? 0 : typeof x < typeof y ? -1 : 1;
+}
+
+function topK(items, limit, compare) {
+  const heap = new Array(limit);
+  const idx = new Int32Array(limit);
+  const worse = (rowA, idxA, rowB, idxB) => {
+    const c = compare(rowA, rowB);
+    return c !== 0 ? c > 0 : idxA > idxB;
+  };
+  for (let i = 0; i < limit; i++) {
+    heap[i] = items[i];
+    idx[i] = i;
+  }
+  const siftDown = pos => {
+    const row = heap[pos], index = idx[pos];
+    while (true) {
+      let child = (pos << 1) + 1;
+      if (child >= limit) break;
+      const right = child + 1;
+      if (right < limit && worse(heap[right], idx[right], heap[child], idx[child])) child = right;
+      if (!worse(heap[child], idx[child], row, index)) break;
+      heap[pos] = heap[child];
+      idx[pos] = idx[child];
+      pos = child;
+    }
+    heap[pos] = row;
+    idx[pos] = index;
+  };
+  for (let i = (limit >> 1) - 1; i >= 0; i--) siftDown(i);
+  for (let i = limit; i < items.length; i++) {
+    const item = items[i];
+    if (compare(item, heap[0]) < 0) {
+      heap[0] = item;
+      idx[0] = i;
+      siftDown(0);
+    }
+  }
+  const order = new Array(limit);
+  for (let i = 0; i < limit; i++) order[i] = { row: heap[i], idx: idx[i] };
+  order.sort((a, b) => compare(a.row, b.row) || a.idx - b.idx);
+  const result = new Array(limit);
+  for (let i = 0; i < limit; i++) result[i] = order[i].row;
+  return result;
 }
 
 /**
@@ -357,38 +477,97 @@ function test(item, where, budget) {
  */
 function table(rows, { where, order_by: order, limit } = {}) {
   const budget = { remaining: MAX_LIKE_STEPS };
-  let out = where ? rows.filter(r => test(r, where, budget)) : rows.slice();
-  if (order?.length) {
-    const keys = order.map(o => { const path = []; let x = o; while (isObject(x)) { const [k, v] = Object.entries(x)[0]; path.push(k); x = v; } return { path, dir: x === "desc" ? -1 : 1 }; });
-    const at = (r, path) => path.reduce((v, k) => v?.[k], r) ?? null;
-    out.sort((a, b) => {
-      for (const { path, dir } of keys) {
-        const x = at(a, path), y = at(b, path);
-        if (x === y) continue;
+  let out;
+  if (where) {
+    const match = compilePredicate(where);
+    out = [];
+    for (let i = 0; i < rows.length; i++) if (match(rows[i], budget)) out.push(rows[i]);
+  } else {
+    out = rows;
+  }
+  if (limit === 0) return [];
+  if (order?.length && out.length > 1) {
+    const keys = order.map(o => {
+      const path = [];
+      let x = o;
+      while (isObject(x)) {
+        const [k, v] = Object.entries(x)[0];
+        path.push(k);
+        x = v;
+      }
+      return { key: path.length === 1 ? path[0] : null, path, dir: x === "desc" ? -1 : 1 };
+    });
+    let compare;
+    if (keys.length === 1 && keys[0].key !== null) {
+      const { key, dir } = keys[0];
+      compare = (a, b) => {
+        const x = a?.[key] ?? null, y = b?.[key] ?? null;
+        if (x === y) return 0;
         if (x === null) return 1;
         if (y === null) return -1;
-        const left = String(x), right = String(y);
-        const comparison = ordered(x, y) ? (x < y ? -1 : 1)
-          : left !== right ? (left < right ? -1 : 1) : typeof x === typeof y ? 0 : typeof x < typeof y ? -1 : 1;
-        return comparison * dir;
-      }
-      return 0;
-    });
+        return compareValues(x, y) * dir;
+      };
+    } else {
+      compare = (a, b) => {
+        for (let i = 0; i < keys.length; i++) {
+          const { key, path, dir } = keys[i];
+          let x, y;
+          if (key !== null) {
+            x = a?.[key] ?? null;
+            y = b?.[key] ?? null;
+          } else {
+            x = a; y = b;
+            for (let j = 0; j < path.length; j++) { x = x?.[path[j]]; y = y?.[path[j]]; }
+            x = x ?? null; y = y ?? null;
+          }
+          if (x === y) continue;
+          if (x === null) return 1;
+          if (y === null) return -1;
+          const diff = compareValues(x, y);
+          if (diff) return diff * dir;
+        }
+        return 0;
+      };
+    }
+    if (limit != null && limit > 0 && limit * 4 < out.length) return topK(out, limit, compare);
+    if (out === rows) out = rows.slice();
+    out.sort(compare);
+    return limit == null ? out : out.slice(0, limit);
   }
-  return limit == null ? out : out.slice(0, limit);
+  return limit == null ? (out === rows ? rows.slice() : out) : out.slice(0, limit);
 }
+
+const parsedCache = new WeakMap();
 
 /** Runs a compiled query's ghql over a database root and returns the rows of all its selects. */
 function rows(compiled, root) {
-  const data = execute(parse(compiled.ghql), root);
+  let ast = parsedCache.get(compiled);
+  if (!ast || ast.ghql !== compiled.ghql) {
+    ast = { ghql: compiled.ghql, parsed: parse(compiled.ghql) };
+    parsedCache.set(compiled, ast);
+  }
+  const data = execute(ast.parsed, root);
+  if (compiled.selects.length === 1) {
+    const s = compiled.selects[0], list = data[s.alias] ?? [];
+    return s.aggregate ? aggregateRows(list, s.aggregate) : s.projection ? projectRows(list, s.projection) : list;
+  }
   return compiled.selects.flatMap(s => s.aggregate ? aggregateRows(data[s.alias] ?? [], s.aggregate)
     : s.projection ? projectRows(data[s.alias] ?? [], s.projection) : data[s.alias] ?? []);
 }
 
+const casePredicates = new WeakMap();
+
 function evaluate(expr, row, budget) {
   if (expr.kind === "field") return row[expr.name] ?? null;
   if (expr.kind === "literal") return expr.value;
-  if (expr.kind === "case") return evaluate(test(row, expr.condition, budget) ? expr.yes : expr.no, row, budget);
+  if (expr.kind === "case") {
+    let match = casePredicates.get(expr);
+    if (!match) {
+      match = compilePredicate(expr.condition);
+      casePredicates.set(expr, match);
+    }
+    return evaluate(match(row, budget) ? expr.yes : expr.no, row, budget);
+  }
   const left = evaluate(expr.left, row, budget), right = evaluate(expr.right, row, budget);
   if (left == null || right == null) return null;
   if (typeof left !== "number" || !Number.isFinite(left) || typeof right !== "number" || !Number.isFinite(right))
@@ -402,45 +581,111 @@ function evaluate(expr, row, budget) {
 function projectRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`projection input exceeds ${MAX_LIMIT} rows`);
   const budget = { remaining: MAX_LIKE_STEPS };
-  const result = input.map(row => Object.fromEntries(plan.columns.map(column =>
-    [column.as, column.expression ? evaluate(column.expression, row, budget) : row[column.name] ?? null])));
+  const cols = plan.columns;
+  const result = new Array(input.length);
+  for (let i = 0; i < input.length; i++) {
+    const row = input[i], out = {};
+    for (let j = 0; j < cols.length; j++) {
+      const column = cols[j];
+      out[column.as] = column.expression ? evaluate(column.expression, row, budget) : row[column.name] ?? null;
+    }
+    result[i] = out;
+  }
   return table(result, { order_by: [...(plan.order ?? []), { id: "asc" }], limit: plan.limit });
+}
+
+function bucketValue(column, row) {
+  const value = row[column.name] ?? null;
+  if (column.bucket === undefined || value === null) return value;
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError(`TIME_BUCKET(${column.name}) requires a finite number`);
+  const bucket = Math.floor(value / column.bucket) * column.bucket;
+  if (!Number.isFinite(bucket)) throw new RangeError(`TIME_BUCKET(${column.name}) produced a non-finite result`);
+  return bucket;
 }
 
 function aggregateRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`aggregate input exceeds ${MAX_LIMIT} rows`);
   const budget = { remaining: MAX_LIKE_STEPS };
-  const groups = new Map();
-  for (const row of input) {
-    const values = plan.groups.map(name => {
-      const column = plan.columns.find(c => !c.aggregate && (c.bucket === undefined ? c.name : c.as) === name);
-      const value = row[column.name] ?? null;
-      if (column.bucket === undefined || value === null) return value;
-      if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError(`TIME_BUCKET(${column.name}) requires a finite number`);
-      const bucket = Math.floor(value / column.bucket) * column.bucket;
-      if (!Number.isFinite(bucket)) throw new RangeError(`TIME_BUCKET(${column.name}) produced a non-finite result`);
-      return bucket;
-    });
-    const key = JSON.stringify(values);
-    if (!groups.has(key)) groups.set(key, { values, rows: [] });
-    groups.get(key).rows.push(row);
+  const groupCols = plan.groups.map(name =>
+    plan.columns.find(c => !c.aggregate && (c.bucket === undefined ? c.name : c.as) === name));
+  const groupCount = groupCols.length;
+  const groupList = [];
+  if (groupCount === 0) {
+    groupList.push({ values: [], rows: input });
+  } else if (groupCount === 1) {
+    const col0 = groupCols[0], byKey = new Map();
+    for (let i = 0; i < input.length; i++) {
+      const row = input[i], key = bucketValue(col0, row);
+      let group = byKey.get(key);
+      if (!group) {
+        group = { values: [key], rows: [] };
+        byKey.set(key, group);
+        groupList.push(group);
+      }
+      group.rows.push(row);
+    }
+  } else {
+    const rootMap = new Map();
+    for (let i = 0; i < input.length; i++) {
+      const row = input[i], values = new Array(groupCount);
+      let node = rootMap;
+      for (let g = 0; g < groupCount - 1; g++) {
+        const key = bucketValue(groupCols[g], row);
+        values[g] = key;
+        let next = node.get(key);
+        if (!next) { next = new Map(); node.set(key, next); }
+        node = next;
+      }
+      const lastKey = bucketValue(groupCols[groupCount - 1], row);
+      values[groupCount - 1] = lastKey;
+      let group = node.get(lastKey);
+      if (!group) {
+        group = { values, rows: [] };
+        node.set(lastKey, group);
+        groupList.push(group);
+      }
+      group.rows.push(row);
+    }
   }
-  if (!plan.groups.length && !groups.size) groups.set("[]", { values: [], rows: [] });
-  const result = [...groups.values()].map(group => Object.fromEntries(plan.columns.map(column => {
-    if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.bucket === undefined ? column.name : column.as)]];
-    const values = column.name === "*" ? group.rows : group.rows
-      .map(row => column.expression ? evaluate(column.expression, row, budget) : row[column.name])
-      .filter(value => value != null);
-    if (column.aggregate === "COUNT") return [column.as, values.length];
-    if (!values.length) return [column.as, null];
-    if (values.some(value => typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`${column.aggregate}(${column.name}) requires finite numbers`);
-    const total = column.aggregate === "SUM" || column.aggregate === "AVG" ? values.reduce((a, b) => a + b, 0) : null;
-    const value = column.aggregate === "SUM" ? total : column.aggregate === "AVG" ? total / values.length
-      : column.aggregate === "MIN" ? Math.min(...values) : Math.max(...values);
-    if (!Number.isFinite(value)) throw new RangeError(`${column.aggregate}(${column.name}) produced a non-finite result`);
-    return [column.as, value];
-  })));
-  const groupOrder = plan.groups.map(name => ({ [plan.columns.find(column => !column.aggregate && (column.bucket === undefined ? column.name : column.as) === name).as]: "asc" }));
+
+  const colMeta = plan.columns.map(column => ({
+    column,
+    groupIndex: column.aggregate ? -1 : plan.groups.indexOf(column.bucket === undefined ? column.name : column.as),
+  }));
+  const result = new Array(groupList.length);
+  for (let gi = 0; gi < groupList.length; gi++) {
+    const group = groupList[gi], groupRows = group.rows, out = {};
+    for (let ci = 0; ci < colMeta.length; ci++) {
+      const { column, groupIndex } = colMeta[ci];
+      if (!column.aggregate) {
+        out[column.as] = group.values[groupIndex];
+        continue;
+      }
+      if (column.aggregate === "COUNT" && column.name === "*") {
+        out[column.as] = groupRows.length;
+        continue;
+      }
+      let count = 0, total = 0, min = Infinity, max = -Infinity;
+      const agg = column.aggregate, expr = column.expression, field = column.name;
+      for (let ri = 0; ri < groupRows.length; ri++) {
+        const value = expr ? evaluate(expr, groupRows[ri], budget) : groupRows[ri][field];
+        if (value == null) continue;
+        count++;
+        if (agg === "COUNT") continue;
+        if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError(`${agg}(${field}) requires finite numbers`);
+        if (agg === "SUM" || agg === "AVG") total += value;
+        else if (agg === "MIN") { if (value < min) min = value; }
+        else if (value > max) max = value;
+      }
+      if (agg === "COUNT") { out[column.as] = count; continue; }
+      if (!count) { out[column.as] = null; continue; }
+      const value = agg === "SUM" ? total : agg === "AVG" ? total / count : agg === "MIN" ? min : max;
+      if (!Number.isFinite(value)) throw new RangeError(`${agg}(${field}) produced a non-finite result`);
+      out[column.as] = value;
+    }
+    result[gi] = out;
+  }
+  const groupOrder = groupCols.map(column => ({ [column.as]: "asc" }));
   return table(result, { order_by: [...(plan.order ?? []), ...groupOrder], limit: plan.limit });
 }
 

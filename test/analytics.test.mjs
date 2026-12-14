@@ -294,3 +294,58 @@ test("extension metrics are shared, retained on compatible reload and atomically
   replace([]);
   assert.deepEqual(snapshot(runtime, ["other-extension"]).results[0].rows, []);
 });
+
+test("worldState row reuse isolates kind-table invalidations across no-ops, edits and index shifts", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "subscribe", subscription: "pulls", sql: "SELECT COUNT(*) AS n FROM pulls" });
+  runtime.dispatch({ op: "subscribe", subscription: "issues", sql: "SELECT COUNT(*) AS n FROM issues" });
+  runtime.dispatch({ op: "subscribe", subscription: "people", sql: "SELECT COUNT(*) AS n FROM people" });
+  const baseEntities = () => [
+    { id: "i1", kind: "issue", label: "Issue 1", state: "open" },
+    { id: "p1", kind: "pull", label: "PR 1", state: "open", stack: { health: 80 } },
+    { id: "i2", kind: "issue", label: "Issue 2", state: "closed" },
+  ];
+  const basePeople = () => [{ id: "dev1", label: "Dev 1", avatar: "mona" }];
+  const baseNpcs = () => [{ id: "dev1", carrying: null, seated: null, error: null }];
+  /** @param {number} revision @param {number} time @param {any[]} [entities] @param {any[]} [people] */
+  const send = (revision, time, entities = baseEntities(), people = basePeople()) =>
+    runtime.dispatch({ op: "worldState", simulation: "town", revision, time, entities, people, npcs: baseNpcs() });
+
+  send(1, 0);
+  snapshot(runtime, ["pulls", "issues", "people"]);
+  const after1 = runtime.dispatch({ op: "diagnostics" });
+  assert.ok("invalidations" in after1);
+
+  // Identical worldState must not invalidate any subscription.
+  send(2, 1);
+  snapshot(runtime, ["pulls", "issues", "people"]);
+  const after2 = runtime.dispatch({ op: "diagnostics" });
+  assert.ok("invalidations" in after2);
+  assert.equal(after2.invalidations, after1.invalidations);
+  assert.equal(after2.misses, after1.misses);
+
+  // Editing only a pull's stack invalidates pulls, not issues or people.
+  const edited = baseEntities();
+  edited[1].stack = { health: 65 };
+  send(3, 2, edited);
+  snapshot(runtime, ["pulls", "issues", "people"]);
+  const after3 = runtime.dispatch({ op: "diagnostics" });
+  assert.ok("invalidations" in after3);
+  assert.equal(after3.invalidations - after2.invalidations, 1);
+  assert.equal(after3.misses - after2.misses, 1);
+
+  // Inserting a pull at index 0 shifts issue indices without invalidating issues or people.
+  const shifted = [{ id: "p0", kind: "pull", label: "PR 0", state: "open" }, ...edited];
+  send(4, 3, shifted);
+  const snap4 = snapshot(runtime, ["pulls", "issues", "people"]);
+  assert.deepEqual(snap4.results.map(r => r.rows[0].n), [2, 2, 1]);
+  const after4 = runtime.dispatch({ op: "diagnostics" });
+  assert.ok("invalidations" in after4);
+  assert.equal(after4.invalidations - after3.invalidations, 1);
+  assert.equal(after4.misses - after3.misses, 1);
+
+  // Non-finite numbers are rejected atomically without disturbing prior state.
+  assert.throws(() => send(5, 4, [{ id: "bad", kind: "pull", label: "Bad", state: "open", health: NaN }]), /JSON data/);
+  assert.deepEqual(snapshot(runtime, ["pulls", "issues"]).results.map(r => r.rows[0].n), [2, 2]);
+});
+

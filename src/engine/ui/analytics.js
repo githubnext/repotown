@@ -7,6 +7,8 @@ import { preparePanel } from "./dashboard-data.js";
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
 const TABLES = [...CITY_TABLES, "observations"];
+const KIND_TABLE_ENTRIES = Object.entries(KIND_TABLES);
+const KIND_TO_TABLE = Object.fromEntries(KIND_TABLE_ENTRIES.map(([name, kind]) => [kind, name]));
 const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 // Page across queries in declaration order. Leave room for metadata and the Clover envelope.
@@ -43,20 +45,33 @@ function validateState(value) {
   function visit(item, depth) {
     if (++nodes > MAX_STATE_NODES || depth > MAX_DEPTH) throw new RangeError("state patch exceeds the structural limit");
     if (item === null || typeof item === "boolean") return;
-    if (typeof item === "number" && Number.isFinite(item)) return;
+    if (typeof item === "number") {
+      if (Number.isFinite(item)) return;
+      throw new TypeError("state patch must contain JSON data");
+    }
     if (typeof item === "string") {
       text += item.length;
       if (item.length > MAX_STRING || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
       return;
     }
-    if (!item || typeof item !== "object" || !Array.isArray(item) && Object.getPrototypeOf(item) !== Object.prototype &&
-        Object.getPrototypeOf(item) !== null) throw new TypeError("state patch must contain JSON data");
+    if (!item || typeof item !== "object") throw new TypeError("state patch must contain JSON data");
+    const isArray = Array.isArray(item);
+    if (!isArray && Object.getPrototypeOf(item) !== Object.prototype && Object.getPrototypeOf(item) !== null)
+      throw new TypeError("state patch must contain JSON data");
     if (ancestors.has(item)) throw new TypeError("state patch must not contain cycles");
     ancestors.add(item);
-    for (const [key, child] of Object.entries(item)) {
-      text += key.length;
-      if (key.length > 256 || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
-      visit(child, depth + 1);
+    if (isArray) {
+      for (let i = 0; i < item.length; i++) {
+        if (!Object.hasOwn(item, i)) continue;
+        visit(item[i], depth + 1);
+      }
+    } else {
+      for (const key in item) {
+        if (!Object.hasOwn(item, key)) continue;
+        text += key.length;
+        if (key.length > 256 || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
+        visit(item[key], depth + 1);
+      }
     }
     ancestors.delete(item);
   }
@@ -65,12 +80,35 @@ function validateState(value) {
 
 function sameState(left, right) {
   if (Object.is(left, right)) return true;
-  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
-      Array.isArray(left) !== Array.isArray(right)) return false;
-  if (Array.isArray(left) && left.length !== right.length) return false;
-  const keys = Object.keys(left), other = Object.keys(right);
-  return keys.length === other.length && keys.every((key, index) =>
-    key === other[index] && sameState(left[key], right[key]));
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const leftArray = Array.isArray(left);
+  if (leftArray !== Array.isArray(right)) return false;
+  if (leftArray) {
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) if (!sameState(left[i], right[i])) return false;
+    return true;
+  }
+  const leftKeys = Object.keys(left), rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (let i = 0; i < leftKeys.length; i++) {
+    const key = leftKeys[i];
+    if (!Object.hasOwn(right, key) || !sameState(left[key], right[key])) return false;
+  }
+  return true;
+}
+
+function sameRefArray(left, right) {
+  if (left === right) return true;
+  if (!left || left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+  return true;
+}
+
+const rowMeta = new WeakMap();
+
+function setProp(target, key, value) {
+  if (key === "__proto__") Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+  else target[key] = value;
 }
 
 /**
@@ -103,7 +141,25 @@ export function createAnalytics() {
   let revision = -1, simulationTime = 0, simulation = null, generation = 0, definitionSerial = 0, contextSerial = 0, hits = 0, misses = 0, invalidations = 0;
   let simulationStateRevision = null;
   let totalQueryMs = 0, lastSnapshot = null;
-  let staged = null;
+  let staged = null, observationRows = null;
+
+  const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
+  root.observations = args => {
+    if (!observationRows) {
+      observationRows = [];
+      for (const [metric, data] of metrics) {
+        for (let i = 0; i < data.samples.length; i++) {
+          const sample = data.samples[i];
+          observationRows.push({
+            id: sample.missing ? `${metric}:missing:${sample.time}` : `${metric}:${sample.revision}`,
+            metric,
+            ...sample,
+          });
+        }
+      }
+    }
+    return table(observationRows, args);
+  };
 
   function release(key) {
     if (![...subscriptions.values()].includes(key) && ![...metrics.values()].some(metric => metric.key === key) &&
@@ -120,30 +176,51 @@ export function createAnalytics() {
     queries.set(key, query);
     return query;
   }
-  function prepareDashboard(definition, variables, durationOverride = null) {
-    const preliminary = compileDashboard(definition, variables);
-    const duration = durationOverride ?? preliminary.duration;
+  function bindDashboard(candidate, durationOverride = null) {
+    const duration = durationOverride ?? candidate.duration;
     const range = { duration, start: Math.max(0, simulationTime - duration), end: simulationTime };
-    const candidate = compileDashboard(definition, variables, range);
     const parameters = { ...candidate.variables, range_start: range.start, range_end: range.end };
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
-    return { ...candidate, keys, range, durationOverride, planTime: simulationTime };
+    const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
+    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime };
+  }
+  function prepareDashboard(definition, variables, durationOverride = null) {
+    const candidate = compileDashboard(definition, variables, duration => {
+      const effective = durationOverride ?? duration;
+      return { start: Math.max(0, simulationTime - effective), end: simulationTime };
+    });
+    return bindDashboard(candidate, durationOverride);
   }
   function currentDashboard(id) {
     const previous = dashboards.get(id);
     if (!previous) throw new Error(`unknown dashboard ${id}`);
     if (previous.planTime === simulationTime) return previous;
-    const dashboard = previous.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end")) ?
-      { ...prepareDashboard(previous.definition, previous.variables, previous.durationOverride),
-        definitionRevision: previous.definitionRevision, contextRevision: previous.contextRevision } :
-      { ...previous, planTime: simulationTime,
-        range: { ...previous.range, start: Math.max(0, simulationTime - previous.range.duration), end: simulationTime } };
+    const range = { duration: previous.range.duration, start: Math.max(0, simulationTime - previous.range.duration), end: simulationTime };
+    if (!previous.hasRangeQueries) {
+      const dashboard = { ...previous, planTime: simulationTime, range };
+      dashboards.set(id, dashboard);
+      return dashboard;
+    }
+    const parameters = { ...previous.variables, range_start: range.start, range_end: range.end };
+    const keys = previous.keys.slice();
+    const nextQueries = previous.queries.slice();
+    const replaced = [];
+    for (let i = 0; i < nextQueries.length; i++) {
+      const query = nextQueries[i];
+      if (!query.parameters.includes("range_start") && !query.parameters.includes("range_end")) continue;
+      const prepared = prepare(query.sql, parameters);
+      if (prepared.key !== keys[i]) replaced.push(keys[i]);
+      keys[i] = prepared.key;
+      nextQueries[i] = { ...query, ghql: prepared.compiled.ghql };
+    }
+    const dashboard = { ...previous, queries: nextQueries, keys, range, planTime: simulationTime };
     dashboards.set(id, dashboard);
-    for (const key of previous.keys) release(key);
+    for (const key of replaced) release(key);
     return dashboard;
   }
   function invalidate(names) {
     const changed = new Set(names);
+    if (changed.has("observations")) observationRows = null;
     for (const query of queries.values()) if (query.result && query.dependencies.some(name => changed.has(name))) {
       query.result = null;
       invalidations++;
@@ -154,10 +231,6 @@ export function createAnalytics() {
     if (query.result) { hits++; return query.result; }
     for (const name of query.dependencies) if (name !== "observations" && !Object.hasOwn(tables, name)) throw new Error(`table ${name} is unavailable at revision ${revision}`);
     misses++;
-    const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
-    root.observations = args => table([...metrics].flatMap(([metric, data]) => data.samples.map(sample => ({
-      id: sample.missing ? `${metric}:missing:${sample.time}` : `${metric}:${sample.revision}`, metric, ...sample,
-    }))), args);
     const start = performance.now();
     const result = rows(query.compiled, root);
     if (result.length > MAX_ROWS) throw new RangeError(`query result exceeds ${MAX_ROWS} rows`);
@@ -175,6 +248,92 @@ export function createAnalytics() {
     if (compiled.selects.length !== 1 || !select.aggregate || select.columns.length !== 1) throw new TypeError("metric query must select one aggregate column");
     return select.columns[0];
   }
+  function applyState(message, trusted = false) {
+    if (message.sample !== undefined && typeof message.sample !== "boolean") throw new TypeError("sample must be a boolean");
+    if ((message.frame === undefined) !== (message.worldVersion === undefined) ||
+        message.frame !== undefined && (!Number.isSafeInteger(message.frame) || message.frame < 0 ||
+          !Number.isSafeInteger(message.worldVersion) || message.worldVersion < 0))
+      throw new TypeError("frame and worldVersion must both be non-negative safe integers");
+    if (typeof message.simulation !== "string" || !message.simulation.trim() || message.simulation.length > 128) throw new TypeError("simulation must be a nonempty identifier of at most 128 characters");
+    if (simulation !== null && simulation !== message.simulation) throw new Error("simulation cannot change without reset");
+    if (!Number.isSafeInteger(message.revision) || message.revision <= revision) throw new RangeError("state revision must increase");
+    if (!Number.isFinite(message.time) || message.time < 0 || message.time > 1e12) throw new RangeError("simulation time must be between 0 and 1e12");
+    if (revision >= 0 && message.time < simulationTime) throw new RangeError("simulation time cannot go backwards without reset");
+    if (!message.tables || typeof message.tables !== "object" || Array.isArray(message.tables)) throw new TypeError("tables must be an object");
+    const changes = Object.entries(message.tables);
+    if (!trusted) {
+      for (const [name, value] of changes) {
+        if (!CITY_TABLES.includes(name)) throw new TypeError(`unknown table ${name}`);
+        if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
+        if (value.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new TypeError(`${name} rows must be objects`);
+      }
+      validateState(message.tables);
+    }
+    const changed = [];
+    if (trusted) {
+      const entitiesChanged = !Object.hasOwn(tables, "entities") ||
+        (!sameRefArray(tables.entities, message.tables.entities) && !sameState(tables.entities, message.tables.entities));
+      if (entitiesChanged) {
+        changed.push("entities");
+        tables.entities = message.tables.entities;
+        for (const [name] of KIND_TABLE_ENTRIES) {
+          const next = message.tables[name];
+          if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
+            changed.push(name);
+            tables[name] = next;
+          }
+        }
+      } else {
+        for (const [name] of KIND_TABLE_ENTRIES) if (!Object.hasOwn(tables, name)) {
+          changed.push(name);
+          tables[name] = message.tables[name];
+        }
+      }
+      if (!Object.hasOwn(tables, "people") || (!sameRefArray(tables.people, message.tables.people) && !sameState(tables.people, message.tables.people))) {
+        changed.push("people");
+        tables.people = message.tables.people;
+      }
+    } else {
+      for (const [name, value] of changes) {
+        if (!Object.hasOwn(tables, name) || !sameState(tables[name], value)) {
+          changed.push(name);
+          tables[name] = structuredClone(value);
+        }
+      }
+    }
+    revision = message.revision;
+    simulationTime = message.time;
+    simulation = message.simulation;
+    simulationStateRevision = message.frame === undefined ? message.revision : { frame: message.frame, version: message.worldVersion };
+    if (changed.length) invalidate(changed);
+    const errors = [];
+    let sampled = false;
+    for (const [id, metric] of message.sample === false ? [] : metrics) {
+      if (simulationTime < metric.next) continue;
+      if (metric.samples.length && simulationTime - metric.next >= metric.interval) {
+        metric.samples.push({ time: metric.next, revision: null, value: null,
+          error: "observation unavailable for missed sampling interval", missing: true });
+        if (metric.samples.length > metric.capacity) metric.samples.shift();
+      }
+      let value = null, error = null;
+      try {
+        const result = execute(metric.key).rows;
+        if (result.length !== 1) throw new Error("metric query must return exactly one row");
+        value = result[0][metric.column] ?? null;
+        if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError("metric result must be a finite number or null");
+      } catch (failure) {
+        value = null;
+        error = failure.message;
+        errors.push({ metric: id, error });
+      }
+      metric.samples.push({ time: simulationTime, revision: ++metric.sequence, value, error });
+      sampled = true;
+      if (metric.samples.length > metric.capacity) metric.samples.shift();
+      metric.next = simulationTime + metric.interval;
+    }
+    if (sampled) invalidate(["observations"]);
+    return { generation, revision, time: simulationTime, errors };
+  }
   /** @param {AnalyticsMessage} message */
   function dispatch(message) {
     switch (message.op) {
@@ -182,22 +341,124 @@ export function createAnalytics() {
         for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs]]) {
           if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
         }
-        const scalarRow = row => Object.fromEntries(Object.entries(row).filter(([, value]) =>
-          value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number"));
-        const model = { entities: message.entities, people: message.people, byId: new Map(message.entities.map(e => [e["id"], e])) };
-        const projected = cityRows(model, message.npcs.map(n => ({
-          id: n["id"], busy: !!n["carrying"] || !!n["seated"], error: !!n["error"],
-        })), message.attentionRules);
-        const entities = projected.entities.map(entity => {
-          const row = scalarRow(entity);
-          if (entity["stack"] && typeof entity["stack"] === "object") row.stack = scalarRow(entity["stack"]);
-          return row;
-        });
-        const people = projected.people.map((person, i) => scalarRow({ ...message.people[i], ...person }));
-        const tables = { entities, people };
-        for (const [name, kind] of Object.entries(KIND_TABLES)) tables[name] = entities.filter(entity => entity.kind === kind);
-        return dispatch({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time, tables,
-          sample: message.sample, frame: message.frame, worldVersion: message.worldVersion });
+        let nodes = 4, text = 0;
+        const scanScalars = (source, prev, skipIn) => {
+          const keys = Object.keys(source);
+          let count = 0, same = !!prev;
+          for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
+            if (skipIn && Object.hasOwn(skipIn, key)) continue;
+            const value = source[key], type = typeof value;
+            if (value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
+            if (type === "number" && !Number.isFinite(value)) throw new TypeError("state patch must contain JSON data");
+            if (type === "string") {
+              text += value.length;
+              if (value.length > MAX_STRING || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
+            }
+            text += key.length;
+            if (key.length > 256 || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
+            if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+            count++;
+            if (same && (!Object.hasOwn(prev, key) || !Object.is(prev[key], value))) same = false;
+          }
+          return { count, same };
+        };
+        const copyValidatedScalars = (target, source, skipIn) => {
+          const keys = Object.keys(source);
+          for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
+            if (skipIn && Object.hasOwn(skipIn, key)) continue;
+            const value = source[key], type = typeof value;
+            if (value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
+            setProp(target, key, value);
+          }
+        };
+        const byId = new Map();
+        for (let i = 0; i < message.entities.length; i++) {
+          const entity = message.entities[i];
+          byId.set(entity["id"], entity);
+        }
+        const npcRows = new Array(message.npcs.length);
+        for (let i = 0; i < message.npcs.length; i++) {
+          const n = message.npcs[i];
+          npcRows[i] = { id: n["id"], busy: !!n["carrying"] || !!n["seated"], error: !!n["error"] };
+        }
+        const projected = cityRows({ entities: message.entities, people: message.people, byId }, npcRows, message.attentionRules);
+        const entities = new Array(projected.entities.length);
+        const nextTables = { entities, people: new Array(projected.people.length) };
+        for (const [name] of KIND_TABLE_ENTRIES) nextTables[name] = [];
+        const prevEntities = tables.entities;
+        let prevEntityById = null;
+        for (let i = 0; i < projected.entities.length; i++) {
+          const entity = projected.entities[i];
+          if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+          let prev = prevEntities && i < prevEntities.length ? prevEntities[i] : null;
+          if (prev && prev.id !== entity.id) {
+            if (!prevEntityById) {
+              prevEntityById = new Map();
+              for (let j = 0; j < prevEntities.length; j++) prevEntityById.set(prevEntities[j].id, prevEntities[j]);
+            }
+            prev = prevEntityById.get(entity.id) ?? null;
+          }
+          const meta = prev ? rowMeta.get(prev) : null;
+          const main = scanScalars(entity, meta ? prev : null, null);
+          const rawStack = entity["stack"] && typeof entity["stack"] === "object" ? entity["stack"] : null;
+          let stackScan = null;
+          if (rawStack) {
+            if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+            const prevStack = meta && meta.stackCount >= 0 ? prev.stack : null;
+            stackScan = scanScalars(rawStack, prevStack, null);
+          }
+          const keyCount = main.count + (rawStack ? 1 : 0);
+          const stackCount = stackScan ? stackScan.count : -1;
+          let row;
+          if (meta && main.same && keyCount === meta.keyCount && stackCount === meta.stackCount && (!stackScan || stackScan.same)) {
+            row = prev;
+          } else {
+            row = /** @type {any} */ ({});
+            copyValidatedScalars(row, entity, null);
+            if (rawStack) {
+              const stack = {};
+              copyValidatedScalars(stack, rawStack, null);
+              row.stack = stack;
+            }
+            rowMeta.set(row, { keyCount, stackCount });
+          }
+          entities[i] = row;
+          const kindTable = KIND_TO_TABLE[row.kind];
+          if (kindTable) nextTables[kindTable].push(row);
+        }
+        const prevPeople = tables.people;
+        let prevPeopleById = null;
+        for (let i = 0; i < projected.people.length; i++) {
+          const proj = projected.people[i];
+          const raw = message.people[i] && typeof message.people[i] === "object" ? message.people[i] : null;
+          if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+          let prev = prevPeople && i < prevPeople.length ? prevPeople[i] : null;
+          if (prev && prev.id !== proj.id) {
+            if (!prevPeopleById) {
+              prevPeopleById = new Map();
+              for (let j = 0; j < prevPeople.length; j++) prevPeopleById.set(prevPeople[j].id, prevPeople[j]);
+            }
+            prev = prevPeopleById.get(proj.id) ?? null;
+          }
+          const meta = prev ? rowMeta.get(prev) : null;
+          const rawScan = raw ? scanScalars(raw, meta ? prev : null, proj) : { count: 0, same: !!meta };
+          const projScan = scanScalars(proj, meta ? prev : null, null);
+          const keyCount = rawScan.count + projScan.count;
+          let row;
+          if (meta && rawScan.same && projScan.same && keyCount === meta.keyCount) {
+            row = prev;
+          } else {
+            row = {};
+            if (raw) copyValidatedScalars(row, raw, proj);
+            copyValidatedScalars(row, proj, null);
+            rowMeta.set(row, { keyCount, stackCount: -1 });
+          }
+          nextTables.people[i] = row;
+        }
+        return applyState({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time,
+          tables: nextTables, sample: message.sample, frame: message.frame, worldVersion: message.worldVersion }, true);
       }
       case "validateDashboard":
         return compileDashboard(message.definition);
@@ -230,23 +491,29 @@ export function createAnalytics() {
         const old = [...dashboards].filter(([id]) => id.startsWith(`${extension}:`));
         let totalQueries = [...dashboards].reduce((sum, [id, value]) => sum + (id.startsWith(`${extension}:`) ? 0 : value.queries.length), 0);
         if (dashboards.size - old.length + entries.length > MAX_DASHBOARDS) throw new RangeError(`at most ${MAX_DASHBOARDS} dashboards are allowed`);
+        const compiled = [];
         for (const entry of entries) {
           if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !identifier.test(entry.id)) throw new TypeError("invalid dashboard contribution identifier");
           if (ids.has(entry.id)) throw new TypeError(`duplicate dashboard ${entry.id}`);
           ids.add(entry.id);
-          const previous = dashboards.get(`${extension}:${entry.id}`);
-          try { totalQueries += compileDashboard(entry.definition, previous?.variables).queries.length; }
-          catch (error) { throw new TypeError(`dashboard ${extension}:${entry.id}: ${error.message}`); }
+          const id = `${extension}:${entry.id}`, previous = dashboards.get(id);
+          let candidate;
+          try {
+            candidate = compileDashboard(entry.definition, previous?.variables, duration => {
+              const effective = previous?.durationOverride ?? duration;
+              return { start: Math.max(0, simulationTime - effective), end: simulationTime };
+            });
+          } catch (error) { throw new TypeError(`dashboard ${id}: ${error.message}`); }
+          totalQueries += candidate.queries.length;
+          compiled.push({ id, candidate, durationOverride: previous?.durationOverride ?? null });
         }
         if (totalQueries > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
         const existingKeys = new Set(queries.keys());
-        /** @type {[string, ReturnType<typeof prepareDashboard>][]} */
+        /** @type {[string, ReturnType<typeof bindDashboard>][]} */
         let next;
         try {
-          next = entries.map(entry => {
-            const id = `${extension}:${entry.id}`, previous = dashboards.get(id);
-            return /** @type {[string, ReturnType<typeof prepareDashboard>]} */ ([id, prepareDashboard(entry.definition, previous?.variables, previous?.durationOverride)]);
-          });
+          next = compiled.map(({ id, candidate, durationOverride }) =>
+            /** @type {[string, ReturnType<typeof bindDashboard>]} */ ([id, bindDashboard(candidate, durationOverride)]));
         } catch (error) {
           for (const key of queries.keys()) if (!existingKeys.has(key)) queries.delete(key);
           throw error;
@@ -276,10 +543,13 @@ export function createAnalytics() {
         if (typeof dashboard !== "string" || !/^[a-z][a-z0-9.-]{0,63}:[a-z][a-z0-9.-]{0,63}$/.test(dashboard)) throw new TypeError("dashboard must be an extension:contribution identifier");
         const previous = dashboards.get(dashboard);
         if (!previous && dashboards.size >= MAX_DASHBOARDS) throw new RangeError(`at most ${MAX_DASHBOARDS} dashboards are allowed`);
-        const checked = compileDashboard(message.definition, previous?.variables);
+        const checked = compileDashboard(message.definition, previous?.variables, duration => {
+          const effective = previous?.durationOverride ?? duration;
+          return { start: Math.max(0, simulationTime - effective), end: simulationTime };
+        });
         const total = [...dashboards.entries()].reduce((sum, [id, value]) => sum + (id === dashboard ? 0 : value.queries.length), checked.queries.length);
         if (total > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
-        const candidate = prepareDashboard(message.definition, previous?.variables, previous?.durationOverride);
+        const candidate = bindDashboard(checked, previous?.durationOverride ?? null);
         const definitionRevision = ++definitionSerial;
         const contextRevision = ++contextSerial;
         dashboards.set(dashboard, { ...candidate, definitionRevision, contextRevision });
@@ -301,7 +571,7 @@ export function createAnalytics() {
             name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "" })) };
       case "getDashboard": {
         const dashboard = currentDashboard(message.dashboard);
-        const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, ...publicDashboard } = dashboard;
+        const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, hasRangeQueries: _hasRangeQueries, ...publicDashboard } = dashboard;
         return structuredClone({ dashboard: message.dashboard, ...publicDashboard });
       }
       case "getPanel": {
@@ -392,61 +662,8 @@ export function createAnalytics() {
         if (key !== undefined) { subscriptions.delete(message.subscription); release(key); }
         return { subscription: message.subscription };
       }
-      case "state": {
-        if (message.sample !== undefined && typeof message.sample !== "boolean") throw new TypeError("sample must be a boolean");
-        if ((message.frame === undefined) !== (message.worldVersion === undefined) ||
-            message.frame !== undefined && (!Number.isSafeInteger(message.frame) || message.frame < 0 ||
-              !Number.isSafeInteger(message.worldVersion) || message.worldVersion < 0))
-          throw new TypeError("frame and worldVersion must both be non-negative safe integers");
-        if (typeof message.simulation !== "string" || !message.simulation.trim() || message.simulation.length > 128) throw new TypeError("simulation must be a nonempty identifier of at most 128 characters");
-        if (simulation !== null && simulation !== message.simulation) throw new Error("simulation cannot change without reset");
-        if (!Number.isSafeInteger(message.revision) || message.revision <= revision) throw new RangeError("state revision must increase");
-        if (!Number.isFinite(message.time) || message.time < 0 || message.time > 1e12) throw new RangeError("simulation time must be between 0 and 1e12");
-        if (revision >= 0 && message.time < simulationTime) throw new RangeError("simulation time cannot go backwards without reset");
-        if (!message.tables || typeof message.tables !== "object" || Array.isArray(message.tables)) throw new TypeError("tables must be an object");
-        const changes = Object.entries(message.tables);
-        for (const [name, value] of changes) {
-          if (!CITY_TABLES.includes(name)) throw new TypeError(`unknown table ${name}`);
-          if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
-          if (value.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new TypeError(`${name} rows must be objects`);
-        }
-        validateState(message.tables);
-        const changed = changes.filter(([name, value]) => !Object.hasOwn(tables, name) || !sameState(tables[name], value));
-        const copied = structuredClone(Object.fromEntries(changed));
-        for (const [name] of changed) tables[name] = copied[name];
-        revision = message.revision;
-        simulationTime = message.time;
-        simulation = message.simulation;
-        simulationStateRevision = message.frame === undefined ? message.revision : { frame: message.frame, version: message.worldVersion };
-        invalidate(changed.map(([name]) => name));
-        const errors = [];
-        let sampled = false;
-        for (const [id, metric] of message.sample === false ? [] : metrics) {
-          if (simulationTime < metric.next) continue;
-          if (metric.samples.length && simulationTime - metric.next >= metric.interval) {
-            metric.samples.push({ time: metric.next, revision: null, value: null,
-              error: "observation unavailable for missed sampling interval", missing: true });
-            if (metric.samples.length > metric.capacity) metric.samples.shift();
-          }
-          let value = null, error = null;
-          try {
-            const result = execute(metric.key).rows;
-            if (result.length !== 1) throw new Error("metric query must return exactly one row");
-            value = result[0][metric.column] ?? null;
-            if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError("metric result must be a finite number or null");
-          } catch (failure) {
-            value = null;
-            error = failure.message;
-            errors.push({ metric: id, error });
-          }
-          metric.samples.push({ time: simulationTime, revision: ++metric.sequence, value, error });
-          sampled = true;
-          if (metric.samples.length > metric.capacity) metric.samples.shift();
-          metric.next = simulationTime + metric.interval;
-        }
-        if (sampled) invalidate(["observations"]);
-        return { generation, revision, time: simulationTime, errors };
-      }
+      case "state":
+        return applyState(message, false);
       case "registerMetric": {
         const { metric, sql, interval, capacity } = message;
         if (!metrics.has(metric) && metrics.size >= MAX_METRICS) throw new RangeError(`at most ${MAX_METRICS} metrics are allowed`);
@@ -478,6 +695,7 @@ export function createAnalytics() {
         for (const key of Object.keys(tables)) delete tables[key];
         for (const query of queries.values()) query.result = null;
         for (const metric of metrics.values()) { metric.samples = []; metric.next = 0; metric.sequence = 0; }
+        observationRows = null;
         revision = -1;
         simulationTime = 0;
         simulation = null;
