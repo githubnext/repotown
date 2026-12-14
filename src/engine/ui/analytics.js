@@ -1,7 +1,7 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
 import { TABLES as CITY_TABLES, KIND_TABLES } from "../minimap.js";
-import { compileDashboard } from "./dashboard.js";
+import { compileDashboard, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
@@ -236,8 +236,10 @@ export function createAnalytics() {
         return { dashboard: message.dashboard };
       }
       case "listDashboards":
-        return { dashboards: [...dashboards].map(([id, value]) => ({ id, definitionRevision: value.definitionRevision,
-          name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "" })) };
+        return { schemaVersions: [DASHBOARD_API_VERSION], visualizations: DASHBOARD_VISUALIZATIONS,
+          dashboards: [...dashboards].map(([id, value]) => ({ id, extension: id.slice(0, id.indexOf(":")),
+            contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
+            name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "" })) };
       case "getDashboard": {
         const dashboard = dashboards.get(message.dashboard);
         if (!dashboard) throw new Error(`unknown dashboard ${message.dashboard}`);
@@ -424,7 +426,8 @@ export function createAnalytics() {
         return structuredClone({ metric: message.metric, generation, samples: metric.samples.slice(-message.limit) });
       }
       case "listMetrics":
-        return { metrics: [...metrics].map(([id, value]) => ({ id, sql: value.sql, interval: value.interval,
+        return { metrics: [...metrics].map(([id, value]) => ({ id, type: "number", column: value.column,
+          extension: id.includes(":") ? id.slice(0, id.indexOf(":")) : null, sql: value.sql, interval: value.interval,
           capacity: value.capacity, retained: value.samples.length })) };
       case "reset":
         for (const key of Object.keys(tables)) delete tables[key];

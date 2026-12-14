@@ -102,7 +102,9 @@ subscriptions share that same query cache. Definition revisions are monotonic
 within a worker runtime, including after removal and reinstallation. The
 worker validates and replaces an extension's dashboard and metric set
 before the extension is activated.
-Discovery and panel inspection return the stored definition, original SQL,
+Dashboard discovery reports supported schema versions, visualization types
+and each contribution's extension identifier. Metric discovery reports its
+extension, numeric value type and aggregate column. Discovery and panel inspection return the stored definition, original SQL,
 compiled GHQL and table dependencies. Snapshots identify the simulation,
 generation, state revision and simulation time; results include worker-derived
 column types, units, missing/empty indicators, errors and evaluation freshness.

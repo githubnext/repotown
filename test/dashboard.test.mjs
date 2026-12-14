@@ -86,6 +86,10 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   const listing = runtime.dispatch({ op: "listDashboards" });
   assert.ok("dashboards" in listing && Array.isArray(listing.dashboards));
   assert.equal(listing.dashboards[0].name, "Community");
+  assert.equal(listing.dashboards[0].extension, "sample");
+  assert.equal(listing.dashboards[0].contribution, "community");
+  assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha1"]);
+  assert.deepEqual(listing.visualizations, ["Stat", "TimeSeriesChart", "Table"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
   assert.ok("panel" in panel && "queries" in panel);
   assert.equal(panel.queries[0].sql, sql);

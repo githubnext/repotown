@@ -2,6 +2,9 @@ import schema from "./dashboard.schema.json" with { type: "json" };
 import { compile } from "../query.js";
 import { TABLES } from "../minimap.js";
 
+export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
+export const DASHBOARD_VISUALIZATIONS = Object.freeze([...schema.definitions.panel.properties.spec.properties.plugin.properties.kind.enum]);
+
 function check(rule, value, path) {
   if (rule.$ref) return check(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
   const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;

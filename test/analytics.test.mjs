@@ -93,6 +93,8 @@ test("declared metrics collect bounded simulation-time samples while unsubscribe
   const metrics = runtime.dispatch({ op: "listMetrics" });
   assert.ok("metrics" in metrics && Array.isArray(metrics.metrics));
   assert.equal(metrics.metrics[0].retained, 2);
+  assert.equal(metrics.metrics[0].type, "number");
+  assert.equal(metrics.metrics[0].column, "n");
   const same = runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 5, capacity: 2 });
   assert.ok("retained" in same);
   assert.equal(same.retained, true);

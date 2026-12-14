@@ -225,6 +225,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     visual.dark = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
     for (const token of ["--_cc-bg", "--_cc-fg", "--_cc-line", "--_cc-muted", "--_cc-info"]) viewer.el.style.removeProperty(token);
     const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
+    const metrics = await RepoTown.query(viewer.debugId, { what: "dashboardMetrics" });
     const initial = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     const input = dialog.querySelector('input[type="text"]');
     input.value = "draft"; input.dispatchEvent(new Event("change"));
@@ -238,6 +239,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     range.value = "300"; range.dispatchEvent(new Event("change"));
     for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
     return { open: dialog.open, chart: !!dialog.querySelector("svg"), visual, history: history.samples.length,
+      metric: metrics.metrics.find(metric => metric.id === "community:open-pulls"),
       count: initial.results[0].rows[0].value, attention: initial.results.find(result => result.panel === "attention"),
       throughput: initial.panelsById.throughput,
       state: filtered.variables.state,
@@ -268,6 +270,8 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
   assert.equal(result.open, true);
   assert.equal(result.chart, true);
+  assert.equal(result.metric.type, "number");
+  assert.equal(result.metric.extension, "community");
   assert.match(result.visual.label, /Dash and point-marker combinations distinguish up to 64 series/);
   assert.equal(result.visual.gridlines, 5);
   assert.ok(result.visual.lineStyles.length > 0);
