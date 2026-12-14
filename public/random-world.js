@@ -1,23 +1,12 @@
-import { DOMAINS, fields, whole, STARTERS } from "./engine/modules/playbooks/manifest.js";
+import { DOMAINS, whole, STARTERS } from "./engine/modules/playbooks/manifest.js";
+import { PER_REPO, readRecipe, recipe } from "./engine/modules/random-recipe.js";
+import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
 import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
 const storage = { database: `${dbName()}:worlds` };
-const PER_REPO = 16, MAP_SIZE = 8;
-
-function recipe(input) {
-  fields(input, ["seed", "size", "repos", "affinity", "experience", "workload"], "world");
-  const size = whole(input.size, 1, Number.MAX_SAFE_INTEGER, "size");
-  const minimum = Math.ceil(size / PER_REPO);
-  return {
-    seed: whole(input.seed, 0, 0xffffffff, "seed"),
-    size, repos: whole("repos" in input ? input.repos : minimum, minimum, size, "repos"),
-    affinity: whole(input.affinity, 0, 100, "affinity"),
-    experience: whole(input.experience, 0, 100, "experience"),
-    workload: whole(input.workload, 1, 2, "workload"),
-  };
-}
+const MAP_SIZE = 8;
 
 export function randomWorld(input, first = 1) {
   const config = recipe(input);
@@ -27,7 +16,8 @@ export function randomWorld(input, first = 1) {
   return { config, ...home, neighbors, links: false, islands: length > 1 ? "map" : false, room: false };
 }
 
-function repository({ seed: root, size, repos, affinity, experience, workload }, number, maxRepos) {
+function repository(config, number, maxRepos) {
+  const { seed: root, size, repos, affinity, experience, workload, profile } = config;
   const seed = number === 1 ? root : `${root}:${number}`;
   const rng = random(seed), pick = array => array[Math.floor(rng() * array.length)];
   const base = Math.floor(size / repos), extra = size % repos;
@@ -50,20 +40,26 @@ function repository({ seed: root, size, repos, affinity, experience, workload },
     const label = `${team} · ${domain} · ${agent ? "Copilot" : "Manual"}`;
     return { id, label, avatar: pick(["mona", "ducky"]), script: "idle" };
   });
-  const issues = Array.from({ length: count * workload }, (_, i) => {
+  const issues = Array.from({ length: profile?.issues ?? count * workload }, (_, i) => {
     const domain = pick(DOMAINS), area = pick(["search", "billing", "reports", "profiles", "notifications"]);
     return { id: `issue-${i + 1}`, number: i + 1, title: `${pick(["Improve", "Fix", "Test"])} ${area} · ${domain}`,
       work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]) } };
   });
   const data = { name: `synthetic-${root}/repo-${number}`, host: false, people, issues };
+  if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
+    const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
+    return { id: `pull-${number}`, number, title: `${pick(["Update", "Refactor", "Test"])} ${domain} · ${number}`,
+      author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
+  });
   const game = { seed, maxRepos, simulation: { developers, weeklyCoins: count * 50 }, features: { clover: false } };
   return { data, game };
 }
 
-export function enableStarters(world) {
+export function enableStarters(world, profile = undefined) {
   const roster = world.playbooks.roster();
   for (const book of STARTERS) {
-    const ids = roster.filter(id => {
+    const ids = roster.filter((id, index) => {
+      if (profile && book.id === "town.review") return index < profile.reviewers;
       const agent = world.game.simulation.developers[id].sessionLimit > 0;
       return book.id === "town.delegate" ? agent : book.id === "town.code" ? !agent : true;
     });
@@ -87,7 +83,7 @@ export async function openWorld(town) {
   const savers = [];
   function start(world) {
     const name = world.model.name, repo = byName.get(name);
-    if (!repo.lots && world.playbooks) enableStarters(world);
+    if (!repo.lots && world.playbooks) enableStarters(world, town.config.profile);
     if (!store) return;
     if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save town:", error));
     savers.push(autosave(world, { repo: name, put: (_, value) => store.put(name, value) }));
@@ -126,7 +122,7 @@ export function worldDialog(theme, current) {
   }
   size.max = String(Number.MAX_SAFE_INTEGER);
   if (current) for (const input of form.querySelectorAll("input")) {
-    if (input !== repos || current.repos !== Math.ceil(current.size / PER_REPO)) input.value = current[input.name];
+    if (input.name in current && (input !== repos || current.repos !== Math.ceil(current.size / PER_REPO))) input.value = current[input.name];
   }
   const describeSize = () => {
     const minimum = Math.ceil(size.valueAsNumber / PER_REPO) || 1;
@@ -139,6 +135,29 @@ export function worldDialog(theme, current) {
   size.oninput = describeSize;
   describeSize();
   let listing;
+  const presets = /** @type {HTMLFormElement} */ (dialog.querySelector("#preset-world"));
+  const select = presets.querySelector("select");
+  presets.hidden = !recipes.length;
+  for (const { name, world } of recipes) select.add(new Option(`${name} · ${world.size} developers`));
+  presets.onsubmit = async event => {
+    event.preventDefault();
+    const { world } = recipes[select.selectedIndex];
+    await listing;
+    location.href = url(world);
+  };
+  const load = /** @type {HTMLFormElement} */ (dialog.querySelector("#load-world"));
+  load.onsubmit = async event => {
+    event.preventDefault();
+    try {
+      const file = load.querySelector("input").files[0];
+      if (file.size > 32768) throw Error("Town recipes must be at most 32 KiB.");
+      const world = readRecipe(await file.text());
+      await listing;
+      location.href = url(world);
+    } catch (error) {
+      load.querySelector("[role=alert]").textContent = `Could not load town: ${error.message}`;
+    }
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, Number(value)]));
@@ -165,7 +184,8 @@ export function worldDialog(theme, current) {
       const link = document.createElement("a"), detail = document.createElement("small");
       link.href = url(config);
       link.textContent = `${config.size} developers · ${config.repos} repos · ${config.affinity}% agentic`;
-      detail.textContent = `${config.experience}% experienced · ${config.workload} issues/resident · Seed ${config.seed}`;
+      const work = "profile" in config ? `${config.profile.issues} issues and ${config.profile.pulls} PRs/repo` : `${config.workload} issues/resident`;
+      detail.textContent = `${config.experience}% experienced · ${work} · Seed ${config.seed}`;
       link.append(detail);
       previous.append(link);
     }

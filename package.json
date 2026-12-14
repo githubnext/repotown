@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "scan": "node scripts/scan-town.mjs",
     "workflows:compile": "gh aw compile --no-check-update",
     "social-preview": "npm run build && node scripts/social-preview.mjs",
     "prestart": "npm run build",

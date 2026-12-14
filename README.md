@@ -46,6 +46,25 @@ The town keeps running while menus are open.
 Press **B** to build, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
 
+## Generate a synthetic town from GitHub activity
+
+From a source checkout with Node.js 24+ and authenticated `gh`, run:
+
+```sh
+npm run scan -- --days 14 --seed 42 -o town.json owner/repo-a owner/repo-b
+```
+
+In **Random town**, select the JSON file under **Town recipe** and choose
+**Open town from file**. The read-only scan pools up to 30 days of activity
+to estimate staffing, open issues, pull requests and NPC playbook assignments.
+The file contains only numeric settings, not source names or content.
+See [sampling and role estimates](skills/repotown/references/city.md#scan-a-town-recipe).
+
+To offer a recipe under **Random town → Built-in recipes**, save it in
+[`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
+becomes the public menu label. Use a synthetic name, for example
+`-o "recipes/Busy harbor.json"`. Keep private recipes outside that folder.
+
 ## Build your own level
 
 Give Copilot the [RepoTown skill](skills/repotown/SKILL.md) to design a map,

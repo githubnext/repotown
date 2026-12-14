@@ -1,0 +1,10 @@
+{
+  "world": {
+    "seed": 42,
+    "repos": 2,
+    "size": 16,
+    "affinity": 50,
+    "experience": 75,
+    "profile": { "issues": 4, "pulls": 10, "reviewers": 3 }
+  }
+}

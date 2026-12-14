@@ -119,8 +119,12 @@
   #menu :is(#creative,#generate) small { font-weight:400; font-size:14px }
   #world header, #world label { display:flex; align-items:center; justify-content:space-between; gap:8px }
   #world h2 { margin:0; font-size:20px }
-  #world-form, #previous, #visit-repo:not([hidden]) { display:grid; gap:10px }
-  #world :is(input,button,a) { font:inherit; color:inherit; background:transparent; border:1px solid var(--ui-line); border-radius:8px; padding:8px }
+  #world-form, #load-world, #previous, #visit-repo:not([hidden]) { display:grid; gap:10px }
+  #world :is(input,select,button,a) { font:inherit; color:inherit; background:transparent; border:1px solid var(--ui-line); border-radius:8px; padding:8px }
+  #preset-world:not([hidden]) { display:flex; gap:8px; margin:12px 0 }
+  #preset-world label { display:grid; flex:1; min-width:0 }
+  #preset-world select { min-width:0; background:var(--ui-bg) }
+  #preset-world button { align-self:end }
   #world input { width:40%; min-width:0 }
   #world :is(button,a) { cursor:pointer; font-weight:600; text-decoration:none }
   #world :is(button,a):hover, #world-form button { border-color:var(--ui-accent) }
@@ -242,6 +246,10 @@
 </dialog>
 <dialog id="world" aria-labelledby="world-title">
   <header><h2 id="world-title">Random town</h2><form method="dialog"><button>Close</button></form></header>
+  <form id="preset-world" hidden>
+    <label>Built-in recipes<select></select></label>
+    <button>Open town</button>
+  </form>
   <form id="visit-repo" hidden>
     <label>Repository number<input name="repo" type="number" min="1" required></label>
     <button>Visit repository</button>
@@ -255,6 +263,11 @@
     <label>Experienced delegators (%)<input name="experience" type="number" min="0" max="100" value="60" required></label>
     <label>Issues per resident<input name="workload" type="number" min="1" max="2" value="2" required></label>
     <button>Generate town</button>
+  </form>
+  <form id="load-world">
+    <label>Town recipe<input type="file" accept=".json,application/json" required></label>
+    <span role="alert"></span>
+    <button>Open town from file</button>
   </form>
   <p>Share the address to recreate the starting town. Progress stays in this browser.</p>
   <h3>Previous towns</h3>
