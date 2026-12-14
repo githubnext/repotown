@@ -1959,8 +1959,9 @@ visible surfaces. They stay while it is selected. Residents and other items
 without a building get a ground ring instead. Clicking open ground clears the selection.
 
 For a guided walkthrough, `viewer.setSpotlight(true)` keeps the selected
-item, its sign and labels in color while fading the rest of the town to
-gray. The HUD stays in color. Change subjects with `viewer.select(id)`;
+item, its sign and labels in their normal colors, without selection stripes
+or an outline, while fading the rest of the town to gray. The HUD stays in
+color. Change subjects with `viewer.select(id)`;
 `viewer.select(null)` restores the full palette and `viewer.setSpotlight(false)`
 turns the mode off. The 360 ms fade uses real time, even with `?cityTime`.
 The optional second argument controls animation (default: the viewer's

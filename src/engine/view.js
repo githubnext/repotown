@@ -513,6 +513,7 @@ function view(container, input, options = {}) {
     const p = (clock() - beacon.at) / BEACON, e = model.byId.get(beacon.id);
     const at = !e || p >= 1 ? null : e.kind === "person" ? npcAt.get(e.id) : lotOf(e.id);
     if (!at) { beacon = null; return null; }
+    if (spotlight && e.id === selected) return null;
     return { id: e.id, x: at.x, z: at.z, p: clamp(p, 0, 1) };
   };
   const camera = { x: 0, z: 0, k: 40, yaw: Math.PI / 4, pitch: Math.PI / 6 };
@@ -793,6 +794,7 @@ function view(container, input, options = {}) {
   }
   // Presentation fades use real time even when a lesson steps the simulation by hand.
   let spotlight = false, animateSpotlight = true, subject = null, fadeStart = 0, fading = false;
+  const highlightedSelection = () => spotlight ? null : selected;
   const weights = new Map(), fromWeights = new Map();
   let strength = 0;
   function updateSpotlight() {
@@ -1021,11 +1023,12 @@ function view(container, input, options = {}) {
       beam(dynSolid, point(0), point(1), 0.025, col, ALWAYS);
       for (const side of [-0.6, 0.6]) beam(dynSolid, [x + side * dz * scale, y, z - side * dx * scale], tip, 0.035, col, ALWAYS);
     }
-    for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
+    const highlighted = highlightedSelection();
+    for (const [id, strength] of [[hovered, 0.35], [highlighted, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
       markDynamic(id);
       const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
-      const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
+      const offset = id === highlighted && !still ? 0.03 * Math.sin(time * 5) : 0;
       const footprint = lot.hall ?? lot.airport;
       const rx = (footprint ? footprint.width / 2 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
@@ -1223,7 +1226,7 @@ function view(container, input, options = {}) {
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
-      const range = !islands?.overview && buildingRanges.get(glow?.id ?? selected);
+      const range = !islands?.overview && buildingRanges.get(glow?.id ?? highlightedSelection());
       drawBuffer(staticSolid, gl.TRIANGLES, range, glow && glow.id !== selected && !still ? 1 - glow.p : 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); bindMesh(); drawBuffer(staticLines, gl.LINES);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynSolid);
@@ -1424,7 +1427,7 @@ function view(container, input, options = {}) {
     if (overReleaseBoat(b, hoverPoint)) {
       filter(boat.id);
       const e = entityOf(boat.id), top = project(b, boat.x, RELEASE_BOAT_HEIGHT, boat.z);
-      tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === highlightedSelection() ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
     const production = world.production, airport = production && airportId();
     const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
@@ -1454,7 +1457,7 @@ function view(container, input, options = {}) {
       }
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       const label = e.queuePosition ? `#${e.queuePosition} in queue: ${e.label}` : e.label;
-      tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
+      tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === highlightedSelection() ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
   const roundRect = (ctx, x, y, w, hh, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
