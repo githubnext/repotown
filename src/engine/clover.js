@@ -1,4 +1,5 @@
 import { elements } from "./dom.js";
+import { residentName } from "./catalog.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
@@ -138,6 +139,11 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
+  viewer.world.on("playbook:completed", ({ action, owner, result }) => {
+    if (action !== "chat") return;
+    const person = viewer.model.byId.get(owner);
+    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result);
+  });
   function replaceDraft(value) {
     input.value = value;
     // Notify the field controls without restarting the current Tab completion cycle.

@@ -256,6 +256,23 @@ Closing an edit restores the original definition.
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
 | `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
+| `town.chat` | `chat` at the town hall | One chat claim at a time, separate from planning |
+
+### Post to chat
+
+Open **Post a message in chat**, choose a **Message template** in Rules and save.
+Assign the playbook to a resident. Developers and program managers can both
+post. The starter waits 1,440 simulated minutes between posts. Use a metric
+condition to offer the action only when the town needs an update.
+
+For a query named `hall` of kind `hall`, use
+`"action": { "id": "chat", "targets": "hall", "template": "failing" }`.
+Choose `greeting` (Hello from Town Hall!), `issues` (open issues), `pulls`
+(open pull requests) or `failing` (open PRs with failing checks). Free text
+is not accepted. The resident keeps the template chosen at claim time and
+fills in the current count when posting. Their name and message appear in Clover's local
+chat (**T**). This never runs commands or sends a prompt or GitHub comment.
+Disabling Clover makes chat work unavailable.
 
 ### Program managers
 

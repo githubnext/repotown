@@ -65,6 +65,25 @@ cityTest("pull details show merge history at opening, not latent defects", async
   assert.match(text[1], /2 in the last day, 0 in the previous 6 days/);
 });
 
+cityTest("chat posts only after assignment and leaves Clover's draft untouched", async browser => {
+  await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
+  assert.deepEqual(await browser.evaluate(`(() => {
+    v.editPlaybooks("town.chat");
+    act("rules");
+    input(find('select[aria-label="chat template"]'), "failing");
+    act("save");
+    const log = v.el.querySelector(".clover-log");
+    const tick = () => { for (let i = 0; i < 120; i++) v.world.step(); };
+    tick();
+    const before = log.childElementCount;
+    assignBook("ducky", "town.chat");
+    const draft = v.el.querySelector(".clover-console input");
+    draft.value = "Still typing";
+    tick();
+    return [before, log.childElementCount, log.textContent, draft.value];
+  })()`), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2.", "Still typing"]);
+});
+
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
   await fixture(browser, rows, {}, theme);
   assert.deepEqual(await browser.evaluate(`(async () => {
@@ -444,11 +463,11 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   })()`);
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:22, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:23, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
-cityTest("tile catalog and twenty-one expanded playbooks match the visual gallery snapshot", async browser => {
+cityTest("tile catalog and expanded playbooks match the visual gallery snapshot", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   await send("Emulation.setDeviceMetricsOverride", { width:1440, height:900, deviceScaleFactor:1, mobile:false });
@@ -533,7 +552,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(`tables().map(t => t.id)`);
-  assert.equal(ids.length, 12);
+  assert.equal(ids.length, 13);
   assert.deepEqual(await evaluate(`(async () => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -541,7 +560,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
     v.sync(); await v.ui.ready;
     return [v.model.byId.get("lesson").kind, v.el.querySelector('.ccity-sr [data-id="playbook:+"]').textContent, tables().map(t => t.id)];
   })()`), ["planetarium", "Rule: New playbook", ids]);
-  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 12);
+  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), ids.length);
   assert.ok(await evaluate(`v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
     v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))`));
   assert.deepEqual(await evaluate(`v.minimapQuery("SELECT id FROM playbooks").map(r => r.id)`), ids);
@@ -571,7 +590,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.meeting", "town.standup"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.meeting", "town.standup", "town.chat"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {

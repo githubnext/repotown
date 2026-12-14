@@ -131,7 +131,8 @@ export function assignment(ctx, offer) {
   if (agent) {
     interrupt(ctx, assigned(ctx, owner), true);
     job.clarify = draw(100, ...samples, "clarify") < steering.clarify;
-  } else if (action === "code") plan(ctx, job);
+  } else if (action === "chat") job.template = offer.template;
+  else if (action === "code") plan(ctx, job);
   else if (action === "repair") startCoding(ctx, job, item);
   return job;
 }

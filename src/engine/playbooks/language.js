@@ -27,7 +27,7 @@ export const TILES = freeze([
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
     return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
-      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : [])],
+      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
       `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),

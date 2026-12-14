@@ -65,7 +65,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 21);
+  assert.equal(new Set(corpus.map(book => book.id)).size, corpus.length);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -166,7 +166,7 @@ test("original and projected playbooks produce identical seeded claims, jobs, pa
       assert.ok(original.snapshot.payroll.paid > 0);
     }
   }
-  assert.deepEqual(actions, new Set(["code", "delegate", "investigate", "review", "repair"]));
+  assert.deepEqual(actions, new Set(["code", "delegate", "investigate", "review", "repair", "chat"]));
 });
 function short(book, minutes = 5) {
   const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
@@ -178,6 +178,33 @@ function short(book, minutes = 5) {
 const manager = { id: "a-pm", avatar: "waypoint", script: "idle", label: "Program manager" };
 const pmGame = (simulation = {}) => game({ ...simulation,
   developers: { "a-pm": { role: "pm" }, ...simulation.developers } });
+
+test("chat preserves the claimed template across a save and counts open items at completion", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.chat"));
+  const action = book.contributes.at(-1).rule.action;
+  for (const template of [undefined, 4, "Write my own", "constructor"]) {
+    action.template = template;
+    assert.throws(() => C.definePlaybook(book), /Chat template/);
+  }
+  action.template = "issues";
+  action.message = "Hello";
+  assert.throws(() => C.definePlaybook(book), /message is not supported/);
+  delete action.message;
+  const town = data({ people: [manager] });
+  const locked = C.createWorld(town, { ...pmGame(), features: { clover: false } });
+  assert.equal(locked.playbooks.preview(book, [manager.id]).choices[0].reason, "Clover chat disabled");
+  const w = C.createWorld(town, pmGame());
+  w.playbooks.enable(book, [manager.id]);
+  w.step();
+  action.template = "greeting";
+  w.playbooks.enable(book, [manager.id]);
+  const copy = restore(json(saveOf(w)), pmGame());
+  copy.update({ ...town, issues: [{ id: "new" }, { id: "done", state: "closed" }] });
+  const posts = [];
+  copy.on("playbook:completed", e => posts.push([e.action, e.owner, e.result]));
+  ticks(copy, 120);
+  assert.deepEqual(posts, [["chat", manager.id, "Open issues: 1."]]);
+});
 
 test("PM planning works from an empty town, stays inert until enabled and replays mid-claim", () => {
   const options = pmGame(), w = C.createWorld(data({ people: [manager], issues: [], pulls: [] }), options);

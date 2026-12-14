@@ -9,12 +9,21 @@ export const ACTIONS = Object.freeze({
   createIssue: "Plan a new issue", createEpic: "Plan an epic with child issues", assign: "Assign issues to developers",
   place: "Place backlog issues in town",
   meeting: "Attend a meeting", standup: "Attend team standup",
+  chat: "Post a message in chat",
 });
+export const CHAT_DEFAULT = "greeting";
+export const CHAT_TEMPLATES = Object.freeze({
+  greeting: "Hello from Town Hall!",
+  issues: "Open issues: {count}.",
+  pulls: "Open pull requests: {count}.",
+  failing: "Open PRs with failing checks: {count}.",
+});
+export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
-  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", meeting: "hall", standup: "hall" };
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", meeting: "hall", standup: "hall", chat: "hall" };
 export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
 export const isMeeting = action => action === "meeting" || action === "standup";
 export const meetingDefaults = action => ({
@@ -83,7 +92,8 @@ function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
+    ...(action === "chat" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+      agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
   };
@@ -134,8 +144,10 @@ function graph(rows) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy", "meeting"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "meeting", "template"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(ACTIONS), `${id}.action.id`);
+      if (action === "chat") validateChat(rule.action.template);
+      else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {
         fields(rule.action.meeting, ["start", "minutes", "mandatory", "sharingPercent"], `${id}.action.meeting`);
         validateMeeting(rule.action.meeting, `${id}.action.meeting`);
@@ -209,7 +221,8 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
     ] : []),
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
-      action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }) },
+      action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
+        ...(action === "chat" && { template: CHAT_DEFAULT }) },
       priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
