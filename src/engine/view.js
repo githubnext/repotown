@@ -34,6 +34,7 @@ import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
+import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
@@ -1875,6 +1876,7 @@ function view(container, input, options = {}) {
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {
+      if (e.playbookId) details.append(renderPlaybook(h, catalog.entries.get(e.playbookId).manifest));
       const open = h("button", { type: "button", "data-control": "playbooks" }, octicon("book", "currentColor"),
         e.kind === "person" ? "Edit playbooks" : e.playbookId ? "Edit playbook" : "New playbook");
       open.addEventListener("click", () => editPlaybooks(e.id));

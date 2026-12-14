@@ -283,6 +283,22 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-queue{overflow-wrap:anywhere}.ccity-queue .ccity-wf-recipes{max-height:35vh;overflow:auto;flex:none;padding:4px}
 .ccity-queue .ccity-wf-item{--_wf-item-tone:var(--city-attention,var(--city-run,light-dark(#9a6700,#d29922)))}
 .ccity-pb{overflow-wrap:anywhere}
+.ccity-tile-gallery{grid-column:1/-1;min-width:0}
+.ccity-program,.ccity-tile-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;overflow-wrap:anywhere;text-align:left}
+.ccity-program{margin-block:6px}.ccity-program summary{font-weight:600;cursor:pointer}
+.ccity-tile-card{padding:8px;border:1px solid var(--_cc-line);border-radius:8px;background:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg))}
+.ccity-tile-lane,.ccity-tile{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.ccity-tile{display:inline-flex;max-width:100%;border:1px solid var(--_cc-line);border-bottom-width:3px;border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);padding:4px 6px;font-weight:600;line-height:1.5}
+.ccity-tile .ccity-oct{margin:0;color:var(--_cc-accent);flex:none}
+.ccity-tile-card:has([data-tile=score]){border-inline-start:3px solid var(--_cc-accent)}
+.ccity-program code{font:12px/1.5 var(--mono,monospace);overflow-wrap:anywhere}
+.ccity-program input,.ccity-program select{min-width:0;max-width:100%}
+.ccity-program input[type=text]{flex:1;width:8em;min-width:min(5em,100%);font-family:var(--mono,monospace)}
+.ccity-program select{field-sizing:content;padding-inline:5px}
+.ccity .ccity-program button{padding:4px 8px;min-width:28px;min-height:28px}
+.ccity-program button:disabled{opacity:.5}
+.ccity-program input[aria-invalid=true]{border-color:var(--city-danger,var(--_cc-fg))}
+.ccity-pb-tabs{flex-wrap:wrap}.ccity-pb-tabs .ccity-wf-tabs{min-width:120px}
 .ccity-pb details p{margin:4px 0;line-height:1.5}.ccity-pb summary{cursor:pointer;font-weight:600}
 .ccity-pb .ccity-wf-recipes{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .ccity-pb .ccity-wf-card .ccity-wf-item{--_wf-item-tone:var(--_cc-accent)}

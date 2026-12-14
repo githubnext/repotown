@@ -3,19 +3,15 @@ import { createEditor } from "../editor.js";
 import { dialogField, dialogForm, stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { createUserPicker } from "../ui/users.js";
-import { ACTIONS, ACTION_TARGETS, compare, definePlaybook, DOMAINS, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
+import { ACTIONS, compare, definePlaybook, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
 import { buildBand } from "./attention.js";
 import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
+import { renderGallery } from "./render.js";
+import { declaration, projectPlaybook } from "./language.js";
+import { authorTiles } from "./author.js";
 
 const ref = (world, id) => world.model.byId.get(id)?.ref || id;
-const defaults = new Map(STARTERS.map(firstRule).map(rule => [rule.action.id, JSON.stringify(rule.model)]));
-function failingRatio(rows, metric) {
-  if (!metric) return false;
-  const [n, d] = metric.ratioOfCounts.map(id => rows.find(row => row.id === id));
-  return n.query.from === d.id && n.query.checks === "failure" && Object.keys(n.query).length === 2 &&
-    d.query.kind === "pull" && d.query.state === "open" && Object.keys(d.query).length === 2;
-}
 function clock(now) {
   const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(now / DAY) % 7];
   return `${day} ${Math.floor(now % DAY / HOUR)}:${String(Math.floor(now % HOUR / 60)).padStart(2, "0")}`;
@@ -51,6 +47,10 @@ export function createPlaybookTable(env) {
   const name = h("input", { id: `${prefix}-name`, type: "text", "aria-label": "Playbook ID", required: true,
     placeholder: "team.triage", spellcheck: false, autocomplete: "off" });
   const templates = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Playbook templates" });
+  const gallery = h("details", { class: "ccity-tile-gallery" }, h("summary", {}, "Tile catalog and examples"));
+  gallery.addEventListener("toggle", () => {
+    if (gallery.open && gallery.childElementCount === 1) gallery.append(renderGallery(h, fromTemplate));
+  });
   const back = button("templates", "Templates");
   const assignees = createUserPicker(h, "Assignees", id => {
     if (!id) draft.bindings = [];
@@ -62,12 +62,13 @@ export function createPlaybookTable(env) {
     changed();
   });
   const assignments = h("div", { class: "ccity-is-fields" }, assignees.nodes);
-  const when = h("div", { class: "ccity-is-fields" });
+  const canvas = h("div");
+  const undo = button("undo", "Undo"), redo = button("redo", "Redo");
   const breakdown = h("div");
-  const more = h("details");
+  const more = h("details", { "data-explanation": "" });
   const code = h("textarea", { id: `${prefix}-code`, class: "ccity-wf-prompt", "aria-label": "Playbook JSON", rows: 10, spellcheck: false });
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Playbook editor" });
-  const panels = [h("div", { class: "ccity-is-fields" }, dialogField(h, name, "Playbook ID"), when, more),
+  const panels = [h("div", { class: "ccity-is-fields" }, dialogField(h, name, "Playbook ID"), canvas, more),
     h("div", { class: "ccity-is-fields" }, dialogField(h, code, "Playbook JSON"))];
   const preview = h("div", { class: "ccity-pb-preview", "data-preview": "playbook" });
   const timeline = createTimeline(h);
@@ -76,7 +77,7 @@ export function createPlaybookTable(env) {
   name.setAttribute("aria-errormessage", validation.id);
   code.setAttribute("aria-errormessage", validation.id);
   const fields = h("div", { class: "ccity-is-fields ccity-pb-form" },
-    h("div", { class: "ccity-pb-tabs" }, tabs, back), ...panels, timeline.el, preview, assignments);
+    h("div", { class: "ccity-pb-tabs" }, tabs, undo, redo, back), ...panels, timeline.el, preview, assignments);
   const enable = button("enable", [octicon("check-circle", "currentColor"), "Enable playbook"], { class: "ccity-is-file" });
   const disable = button("disable", "Disable playbook", { class: "ccity-is-state" });
   form.prepend(diagnostics, templates, fields, validation);
@@ -112,11 +113,12 @@ export function createPlaybookTable(env) {
     const card = button("template", [
       h("span", { class: "ccity-wf-item" }, octicon(icon, "currentColor")),
       h("strong", {}, book ? label(book) : "Start from scratch"),
-      h("small", {}, book ? book.id : "Choose the action and domain"),
+      h("small", {}, book ? book.id : "Start with open issues"),
     ], { class: "ccity-wf-card", "data-template": book?.id ?? "blank" });
     card.addEventListener("click", () => fromTemplate(book));
     templates.append(card);
   }
+  templates.append(gallery);
   back.addEventListener("click", showTemplates);
 
   function openBook(entry, imported) {
@@ -136,75 +138,59 @@ export function createPlaybookTable(env) {
     roster = next;
     assignees.render([["", "Nobody"], ...choices], selected.length ? selected : [""]);
   }
-  function numeric(row, field, title, min, max) {
-    const input = h("input", { type: "number", min, max, step: 1, value: row[field], "aria-label": title });
-    input.addEventListener("input", () => {
-      row[field] = input.valueAsNumber;
-      editBlocks();
-    });
-    return input;
-  }
-  function editBlocks() {
-    draft.text = code.value = format(draft.data);
+  function edit(text) {
+    if (draft.text === text) return;
+    if (draft.book) {
+      draft.undo.push(draft.text);
+      if (draft.undo.length > 100) draft.undo.shift();
+    }
+    draft.redo.length = 0;
+    draft.text = text;
+    if (code.value !== text) code.value = text;
     changed();
   }
-  name.addEventListener("input", () => { draft.data.id = name.value; editBlocks(); });
-  function choice(title, entries, value, update) {
-    const select = h("select", { "aria-label": title }, ...entries.map(([id, text]) => h("option", { value: id }, text)));
-    select.value = value;
-    select.addEventListener("change", () => {
-      update(select.value);
-      editBlocks();
-      if (draft.book) { blocks(); when.querySelector(`[aria-label="${title}"]`).focus(); }
-    });
-    return h("label", { class: "ccity-is-fields" }, title, select);
+  function restore(from, to) {
+    if (!from.length) return;
+    if (draft.book) to.push(draft.text);
+    draft.text = code.value = from.pop();
+    changed();
+    if (!tab) tiles();
   }
-  function blocks() {
-    const { data, book } = draft;
-    const rules = data.contributes.filter(c => c.rule), config = board.settings;
-    name.value = data.id;
-    when.replaceChildren();
+  undo.onclick = () => restore(draft.undo, draft.redo);
+  redo.onclick = () => restore(draft.redo, draft.undo);
+  name.addEventListener("input", () => { draft.graph.id = name.value; updateTiles(); });
+  function updateTiles(focus = "") {
+    edit(format(declaration(draft.graph)));
+    if (focus && draft.book) tiles(focus);
+    else if (draft.book) explainSettings();
+    for (const control of canvas.querySelectorAll("[data-structure]")) {
+      if (!draft.book && !control.disabled) {
+        control.dataset.paused = "";
+        control.disabled = true;
+      } else if (draft.book && control.hasAttribute("data-paused")) {
+        delete control.dataset.paused;
+        control.disabled = false;
+      }
+    }
+  }
+  function tiles(focus = "") {
+    const expanded = new Set([...canvas.querySelectorAll("details[open]")].map(d => d.dataset.model));
+    draft.graph = projectPlaybook(JSON.parse(draft.text));
+    name.value = draft.book.id;
+    canvas.replaceChildren(authorTiles(h, draft.graph, updateTiles, message => { status.textContent = message; }));
+    for (const section of canvas.querySelectorAll("details")) section.open = expanded.has(section.dataset.model);
+    if (focus) (canvas.querySelector(`[aria-label="${focus}"]`) ?? name).focus();
+    explainSettings();
+  }
+  function explainSettings() {
+    const rules = draft.book.contributes.filter(c => c.rule), config = board.settings;
     more.replaceChildren(h("summary", {}, "More"));
     for (const { rule, id } of rules) {
-      const action = rule.action.id, model = book.contributes.find(c => c.id === id).rule.model;
-      const target = data.contributes.find(c => c.id === rule.action.targets).query;
-      const metric = data.contributes.find(c => c.id === rule.when?.metric)?.metric;
-      if (rules.length > 1) when.append(h("strong", {}, `${id}: ${ACTIONS[action]}`));
-      if (data.contributes.length === 2 && target.kind) {
-        // Switch simple actions with their defaults. Custom distributions and filters stay in Code.
-        if ((!rule.model || JSON.stringify(rule.model) === defaults.get(action)) &&
-            (!target.checks || action === "investigate" && target.checks === "failure")) {
-          when.append(choice("Action", Object.entries(ACTIONS), action, next => {
-            rule.action.id = next;
-            if (ACTION_TARGETS[next] !== "issue") delete rule.action.strategy;
-            delete rule.model;
-            target.kind = ACTION_TARGETS[next];
-            if (next === "investigate") target.checks = "failure"; else delete target.checks;
-          }));
-        }
-        when.append(choice("Domain", [["", "Any domain"], ...DOMAINS.map(d => [d, d])], target.domain ?? "", value => {
-          if (value) target.domain = value; else delete target.domain;
-        }));
-      }
-      if (world.model.debt && ACTION_TARGETS[action] === "issue") {
-        when.append(choice("Implementation", [["", "Issue or town default"], ["standard", "Standard"],
-          ["rapid", "Rapid delivery — borrow"], ["refactor", "Refactor — repay"]], rule.action.strategy ?? "", value => {
-          if (value) rule.action.strategy = value; else delete rule.action.strategy;
-        }));
-      }
-      if (metric) when.append(h("label", { class: "ccity-is-fields" }, "When",
-        h("span", {}, "More than ", numeric(rule.when, "abovePercent", `${id} threshold (%)`, 0, 100),
-          failingRatio(data.contributes, metric) ? " % of open PRs fail checks" : ` % for ${rule.when.metric} (${metric.ratioOfCounts.join(" / ")})`)));
-      else when.append(h("div", {}, target.state === "open" && target.checks === "failure" ? "An open PR has failing checks." :
-        target.kind && target.state === "open" && !target.checks ?
-          `An open ${target.kind === "pull" ? "PR" : "issue"} matches the work requirements.` : `Work matches query: ${rule.action.targets}`));
+      const { action: { id: action }, model } = rule;
       const coins = action === "review" ? `${config.reviewCoins} coins (+${config.bonusCoins} after ${config.bonusAfterHours} h)` :
         `${config[`${action}Coins`] ?? 0} coins`;
       const time = key => Math.round(expected(minutes(model, key)) / 100);
       more.append(h("h4", {}, `${id} \u00b7 ${coins}`),
-        h("div", { class: "ccity-wf-fields" },
-          h("label", {}, "Priority ", numeric(rule, "priority", `${id} priority`, -100, 100)),
-          h("label", {}, "Cooldown (min) ", numeric(rule, "cooldownMinutes", `${id} cooldown (min)`, 0, 10080))),
         h("p", {}, `Mean delay: ${time("startDelay")} min. Mean base work: ${time("work")} min. `,
           (model.outcome ?? model.preferenceOffset).map(([value, weight]) =>
             `${weight}% ${model.outcome ? value : `preference ${value}`}`).join(" \u00b7 ")));
@@ -295,6 +281,10 @@ export function createPlaybookTable(env) {
     controls(creating, installed, bindings, error);
     name.setAttribute("aria-invalid", String(duplicate || draft.error.includes("playbook.id")));
     code.setAttribute("aria-invalid", String(duplicate || !draft.book));
+    const active = el.ownerDocument.activeElement;
+    const card = error && canvas.contains(active) && active.closest(".ccity-tile-card");
+    if (card && validation.parentNode !== card) card.append(validation);
+    else if (!card && validation.parentNode !== form) fields.after(validation);
     breakdown.replaceChildren();
     preview.hidden = !result;
     if (!result) return;
@@ -325,26 +315,26 @@ export function createPlaybookTable(env) {
       if (bytes(draft.text) > MAX_BYTES) throw new Error("Playbook exceeds 32 KiB");
       const data = JSON.parse(draft.text);
       draft.book = definePlaybook(data);
-      // The existing controls still reference the original objects while typing in Blocks.
-      if (tab === 1 || !draft.data) draft.data = data;
     } catch (error) {
       draft.book = null;
       draft.error = error.message;
     }
+    undo.disabled = !draft.undo.length;
+    redo.disabled = !draft.redo.length;
     refresh();
   }
   function select(index, focus) {
-    if (!index && !draft.book) { code.focus(); return; }
+    if (!index && !draft.book) { if (tab) code.focus(); return; }
     tab = index;
     panels.forEach((panel, i) => {
       panel.hidden = i !== tab;
       tabs.children[i].setAttribute("aria-selected", String(!panel.hidden));
       tabs.children[i].tabIndex = panel.hidden ? -1 : 0;
     });
-    if (!tab) blocks();
+    if (!tab) tiles();
     if (focus) tabs.children[tab].focus();
   }
-  ["Blocks", "Code"].forEach((text, i) => {
+  ["Tiles", "JSON"].forEach((text, i) => {
     const panel = panels[i];
     panel.id = `${prefix}-panel-${i}`;
     panel.setAttribute("role", "tabpanel");
@@ -359,7 +349,8 @@ export function createPlaybookTable(env) {
     tabs.append(control);
   });
   function showDraft(next) {
-    draft = next;
+    draft = { ...next, undo: [], redo: [] };
+    canvas.replaceChildren();
     templates.hidden = true;
     fields.hidden = download.hidden = false;
     back.hidden = !!key;
@@ -374,7 +365,7 @@ export function createPlaybookTable(env) {
     field.focus({ preventScroll: true });
     field.select();
   }
-  code.addEventListener("input", () => { draft.text = code.value; changed(); });
+  code.addEventListener("input", () => edit(code.value));
   function commit(action) {
     const book = draft.book;
     try {
