@@ -47,6 +47,8 @@ async function connect(options) {
       tx.onerror = tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction failed"));
     });
     const result = done(act(tx.objectStore(STORE)));
+    // Start committing queued writes immediately, even when pagehide is the last event.
+    if (committed) tx.commit?.();
     return committed ? Promise.all([result, committed]).then(([value]) => value) : result;
   };
   return { name, run, close: () => db.close() };

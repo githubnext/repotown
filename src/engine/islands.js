@@ -101,12 +101,20 @@ function sailingPosition(path, progress) {
   return { x: a.x + dx * distance / lengths[i], z: a.z + dz * distance / lengths[i], angle: Math.atan2(dz, dx) };
 }
 
-function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland }) {
+function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, neighbors = [] }) {
+  if (neighbors.length + 1 > maxRepos) throw new Error("Starting islands exceed game.maxRepos");
   const viewers = [home], slots = [[0, 0]];
   let team = !home.world.live && home.model.people.some(p => AVATARS.includes(p.avatar)) ? home : null;
   // Players can pick any free slot, so the viewer array can have gaps.
   const full = () => viewers.filter(Boolean).length >= maxRepos;
   expandSlots(slots, 0);
+  for (const neighbor of neighbors) {
+    const slot = viewers.length;
+    const viewer = createViewer(slot, neighbor.data, null, neighbor);
+    viewer.el.hidden = true;
+    viewers.push(viewer);
+    if (!full()) expandSlots(slots, slot);
+  }
   let current = 0, overview = false, destination = 0, request = 0;
   const button = (text, title, action) => {
     const b = h("button", { type: "button", title, "aria-label": title }, text);
@@ -246,7 +254,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     const viewer = viewers[current];
     if (!viewer.el.contains(layer)) {
       viewer.el.querySelector(".ccity-hud").before(layer);
-      viewer.el.append(dialog);
+      if (!full()) viewer.el.append(dialog);
     }
     viewer.setCommand("islands.toggle", {
       label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 ${shortcutHint("islands.toggle")}`,

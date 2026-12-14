@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
+import { randomWorld } from "../public/random-world.js";
+
+test("random town recipes reproduce a bounded synthetic workforce with the requested delegation mix", () => {
+  const recipe = { seed: 42, size: 63, affinity: 25, experience: 50, workload: 2 };
+  const town = randomWorld(recipe);
+  assert.deepEqual(randomWorld(JSON.parse(JSON.stringify(recipe))), town);
+  assert.notDeepEqual(randomWorld({ ...recipe, seed: 43 }).data.issues, town.data.issues);
+  const worlds = [town, ...town.neighbors].map(t => RepoTown.createWorld(t.data, t.game));
+  assert.deepEqual(worlds.map(w => w.model.people.length), [16, 16, 16, 15]);
+  assert.equal(new Set(worlds.flatMap(w => w.model.people.map(p => p.id))).size, recipe.size);
+  const profiles = worlds.flatMap(w => Object.values(w.game.simulation.developers));
+  assert.equal(profiles.filter(d => d.sessionLimit).length, 16);
+  assert.equal(profiles.filter(d => d.proficiency === "experienced").length, 8);
+  assert.throws(() => randomWorld({ ...recipe, affinity: 101 }), /affinity/);
+  assert.throws(() => randomWorld({ ...recipe, size: 0 }), /size/);
+  assert.throws(() => randomWorld({ ...recipe, repos: 3 }), /repos/);
+  assert.deepEqual(randomWorld(recipe, 3).data, town.neighbors[1].data);
+  const large = randomWorld({ ...recipe, size: 1000001 });
+  assert.equal(large.neighbors.length, 7);
+  assert.equal(randomWorld(large.config, large.config.repos).data.people.at(-1).id, "dev-1000001");
+  assert.throws(() => randomWorld({ ...recipe, host: "https://github.com" }), /host/);
+});
 
 test("lesson halls follow the feature allowlist unless the designer picks a size", () => {
   const first = levels[0], { game } = first.config;
