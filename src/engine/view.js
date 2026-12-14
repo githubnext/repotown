@@ -509,6 +509,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
   const reducedMotion = () => options.motion === false || systemReduced?.matches;
+  const gameRate = options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
     && !inRoom() && !params.has("room") && !/(?:^#|&)room=/.test(win.location?.hash)
@@ -1243,7 +1244,7 @@ function view(container, input, options = {}, surface = {}) {
     cullTowns();
     if (!manual && active) {
       if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, inView.length)) staticDirty = true;
-      const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
+      const dt = Math.min(0.1, now - (lastTick || now)) * gameRate;
       simTime += dt;
       advanceTowns(dt);
     }
@@ -1269,13 +1270,13 @@ function view(container, input, options = {}, surface = {}) {
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
     cullTowns();
-    const seconds = unit === "wall" ? amount * GAME_SECONDS_PER_SECOND : amount;
+    const seconds = unit === "wall" ? amount * gameRate : amount;
     // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
     const step = world.game.step, from = wall, fraction = world.alpha;
     let elapsed = 0;
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
-      wall = from + next / GAME_SECONDS_PER_SECOND;
+      wall = from + next / gameRate;
       advanceTowns(next - elapsed);
       elapsed = next;
     }
@@ -3399,7 +3400,7 @@ function view(container, input, options = {}, surface = {}) {
     advanceNeighbor(dt) {
       const before = model;
       simTime += dt;
-      if (manual) wall += dt / GAME_SECONDS_PER_SECOND;
+      if (manual) wall += dt / gameRate;
       world.advance(dt);
       if (world.version !== seenVersion || catalog?.dirty) sync();
       return model !== before;

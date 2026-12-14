@@ -237,6 +237,7 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
+            realTime: true,
             extensions: [campaignHud(level.goal)],
             inset: () => {
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();

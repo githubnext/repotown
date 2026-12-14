@@ -1783,7 +1783,7 @@ cityTest("the poem campaign teaches player review before unlocking creative mode
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, card = v.el.querySelector(".ccity-goal");
       const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
-      RepoTown.advanceTime("town", { wall: 4.2 });
+      RepoTown.advanceTime("town", { wall: 2.1 });
       document.querySelector(".level").click();
       const action = card.querySelector("button");
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
@@ -1812,7 +1812,7 @@ cityTest("the poem campaign teaches player review before unlocking creative mode
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
       if (!progress.innerText.includes("Step 3 of 3 ·") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
-      RepoTown.advanceTime("town", { game: 30 });
+      RepoTown.advanceTime("town", { wall: ${n === 1 ? 9 : 14} });
       if (v.model.entities.find(e => e.kind === "pull" && e.closes)?.state !== "merged" && ${n === 1}) {
         if (!card.querySelector("button")?.innerText.includes("Review pull request")) throw new Error("Player review was not offered");
         card.querySelector("button").click();

@@ -522,7 +522,8 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated repository town. Mona walks
+Each guided level runs in real time, twice the usual simulation speed.
+Mona takes about two seconds to walk
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
 attempt's current phase and next action, or who is working. In the first
 lesson, you review Copilot's pull request yourself using the visible criteria;
@@ -3079,7 +3080,7 @@ const shot = RepoTown.query("town", "screenshot");
 ```
 
 `wall` advances real seconds and `game` advances simulation seconds.
-For example, `{ wall: 4 }` and `{ game: 2 }` both advance the viewer clock
+At the default speed, `{ wall: 4 }` and `{ game: 2 }` both advance the viewer clock
 four seconds and the simulation two seconds, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
 updated summary. State and screenshots include `wallTime` alongside `time`
@@ -3098,8 +3099,10 @@ The city is a small simulation engine with a renderer on top. Its design
 follows common sim-game patterns:
 
 - **Fixed-timestep world.** `createWorld(data, game)` steps the simulation at
-  `game.step` seconds (default 1/30). Local viewers and room servers run at
-  half speed: two real seconds per game second. This slows walking, deliveries
+  `game.step` seconds (default 1/30). Local viewers and room servers default to
+  half speed: two real seconds per game second. Guided levels set the local
+  viewer option `realTime: true` for one real second per game second.
+  The default slows walking, deliveries
   and scheduled work together without slowing camera controls or network
   broadcasts. `advance(dt)` adds game time to an
   accumulator. It runs at most 8 steps per frame and caps a frame at 0.25 s.
