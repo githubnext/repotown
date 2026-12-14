@@ -724,7 +724,13 @@ cityTest("Clover completes just the first search word without submitting or load
     Worker.prototype.postMessage = () => { posts++; };
     document.querySelector(".clover-toggle").click();
     const initial = words();
+    type("s");
+    const starters = words();
+    type("");
+    tab(false);
+    const cleared = [input.value, words()];
     const wand = console.querySelector(".ccity-cleanup");
+    type("f");
     tab(false);
     if (!input.value || wand.disabled) throw Error("Tab completion should enable cleanup");
     type("Fi");
@@ -732,7 +738,7 @@ cityTest("Clover completes just the first search word without submitting or load
     const clicked = [input.value, document.activeElement === input, words()];
     type("/clo");
     tab(false);
-    const completed = [input.value, words().includes("list")];
+    const completed = [input.value, words()];
     type("/clover f");
     const filtered = words();
     tab(true);
@@ -740,9 +746,22 @@ cityTest("Clover completes just the first search word without submitting or load
     tab(false);
     const forward = input.value;
     type("/clover find blo");
-    return [initial.includes("show"), clicked, completed, filtered, reverse, forward, input.value, words(), posts];
-  })()`), [true, ["/clover find ", true, []], ["/clover ", true], ["find", "failing"],
+    return [initial, starters.includes("show"), cleared, clicked, completed, filtered, reverse, forward, input.value, words(), posts];
+  })()`), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
     "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
+});
+
+cityTest("Clover suggestions wrap within narrow screens without clipping labels", async ({ send, evaluate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await evaluate(`(() => {
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "p";
+    input.dispatchEvent(new Event("input"));
+    const list = document.querySelector(".clover-suggestions");
+    return list.childElementCount > 1 && list.getBoundingClientRect().right <= innerWidth &&
+      list.scrollWidth <= list.clientWidth && [...list.children].every(b => b.scrollWidth <= b.clientWidth);
+  })()`));
 });
 
 cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
@@ -780,8 +799,12 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.deepEqual(await evaluate("window.cloverRequests"), []);
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/list", "/weather", "/review", "/plan", "/clover", "/research", "/triage", "/levels", "/level"]);
+  const suggestions = () => evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`);
+  assert.deepEqual(await suggestions(), []);
+  await send("Input.insertText", { text: "r" });
+  assert.deepEqual(await suggestions(), ["/review", "/research"]);
+  await key("Backspace", "Backspace", 8);
+  assert.deepEqual(await suggestions(), []);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");
