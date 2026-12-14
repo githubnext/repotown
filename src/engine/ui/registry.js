@@ -5,6 +5,7 @@ import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import { matchingSessionPrompts } from "../task-dialog.js";
 import { ANALYTICS_PROTOCOL } from "./analytics-protocol.js";
+import { policyDashboards } from "./policy.js";
 import hud from "./hud.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
@@ -657,8 +658,19 @@ export function createUI(host) {
     if (result) result.catch(() => {});
     return handle;
   }
+  let policy;
   const ui = Object.freeze({
     install: (input, persist) => install(input, false, persist), points,
+    async loadPolicyReport(report) {
+      const result = await analytics({ op: "loadPolicyReport", report });
+      if (policy) notifyAnalytics();
+      else {
+        policy = install(policyDashboards());
+        try { await policy.ready; }
+        catch (error) { policy = null; throw error; }
+      }
+      return result;
+    },
     get cloverProjection() { return [...extensions.values()].findLast(ext => ext.projection)?.projection; },
     messages,
     get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },

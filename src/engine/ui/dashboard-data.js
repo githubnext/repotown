@@ -60,7 +60,7 @@ export function preparePanel(id, panel, results, range) {
         const time = row[timeField], value = row[valueField] ?? null;
         if (typeof time !== "number" || !Number.isFinite(time)) throw new TypeError(`query ${result.id}: ${timeField} must be numeric`);
         if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
-        if (time < range.start || time > range.end) continue;
+        if (!spec.xUnit && (time < range.start || time > range.end)) continue;
         const label = spec.seriesField ? String(row[spec.seriesField] ?? "No data") : result.id;
         const key = JSON.stringify([result.id, label]);
         if (!byKey.has(key)) {
@@ -96,11 +96,11 @@ export function preparePanel(id, panel, results, range) {
         ...point,
         x: maxTime === minTime ? 0.5 : (point.time - minTime) / (maxTime - minTime),
         y: point.value === null ? null : maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue),
-        text: `${formatted(point.time, { unit: "s" })}: ${formatted(point.value, spec)}`,
+        text: `${formatted(point.time, { unit: spec.xUnit ?? "s" })}: ${formatted(point.value, spec)}`,
       }));
     }
     const domain = series.length ? {
-      start: formatted(minTime, { unit: "s" }), end: formatted(maxTime, { unit: "s" }),
+      start: formatted(minTime, { unit: spec.xUnit ?? "s" }), end: formatted(maxTime, { unit: spec.xUnit ?? "s" }),
       minimum: minValue === Infinity ? "No data" : formatted(minValue, spec),
       maximum: maxValue === -Infinity ? "No data" : formatted(maxValue, spec),
     } : null;

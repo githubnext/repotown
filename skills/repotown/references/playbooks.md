@@ -1083,6 +1083,11 @@ see `spec/npc-tuning.md` in the source checkout. Run
 `node scripts/experiments.mjs list` before starting a new study. See
 `spec/experiments/README.md` to compare, replay or record a study.
 
+For bounded neural preferences, use the [policy validation lifecycle](policy.md).
+It captures alternatives **after** the same eligibility and willingness checks,
+keeps complete towns together and tests behavior against the utility policy
+and simpler models. A trained checkpoint cannot activate a playbook.
+
 Run `node scripts/tune-playbooks.mjs` for an offline search. Policy IDs are
 `weeklyCoins-reviewCoins-reviewPriority`. Each method evaluates ten policies
 on the same eight training seeds. They share five starting policies including

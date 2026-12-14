@@ -3,10 +3,11 @@ import { compile, rows, table } from "../query.js";
 import { TABLES as CITY_TABLES, KIND_TABLES, cityRows } from "../minimap.js";
 import { compileDashboard, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
+import { validatePolicyReport } from "./policy.js";
 
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
-const TABLES = [...CITY_TABLES, "observations"];
+const TABLES = [...CITY_TABLES, "observations", "policy"];
 const KIND_TABLE_ENTRIES = Object.entries(KIND_TABLES);
 const KIND_TO_TABLE = Object.fromEntries(KIND_TABLE_ENTRIES.map(([name, kind]) => [kind, name]));
 const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -117,6 +118,8 @@ function setProp(target, key, value) {
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
+ *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
+ *   { op: "policyReport", ref?: string } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
  *   { op: "replaceExtension", extension: string, stage?: boolean, dashboards: { id: string, definition: object }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
@@ -142,8 +145,10 @@ export function createAnalytics() {
   let simulationStateRevision = null;
   let totalQueryMs = 0, lastSnapshot = null;
   let staged = null, observationRows = null;
+  let policyReport = null;
 
   const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
+  root.policy = args => table(policyReport?.rows ?? [], args);
   root.observations = args => {
     if (!observationRows) {
       observationRows = [];
@@ -182,7 +187,9 @@ export function createAnalytics() {
     const parameters = { ...candidate.variables, range_start: range.start, range_end: range.end };
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
-    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime };
+    const fixed = !hasRangeQueries && candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === "policy") &&
+      Object.values(candidate.definition.spec.panels).every(p => p.spec.plugin.kind !== "TimeSeriesChart" || p.spec.plugin.spec.xUnit);
+    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, ...(fixed && { fixed }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {
     const candidate = compileDashboard(definition, variables, duration => {
@@ -229,7 +236,8 @@ export function createAnalytics() {
   function execute(key) {
     const query = queries.get(key);
     if (query.result) { hits++; return query.result; }
-    for (const name of query.dependencies) if (name !== "observations" && !Object.hasOwn(tables, name)) throw new Error(`table ${name} is unavailable at revision ${revision}`);
+    for (const name of query.dependencies) if (name !== "observations" && !(name === "policy" && policyReport) && !Object.hasOwn(tables, name))
+      throw new Error(`table ${name} is unavailable at revision ${revision}`);
     misses++;
     const start = performance.now();
     const result = rows(query.compiled, root);
@@ -337,6 +345,22 @@ export function createAnalytics() {
   /** @param {AnalyticsMessage} message */
   function dispatch(message) {
     switch (message.op) {
+      case "loadPolicyReport": {
+        const report = message.report;
+        validateState(report);
+        validatePolicyReport(report, MAX_ROWS);
+        policyReport = structuredClone(report);
+        invalidate(["policy"]);
+        for (const dashboard of dashboards.values()) if (dashboard.queries.some(q => q.dependencies.includes("policy")))
+          dashboard.contextRevision = ++contextSerial;
+        return { experiment: report.experiment };
+      }
+      case "policyReport": {
+        if (!policyReport) throw new Error("No policy report loaded");
+        const { artifacts, rows: _rows, ...metadata } = policyReport;
+        if (message.ref !== undefined && !Object.hasOwn(artifacts, message.ref)) throw new Error("Unknown policy artifact");
+        return structuredClone({ ...metadata, available: Object.keys(artifacts), artifact: message.ref ? artifacts[message.ref] : null });
+      }
       case "worldState": {
         for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs]]) {
           if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
@@ -642,6 +666,7 @@ export function createAnalytics() {
         const cloneStart = performance.now();
         const snapshot = { dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
           contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, simulationStateRevision,
+          ...(dashboard.fixed && policyReport && { policy: { experiment: policyReport.experiment, state: policyReport.state } }),
           time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById };
         const result = structuredClone(message.offset === undefined ? snapshot : snapshotPage(snapshot, message.offset, message.limit));
         const finished = performance.now();

@@ -19,11 +19,11 @@ const workloads = {
   slowCI: { buildMinutes: 20, flakePercent: 50, conflictPercent: 60 },
 };
 
-export function frontier(scores) {
-  const keys = Object.keys(objectives);
+export function frontier(scores, directions = objectives) {
+  const keys = Object.keys(directions);
   const eligible = Object.keys(scores).filter(id => keys.every(key => Number.isFinite(scores[id][key])));
   return eligible.filter(id => !eligible.some(other =>
-    keys.every(key => objectives[key] === "max" ? scores[other][key] >= scores[id][key] : scores[other][key] <= scores[id][key]) &&
+    keys.every(key => directions[key] === "max" ? scores[other][key] >= scores[id][key] : scores[other][key] <= scores[id][key]) &&
     keys.some(key => scores[other][key] !== scores[id][key])));
 }
 

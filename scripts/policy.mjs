@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { registry } from "./policy/registry.mjs";
+import { phases, samplePlan, template } from "./policy/design.mjs";
+import { compare, deploy, reproduce, run } from "./policy/lifecycle.mjs";
+import { analyze, coverage, partition, splitDataset, validateDataset } from "./policy/data.mjs";
+
+const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DIR] [--json]
+  experiment template [PREFIX] | create MANIFEST.json | list | reproduce ID
+  dataset acquire|validate|analyze|coverage|split ID
+  baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
+  counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
+  activate ID --authority 0.1 | deploy | drift | mine | retrain | deprecate | quarantine | retire
+  dataset-card | model-card | diagnostics | dashboard | compare ID ID
+  dataset validate|analyze|coverage|split --file DATASET.json [--options CONFIG.json]
+  Use --full for report payloads, --human for cards. Acquisition exports training runs only until retirement.
+  No deployment operation is implicit. Training and research checkpoints are not deployable.`;
+
+const read = path => JSON.parse(readFileSync(path, "utf8"));
+const summarize = study => ({ experiment: study.id, state: study.state, model: study.model, hypothesis: study.design.hypothesis });
+
+export async function cli(args) {
+  const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
+    registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
+    full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" },
+    authority: { type: "string" }, file: { type: "string" }, options: { type: "string" },
+  } });
+  const words = [...positionals], command = words.shift();
+  if (!command || values.help || command === "help") return help;
+  const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
+  if (command === "experiment" && operation === "template") return template(words[0]);
+  if (values.file) {
+    if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
+      throw new Error("--file is for offline dataset inspection only");
+    const data = read(values.file), quality = validateDataset(data), options = values.options ? read(values.options) : {};
+    if (operation === "validate" || !quality.valid) return quality;
+    if (operation === "analyze") return analyze(data.runs);
+    if (operation === "coverage") return coverage(data.runs, options.targets, options.minimum);
+    return splitDataset(data, options);
+  }
+  const store = registry(resolve(values.registry));
+  if (command === "experiment") {
+    if (operation === "list") return store.list().map(id => summarize(store.open(id)));
+    if (operation === "create") {
+      const study = store.create(read(words[0]));
+      return { version: 1, ...summarize(study), design: study.last("design"), samplePlan: samplePlan(study.design) };
+    }
+    if (operation === "reproduce") return reproduce(store, store.open(words[0]));
+    throw new Error("Unknown experiment command");
+  }
+  if (command === "dataset" && !["acquire", "validate", "analyze", "coverage", "split"].includes(operation))
+    throw new Error("Unknown dataset command");
+  if (operation === "deploy") return deploy(store, words[0]);
+  const study = store.open(words[0]);
+  if (operation === "compare") return compare(study, store.open(words[1]));
+  if (operation === "diagnostics") return { version: 1, ...summarize(study), phases, entries: study.entries,
+    ...(values.full && { telemetry: study.entries.filter(e => e.timing).map(e => ({
+      phase: e.phase, sequence: e.sequence, ...store.get(e.timing) })) }) };
+  if (operation === "dashboard") {
+    const { dashboardReport } = await import("./policy/dashboard.mjs");
+    return dashboardReport(store, study);
+  }
+  const op = operation === "cross-validate" && values.nested ? "nested" : operation;
+  const value = await run(store, study, op, { authority: values.authority == null ? null : Number(values.authority) });
+  if (op === "acquire" && values.full && study.state !== "Retired") {
+    const quality = await run(store, study, "validate");
+    if (!quality.valid) return quality;
+    const split = splitDataset(value, { ...study.design.split, seed: study.design.seeds.split });
+    return { ...value, partition: "training", runs: partition(value, split).training };
+  }
+  if (values.human && value.markdown) return value.markdown;
+  if (values.full || value.markdown) return value;
+  return { version: 1, ...summarize(study), operation: op, evidence: study.last(op), passed: value.passed ?? null,
+    failures: value.failures ?? value.errors ?? value.violations ?? [], ...(value.error && { error: value.error }),
+    ...(op === "retrain" && { child: value.experiment, candidate: value.candidate }) };
+}
+
+if (import.meta.main) {
+  try {
+    const result = await cli(process.argv.slice(2));
+    console.log(typeof result === "string" ? result : JSON.stringify(result));
+    if (result?.passed === false || result?.valid === false) process.exitCode = 1;
+  } catch (error) {
+    console.error(JSON.stringify({ version: 1, error: error.message }));
+    process.exitCode = 1;
+  }
+}

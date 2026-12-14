@@ -42,16 +42,21 @@ const pulls = Array.from({ length: 20 }, (_, i) => {
 const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
 const initial = new Set(pulls.map(p => p.id));
 
+export function studyWorkload(fixed = false, issueCount = 24) {
+  const issues = Array.from({ length: issueCount }, (_, i) => {
+    const work = scope(i + pulls.length);
+    return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
+  });
+  return structuredClone({ developers, people, pulls, issues });
+}
+
 export function run(seed, options = {}, trace = null) {
   const { fixed, agents = true, reviewPriority, delayedReviewers, experiment, distributed, debt, quality,
     runs = [{ id: "ci", status: "success" }], triage, ...policy } = options;
   const warmup = experiment === "scheduled" || experiment === "live";
   assert(experiment == null || warmup || experiment === "quality", "Unknown study experiment");
-  const issues = Array.from({ length: experiment === "scheduled" ? 0 : 24 }, (_, i) => {
-    const work = scope(i + pulls.length);
-    return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
-  });
-  const input = { name: "sample/review", host: false, people, pulls: structuredClone(pulls), issues, runs };
+  const { issues, pulls: requests } = studyWorkload(fixed, experiment === "scheduled" ? 0 : 24);
+  const input = { name: "sample/review", host: false, people, pulls: requests, issues, runs };
   if (experiment === "quality") for (const pull of input.pulls) delete pull.checks;
   const warm = [...new Set(domains)].flatMap(domain => [0, 1].map(i => ({
     id: `warm-${domain}-${i}`, checks: "success", work: { domain, regions: ["shared", "form", "state", "edge"] },

@@ -5,6 +5,7 @@ import { quoteDebt } from "../debt.js";
 import { isEpic, planningBlocker } from "./planning.js";
 import { agentCodingPhases, coding } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
+import { observeDecision, compareUtility, QUANTUM } from "./decision.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -116,8 +117,7 @@ function price(ctx, d, binding, rule, p, preference) {
 }
 
 function order(a, b) {
-  // Cross products need not fit a JS safe integer. Only the displayed scores are rounded.
-  return compare(BigInt(b.numerator) * BigInt(a.expectedMinutes100), BigInt(a.numerator) * BigInt(b.expectedMinutes100)) ||
+  return compareUtility(a, b, a.adjustment, b.adjustment) ||
     a.opened - b.opened || compare(a.seat, b.seat) || compare(a.rule, b.rule);
 }
 export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when }) {
@@ -126,7 +126,7 @@ export function describe({ action, target, rule, owner, pay, parts, score, expec
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false } = {}) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null } = {}) {
   const occupied = new Map([...ctx.jobs].map(([key, j]) => [key, j.owner]));
   const targets = new Map();
   let available = ctx.payroll.available;
@@ -177,17 +177,38 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
         }
       }
     }
+    let forced;
+    if (study && claimsOnly) {
+      const offers = candidates.filter(o => !busy || o.action === "delegate").sort(order);
+      if (offers.length) {
+        const observation = observeDecision(ctx, person, offers, available, count, occupied.size);
+        const { applied, intervention } = study(observation);
+        if (applied.length !== offers.length || applied.some(n => !Number.isInteger(n) || Math.abs(n) > 8 * QUANTUM))
+          throw new Error("Invalid policy adjustments");
+        for (const [i, offer] of offers.entries()) if (applied[i]) {
+          const residual = applied[i] / QUANTUM;
+          Object.assign(offer, { adjustment: applied[i], score: offer.score + residual });
+          Object.assign(offer.parts, { residual });
+        }
+        // A randomized logging arm or a one-decision counterfactual, never a model output.
+        if (intervention != null) {
+          if (!Number.isInteger(intervention) || !offers[intervention]) throw new Error("Ineligible study intervention");
+          forced = offers[intervention];
+        }
+      }
+    }
     const unique = new Map();
     for (const offer of candidates) {
       const prior = unique.get(offer.seat);
       if (!prior) { unique.set(offer.seat, offer); continue; }
       // When coding is occupied, prefer an actionable delegation over coding the same issue later.
-      const wins = busy && offer.action !== prior.action ? offer.action === "delegate" : order(offer, prior) < 0;
+      const wins = forced && (offer === forced || prior === forced) ? offer === forced :
+        busy && offer.action !== prior.action ? offer.action === "delegate" : order(offer, prior) < 0;
       if (wins) unique.set(offer.seat, offer);
       reject({ id: wins ? prior.rule : offer.rule }, `Outranked by ${wins ? offer.rule : prior.rule}`, offer.target);
     }
     const todo = [...unique.values()].sort(order);
-    const pick = !blocked && todo.find(o => !busy || o.action === "delegate");
+    const pick = forced ?? (!blocked && todo.find(o => !busy || o.action === "delegate"));
     if (pick) { occupied.set(pick.seat, id); available -= pick.pay; }
     return { id, todo, pick, reasons, reason: pick ? null : blocked || (busy && todo.length ? "Busy" : wait.reason) };
   });

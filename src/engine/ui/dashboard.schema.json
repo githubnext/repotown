@@ -75,6 +75,7 @@
                     "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
                     "valueField": { "$ref": "#/definitions/field" },
                     "timeField": { "$ref": "#/definitions/field" },
+                    "xUnit": { "type": "string", "minLength": 1, "maxLength": 24 },
                     "seriesField": { "$ref": "#/definitions/field" },
                     "transform": { "enum": ["rate"] },
                     "columns": {

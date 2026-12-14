@@ -644,7 +644,7 @@ export function createPlaybooks(host, saved) {
     }
     if (!onDuty(ctx.now)) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
-    for (const { pick, reasons, todo } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true })) if (pick) {
+    for (const { pick, reasons, todo } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true, study: host.study })) if (pick) {
       const job = assignment(ctx, pick);
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;

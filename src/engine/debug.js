@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "chat", "screenshot",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -196,6 +196,7 @@ function read(entry, q) {
       const sources = refs && { base: campaign.sources[refs.base].join("\n"), head: campaign.sources[refs.head].join("\n") };
       return structuredClone({ city: entry.id, ...row, level, sources, attempt: attempt?.id === ref ? attempt : null });
     }
+    case "policyReport":
     case "dashboards":
     case "dashboard":
     case "dashboardPanel":
@@ -208,6 +209,7 @@ function read(entry, q) {
           (typeof q.ref !== "string" || !q.ref)) bad(`${what} needs ref`);
       if (what === "dashboardPanel" && !q.panel) bad("dashboardPanel needs panel");
       const message = {
+        policyReport: { op: "policyReport", ref: q.ref },
         dashboards: { op: "listDashboards" },
         dashboard: { op: "getDashboard", dashboard: q.ref },
         dashboardPanel: { op: "getPanel", dashboard: q.ref, panel: q.panel },
