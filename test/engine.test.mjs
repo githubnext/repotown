@@ -881,6 +881,49 @@ test("floor health is drawn per producer from a seeded quality distribution", ()
   assert.throws(() => C.defineGame({ quality: { mona: { mean: 120 } } }), /mean must be a number from 0 to 100/);
 });
 
+test("delivery counts applied effects, not runs, in-flight cargo or unsupported adoption decisions", () => {
+  const world = C.createWorld(state({ agents: [{ id: "a", engine: "pi", workflow: { outputs: ["add-comment", "enqueue"] } }],
+    queues: [{ id: "q", agent: "a" }] }), { seed: 1 });
+  world.dispatch("a", "i1");
+  run(world, 2.2);
+  assert.equal(world.economy().runs, 1);
+  assert.equal(world.economy().adoption.delivered, 0);
+  assert.equal(world.economy().adoption.rate, null);
+  run(world, 10);
+  assert.deepEqual(world.economy().adoption, { delivered: 2, adopted: 1, acceptedHuman: 0, acceptedFallback: 1,
+    rejected: 0, pending: 0, unknown: 1, rate: 1 });
+  assert.deepEqual(world.economy().factories.a.adoption, world.economy().adoption);
+});
+
+test("CityAdoption: applied mutations count immediately, independently of coin rewards; repeats are not effects", () => {
+  const world = C.createWorld({ issues: [{ id: "i" }], agents: [{ id: "a", engine: "pi", workflow: { outputs: ["close-issue"] } }] }, { seed: 1 });
+  const credits = [], arrivals = [], cancelled = [];
+  world.on("economy:value", event => credits.push(event));
+  world.on("workflow:delivered", () => arrivals.push(world.economy().adoption));
+  world.on("workflow:cancelled", event => cancelled.push(event.output));
+  world.dispatch("a", "i");
+  run(world, 10);
+  assert.partialDeepStrictEqual(credits[0], { adopted: true, outcome: "acceptedFallback", value: 0 });
+  assert.partialDeepStrictEqual(arrivals[0], { delivered: 1, acceptedFallback: 1, pending: 0, rate: 1 });
+  world.dispatch("a", "i");
+  run(world, 10);
+  assert.deepEqual(cancelled, ["close-issue"]);
+  assert.deepEqual(world.economy().adoption, arrivals[0]);
+});
+
+test("CityAdoption: closing a blocked PR overrides a sampled merge without paying or double counting", () => {
+  const world = C.createWorld({ agents: [{ id: "p", engine: "pi", workflow: { outputs: ["create-pull-request"] } }] }, { seed: 2 });
+  world.dispatch("p");
+  run(world, 70);
+  assert.equal(world.economy().adoption.pending, 1);
+  const next = C.toState(world.model);
+  next.pulls[0].state = "closed";
+  world.update(next);
+  run(world, 5);
+  assert.partialDeepStrictEqual(world.economy().adoption, { delivered: 1, rejected: 1, pending: 0, acceptedHuman: 0, rate: 0 });
+  assert.equal(world.economy().value, 0);
+});
+
 test("adopted agent outputs earn Value, building factories costs AIC and economy settings are validated", () => {
   const world = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
   world.dispatch("p", "i1");
@@ -895,6 +938,9 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   assert.equal(world.economy().value, pr.state === "merged" ? 11 : 1);
   assert.deepEqual(world.economy().targetValue, pr.state === "merged" ? { [pr.id]: 10 } : { i1: 1 });
   assert.equal(world.economy().factories.p.value, world.economy().value);
+  const merged = Number(pr.state === "merged");
+  assert.deepEqual(world.economy().adoption, { delivered: 2, adopted: 1 + merged, acceptedHuman: merged, acceptedFallback: 1,
+    rejected: 1 - merged, pending: 0, unknown: 0, rate: (1 + merged) / 2 });
   const again = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
   again.dispatch("p", "i1");
   run(again, 70);

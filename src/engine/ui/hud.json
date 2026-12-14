@@ -613,6 +613,18 @@
       "legend": "Simulated min: Low 1–9 · Medium 10–29 · High 30+",
       "tones": { "Low": "info", "Medium": "info", "High": "info" },
       "town": { "levels": { "Low": 0.35, "Medium": 0.65, "High": 1 } }, "empty": "No interest incurred"
+    }},
+    { "id": "delivery", "point": "minimap.layers", "layer": {
+      "name": "Delivery", "hint": "Safe outputs delivered by each agent factory, including those awaiting a decision", "list": true,
+      "query": "SELECT title, delivered AS value, deliveryStatus AS status, pending, unknown FROM agents WHERE delivered > 0 ORDER BY delivered DESC",
+      "legend": "Outputs delivered · Pending or unknown if any decision is missing",
+      "tones": { "Pending": "warn", "Unknown": "idle", "Decided": "info" }, "empty": "No outputs delivered"
+    }},
+    { "id": "adoption", "point": "minimap.layers", "layer": {
+      "name": "Adoption", "hint": "Percentage of decided outputs adopted by people or by rule", "list": true,
+      "query": "SELECT title, adoptionPercent AS value, adopted, rejected, acceptedHuman, acceptedFallback FROM agents WHERE adoptionPercent IS NOT NULL ORDER BY adoptionPercent DESC",
+      "legend": "Adopted % · Excludes pending and unknown outputs",
+      "palette": { "name": "cividis", "min": 0, "max": 100 }, "empty": "No adoption decisions yet"
     }}
   ]
 }

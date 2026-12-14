@@ -413,6 +413,15 @@ the labeled chart. A reading is recorded when the bound numeric value changes;
 non-numeric values are ignored. The chart and sample list are local to the
 viewer and reset when the contribution is reinstalled.
 
+## Map workflow delivery and adoption
+
+On the minimap, simulated factory rows in `agents` expose the
+[adoption counts and rate](city.md#ai-credits-economy), `adoptionPercent`
+(rounded, null before the first decision) and `deliveryStatus` (Pending,
+Unknown or Decided, in that order of precedence). For example, highlight
+factories awaiting decisions with `SELECT title, pending AS value,
+deliveryStatus AS status FROM agents WHERE pending > 0 ORDER BY pending DESC`.
+
 ## Show simulated debt
 
 These read-only bindings describe [simulation effort](playbooks.md#manage-technical-debt)

@@ -1445,10 +1445,10 @@ out of budget.
   stays broken until the next month: queued runs are dropped, triggers and
   dispatches are refused, and a run that outspends the budget fails. Building
   a factory with `addWorkflow` (or on an empty lot) costs 10 AIC.
-- **Value.** Following gh-aw operational value, only delivered effects that
-  people adopt count. Value acts as the game's coins and score:
+- **Value.** The game awards coins for adopted effects, including automatic
+  decisions. This score is not gh-aw's human-attributed operational value:
 
-  | Safe output | Value | Adopted | Decided after |
+  | Safe output | Value | Chance to earn Value | Decided after |
   | --- | --- | --- | --- |
   | `add-comment` | 1 | 97% | at once |
   | `add-labels` | 1 | 99% | at once |
@@ -1458,7 +1458,8 @@ out of budget.
 
   An agent's pull request is merged or closed, and its issue closed, when the
   maintainers decide. Rates and lags come from gh-aw's agent pull requests and
-  issues; a game hour is 1/24 of a game day, and decisions come within 3 days.
+  issues; a game hour is 1/24 of a game day. Sampled delays are capped at
+  three days, but an unapproved or blocked PR can wait indefinitely.
 
 The sparkle coin (`aic`) marks AI Credits and the gem (`operational-value`)
 marks adopted Value. Hover a factory or open its details or crafting table
@@ -1474,13 +1475,34 @@ the same, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
-targetValue, factories }`, where `targetValue` maps output target ids to
+adoption, targetValue, factories }`, where `targetValue` maps output target ids to
 earned Value and `factories` maps each factory id to `{ today, maxAic,
-maxDailyAic, spent, lastAic, value, runs, stalled }`. Monthly `spent` includes
+maxDailyAic, spent, lastAic, value, runs, stalled, adoption }`. Monthly `spent` includes
 construction. `lastAic` is null until a run finishes and survives budget
 refills. The HUD shows the budget left,
 the day and the Value, and connected clients mirror the server's economy as
 `client.economy()`.
+
+Inspect Town Hall for town totals or a factory for its own simulated
+[delivery and adoption](https://github.github.com/gh-aw/reference/delivery-adoption/).
+Both `adoption` snapshots count `delivered` safe outputs applied at their
+destination, not runs, in-flight parcels or cancelled deliveries. `adopted`
+combines `acceptedHuman` (simulated issue completion or PR merge) and
+`acceptedFallback` (publications, mutations and delegations accepted at
+delivery by rule, even if the game awards no coins).
+`rate` is `adopted / (adopted + rejected)`, or `null` without decisions.
+`pending` waits for a decision; `unknown` lacks a rule or evidence. Neither
+counts as rejection. Counts span budget refills; restored pending PRs
+start as deliveries in the new ledger.
+
+The bounded `spec/CityAdoption.tla` model checks town and factory counters
+against individual parcels for two factories. A cancelled or skipped mutation
+cannot count. An observed merge or completion, rejection or missing decision
+evidence overrides the sampled proposal outcome at settlement. For example,
+closing a blocked PR unmerged before approval must not pay a merge reward.
+The model checks safety, not timeliness, probabilities or coin weights.
+It abstracts timing and the merge gates, and represents the game's first
+decision, not GitHub actor verification, later reversals or survival tracking.
 
 ### Crafting table
 
@@ -2514,6 +2536,11 @@ zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
+
+In simulated towns with AI Credits, **Delivery** ranks factories by applied
+output count. **Adoption** ranks them by the percentage of decided outputs
+accepted, omitting factories without decisions. Open **Data** for the
+breakdown or select a factory from the list to inspect it.
 
 Focus the minimap and press **Enter** to list the matched names and statuses,
 attention reasons or exact numeric readings, even for layers without a

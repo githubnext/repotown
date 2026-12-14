@@ -127,6 +127,15 @@ export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
     const production = host.production?.();
     const { entities, people, engineers } = cityRows(host.model(), host.people(), attentionRules, reasons, production);
+    const factories = host.economy?.()?.factories;
+    if (factories) for (const row of entities) {
+      const stats = row.kind === "agent" && factories[row.id]?.adoption;
+      if (!stats) continue;
+      Object.assign(row, stats, {
+        deliveryStatus: stats.pending ? "Pending" : stats.unknown ? "Unknown" : "Decided",
+        adoptionPercent: stats.rate == null ? null : Math.round(stats.rate * 100),
+      });
+    }
     // Service rows resolve to the airport lot; preserve the incident's own identifier separately.
     const airport = production && entities.find(e => e.kind === "deployment");
     const site = airport && { id: airport.id, title: airport.title };
@@ -261,6 +270,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       next = new Map(next);
       next.delete("debt");
       next.delete("interest");
+    }
+    if (initial && !host.economy()) {
+      next = new Map(next);
+      next.delete("delivery");
+      next.delete("adoption");
     }
     if (initial && custom != null) next = define(next, custom, "options.minimap.layers");
     const previous = groups.get(owner);

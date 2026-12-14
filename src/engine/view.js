@@ -165,7 +165,8 @@ function view(container, input, options = {}, surface = {}) {
     if (mark) svg.setAttribute("fill-rule", "evenodd");
     return svg;
   };
-  let ledger;
+  const readEconomy = () => live || world.live ? null : world.economy?.();
+  let ledger = readEconomy();
   function tileMetrics(item, compact = false) {
     if (!ledger || !item) return [];
     if (item.sessionPrompt) return [["session", item.sessionAic]];
@@ -187,7 +188,12 @@ function view(container, input, options = {}, surface = {}) {
     return h("span", { class: "ccity-metric", title, "aria-label": title, role: "img" },
       octicon(earned ? "operational-value" : "aic", "currentColor"), compact ? numbers.format(value) : text);
   }
-  const economyMetrics = (item, compact = false) => tileMetrics(item, compact).map(([key, value]) => metric(key, value, compact));
+  function economyMetrics(item, compact = false) {
+    const metrics = tileMetrics(item, compact).map(([key, value]) => metric(key, value, compact));
+    const stats = item?.kind === "hall" ? ledger?.adoption : ledger?.factories[item?.id]?.adoption;
+    if (!compact && stats?.delivered) metrics.push(h("small", {}, renderTemplate(message("economy.delivery"), stats)));
+    return metrics;
+  }
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
   // opens its GitHub Actions crafting table (jobs, steps, needs, on, runs-on, permissions) whose result slot dispatches it.
   // A live city edits the real workflow files when it can write (see live-table.js): the tables change drafts, and
@@ -420,6 +426,7 @@ function view(container, input, options = {}, surface = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
   const cityData = {
+    economy: () => ledger,
     production: () => world.production,
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -3130,7 +3137,7 @@ function view(container, input, options = {}, surface = {}) {
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
-    ledger = live || world.live ? null : world.economy?.();
+    ledger = readEconomy();
     hud.update(economy(ledger));
   }
   // All islands draw into one context. Move its canvas and GPU resources together
@@ -3271,11 +3278,11 @@ function view(container, input, options = {}, surface = {}) {
   refreshLive();
   if (active) live?.start();
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
-  const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken"]
+  const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken", "workflow:delivered"]
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
-      const affected = id => id && (id === event.id || id === event.target || type === "economy:month");
+      const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
       if (details.open && affected(inspected)) refreshDetails?.();
       if (affected(editor?.id) || type === "economy:day") editor?.refresh();

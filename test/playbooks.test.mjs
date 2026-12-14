@@ -907,6 +907,7 @@ test("a factory adoption waits for the remaining human, including across a save,
   assert.equal(w.economy().value, 0);
   const copy = restore(json(saveOf(w)), options);
   assert.equal(copy.economy().pending, 1);
+  assert.partialDeepStrictEqual(copy.economy().adoption, { delivered: 1, pending: 1, adopted: 0, rate: null });
   // The adoption still has to settle even if there are no factories left to run.
   copy.update({ ...C.toState(copy.model), agents: [] });
   ticks(copy, 2);
@@ -914,6 +915,7 @@ test("a factory adoption waits for the remaining human, including across a save,
   copy.playbooks.enable(short(review), both);
   ticks(copy, 1800);
   assert.equal(copy.resolve(pull.id).state, "merged");
+  assert.partialDeepStrictEqual(copy.economy().adoption, { delivered: 1, pending: 0, acceptedHuman: 1, rate: 1 });
   assert.equal(copy.economy().value, 10);
   assert.equal(copy.playbooks.snapshot().stats.reviews, 2);
   conserved(copy.playbooks);

@@ -2615,7 +2615,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     other.dispose();
     return out;
   })()`);
-  const base = ["status", "activity", "health-map", "attention", "debt", "interest"];
+  const base = ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
     retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
@@ -2664,9 +2664,10 @@ cityTest("minimap layers fit the map and respect the shared limit on reload", as
     const manifest = n => ({ version: 1, id: "many", contributes: Array.from({ length: n }, (_, i) => ({
       point: "minimap.layers", id: "reviews-" + i, layer: { name: "Waiting for review " + i, query: "SELECT state AS status FROM pulls" }
     })) });
-    const ext = v.ui.install(manifest(26));
+    const available = 32 - v.minimapLayers().length;
+    const ext = v.ui.install(manifest(available));
     try {
-      ext.reload(manifest(27));
+      ext.reload(manifest(available + 1));
       throw new Error("accepted too many layers");
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -2689,7 +2690,7 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  })()`), [["Custom", "Health", "Attention", "Debt", "Interest", "Issues"], "issues", true, false, [], null, false]);
+  })()`), [["Custom", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {

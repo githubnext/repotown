@@ -418,7 +418,10 @@ function createRunner(host) {
     const current = host.model.byId.get(target);
     if (building ? current || host.model.entities.length >= MAX_ENTITIES : !current) return false;
     if (output === "enqueue" && (current.kind !== "queue" || current.items.some(i => i.id === item.id))) return false;
-    if (output === "close-pull-request" && current.state !== "open") return false;
+    if (output === "close-pull-request" && (current.kind !== "pull" || current.state !== "open")) return false;
+    if (output === "close-issue" && (current.kind !== "issue" || current.state !== "open")) return false;
+    if (output === "add-labels" && (current.kind !== "issue" || current.labels.includes("agentic-workflow") || current.labels.length >= 8)) return false;
+    if (output === "remove-labels" && (current.kind !== "issue" || !current.labels.includes("agentic-workflow"))) return false;
     edit(state => {
       if (building) {
         const raw = { ...item };
@@ -435,7 +438,7 @@ function createRunner(host) {
       else if (current.kind === "issue") {
         const issue = state.issues.find(i => i.id === target);
         if (output === "close-issue") issue.state = "closed";
-        if (output === "add-labels" && !issue.labels.includes("agentic-workflow") && issue.labels.length < 8) issue.labels.push("agentic-workflow");
+        if (output === "add-labels") issue.labels.push("agentic-workflow");
         if (output === "remove-labels") issue.labels = issue.labels.filter(l => l !== "agentic-workflow");
       }
     });
@@ -459,19 +462,26 @@ function createRunner(host) {
   // Adoption decisions that came due: a person merged or closed a workflow's pull request, or closed its issue. An
   // adopted pull request that is not ready to merge (unapproved, checks not green, or a floor below it still open)
   // stays pending, blocking its building, until a developer approves it.
-  const waiting = p => p.adopted && p.output === "create-pull-request" && (e => e?.kind === "pull" && e.state === "open" &&
-    (!e.stack?.ready || host.permits?.(e.id, "merge") === false))(host.model.byId.get(p.target));
   function adopt() {
-    // A merge can add a conflict to the very next revision. Recheck its gate before awarding Value.
+    // A merge can resolve a pending issue or add a conflict. Recheck before awarding Value.
     let merged;
     do {
       merged = false;
       const due = economy.due(p => {
-        if (merged || waiting(p)) return false;
-        if (p.adopted && p.output === "create-pull-request" &&
-            (host.manages?.(p.target) || host.model.byId.get(p.target)?.sourceMerge)) merged = true;
-        return true;
-      }).filter(p => p.output === "create-pull-request" || p.output === "create-issue");
+        if (merged) return "pending";
+        const e = host.model.byId.get(p.target), pull = p.output === "create-pull-request";
+        if (e?.kind !== (pull ? "pull" : "issue")) return "unknown";
+        if (pull && e.state === "merged") return "acceptedHuman";
+        if (e.state === "closed") {
+          if (pull || e.closeReason === "not planned") return "rejected";
+          return e.closeReason === "completed" ? "acceptedHuman" : "unknown";
+        }
+        if (e.state !== "open") return "pending";
+        if (!p.adopted) return "rejected";
+        if (pull && (!e.stack?.ready || host.permits?.(e.id, "merge") === false)) return "pending";
+        if (pull) merged = true;
+        return "acceptedHuman";
+      });
       if (due.length) settle(due);
     } while (merged);
   }
