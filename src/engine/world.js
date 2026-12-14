@@ -3,7 +3,7 @@
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
 import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
-import { normalize, planetariumOf, withFeatures, withPlanetariums } from "./model.js";
+import { normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
@@ -89,6 +89,7 @@ const messageOf = err => String(err?.message || err).slice(0, 200);
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
+  if (!options.live && !options.history) model = withPullCI(model);
   const simulateDebt = !options.live && !options.history && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
@@ -470,6 +471,7 @@ function createWorld(state, gameInput, options = {}) {
   }
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
+    if (!options.live && !options.history) next = withPullCI(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model);
@@ -746,9 +748,9 @@ function createWorld(state, gameInput, options = {}) {
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, tested, debtPlan) => workflows.code(id, producer, by, {
+      submit: (id, producer, by, work, checks, debtPlan) => workflows.code(id, producer, by, {
         debtPlan, branch: `issue/${id}`, base: model.branch.label,
-        work, checks: tested ? "success" : "pending", size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
+        work, checks, size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
       }),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

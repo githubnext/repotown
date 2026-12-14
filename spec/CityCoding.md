@@ -5,16 +5,16 @@ accepted task keeps its owner, target, rule, price and target head while
 the developer moves between actions. Two developers can work on different
 issues that touch the same file. Neither sees the other's unpublished edits.
 
-## Assignment and attention
+## Assignment and attention (scheduler context)
 
 [The board](../src/engine/playbooks/board.js) selects eligible work from
 enabled rules and reserves one seat and its payment at acceptance.
 
 | Task | Exclusive seat | Result |
 | --- | --- | --- |
-| `code` | Issue, shared with `delegate` | Open a PR from the issue branch. |
+| `code` | Issue, shared with `delegate` | Hand off the issue branch's files. |
 | `delegate` | Issue, plus a supervisor session slot | An agent edits autonomously; human verification submits, not approves. |
-| `repair` | PR, shared with `review` | Publish a new head, clear prior votes and rerun CI. |
+| `repair` | PR, shared with `review` | Hand off the revised files. |
 | `review` | PR, shared with `repair` | Approve the current head or request changes. Contributors cannot vote. |
 | `investigate` | Failure episode on a PR | Record one outcome without changing the checks. |
 
@@ -59,10 +59,11 @@ Disabling a rule stops future claims, not a commitment already accepted.
 
 ## Outside the local task
 
-The scheduler lets developers turn their attention elsewhere while remote
-CI runs, but blocks a new personal `code` or `repair` claim until it finishes.
-Remote checks and review use their own defect model; local failure is not
-a merge veto and remote success does not repair files.
+The output is an ordered write set, not a PR decision. The
+[repository workflow](../skills/repotown/references/playbooks.md#repository-checks-and-merge-rules)
+owns PR creation, checks, review and merge. None is a local transition.
+The scheduler can reserve the coding slot during remote checks without
+keeping the local task alive. A repair is a new task, not a retry of submission.
 
 ## Branch and merge semantics
 
@@ -79,7 +80,7 @@ no source text, history traversal or branch stacking.
    and path sets one flag false (5% each) or leaves the file unchanged
    (85%). The retry does not draw new tickets. Submission carries the
    complete write set to the PR, without updating main.
-3. **Merge.** Only an actual merge writes the PR's files into current main.
+3. **External input.** Only a merge notification writes files into current main.
    Replace the entire record at an existing path, retaining its position.
    Append new paths in branch order. Overlaps use the last merged record;
    disjoint changes preserve one another. Simulated conflict effort affects

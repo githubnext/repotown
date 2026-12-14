@@ -14,7 +14,7 @@ export const suites = config => Object.fromEntries(Object.entries(defects.profil
 export function defectLedger() {
   return Object.fromEntries(Object.keys(defects.profiles).map(type => [type, {
     initial: 0, regressions: 0, test: 0, review: 0, removed: 0, failed: 0, escaped: 0, pending: 0, knownPending: 0,
-    withdrawn: 0, knownWithdrawn: 0,
+    withdrawn: 0, knownWithdrawn: 0, knownEscaped: 0,
   }]));
 }
 
@@ -95,6 +95,9 @@ export function retire(ctx, p, merged) {
     }
     totals.pending--;
     totals.escaped++;
-    if (b.found) totals.knownPending--;
+    if (b.found) {
+      totals.knownPending--;
+      totals.knownEscaped++;
+    }
   }
 }

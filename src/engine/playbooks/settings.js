@@ -29,7 +29,8 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", "requireCI", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives"])], at);
+  if ("requireCI" in input && typeof input.requireCI !== "boolean") fail(`${at}.requireCI must be a boolean`);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);

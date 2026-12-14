@@ -14,6 +14,12 @@ Active playbook saves use version 2 to retain branch files and retries.
 Start a new simulation and reassign exported playbooks instead of loading
 an older active board. Playbook definitions are unchanged.
 
+**Repository checks.** Simulated submissions no longer get implicit CI.
+Add a `pull_request` Actions workflow with a `build` step to detect broken
+builds. Set `branch.requireCI` or a PR's `work.requireCI` to `true` to
+require success or `false` for advisory checks. By default, missing checks
+are allowed and reported checks must pass.
+
 **Server playbooks and performance probes.** Synthetic servers can opt in
 with `createServer(data, game, { playbooks: true })` and explicitly assign
 playbooks on `server.world.playbooks`. Existing servers need no changes.

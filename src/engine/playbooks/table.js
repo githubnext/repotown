@@ -587,6 +587,8 @@ export function workDetails(world, item) {
   if (!work) return [];
   const rows = work.reason ? [["Playbook", work.reason]] : [];
   if (work.files) rows.push(["Branch files", work.files.map(f => f.path).join(", ")]);
+  if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
+  if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
     rows.push(["Human approvals", `${work.votes.length} of ${work.required}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}`]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);

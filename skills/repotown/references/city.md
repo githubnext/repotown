@@ -703,7 +703,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   name: "octo-org/repo",
   stars: 5800,                            // optional non-negative count shown at Town Hall
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
-  branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
+  branch: { name: "main", status: "success" | "failure" | "running" | "pending", requireCI: true | false },
   issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory, work,
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
@@ -886,7 +886,11 @@ construction until it merges. A PR without `feature` stands alone with the
 same architectural library.
 
 An open pull request needs a developer's approval (`review: "approved"`) and
-passing or absent checks before it can merge. Missing approval or a dependency
+by default, passing or absent checks before it can merge. Set `branch.requireCI`
+to `true` to require success even when no workflow reports a result, or `false`
+to allow advisory checks. `work.requireCI` on a PR overrides the branch rule.
+See [repository checks](playbooks.md#repository-checks-and-merge-rules).
+Missing approval or a dependency
 conflict makes an open PR `blocked`; failing or pending checks alone prevent
 readiness but do not count as blocked. A PR can
 merge only once every construction below it has merged. Otherwise it has a
@@ -899,9 +903,9 @@ PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
 
-PRs managed by [playbooks](#npc-playbooks) additionally need green checks,
+PRs managed by [playbooks](#npc-playbooks) additionally need
 the required number of independent human approvals on the current head
-and no outstanding findings or reconciliation. Conflicts from overlapping
+and no outstanding review findings or reconciliation. Conflicts from overlapping
 code regions are distinct from `stack.conflict`. The playbook's internal
 defect model does not replace the floor's visible `health`.
 
@@ -2065,7 +2069,8 @@ that include both open and draft PRs. `blocked` uses the stack's blocked flag
 and excludes drafts. It shows the stack prerequisite (e.g. **Blocked by #12**)
 before falling back to review or state. `closedIssues` lists only closed issues.
 Installation or reload rejects contradictory terms such as `"ready": true`
-with `"checks": "failure"`. At least one combination of the alternatives
+with `"review": "changes"`. Failed advisory checks can coexist with readiness.
+At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value

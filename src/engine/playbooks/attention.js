@@ -152,17 +152,24 @@ function agentPhase(ctx, job) {
     job.clarify = false;
     job.phase = "redirect";
     job.left = profile.redirect * 60;
-  } else if (job.phase === "autonomous") {
-    editFiles(job);
-    job.phase = "ci";
-    job.ci = startBuild(ctx);
-    charge(ctx, Infinity);
-  } else if (job.phase === "ci") {
-    if (!green(ctx, job.ci, job.key)) return;
-    charge(ctx, ctx.now - job.ci.start);
-    job.phase = "verify";
-    job.left = profile.verify * 60;
-  } else return "complete";
+  } else {
+    if (job.phase === "verify") return "complete";
+    if (job.phase === "autonomous") {
+      editFiles(job);
+      charge(ctx, Infinity);
+    }
+    if (job.phase === "autonomous" && ctx.ci) {
+      job.phase = "ci";
+      job.ci = startBuild(ctx);
+    } else {
+      if (job.phase === "ci") {
+        if (!green(ctx, job.ci, job.key)) return;
+        charge(ctx, ctx.now - job.ci.start);
+      }
+      job.phase = "verify";
+      job.left = profile.verify * 60;
+    }
+  }
   job.ready = ctx.now;
   if (!suspended(job)) interrupt(ctx, assigned(ctx, job.owner), true);
   ctx.dirty = true;

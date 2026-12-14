@@ -113,6 +113,7 @@ async function benchmark() {
       for (const { data, game } of [town, ...town.neighbors]) {
         const policy = policyAt(servers.length);
         if (policy) {
+          data.runs = [{ id: "ci", status: "success" }];
           Object.assign(game.simulation, policies[policy]);
           if (policy === "manual") for (const d of Object.values(game.simulation.developers)) d.sessionLimit = 0;
         } else {

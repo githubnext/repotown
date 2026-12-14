@@ -1,4 +1,5 @@
 import { fail } from "../util.js";
+import { checksAllowMerge, failedStep, pullCI } from "../actions.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
@@ -56,7 +57,7 @@ function fresh(host, step) {
   const { model, game } = host, config = game.simulation;
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
-    model, config, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
+    model, config, ci: pullCI(model), seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
@@ -100,16 +101,18 @@ function checkBatch(ctx, preview = false) {
       if (ctx.now < p.ci.due || !green(ctx, p.ci, [p.key, p.head])) continue;
       p.ci = null;
     } else if (e.checks !== "success") {
-      if (!e.checks && !p.alert) {
+      if (e.checks === "failure") p.failedCheck = failedStep(ctx.ci, p.files);
+      if (ctx.ci && !e.checks && !p.alert) {
         p.ci = startBuild(ctx);
         changes.set(id, { checks: "pending" });
       }
       continue;
     }
     // A supplied green run has already elapsed, but may reveal a modeled finding.
-    findDefects(ctx, p);
+    p.failedCheck = failedStep(ctx.ci, p.files);
+    if (!p.failedCheck && (!ctx.ci || ctx.ci.test)) findDefects(ctx, p);
     p.tested = true;
-    const checks = known(p).length ? "failure" : "success";
+    const checks = p.failedCheck || known(p).length ? "failure" : "success";
     if (checks !== e.checks) changes.set(id, { checks });
   }
   return changes;
@@ -126,8 +129,8 @@ function projectChecks(view) {
   view.model = { ...view.model, byId, entities: view.model.entities.map(e => byId.get(e.id)) };
   for (const [id, b] of view.books) view.books.set(id, { ...b, ...materialize(b.manifest, view.model) });
 }
-function approved(p) {
-  return !p.ci && !p.extra && !known(p).length && p.votes.length >= p.required;
+function approved(p, pull) {
+  return checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && p.votes.length >= p.required;
 }
 function unavailable(ctx, person, ready) {
   const id = person.id;
@@ -213,7 +216,8 @@ function restore(host, step, input) {
   for (const [type, fields] of Object.entries(ctx.ledger)) {
     const row = saved.ledger?.[type];
     if (!counts(row, fields) || row.initial + row.regressions !== row.removed + row.escaped + row.pending ||
-        row.knownPending > row.pending || row.withdrawn > row.pending || row.knownWithdrawn > row.withdrawn)
+        row.test + row.review !== row.removed + row.knownPending + row.knownEscaped ||
+        row.knownEscaped > row.escaped || row.knownPending > row.pending || row.withdrawn > row.pending || row.knownWithdrawn > row.withdrawn)
       fail(`Invalid saved ${type} ledger`);
   }
   for (const field of ["meeting", "reports", "trace", "payroll", "stats", "ledger", "nextChoice"]) ctx[field] = saved[field];
@@ -338,6 +342,9 @@ export function createPlaybooks(host, saved) {
   function observe(before, model) {
     if (!ctx) return;
     ctx.model = model;
+    const ci = pullCI(model);
+    if (ci?.build !== ctx.ci?.build || ci?.test !== ctx.ci?.test) ctx.dirty = true;
+    ctx.ci = ci;
     const ids = new Set([...before.entities, ...model.entities].filter(isWork).map(e => e.id));
     const people = new Set(host.roster());
     for (const id of ctx.held) if (!people.has(id) || before.byId.get(id)?.script !== model.byId.get(id)?.script) {
@@ -347,7 +354,7 @@ export function createPlaybooks(host, saved) {
     for (const id of ids) {
       const old = before.byId.get(id), e = model.byId.get(id);
       if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
-          old.checks === e.checks && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
+          old.checks === e.checks && old.requireCI === e.requireCI && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
           old.closes === e.closes && old.size === e.size && old.repo === e.repo && old.branch === e.branch &&
           JSON.stringify(old.work) === JSON.stringify(e.work) &&
           JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics)) continue;
@@ -382,6 +389,7 @@ export function createPlaybooks(host, saved) {
       p.required = e.work?.requiredReviewers ?? ctx.config.requiredReviewers;
       if (p.ci && e.checks !== "pending") p.ci = null;
       if (e.checks === "success" && p.alert) {
+        p.failedCheck = null;
         const claim = ctx.jobs.get(seat("investigate", id));
         if (claim) release(claim, "Checks recovered", false);
       }
@@ -402,8 +410,9 @@ export function createPlaybooks(host, saved) {
   }
   function reconcile(p) {
     const pull = ctx.model.byId.get(p.id);
-    if (pull.review === "approved" && !approved(p)) publish(p, { review: "pending" });
-    if (approved(p) && pull.checks === "success" && pull.review !== "changes") {
+    const ready = approved(p, pull);
+    if (pull.review === "approved" && !ready) publish(p, { review: "pending" });
+    if (ready) {
       if (pull.review !== "approved") publish(p, { review: "approved" });
       host.merge(p.id);
     }
@@ -418,14 +427,16 @@ export function createPlaybooks(host, saved) {
     if (action === "code" || action === "delegate") {
       const agent = action === "delegate", e = ctx.model.byId.get(target);
       const work = { domain: p.domain, priority: p.priority, regions: job.regions, files: job.files, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };
+      if (e.work?.requireCI != null) work.requireCI = e.work.requireCI;
       job.submitting = true;
       if (job.strategy) work.strategy = job.strategy;
-      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent, job.debtPlan);
+      const checks = ctx.ci ? (agent ? "success" : "pending") : null;
+      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
       pull.managed = true;
-      if (!agent) pull.ci = startBuild(ctx, owner);
+      if (checks === "pending") pull.ci = startBuild(ctx, owner);
       release(job, `Submitted ${id}`, true);
       return;
     }
@@ -434,11 +445,12 @@ export function createPlaybooks(host, saved) {
     if (action === "repair") {
       revise(ctx, p, d);
       p.files = job.files;
-      p.ci = startBuild(ctx, owner);
+      p.ci = ctx.ci ? startBuild(ctx, owner) : null;
+      p.failedCheck = null;
       p.tested = false;
       ctx.stats.repairs++;
       release(job, "Submitted repair", true);
-      publish(p, { checks: "pending", review: "pending", work: { ...ctx.model.byId.get(p.id).work, regions: p.regions, files: p.files, head: p.head } },
+      publish(p, { checks: p.ci ? "pending" : null, review: "pending", work: { ...ctx.model.byId.get(p.id).work, regions: p.regions, files: p.files, head: p.head } },
         { type: "pull:repaired", by: owner });
       return;
     }
@@ -447,9 +459,10 @@ export function createPlaybooks(host, saved) {
     if (!changes) p.votes.push(owner);
     ctx.stats.reviews++;
     release(job, changes ? "Changes requested" : "Approved", true);
-    publish(p, { review: changes ? "changes" : approved(p) ? "approved" : "pending" },
+    const ready = approved(p, ctx.model.byId.get(p.id));
+    publish(p, { review: changes ? "changes" : ready ? "approved" : "pending" },
       { type: "pull:reviewed", by: owner, verdict: changes ? "changes" : "approved" });
-    if (approved(p)) host.merge(p.id);
+    if (ready) host.merge(p.id);
   }
 
   // Briefed residents walk to the meeting room, take a place at the table and walk back before it ends.
@@ -721,14 +734,15 @@ export function createPlaybooks(host, saved) {
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
     const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
+      failedCheck: p.failedCheck,
       findings: known(p).map(b => ({ type: b.type, source: b.found })), conflicts: p.conflicts, alert: p.alert });
   }
   function waiting(p) {
     const id = p.id, pull = ctx.model.byId.get(id);
-    if (p.ci) return "Waiting for CI";
+    if (p.ci && pull.requireCI !== false) return "Waiting for CI";
     const repair = needsRepair(p, pull);
-    if (!repair && pull.checks !== "success") return "Waiting for green checks";
-    if (!repair && approved(p)) {
+    if (!repair && !checksAllowMerge(pull)) return pull.checks ? "Waiting for green checks" : "Required CI check is missing";
+    if (!repair && approved(p, pull)) {
       if (pull.stack?.blockingPR) return `Waiting for ${pull.stack.blockingPR}`;
       return host.awaitsAdoption(id) ? "Waiting for adoption" : "Waiting for merge";
     }
@@ -780,7 +794,7 @@ export function createPlaybooks(host, saved) {
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);
-      return !p || !policy(ctx, p) || (action === "merge" && approved(p) && ctx.model.byId.get(id)?.checks === "success");
+      return !p || !policy(ctx, p) || (action === "merge" && approved(p, ctx.model.byId.get(id)));
     },
   };
 }

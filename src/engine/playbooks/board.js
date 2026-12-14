@@ -3,6 +3,7 @@ import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } f
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
 import { coding } from "./coding.js";
+import { checksAllowMerge } from "../actions.js";
 
 export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -36,7 +37,8 @@ export function overflow(ctx) {
   return null;
 }
 
-export const needsRepair = (p, e) => known(p).length > 0 || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
+export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
+  p.failedCheck && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
@@ -54,11 +56,11 @@ export function eligible(ctx, d, p, action) {
     if (action === "delegate" && !ctx.canDelegate) return "Agent sessions disabled";
     return null;
   }
-  if (p.ci) return "Waiting for CI";
+  if (p.ci && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
   const blocked = needsRepair(p, e);
   if (action === "repair") return blocked ? null : "No findings to repair";
   if (blocked) return "Changes requested";
-  if (e.checks !== "success") return "Waiting for green checks";
+  if (!checksAllowMerge(e)) return e.checks ? "Waiting for green checks" : "Required CI check is missing";
   if (p.contributors.includes(d.id)) return "Contributor cannot review";
   if (p.reviewers.includes(d.id)) return "Already reviewed this head";
   if (p.votes.length >= p.required) return "Approval requirement met";

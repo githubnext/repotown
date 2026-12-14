@@ -420,8 +420,8 @@ an impossible one.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
   10. `buildMinutes` defaults to 4 and `flakePercent` to 25. Automatic
   retries take time but do not refresh a prefix or reroll test coverage.
-  The simulated agent makes one cold call at build start and another at
-  completion. At 299 elapsed seconds the second is warm; at 300 it is cold.
+  The simulated agent makes one cold call after editing and another only
+  if CI runs. At 299 elapsed seconds the second is warm; at 300 it is cold.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
   Keep these separate from human coins, factory AI Credits and adoption Value.
 
@@ -590,6 +590,32 @@ continuous refactoring finishes the series first and incurs 6. Borrowing
 twice before switching to refactoring matches rapid's first two deadlines,
 repays all principal and incurs 54. These are scenario results, not universal rates.
 
+## Repository checks and merge rules
+
+The local task ends when it hands off its files. The repository, not the
+developer's `localChecks` preference, determines what happens next.
+For example, `runs: [{ id: "ci", status: "success" }]` supplies the default
+Actions workflow with build and test steps. Only `pull_request` workflows
+contribute to the simulated PR check. A `build` step catches `build: false`;
+`test`, `pytest`, `go-test` and `playwright` catch `test: false`. No step
+checks `use`. A push-only workflow does not start a PR check or hold the
+developer's coding slot. A lint-only workflow cannot detect a build break.
+
+Set `branch.requireCI` for the repository or override it with `work.requireCI`
+on a PR. Issues pass their override to the PR created for them.
+
+| Rule | Missing check | Pending or failed | Success |
+| --- | --- | --- | --- |
+| Omitted | Allow | Wait | Allow |
+| `true` (required) | Wait | Wait | Allow |
+| `false` (advisory) | Allow | Allow | Allow |
+
+These decisions affect only the check requirement. Approval, requested
+changes, stack order and adoption still apply. Advisory failures stay visible.
+Without a blocking check, an otherwise approved change can carry a broken
+file onto main. A required failure on a modeled file can trigger a separate
+repair task; the inspector identifies the failed step.
+
 ## Follow quality through a revision
 
 Bind both review and repair if the town should be able to respond to
@@ -613,15 +639,16 @@ External red checks alone are not a diagnosed defect.
    detection and removal probabilities are the relevant competency times
    the category factor, rounded to a whole percent. Unchanged defects retain
    their ID, category, test tickets and each reviewer's blind spots.
-4. **Repair.** Known findings block approval. A paid fix can fail. Independently,
+4. **Repair.** Review findings and non-advisory test findings block approval.
+   A paid fix can fail. Independently,
    with probability `competency / 100`, it increases Q by 3/7/12 points with
    weights 50/35/15, capped at 100. One edited behavior risks a regression
    at the new Q. Improving Q does not erase a surviving defect.
 5. **Recheck.** A new head invalidates outstanding claims and votes and
-   reruns CI. Exclude authors, sponsors and fixers from independent review.
+   reruns configured CI. Exclude authors, sponsors and fixers from independent review.
    Require distinct approvals on the current head (`work.requiredReviewers`
    overrides the town's `requiredReviewers`, default 1). Quorum does not
-   override changes requested, conflicts, checks, earlier floors or adoption.
+   override changes requested, conflicts, required checks, earlier floors or adoption.
 
 | Type | Reach | Assertion | Reviewer factor | Repair factor |
 | --- | ---: | ---: | ---: | ---: |
@@ -683,7 +710,8 @@ Check these invariants after transitions, not just at the end:
   the sum of outstanding job prices.
 - Per category for simulated outcomes:
   `initial + regressions = removed + escaped + pending` and
-  `test + review = removed + knownPending`. External withdrawal or
+  `test + review = removed + knownPending + knownEscaped`. `knownEscaped`
+  counts detected defects merged despite advisory checks. External withdrawal or
   replacement is not repair. `withdrawn` and `knownWithdrawn` are subsets,
   not additional totals. Open-head defects equal `pending - withdrawn`.
 
@@ -772,22 +800,22 @@ developers, 20 initial PRs (14 by agents), 24 issues, 12 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
-coins, one required reviewer and a daily 09:00 meeting.
+coins, one required reviewer, a PR build and test workflow and a daily 09:00 meeting.
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 27.00 | 25.75 | 18.25 | 4.31 | 5.10 |
-| Five coins per review | 2.75 | 18.06 | 17.06 | 26.94 | 6.94 | 3.66 |
-| Five coins and 350 weekly | 2.75 | 29.69 | 28.19 | 15.81 | 5.31 | 3.33 |
-| Review priority 12 instead of 5 | 2.88 | 31.31 | 29.69 | 14.31 | 5.38 | 4.00 |
-| Two required reviewers | 0.88 | 30.38 | 5.94 | 38.06 | 5.63 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 25.13 | 24.75 | 19.25 | 2.63 | 1.77 |
+| None | 0.81 | 25.38 | 24.19 | 19.81 | 4.69 | 4.39 |
+| Five coins per review | 2.69 | 17.63 | 16.81 | 27.19 | 7.13 | 2.97 |
+| Five coins and 350 weekly | 2.69 | 28.00 | 26.94 | 17.06 | 5.81 | 3.02 |
+| Review priority 12 instead of 5 | 2.81 | 29.31 | 27.81 | 16.19 | 5.50 | 4.27 |
+| Two required reviewers | 0.88 | 28.38 | 5.81 | 38.19 | 5.38 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 23.56 | 23.19 | 20.81 | 3.13 | 2.16 |
 
 Five coins attracted earlier reviews but used 138.69 of 140 coins on
-average, versus 107.81 at baseline. Increasing only the budget reproduced
-baseline; raising both changed the result. Two reviewers produced no
+average, versus 112.56 at baseline. Increasing only the budget left the
+merge count unchanged; raising both changed it. Two reviewers produced no
 observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.88 to 6.31 per run. Compare removals and pending work before
+removals from 3.50 to 5.63 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
 
