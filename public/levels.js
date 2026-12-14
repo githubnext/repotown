@@ -91,7 +91,6 @@ export function playLevel(level, world, refresh) {
     if (!pull || id !== pull || by !== (step() === "mona-merge" ? mona.label : "You")) return;
     const pr = world.model.byId.get(id);
     if (pr?.state !== "merged" || pr.closes !== issue || pr.author !== "copilot") return;
-    world.editIssue(issue, { state: "closed", closeReason: "completed" }, by);
     if (level.adds) world.update({ ...RepoTown.toState(world.model), ...level.adds });
     level.record("pullsMerged");
     index = level.complete ? level.events.length : 0;
