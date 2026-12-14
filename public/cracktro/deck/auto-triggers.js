@@ -40,7 +40,6 @@ window.CracktroDeck.slide({
           if (cell) cell.textContent = String(Number(cell.textContent) + 1);
         });
       }
-      v.zoom(1.5);
     }
     t.el.addEventListener("load", event => {
       const w = event.target.contentWindow;

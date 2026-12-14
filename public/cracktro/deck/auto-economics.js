@@ -90,7 +90,7 @@ window.CracktroDeck.slide({
         for (const title of issues.slice(1)) v.world.fileIssue({ title });
         advance(w, 17.5);
         for (let i = 1; i < day; i++) advance(w, 20);
-        v.zoom(1.5);
+        v.fitEntities([...v.world.plan.lots.keys()].filter(id => v.locate(id)));
         read();
       });
     }, true);

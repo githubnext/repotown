@@ -272,7 +272,7 @@ window.CracktroDeck.slide({
       enter: () => {
         current = "cy"; step = -1;
         for (const [i, b] of who.entries()) b.setAttribute("aria-pressed", String(RESIDENTS[i].id === current));
-        Promise.resolve(prime()).then(() => read(true)).then(() => t.run(v => { v.select(current); v.focus(current); v.zoom?.(1.6); }));
+        Promise.resolve(prime()).then(() => read(true)).then(() => t.run(v => { v.select(current); v.fitEntities(RESIDENTS.map(p => p.id)); }));
         poll = setInterval(() => { const w = t.win(); if (w?.town?.viewer && !w.__dxReady) prime(); }, 1000);
       },
       leave: () => { clearInterval(poll); poll = 0; busy = false; },

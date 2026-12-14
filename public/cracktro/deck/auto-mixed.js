@@ -127,7 +127,6 @@ window.CracktroDeck.slide({
         if (w !== t.win() || v !== w.town?.viewer) return;
         issueId = null;
         pullId = null;
-        v.zoom(1.5);
         render(v.world);
       });
     }, true);

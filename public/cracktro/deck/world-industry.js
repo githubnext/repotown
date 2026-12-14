@@ -216,9 +216,8 @@ window.CracktroDeck.slide({
       ],
       towns: [t],
       enter: () => {
-        const g = ++gen;
+        gen++;
         say("pick one to follow"); buttons.forEach(b => b.disabled = false);
-        t.run(v => { if (g === gen) v.zoom(1.5); });
       },
       leave: () => { gen++; },
       notes: "Synthetic town demo/industrial-district on a paused clock (?cityTime). It isolates industry: four Actions runs (queued, running, success, failure), agent factories (idle triage worker, failed fixer, successful changelog scribe with repo memory and three tools, an orchestrator with a dispatch mast), a scheduled farm, a running Copilot R&D lab, two data centers (stored and empty), and two work queues (two crates and an empty pallet). Cards select each building and show its encyclopedia entry. The delivery buttons advance simulated time until a courier, an agent NPC carrying a crate with the output's sign, reaches its target: the farm's scheduled harvest opens a new issue, the triage factory enqueues a crate, and the scribe writes a note to its data center. All runs and outcomes are simulated.",

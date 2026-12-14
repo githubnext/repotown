@@ -133,7 +133,7 @@ window.CracktroDeck.slide({
     async function start() {
       await openLegend(true);
       await pick(current, true);
-      await t.run(v => v.zoom(2));
+      await t.run(v => v.fitEntities(["branch", current.id].filter(id => id && v.locate(id))));
     }
     show(current);
     say(SAY[0]);

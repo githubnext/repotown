@@ -34,6 +34,45 @@
     "ext-manifest": "pulls,blocked",
   };
   const sectionCounters = { dev: "people", auto: "issues,agents", com: "pulls,merged" };
+  // Slide controls drive these demos. Keep the town's counters and put secondary actions under More.
+  const minimalSlides = new Set([
+    "play-github", "play-loop", "play-residents", "play-oversight",
+    "world-guide", "world-people", "world-industry", "world-airport",
+    "dev-cast", "dev-rules", "dev-priorities", "dev-explain",
+    "auto-factory", "auto-triggers", "auto-outputs", "auto-chains", "auto-mixed",
+    "eco-aic", "eco-value", "eco-congestion",
+    "com-population", "com-experiment", "com-budget", "com-study",
+  ]);
+  const comparisonSlides = new Set(["dev-compare", "auto-economics", "eco-engines", "eco-strategies", "com-ab"]);
+  // Keep lesson instructions and primary variant choices in sight.
+  const guidedSlides = new Set([
+    "title", "play-big", "world-work", "world-workshop",
+    "dev-assign", "dev-editing", "dev-meetings", "auto-craft", "eco-quality",
+    "com-specialization", "com-formal", "com-stats", "clover-webmcp", "finale",
+  ]);
+  // These clocks wait for input at time zero. Finish building entrances without advancing the simulation.
+  const pausedStarts = new Set(["dev-assign", "dev-compare", "eco-quality", "eco-strategies",
+    "com-ab", "com-population", "com-experiment", "com-budget", "com-study", "com-specialization", "com-stats"]);
+  const cameraSubjects = {
+    "play-github": ["branch", "i1", "p1", "dev01", "p2", "r1"],
+    "play-residents": ["branch", "dev01", "dev02", "dev03", "s1", "a1", "r1"],
+    "world-industry": ["r-ci", "ag-triage", "ag-farm", "lab-1", "memory/default", "q-inbox", "ag-scribe", "ag-release"],
+    "world-workshop": ["branch", "playbook:+", "playbook:team.docs", "ag-triage"],
+    "auto-chains": ["intake", "repair", "orders", "signs"],
+    "auto-factory": ["checks", "review", "search"],
+    "auto-mixed": ["patch", "jo", "sam"],
+    "auto-outputs": ["repair", "clock"],
+    "auto-triggers": ["spot", "watch", "triage"],
+    "eco-aic": ["a-triage", "a-fixer", "a-scout", "i1"],
+    "eco-value": ["a-label", "a-close", "a-scout", "a-fixer"],
+  };
+  function fitTown(v, id) {
+    // Scripted lessons fit after advancing the clock. Craft needs empty lots in view.
+    if (["play-loop", "world-airport", "world-work", "dev-cast", "dev-explain", "auto-craft", "auto-economics"].includes(id)) return;
+    const subjects = cameraSubjects[id] ?? [...v.world.plan.lots.keys()];
+    const placed = subjects.filter(ref => v.locate(ref));
+    if (placed.length && placed.length <= 500) v.fitEntities(placed);
+  }
 
   const css = `
     :root { --rt-fg: #f0f6fc; --rt-muted: #9198a1; --rt-line: #3d444d; --rt-panel: #151b23; --rt-panel-2: #0d1117;
@@ -86,6 +125,9 @@
     .rt-hint { padding: 6px 12px; color: var(--rt-muted); font: 500 18px/1.3 var(--sans); border-top: 2px solid var(--rt-line); background: var(--rt-panel); }
     .rt-town.rt-has-hint { grid-template-rows: auto 1fr auto; }
     .rt-town.rt-minimal { position: relative; grid-template-rows: 1fr; }
+    .rt-town.rt-comparison { position: relative; }
+    .rt-comparison > .rt-name { padding: 10px 84px 10px 14px; font: 600 20px/1.3 var(--sans); background: var(--rt-panel); }
+    .rt-comparison .rt-tools { top: 4px; }
     .rt-tools { position: absolute; z-index: 1; top: 10px; right: 10px; max-width: calc(100% - 20px); }
     .rt-tools > button { display: flex; margin-left: auto; }
     .rt-tools > button[aria-expanded="false"] ~ * { display: none; }
@@ -239,7 +281,7 @@
       if (level) q.push(`level=${encodeURIComponent(level)}`);
       if (config) {
         const view = { sound: false, ...config.view };
-        if (window.CracktroDeck.reducedMotion()) view.motion = false;
+        if (window.CracktroDeck.reducedMotion() || pausedStarts.has(id)) view.motion = false;
         q.push(`config=${encodeURIComponent(JSON.stringify(config.world ? config : { ...config, view }))}`);
       }
       return `${GAME}${q.length ? "?" + q.join("&") : ""}`;
@@ -265,11 +307,10 @@
      * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
-      const variants = (opts.variants ?? [opts]).map(v => opts.minimal ? { ...v, flags: [...(v.flags ?? []), "minimal"] } : v);
+      const variants = opts.variants ?? [opts];
       let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
       let generation = 0, invited = false;
-      const toggle = opts.minimal && button("", "more", { "aria-label": `Town controls for ${opts.title}`, title: "Town controls",
-        "aria-expanded": "false", onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")) });
+      let toggle, quiet;
       function closeTools() {
         if (toggle) { toggle.setAttribute("aria-expanded", "false"); toggle.focus({ preventScroll: true }); }
       }
@@ -279,17 +320,31 @@
       const box = h("div", { class: "rt-frame" }, idle);
       const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
         title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
-      const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => opts.minimal ? show(index) : load() });
+      const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => toggle ? show(index) : load() });
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
         variants.map((v, i) => button(v.label, null, { "aria-pressed": String(i === index), onclick: () => show(i) }))) : null;
-      const bar = h("div", { class: "rt-bar" }, opts.minimal ? null : name, seg, play, reset, open);
+      const bar = h("div", { class: "rt-bar" }, name, seg, play, reset, open);
       const hint = h("div", { class: "rt-hint" }, opts.hint ?? "Play focuses the town. Shift+Esc or Tab returns to the slides.");
-      const el = h("div", { class: `rt-town ${opts.minimal ? "rt-minimal" : "rt-has-hint"}`, ...(opts.style && { style: opts.style }) });
-      if (toggle) el.append(h("div", { class: "rt-tools" }, toggle, bar, hint), box);
-      else el.append(bar, box, hint);
+      const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
+      // current() is only available after Cracktro has built the slides.
+      function configureHud(id) {
+        const comparison = opts.minimal == null && comparisonSlides.has(id);
+        const minimal = opts.minimal ?? (minimalSlides.has(id) || comparison);
+        quiet = minimal || (opts.minimal == null && guidedSlides.has(id));
+        if (!minimal || toggle) return;
+        toggle = button("", "more", { "aria-label": `Town controls for ${opts.title}`, title: "Town controls",
+          "aria-expanded": "false", onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")) });
+        if (comparison) el.prepend(name);
+        else name.remove();
+        el.classList.replace("rt-has-hint", comparison ? "rt-comparison" : "rt-minimal");
+        el.prepend(h("div", { class: "rt-tools" }, toggle, bar, hint));
+      }
 
-      const src = () => url(variants[index]);
+      function scenario() {
+        const v = variants[index];
+        return quiet ? { ...v, flags: [...(v.flags ?? []), "minimal"] } : v;
+      }
       const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {
         if (!frame) return load(true);
@@ -320,8 +375,9 @@
         if (!active) return;
         unload();
         const token = generation;
-        open.href = src();
-        const href = await link(variants[index]);
+        const variant = scenario();
+        open.href = url(variant);
+        const href = await link(variant);
         if (generation !== token || !visible()) return;
         open.href = href;
         controller = window.CracktroDeck.interactiveFrame(box, { src: href, title: `${opts.title}: interactive RepoTown`, label: "Play" });
@@ -350,6 +406,7 @@
             if (!v) { timer = setTimeout(settle, 120); return; }
             Promise.resolve(v.ui?.ready).then(() => {
               if (frame !== f) return;
+              if (quiet && visible() && v.el.clientWidth > 1 && v.el.clientHeight > 1) fitTown(v, current().id);
               box.inert = false;
               flushWaiters();
             });
@@ -371,12 +428,14 @@
         enter() {
           if (active) return;
           active = true;
-          open.href = src();
+          configureHud(current().id);
+          open.href = url(scenario());
           window.addEventListener("cracktro:stage-visibility", startPreview);
           timer = setTimeout(() => { timer = 0; startPreview(); }, opts.delay ?? 350);
         },
         leave() {
           active = false;
+          toggle?.setAttribute("aria-expanded", "false");
           window.removeEventListener("cracktro:stage-visibility", startPreview);
           waiters = [];
           unload();

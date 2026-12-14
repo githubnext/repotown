@@ -62,7 +62,7 @@ window.CracktroDeck.slide({
       tally.textContent = `Pull requests by residents ${pulls.length - agentPulls} · by Copilot ${agentPulls} · merged ${pulls.filter(e => e.state === "merged").length} · issues from workflows ${items.filter(e => e.kind === "issue" && /^a\d+-issue-/.test(e.id)).length}`;
     });
     // A paused clock also freezes construction; one game second (about an hour) lets the buildings rise.
-    const start = () => t.run((v, w) => { if (!w.RepoTown.query("town", "state").time) { w.RepoTown.advanceTime("town", { game: 1 }); v.zoom(1.8); } return read(); });
+    const start = () => t.run((v, w) => { if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 }); return read(); });
     const advance = game => t.run((v, w) => { w.RepoTown.advanceTime("town", { game }); return read(); });
     const stop = () => { clearInterval(running); running = 0; runBtn.setAttribute("aria-pressed", "false"); runBtn.lastChild.textContent = "Run clock"; };
     const runBtn = button("Run clock", "play", { "aria-pressed": "false", "aria-label": "Run the town clock at game speed",

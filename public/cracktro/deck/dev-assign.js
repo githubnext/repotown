@@ -167,7 +167,7 @@ window.CracktroDeck.slide({
       const w = t.win();
       if (!w?.town?.viewer || w === frameWin) return;
       frameWin = w; elapsed = 0;
-      t.run(v => { v.focus("mona"); v.zoom(1.6); return read(); });
+      read();
       showBook(panes.book.querySelector('[aria-pressed="true"]')?.dataset.book ?? "town.review");
     };
 

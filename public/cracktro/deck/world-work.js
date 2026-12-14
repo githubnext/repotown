@@ -105,7 +105,8 @@ window.CracktroDeck.slide({
     // Frame the work yard (or the one PR) rather than the whole map.
     const frame = () => t.run((v, w) => {
       if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 });
-      v.focus(mode === 0 ? "p-ready" : "w-pr");
+      const refs = mode === 0 ? ladder.data.pulls.map(p => p.id) : ["w-pr", "w-base", "i-cart"];
+      v.fitEntities(refs.filter(id => v.locate(id)));
     });
 
     // ----- Encyclopedia entries and state ladders -----
