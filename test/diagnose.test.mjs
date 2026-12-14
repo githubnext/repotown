@@ -98,6 +98,34 @@ async function mockWebMcp(send) {
     } });` });
 }
 
+test("WebMCP and diagnostics read Clover's conversation, not the draft", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/?config=%7B%7D&cityTime");
+  const state = await js(`webMcpTools.get("repotown_city_state").execute({})`);
+  assert.partialDeepStrictEqual(state.cities[0], { id: "town", live: false, frame: 0, navigationStep: 0 });
+  const key = key => send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key === "Enter" ? "\r" : "" });
+  await js(`town.viewer.planetariums.ready.then(() => document.querySelector('[aria-label="Chat with Clover"]').focus())`);
+  await key("t");
+  await send("Input.insertText", { text: "/help" });
+  await key("Enter");
+  await key("t");
+  await send("Input.insertText", { text: "unsent draft" });
+  assert.match(await js(`document.querySelector('[role="log"][aria-label="Clover conversation"]').textContent`), /Tab to complete/);
+  assert.ok(state.queries.includes("chat"));
+  const read = args => js(`webMcpTools.get("repotown_city_query").execute({what:"chat", ...${JSON.stringify(args)}})`);
+  const chat = await read({ limit: 1 });
+  assert.partialDeepStrictEqual(chat, { city: "town", available: true, open: true, busy: false, total: 2, more: 1 });
+  assert.equal(chat.items[0].who, "Clover");
+  assert.match(chat.items[0].text, /Tab to complete/);
+  assert.doesNotMatch(JSON.stringify(await read({})), /unsent draft/);
+  assert.deepEqual(await js(`RepoTown.query("town", {what:"chat", match:"TAB TO COMPLETE"})`), await read({ match: "tab to complete" }));
+  await key("Escape");
+  const older = await read({ offset: 1 });
+  assert.equal(older.open, false);
+  assert.match(older.items[0].text, /^Hi!/);
+});
+
 test("a read-only observer can replay keyboard and guide navigation between polls", browserOptions, async t => {
   const { send, js, navigate } = await page(t);
   await mockWebMcp(send);

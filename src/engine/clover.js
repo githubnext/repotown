@@ -1,6 +1,6 @@
 import { elements } from "./dom.js";
 import { imageParts, imagePreview } from "./ui/images.js";
-import { query } from "./debug.js";
+import { query, trackClover } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef } from "./refs.js";
@@ -124,6 +124,7 @@ export async function cloverConsole(viewer, key, footer) {
   let selectedSearch;
   const guide = townGuide(host, text => { if (busy) thinking.lastChild.textContent = text; });
   let thinking = null;
+  const messages = new WeakMap();
 
   function renderPart(part) {
     if (typeof part === "string") return part;
@@ -152,6 +153,7 @@ export async function cloverConsole(viewer, key, footer) {
         row.append(...parts.map(renderPart));
       }
     }
+    messages.set(row, { who, text });
     log.append(row);
     if (log.childElementCount > 100) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
@@ -227,6 +229,13 @@ export async function cloverConsole(viewer, key, footer) {
     open(`Update the Planetarium extension ${id}: `);
   };
   footer.prepend(toggle);
+  trackClover(viewer, () => ({
+    open: !form.hidden, busy, proposal: proposal.hidden ? null : proposal.getAttribute("aria-label"),
+    items: Array.from(log.children, row => {
+      const { who, text } = messages.get(row);
+      return { who, text: row === thinking ? row.lastChild.textContent : text };
+    }),
+  }));
   function showProposal({ plan, contributes, summary, proposal: proposalId }) {
     const approval = { chat: chatId, proposal: proposalId };
     const manifest = contributes && { version: 1, id: tileId, contributes };
