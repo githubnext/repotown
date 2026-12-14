@@ -60,17 +60,17 @@ window.CracktroDeck.slide({
         you: () => copilot ? ["Click the plot → ", h("b", {}, "Edit issue"), " → Assignee ", h("b", {}, "Copilot"), "."]
           : ["Give a resident ", h("b", {}, "Code an open issue"), " at its playbook crafting table."] },
       { name: "Build", sub: "PR rises",
-        what: () => copilot ? "Copilot opens a draft pull request that closes #7: beams on a lot." : "Ada submits a pull request that closes #7; CI starts.",
+        what: () => copilot ? "Copilot opens a draft pull request linked to #7. Beams rise on a lot." : "Ada edits simulated files on a branch and opens a pull request linked to #7.",
         you: ["Select the construction to follow it; comment on the issue from its timeline."] },
-      { name: "Checks", sub: "CI result",
-        what: () => copilot ? "The draft is marked ready for review and its checks pass." : "The checks on Ada's pull request pass.",
+      { name: "Checks", sub: "passing or absent",
+        what: () => "The PR is open for review. By default, checks must pass if present. This town has no PR workflow.",
         you: ["If they fail, enable ", h("b", {}, "Investigate failing PRs"), " or ", h("b", {}, "Repair findings"), " for residents."] },
-      { name: "Review", sub: "human approval",
-        what: () => copilot ? "Ada claims the review and walks to the construction." : "Bo claims the review and walks to the construction.",
+      { name: "Review", sub: "resident review",
+        what: () => copilot ? "A resident arrives at the construction to review Copilot's work." : "Bo arrives at the construction to review Ada's work.",
         you: ["Choose who reviews with ", h("b", {}, "Review open PRs"), "; requested changes go to ", h("b", {}, "Repair findings"), "."] },
       { name: "Merge", sub: "building lit",
-        what: () => "Approved with green checks, the pull request merges and the building lights up.",
-        you: ["Merges itself once required approvals and green checks are in. A ", h("b", {}, "Merge"), " button needs a live repository."] },
+        what: () => "A resident approves the PR. It merges, closes #7 and lights up the building.",
+        you: ["This town merges automatically after approval with passing or absent checks. The ", h("b", {}, "Merge"), " button is for live repositories."] },
     ];
     const TOTAL = STAGES.length - 1;
     const val = x => typeof x === "function" ? x() : x;
@@ -125,7 +125,10 @@ window.CracktroDeck.slide({
       () => true,
       (v, w) => copilot ? events(w, "agent:assigned").length > 0 : (entity(w, "i1")?.playbook?.owners?.length ?? 0) > 0,
       v => !!pullOf(v),
-      v => pullOf(v)?.state === "open" && pullOf(v)?.checks === "success",
+      v => {
+        const p = pullOf(v);
+        return p?.state === "open" && (p.checks === "success" || (!p.requireCI && !p.checks));
+      },
       (v, w) => { const p = pullOf(v); return !!p && events(w, "npc:arrived").some(e => e.lot === p.id && /^dev/.test(e.id)); },
       v => pullOf(v)?.state === "merged",
     ];
@@ -208,7 +211,7 @@ window.CracktroDeck.slide({
       towns: [t],
       enter: () => boot(),
       leave: () => { gen++; busy = null; },
-      notes: "Synthetic town demo/lighthouse with one open issue (#7 Add a dark theme) and two residents, Ada and Bo, on a paused clock. Each step runs simulated time until the next stage: Copilot (or Ada's Code playbook) takes the issue, a pull request rises, checks pass, a resident reviews and the pull request merges. Merging closes linked issue #7 as completed but does not ship a release. Assignment, review and merge outcomes are simulated by the town; nothing is sent to GitHub.",
+      notes: "Synthetic town demo/lighthouse starts with issue #7 (Add a dark theme) on a paused clock. Copilot opens a draft and marks it ready for review, or Ada edits simulated files on a branch and opens a PR. By default, checks must pass if present. This town has no PR workflow, so a resident can review without waiting for CI. Approval triggers a merge that closes #7 as completed but ships no release. Nothing is sent to GitHub.",
       extra: {
         onNext, onPrev, stepNav: true,
         steps: () => [target, TOTAL],

@@ -131,7 +131,7 @@ illustrative
 
 #### Summary
 
-The core loop runs from an issue through assignment to Copilot or a resident, a pull request under construction, checks and human review to a merge, and the player steers it by assigning work and choosing who reviews.
+The player assigns an issue to Copilot or lets a resident claim it, then chooses who reviews the pull request. By default, the town merges after approval if checks pass or none are reported.
 
 #### Keywords
 
@@ -142,22 +142,23 @@ gameplay loop, issue to merge, assign to Copilot, coding agent, draft pull reque
 - Walk me through one piece of work, start to finish. Where does it begin?
 - With an issue staked out as an empty plot. You hand it to Copilot, or let a resident's playbook claim it, and someone walks over to start.
 - Then the pull request starts going up as a building?
-- Right, a draft rises on a nearby lot, its checks run, and a resident walks over to review it.
+- Yes. Copilot opens a draft and marks it ready, or Ada edits simulated files on a branch and opens a pull request. This town has no pull request workflow, so a resident can review without waiting for CI.
 - And who presses merge?
-- Nobody has to. Once enough people approve and the checks are green, it merges and the building lights up, so the player's real choices are who gets the work and who reviews it.
+- Nobody has to. By default, checks must pass if present. Once a resident approves here, the pull request merges, the issue closes and the building lights up.
 
 #### Reading
 
 
 [
   {"type":"text","text":"A synthetic town with one open issue and two residents on a paused clock. Each step runs simulated time until the next stage of the loop and selects the item involved. Two variants: the player assigns the issue to Copilot, or a resident's Code playbook claims it."},
-  {"type":"table","caption":"Stages of the loop and the player's move","columns":["Stage","What the town shows","Player's move"],"rows":[["Issue","A zoned plot: planned work","File issues with I or a free lot's build menu"],["Assign","Copilot's coding agent, or a resident, walks to the plot","Edit issue and set the assignee to Copilot, or give a resident the Code an open issue playbook"],["Build","A pull request that closes the issue rises on a lot (a draft for Copilot)","Select it to follow progress; comment on the issue"],["Checks","Checks finish on the pull request","On failure, enable Investigate failing PRs or Repair findings"],["Review","A resident claims the review and walks to the construction","Choose reviewers with the Review open PRs playbook"],["Merge","Approved with green checks, the pull request merges and lights up","Automatic in a synthetic town; a Merge button exists only for a live repository"]]},
+  {"type":"table","caption":"Stages of the loop and the player's move","columns":["Stage","What the town shows","Player's move"],"rows":[["Issue","A zoned plot: planned work","File issues with I or a free lot's build menu"],["Assign","Copilot's coding agent, or a resident, walks to the plot","Edit issue and set the assignee to Copilot, or give a resident the Code an open issue playbook"],["Build","Copilot opens a draft, or Ada edits simulated files on a branch and opens a pull request linked to #7","Select it to follow progress; comment on the issue"],["Checks","The PR is open for review. By default, checks must pass if present. This town has no PR workflow.","On failure, enable Investigate failing PRs or Repair findings"],["Review","A resident arrives at the construction to review the PR","Choose reviewers with the Review open PRs playbook"],["Merge","After approval the PR merges, closes #7 and lights up the building","Automatic in this synthetic town; a Merge button exists only for a live repository"]]},
   {"type":"text","text":"In this synthetic town, merging closes linked issue #7 as completed but does not ship a release."}
 ]
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 3b008ec48f019377230ba559a3e97340ac3dcc0a 2026-12-13
+code: src/engine/actions.js
 code: src/engine/workflow.js
 code: src/engine/playbooks/simulation.js
 code: src/engine/playbooks/manifest.js
