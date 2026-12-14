@@ -308,11 +308,13 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity .ccity-program button:not(.ccity-wf-slot){padding:4px 8px;min-width:28px;min-height:28px}
 .ccity-program button:disabled{opacity:.5}
 .ccity-program input[aria-invalid=true]{border-color:var(--city-danger,var(--_cc-fg))}
-.ccity-pb-tabs{flex-wrap:wrap}.ccity-pb-tabs .ccity-wf-tabs{min-width:120px}
+.ccity-pb-tabs{flex-wrap:wrap}
 .ccity-pb details p{margin:4px 0;line-height:1.5}.ccity-pb summary{cursor:pointer;font-weight:600}
 .ccity-pb .ccity-wf-recipes{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .ccity-pb .ccity-wf-card small{color:var(--_cc-muted)}
-.ccity-pb-tabs,.ccity-pb-files{display:flex;align-items:center;gap:8px}.ccity-pb-tabs .ccity-wf-tabs{flex:1}.ccity-pb-files{margin-right:auto}
+.ccity-pb-tabs,.ccity-pb-files{display:flex;align-items:center;gap:8px}.ccity-pb-tabs .ccity-wf-tabs{flex:1 1 auto}.ccity-pb-files{margin-right:auto}
+@container (max-width:460px){.ccity-pb-tabs .ccity-wf-tabs{flex-basis:100%}}
+@container (max-width:280px){.ccity-pb-tabs .ccity-oct{display:none}}
 .ccity-pb input[type=number]{width:6em}.ccity-pb label span{font-weight:400}.ccity-pb .ccity-is-chip{min-width:0;max-width:100%;white-space:normal}
 .ccity-pb-preview{max-height:max(10em,25vh);overflow:auto;line-height:1.5}.ccity-pb-preview div{margin-top:4px}
 .ccity-details .ccity-pb-activity[hidden],.ccity .ccity-wf.ccity-pb [hidden]{display:none}

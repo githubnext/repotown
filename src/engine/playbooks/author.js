@@ -180,7 +180,9 @@ export function authorTiles(h, graph, change, report) {
     card.append(advanced);
   }
 
-  const root = h("div", { class: "ccity-program" });
+  const panel = () => h("div", { class: "ccity-program" });
+  const panels = { Query: panel(), Metric: panel(), Rule: panel() };
+  if (!metrics.length) panels.Metric.append(h("p", {}, "A metric compares two query counts. Use it to set a rule condition."));
   nodes.forEach((node, i) => {
     const { id, query, metric } = node.row;
     const title = `${id} identifier`;
@@ -193,17 +195,23 @@ export function authorTiles(h, graph, change, report) {
       } catch (error) { field.value = id; report(error.message); return; }
       change(`${field.value} identifier`);
     };
-    const move = step => {
-      nodes.splice(i + step, 0, ...nodes.splice(i, 1));
+    // Swap only the visible rows, leaving interleaved declarations in their original slots.
+    const sameType = n => n.type === node.type;
+    const previous = nodes.slice(0, i).findLast(sameType);
+    const next = nodes.slice(i + 1).find(sameType);
+    const move = other => {
+      const j = nodes.indexOf(other);
+      [nodes[i], nodes[j]] = [other, node];
       change(title);
     };
-    const locked = node.uses > 0 || node.row.rule && nodes.length === queries.length + metrics.length + 1;
+    const locked = node.uses > 0 || node.row.rule && !previous && !next;
     const card = h("div", { class: "ccity-tile-card", "data-row": id },
-      line(h("strong", {}, node.type), field, button(`Move ${id} up`, "\u2191", () => move(-1), !i),
-        button(`Move ${id} down`, "\u2193", () => move(1), i === nodes.length - 1),
+      line(field, button(`Move ${id} up`, "\u2191", () => move(previous), !previous),
+        button(`Move ${id} down`, "\u2193", () => move(next), !next),
         button(`Remove ${id}`, "\u00d7", () => {
           nodes.splice(i, 1);
-          change(`${nodes[Math.min(i, nodes.length - 1)].row.id} identifier`);
+          const neighbor = next ?? previous;
+          change(neighbor ? `${neighbor.row.id} identifier` : node.type);
         }, !!locked)));
     if (query) queryCard(card, node);
     else if (metric) {
@@ -212,7 +220,7 @@ export function authorTiles(h, graph, change, report) {
         v => { pair[i] = v; }, v => `@${v}`);
       card.append(line(tile("from", operand(0)), "/", tile("from", operand(1)), "\u2192", tile("ratioOfCounts")));
     } else ruleCard(card, node);
-    root.append(card);
+    panels[node.type].append(card);
   });
   if (nodes.length < 32) {
     const append = (type, body) => {
@@ -221,13 +229,14 @@ export function authorTiles(h, graph, change, report) {
       nodes.push({ row: { id, point: `simulation.${type === "query" ? "queries" : type + "s"}`, [type]: body } });
       return `${id} identifier`;
     };
-    root.append(line(
-      add("Query", ["issue", "pull", ...queries.map(n => `@${n.row.id}`)], v =>
-        append("query", v.startsWith("@") ? { from: v.slice(1) } : { kind: v }), v => v.startsWith("@") ? v : specs.get(v).label),
-      add("Metric", queries.map(n => n.row.id), v => append("metric", { ratioOfCounts: [v, v] }), v => `Count @${v} / ...`),
-      add("Rule", queries.map(n => n.row.id), targets => append("rule", {
-        action: { id: byId.get(targets).kind === "issue" ? "code" : "review", targets }, priority: 0, cooldownMinutes: 0,
-      }), v => `Offer on @${v}`)));
+    panels.Query.append(line(add("Query", ["issue", "pull", ...queries.map(n => `@${n.row.id}`)], v =>
+      append("query", v.startsWith("@") ? { from: v.slice(1) } : { kind: v }), v => v.startsWith("@") ? v : specs.get(v).label)));
+    panels.Metric.append(line(add("Metric", queries.map(n => n.row.id), v =>
+      append("metric", { ratioOfCounts: [v, v] }), v => `Count @${v} / ...`)));
+    panels.Rule.append(line(add("Rule", queries.map(n => n.row.id), targets => append("rule", {
+      action: { id: byId.get(targets).kind === "issue" ? "code" : "review", targets }, priority: 0, cooldownMinutes: 0,
+    }), v => `Offer on @${v}`)));
   }
-  return tileTips(h, root);
+  for (const panel of Object.values(panels)) tileTips(h, panel);
+  return panels;
 }

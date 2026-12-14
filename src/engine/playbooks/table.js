@@ -63,14 +63,20 @@ export function createPlaybookTable(env) {
     changed();
   });
   const assignments = h("div", { class: "ccity-is-fields" }, assignees.nodes);
-  const canvas = h("div");
+  const sections = [["Query", "Queries", "git-branch"], ["Metric", "Metrics", "workflow"], ["Rule", "Rules", "book"]];
+  const panels = sections.map((_, i) => h("div", {
+    role: "tabpanel", id: `${prefix}-panel-${i}`, "aria-labelledby": `${prefix}-tab-${i}`,
+  }));
+  const canvas = h("div", {}, panels);
   const undo = button("undo", "Undo"), redo = button("redo", "Redo");
   const breakdown = h("div");
-  const more = h("details", { "data-explanation": "" });
+  const editJson = button("json", "Edit JSON"), resume = button("tiles", "Back to tiles");
+  const settings = h("div");
+  const more = h("details", { "data-explanation": "" }, h("summary", {}, "More"), editJson, settings, breakdown);
   const code = h("textarea", { id: `${prefix}-code`, class: "ccity-wf-prompt", "aria-label": "Playbook JSON", rows: 10, spellcheck: false });
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Playbook editor" });
-  const panels = [h("div", { class: "ccity-is-fields" }, dialogField(h, name, "Playbook ID"), canvas, more),
-    h("div", { class: "ccity-is-fields" }, dialogField(h, code, "Playbook JSON"))];
+  const source = h("div", { class: "ccity-is-fields" }, dialogField(h, code, "Playbook JSON"));
+  const identity = h("div", { class: "ccity-is-fields" }, dialogField(h, name, "Playbook ID"));
   const preview = h("div", { class: "ccity-pb-preview", "data-preview": "playbook" });
   const timeline = createTimeline(h);
   const diagnostics = h("details", { hidden: true });
@@ -78,7 +84,8 @@ export function createPlaybookTable(env) {
   name.setAttribute("aria-errormessage", validation.id);
   code.setAttribute("aria-errormessage", validation.id);
   const fields = h("div", { class: "ccity-is-fields ccity-pb-form" },
-    h("div", { class: "ccity-pb-tabs" }, tabs, undo, redo, back), ...panels, timeline.el, preview, assignments);
+    identity, h("div", { class: "ccity-pb-tabs" }, tabs, resume, undo, redo, back),
+    canvas, more, source, timeline.el, preview, assignments);
   const enable = button("enable", [octicon("check-circle", "currentColor"), "Enable playbook"], { class: "ccity-is-file" });
   const disable = button("disable", "Disable playbook", { class: "ccity-is-state" });
   form.prepend(diagnostics, templates, fields, validation);
@@ -155,7 +162,7 @@ export function createPlaybookTable(env) {
     if (draft.book) to.push(draft.text);
     draft.text = code.value = from.pop();
     changed();
-    if (!tab) tiles();
+    if (source.hidden) tiles();
   }
   undo.onclick = () => restore(draft.undo, draft.redo);
   redo.onclick = () => restore(draft.redo, draft.undo);
@@ -178,30 +185,30 @@ export function createPlaybookTable(env) {
     const expanded = new Set([...canvas.querySelectorAll("details[open]")].map(d => d.dataset.model));
     draft.graph = projectPlaybook(JSON.parse(draft.text));
     name.value = draft.book.id;
-    canvas.replaceChildren(authorTiles(h, draft.graph, updateTiles, message => { status.textContent = message; }));
+    const groups = authorTiles(h, draft.graph, updateTiles, message => { status.textContent = message; });
+    sections.forEach(([type], i) => panels[i].replaceChildren(groups[type]));
     for (const section of canvas.querySelectorAll("details")) section.open = expanded.has(section.dataset.model);
     if (focus) (canvas.querySelector(`[aria-label="${focus}"]`) ?? name).focus();
     explainSettings();
   }
   function explainSettings() {
     const rules = draft.book.contributes.filter(c => c.rule), config = board.settings;
-    more.replaceChildren(h("summary", {}, "More"));
+    settings.replaceChildren();
     for (const { rule, id } of rules) {
       const { action: { id: action }, model } = rule;
       const coins = action === "review" ? `${config.reviewCoins} coins (+${config.bonusCoins} after ${config.bonusAfterHours} h)` :
         `${config[`${action}Coins`] ?? 0} coins`;
       const time = key => Math.round(expected(minutes(model, key)) / 100);
-      more.append(h("h4", {}, `${id} \u00b7 ${coins}`),
+      settings.append(h("h4", {}, `${id} \u00b7 ${coins}`),
         h("p", {}, `Mean delay: ${time("startDelay")} min. Mean base work: ${time("work")} min. `,
           (model.outcome ?? model.preferenceOffset).map(([value, weight]) =>
             `${weight}% ${model.outcome ? value : `preference ${value}`}`).join(" \u00b7 ")));
     }
     if (rules.some(c => ["repair", "review"].includes(c.rule.action.id))) {
-      more.append(h("h4", {}, `CI: ${config.buildMinutes} min (${buildBand(config.buildMinutes)}), ${config.flakePercent}% flaky`),
+      settings.append(h("h4", {}, `CI: ${config.buildMinutes} min (${buildBand(config.buildMinutes)}), ${config.flakePercent}% flaky`),
         h("p", {}, "Test coverage (reach / assertion): ", Object.entries(board.coverage())
           .map(([type, suite]) => `${type} ${suite.reach}% / ${suite.assertion}%`).join(" \u00b7 ")));
     }
-    more.append(breakdown);
   }
   function explain(choices, snapshot) {
     const { weeklyCoins } = board.settings;
@@ -322,47 +329,58 @@ export function createPlaybookTable(env) {
     }
     undo.disabled = !draft.undo.length;
     redo.disabled = !draft.redo.length;
+    for (const control of tabs.children) control.disabled = !draft.book;
     refresh();
   }
   function select(index, focus) {
-    if (!index && !draft.book) { if (tab) code.focus(); return; }
     tab = index;
     panels.forEach((panel, i) => {
       panel.hidden = i !== tab;
       tabs.children[i].setAttribute("aria-selected", String(!panel.hidden));
       tabs.children[i].tabIndex = panel.hidden ? -1 : 0;
     });
-    if (!tab) tiles();
     if (focus) tabs.children[tab].focus();
   }
-  ["Tiles", "JSON"].forEach((text, i) => {
-    const panel = panels[i];
-    panel.id = `${prefix}-panel-${i}`;
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", `${prefix}-tab-${i}`);
-    const control = button(text.toLowerCase(), text, { id: `${prefix}-tab-${i}`, role: "tab", "aria-controls": panel.id });
+  sections.forEach(([, text, icon], i) => {
+    const control = button(text.toLowerCase(), [octicon(icon, "currentColor"), text],
+      { id: `${prefix}-tab-${i}`, role: "tab", "aria-controls": panels[i].id });
     control.addEventListener("click", () => select(i, true));
     control.addEventListener("keydown", event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      select(event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i, true);
+      const step = event.key === "ArrowLeft" ? -1 : 1;
+      select(event.key === "Home" ? 0 : event.key === "End" ? panels.length - 1 : (i + step + panels.length) % panels.length, true);
     });
     tabs.append(control);
   });
+  function showSource(open) {
+    fields.after(validation);
+    source.hidden = resume.hidden = !open;
+    identity.hidden = tabs.hidden = canvas.hidden = more.hidden = open;
+    more.open = false;
+    if (!open) tiles();
+  }
+  editJson.onclick = () => { showSource(true); code.focus(); };
+  resume.onclick = () => {
+    if (!draft.book) { code.focus(); return; }
+    showSource(false);
+    tabs.children[tab].focus();
+  };
   function showDraft(next) {
     draft = { ...next, undo: [], redo: [] };
-    canvas.replaceChildren();
+    for (const panel of panels) panel.replaceChildren();
     templates.hidden = true;
     fields.hidden = download.hidden = false;
     back.hidden = !!key;
     el.classList.toggle("ccity-work", !!key);
     if (key) header.render(entity(id), label(catalog.entries.get(key).manifest));
     else header.render(null, "New playbook");
-    roster = ""; code.value = draft.text; more.open = false;
+    roster = ""; code.value = draft.text;
     changed();
-    select(draft.book ? 0 : 1, false);
+    select(0, false);
+    showSource(!draft.book);
     el.scrollTop = 0;
-    const field = tab ? code : name;
+    const field = source.hidden ? name : code;
     field.focus({ preventScroll: true });
     field.select();
   }

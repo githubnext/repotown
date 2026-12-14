@@ -37,7 +37,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
    crafting table with the **+** sign, or activate **New playbook** in
    the keyboard-accessible Buildings list. Choose **Investigate failing PRs**
    and set **Playbook ID** to `team.triage`.
-2. In **Tiles**, change the percentage under the eye icon (**Above**) to `40`. Two of five
+2. In **Rules**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
    choose **Create playbook**. The form closes and selects the new tile.
    The starter is unchanged and the **+** table is still empty. Nobody has a job.
@@ -67,15 +67,16 @@ name and what it does. References, values and units stay visible.
 Choose the **+** slot beside a query to see only filters that fit that set.
 To target failures instead,
 choose **Pull request + offer review** as the source, add **Check status**
-and select **failure**, then switch the offer to **investigate**. **Templates**
+and select **failure**, then open **Rules** and switch the offer to **investigate**. **Templates**
 returns to the choices without creating anything. **Create playbook** saves
 an unassigned definition. A different ID on an existing tile also creates
 an unassigned copy, never a rename or an overwrite of another tile.
 
 **Shared behavior:** click a book to open the same form used for issues.
 The heading shows the action, the copyable playbook ID and its current
-state. **Tiles** and **JSON** edit one draft. Switching back preserves
-references, ordering, units and custom distributions. Invalid JSON stays
+state. **Queries**, **Metrics** and **Rules** share one draft. Choose
+**More → Edit JSON** to edit the manifest directly. **Back to tiles** returns
+to the same tab, preserving references, ordering, units and custom distributions. Invalid JSON stays
 editable but cannot be saved, enabled or exported.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
@@ -86,7 +87,7 @@ trace. **Preview** predicts choices, not past activity.
   or reuse the same one at a different threshold. Set priority and cooldown
   on the rule. Only issue offers have an implementation strategy.
 - Rename a contribution to update all its references. Use the arrows to
-  reorder rows or filters. Remove references before removing their source;
+  reorder rows within a tab or filters within a query. Remove references before removing their source;
   one rule must remain. Changing a simple source across kinds also replaces
   its offer as labeled. Changing offers resets default timings; custom models
   keep their common distributions. Only investigations have outcomes.
@@ -467,7 +468,7 @@ and [deliberate borrowing](https://martinfowler.com/bliki/TechnicalDebtQuadrant.
 In a synthetic town, choose **Implementation** on a Code or Delegate
 playbook. `action.strategy` overrides the issue's `work.strategy`, then
 `game.debt.strategy`. To choose based on pressure and return, paste this
-playbook into **JSON**, preview, then assign a resident:
+playbook into **More → Edit JSON**, preview, then assign a resident:
 
 ```json
 {
@@ -670,7 +671,7 @@ Expose the reason for waiting in the inspector, not just a new animation.
    saved town before assigning either: expect one tile per ID, one empty
    table and no claims. Select an assignee, cancel, then reopen the tile:
    expect **Nobody** and no activation. Round-trip a custom distribution
-   through JSON and Tiles. Give two residents the same book; reject an
+   through **More → Edit JSON** and **Back to tiles**. Give two residents the same book; reject an
    invalid grid without changing either resident. Remove one binding mid-job
    and verify the accepted terms and the other person's priority survive.
    Inspect both a chosen and a rejected task. Distinguish waiting for someone,
