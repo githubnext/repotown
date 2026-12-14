@@ -339,6 +339,7 @@
      */
     function town(opts) {
       const variants = opts.variants ?? [opts];
+      const previewRuns = new WeakMap();
       let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
       let generation = 0;
       let toggle, quiet;
@@ -502,8 +503,24 @@
         async run(fn) {
           const v = await this.viewer(), w = this.win();
           if (!visible() || w?.town?.viewer !== v) return;
-          const before = document.activeElement;
+          const before = document.activeElement, target = frame;
+          let guard;
+          if (before !== target) {
+            guard = previewRuns.get(target);
+            if (!guard) {
+              // Modal dialogs escape ancestor inertness, so guard them explicitly too.
+              const elements = [w.document.documentElement, ...w.document.querySelectorAll("dialog")];
+              guard = { count: 0, elements: elements.map(el => [el, el.inert]) };
+              previewRuns.set(target, guard);
+              for (const el of elements) el.inert = true;
+            }
+            guard.count++;
+          }
           try { return await fn(v, w); } finally {
+            if (guard && --guard.count === 0) {
+              for (const [el, inert] of guard.elements) el.inert = inert;
+              previewRuns.delete(target);
+            }
             if (frame && document.activeElement === frame && before !== frame) {
               if (before === document.body) frame.blur();
               else before?.focus({ preventScroll: true });
