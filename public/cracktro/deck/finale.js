@@ -45,7 +45,7 @@ window.CracktroDeck.slide({
     const finale = slide({
       group: "finale",
       kicker: "RepoTown · Your turn",
-      title: "Play GitHub. Program the world. Study communities.",
+      title: "Play GitHub",
       lede: "Pick Ada’s playbook: investigate failing checks or review the PR that passed. Which change waits?",
       side: [
         h("nav", { "aria-label": "Revisit the tour" },

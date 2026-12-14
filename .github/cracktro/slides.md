@@ -1,4 +1,4 @@
-# RepoTown: play GitHub
+# RepoTown: Play GitHub
 
 A playable field guide to synthetic towns, programmable inhabitants and community experiments.
 
@@ -3260,7 +3260,7 @@ docs: skills/repotown/references/city.md
 docs: skills/repotown/references/copilot-sdk-commands.md
 docs: skills/repotown/references/contributes.md
 
-### Play GitHub. Program the world. Study communities. {#finale}
+### Play GitHub {#finale}
 
 #### Notes
 

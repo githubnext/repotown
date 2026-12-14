@@ -48,7 +48,7 @@ window.CracktroDeck.slide({
     const copy = h("div", { class: "rt-hero-copy" },
       h("p", { class: "s-title-mark" }, "GitHub Next"),
       h("h1", {}, "RepoTown"),
-      h("p", { class: "rt-sub" }, "Play GitHub. Program the town. Study the community."),
+      h("p", { class: "rt-sub" }, "Play GitHub"),
       h("ul", { class: "s-title-pillars", "aria-label": "What RepoTown is" },
         pillar("▶", "A game to play GitHub"),
         pillar("{ }", "A programmable software world"),

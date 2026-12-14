@@ -1,4 +1,4 @@
-// RepoTown: play GitHub. Shared styles, band themes and the slide kit; each slide lives in deck/<id>.js.
+// RepoTown: Play GitHub. Shared styles, band themes and the slide kit; each slide lives in deck/<id>.js.
 // Every game demonstration is a real RepoTown page in an iframe. Its whole starting scenario is in the
 // iframe URL (`../index.html?config=...` or `?level=...`): synthetic data, no sign-in, no GitHub writes.
 (() => {

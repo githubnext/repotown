@@ -4,7 +4,7 @@ slides: .github/cracktro/slides.md
 serve: public
 url: https://githubnext.github.io/repotown/cracktro/
 audience: "GitHub users, Copilot users and researchers new to RepoTown; learn to play GitHub as a town, program its developers and automation, and run community experiments; playful, concrete tone; hands-on demos first, optional depth for researchers"
-social-title: "RepoTown: play GitHub"
+social-title: "RepoTown: Play GitHub"
 social-description: A playable tour of RepoTown, the game where repositories become towns and you program the developers and factories inside them.
 people: mascots
 engines: workflow
