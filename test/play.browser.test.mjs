@@ -1121,6 +1121,15 @@ cityTest("Cracktro spotlights the selected lot without advancing the paused town
   assert.ok(issue > 30 && hall > 30, JSON.stringify(colors));
   assert.deepEqual([grayHall, grayIssue], [0, 0]);
   assert.ok(full[0] > 30 && full[1] > 30);
+  assert.deepEqual([issue, hall], full, "Spotlight must preserve the lots' normal colors");
+  const normallySelected = await evaluate(`(() => {
+    viewer.setSpotlight(false, false);
+    viewer.select("i1");
+    const color = sample()[0];
+    viewer.select(null);
+    return color;
+  })()`);
+  assert.ok(normallySelected > issue, "Normal selection must still highlight the lot");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const [start, middle, end, elapsed] = await evaluate(`(() => {
     const clock = viewer.el.ownerDocument.defaultView.performance, frame = viewer.world.frame;
