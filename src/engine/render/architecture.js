@@ -1,6 +1,6 @@
 import { architectureOf } from "../architecture.js";
 import { hash } from "../util.js";
-import { box, gable, pyramid, quad, tri } from "./mesh.js";
+import { beam as meshBeam, box, dot, gable, pyramid, quad, tri } from "./mesh.js";
 import { mix } from "./style.js";
 
 function frustum(sink, x, z, r0, r1, y0, y1, col, t0, segments = 16, cap = true) {
@@ -69,8 +69,8 @@ const PREFABS = {
     g(-0.35, -0.31, 0.35, 0.31, 0.58, 0.94, roof);
     b(0.17, 0.62, -0.13, 0.24, 1, -0.05, wall);
     for (const x of [-0.21, 0.12]) b(x, 0.22, 0.261, x + 0.09, 0.42, 0.27, glass);
-    b(-0.05, 0, 0.261, 0.05, 0.34, 0.275, roof);
-    b(-0.32, 0.07, 0.27, 0.32, 0.11, 0.36, roof);
+    b(-0.05, 0, 0.261, 0.05, 0.34, 0.275, roof, true);
+    b(-0.32, 0.07, 0.27, 0.32, 0.11, 0.36, roof, true);
   },
   "high-rise"(b, _g, _p, wall, roof, glass) {
     for (let i = 0; i < 3; i++) {
@@ -119,7 +119,7 @@ const PREFABS = {
     for (const y of [0.12, 0.38, 0.64]) for (const x of [-0.25, 0, 0.25]) {
       for (const z of [-0.28, 0.28]) {
         b(x - 0.055, y, z - 0.005, x + 0.055, y + 0.16, z + 0.005, glass);
-        b(x - 0.08, y - 0.02, z - 0.055, x + 0.08, y + 0.02, z + 0.055, roof);
+        b(x - 0.08, y - 0.02, z - 0.055, x + 0.08, y + 0.02, z + 0.055, roof, true);
       }
     }
   },
@@ -278,26 +278,42 @@ function architecture(ctx, e, lot, y0, y1, t0) {
     const tint = h < 0.5 ? T.run : h < 0.7 ? T.done : h < 0.88 ? T.fg : T.info;
     return c(mix(tint, T.fg, 0.25 + dim * 0.35), 1, 0.4 + dim * 0.6);
   };
-  const glass = col => e.state !== "draft" && col === cols[2];
-  const triangle = [];
+  const draft = e.state === "draft", glass = col => !draft && col === cols[2];
+  const triangle = [], edges = draft ? new Map() : null;
   const sink = {
     v(x, y, z, nx, ny, nz, col, born) {
-      const normal = [nx / scale, ny / height, nz / scale], length = Math.hypot(...normal) || 1;
-      const args = [lot.x + (x * cos - z * sin) * scale, y0 + y * height, lot.z + (x * sin + z * cos) * scale,
-        (normal[0] * cos - normal[2] * sin) / length, normal[1] / length, (normal[0] * sin + normal[2] * cos) / length, col, born];
-      if (e.state !== "draft") { ctx.solid.v(...args); return; }
-      triangle.push(args);
-      if (triangle.length === 3) {
-        for (let i = 0; i < 3; i++) { ctx.lines.v(...triangle[i]); ctx.lines.v(...triangle[(i + 1) % 3]); }
-        triangle.length = 0;
+      const point = [lot.x + (x * cos - z * sin) * scale, y0 + y * height, lot.z + (x * sin + z * cos) * scale];
+      if (edges) {
+        triangle.push(point);
+        if (triangle.length === 3) {
+          const normal = [nx, ny, nz];
+          for (let i = 0; i < 3; i++) {
+            const a = triangle[i], b = triangle[(i + 1) % 3], ka = a.join(","), kb = b.join(",");
+            if (ka === kb) continue;
+            const key = ka < kb ? `${ka}:${kb}` : `${kb}:${ka}`;
+            const edge = edges.get(key);
+            if (edge) {
+              edge.shared = true;
+              if (Math.abs(dot(edge.normal, normal)) < 1 - 1e-6) edge.crease = true;
+            } else edges.set(key, { a, b, normal, shared: false, crease: false });
+          }
+          triangle.length = 0;
+        }
+        return;
       }
+      const normal = [nx / scale, ny / height, nz / scale], length = Math.hypot(...normal) || 1;
+      ctx.solid.v(point[0], point[1], point[2],
+        (normal[0] * cos - normal[2] * sin) / length, normal[1] / length, (normal[0] * sin + normal[2] * cos) / length, col, born);
     },
   };
   PREFABS[architectureOf(e).id](
-    (x0, y0, z0, x1, y1, z1, col) => box(sink, x0, y0, z0, x1, y1, z1, glass(col) ? pane(x0, y0, z0) : col, t0),
+    (x0, y0, z0, x1, y1, z1, col, trim = false) => {
+      if (draft && (trim || col === cols[2])) return;
+      box(sink, x0, y0, z0, x1, y1, z1, glass(col) ? pane(x0, y0, z0) : col, t0);
+    },
     (...args) => gable(sink, ...args, t0),
     (...args) => pyramid(sink, ...args, t0),
-    ...(e.state === "draft" ? cols.map(() => c(mix(T.line, T.fg, 0.4))) : cols),
+    ...cols,
     {
       round: (x, z, r0, r1, a, b, col, n) => frustum(sink, x, z, r0, r1, a, b, glass(col) ? pane(x, a, z) : col, t0, n),
       ring(outer, inner, y0, y1, col) {
@@ -320,6 +336,13 @@ function architecture(ctx, e, lot, y0, y1, t0) {
         tri(sink, b, e, peak, col, t0, center);
       },
     });
+  if (edges) {
+    const outline = c(mix(T.line, T.fg, 0.4));
+    // Keep boundaries and corners, not the diagonals that split flat faces into triangles.
+    for (const { a, b, shared, crease } of edges.values()) {
+      if (!shared || crease) meshBeam(ctx.solid, a, b, 0.02, outline, t0);
+    }
+  }
 }
 
 export { architecture, PREFABS, dome, sphere };

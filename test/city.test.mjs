@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
+import { architecture } from "../src/engine/render/architecture.js";
 import { STRUCTURES, EFFECTS, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
@@ -363,14 +364,30 @@ test("the PR architecture library gives every identity a stable, bounded constru
   assert.equal(ARCHITECTURES.filter(a => a.group === "landmark").length, 1);
   const ids = Array.from({ length: 120 }, (_, i) => `pr-${i}`);
   assert.deepEqual(new Set(ids.map(id => architectureOf({ id }).id)), new Set(ARCHITECTURES.map(a => a.id)));
+  const house = buffer(), houseId = ids.find(id => architectureOf({ id }).id === "house");
+  architecture({ T, solid: house, c: rgb => rgb }, { id: houseId, state: "draft" }, { x: 0, z: 0 }, 0, 1, -1000);
+  const vertices = house.view();
+  let slopedRoof = false;
+  for (let i = 0; i < vertices.length; i += 3 * STRIDE) {
+    const axis = n => [vertices[i + n], vertices[i + STRIDE + n], vertices[i + 2 * STRIDE + n]];
+    const [dx, dy, dz] = [0, 1, 2].map(n => Math.max(...axis(n)) - Math.min(...axis(n)));
+    assert.ok(Math.min(dx, dz) < 0.08, "no diagonals across roof panels or horizontal faces");
+    if (dy > 0.08 && Math.max(dx, dz) > 0.08) {
+      assert.ok(Math.min(...axis(1)) > 0.5, "no diagonals across walls");
+      slopedRoof = true;
+    }
+  }
+  assert.ok(slopedRoof, "the outline retains the sloped gable edges");
   const signatures = new Set(), glows = new Set(), lights = new Set();
   for (const id of ids) {
     const open = mesh(id, "open"), merged = mesh(id, "merged"), draft = mesh(id, "draft");
     const positions = data => Array.from(data).filter((_, i) => i % STRIDE < 3);
     assert.deepEqual(positions(open.solid), positions(merged.solid), "merging preserves the architecture");
-    assert.ok(draft.lines.length > open.lines.length, "drafts outline their distinctive architecture");
+    assert.ok(draft.solid.some((y, i) => i % STRIDE === 1 && y > draft.e.stack.top / 2), "draft beams rise above the foundation");
+    assert.equal(draft.lines.length, open.lines.length, "draft outlines do not use single-pixel lines");
     assert.deepEqual(mesh(id, "open").solid, open.solid, "deterministic geometry and finishes");
     assert.equal(architectureOf(open.e), architectureOf(mesh(id, "open", true).e), "same design when stacked");
+    mesh(id, "draft", true);
     mesh(id, "closed");
     signatures.add(JSON.stringify(positions(open.solid)));
     for (let i = 0; i < merged.solid.length; i += STRIDE) if (merged.solid[i + 10] > 0) {
