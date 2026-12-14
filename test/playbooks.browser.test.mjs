@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { TILES } from "../src/engine/playbooks/language.js";
 import { cityTest } from "./city-browser.mjs";
 
@@ -37,6 +38,60 @@ async function fixture({ navigate, evaluate }, data = rows) {
     await paint();
   })()`);
 }
+
+cityTest("resident Octicons persist through hover and idle while PR details appear on hover", async browser => {
+  const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
+  await fixture(browser, { ...rows, pulls: [pull] });
+  const labels = await browser.evaluate(`(() => {
+    const proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
+    const drawn = [], paths = [];
+    const Path = window.Path2D;
+    window.Path2D = class extends Path {
+      constructor(d) { super(d); paths.push(d); }
+    };
+    proto.fillText = function(text, ...args) {
+      if (text.includes("PR #42")) drawn.push(text);
+      return original.call(this, text, ...args);
+    };
+    try {
+      const frame = game => {
+        drawn.length = paths.length = 0;
+        RepoTown.advanceTime("town", { game });
+        return [drawn.slice(), paths.includes(review), paths.includes(clock)];
+      };
+      const review = ${JSON.stringify(OCTICONS["git-pull-request"][0])}, clock = ${JSON.stringify(OCTICONS.clock[0])};
+      board.enable(RepoTown.playbooks[1], ["ducky"]);
+      const compact = frame(2.8);
+      const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("ducky");
+      canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
+      return [compact, frame(0.1), frame(120)];
+    } finally { proto.fillText = original; window.Path2D = Path; }
+  })()`);
+  assert.deepEqual(labels, [[[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
+});
+
+cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {
+  const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
+  await fixture(browser, { ...rows, pulls: [pull] });
+  const clear = await browser.evaluate(`(() => {
+    board.enable(RepoTown.playbooks[1], ["ducky"]);
+    RepoTown.advanceTime("town", { game: 2.8 });
+    const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), arc = ctx.arc;
+    const badges = [];
+    ctx.arc = function(x, y, ...args) { badges.push({x, y}); return arc.call(this, x, y, ...args); };
+    try {
+      return Array.from({length: 4}, () => {
+        badges.length = 0;
+        v.snapshot();
+        const p = v.locate("ducky"), pr = v.locate("p1");
+        const away = badges.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 24 && (b.x - p.x) * (pr.x - p.x) < 0);
+        v.rotate();
+        return away;
+      });
+    } finally { ctx.arc = arc; }
+  })()`);
+  assert.deepEqual(clear, [true, true, true, true]);
+});
 
 cityTest("typed slots preserve shared references and independent conditions through keyboard edits, undo, redo and save", async browser => {
   const { evaluate, send } = browser;
