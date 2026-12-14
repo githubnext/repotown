@@ -15,6 +15,8 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
     return parsed;
   };
   assert.deepEqual(city().args, []);
+  assert.deepEqual(city("town", "fit", "bug", "#2").query, { what: "fit", fit: ["bug", "#2"] });
+  assert.deepEqual(city("town", "screenshot", "fit=bug,#2").query.fit, ["bug", "#2"]);
   const timed = city("town", "screenshot", "--game", "1.25");
   assert.deepEqual(timed.advance, { game: 1.25 });
   assert.ok(new URL(timed.url).searchParams.has("cityTime"));
@@ -76,10 +78,11 @@ test("native WebMCP discovers the ordinary standalone game without diagnostic fl
     }
     const { cities } = await call("repotown_city_state", {});
     const { items } = await call("repotown_city_query", { city: cities[0].id, what: "entities", kind: "pull", limit: 1 });
+    const framed = await call("repotown_city_fit", { city: cities[0].id, refs: [items[0].id] });
     town.destroy();
-    return [cities[0].id, items.map(e => e.kind), (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
+    return [cities[0].id, items.map(e => e.kind), framed.ids[0] === items[0].id, (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
   })()`);
-  assert.deepEqual(result, ["town", ["pull"], 0]);
+  assert.deepEqual(result, ["town", ["pull"], true, 0]);
 });
 
 async function mockWebMcp(send) {
@@ -229,6 +232,7 @@ test("WebMCP shares tools across viewers, respects opt-outs and retires tools on
   assert.equal(ui.contributions.items.length, 1);
   assert.equal(ui.contributions.more, ui.contributions.total - 1);
   await assert.rejects(js(`query.execute({ city: "private", what: "ui" })`), /unknown city private/);
+  await assert.rejects(js(`webMcpTools.get("repotown_city_fit").execute({city:"private", refs:["branch"]})`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" })`), /2 cities are live/);
   await assert.rejects(js(`query.execute({ city: "private", what: "state" })`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" }, { signal: AbortSignal.abort() })`), /AbortError/);
@@ -239,6 +243,47 @@ test("WebMCP shares tools across viewers, respects opt-outs and retires tools on
   await js(`window.third = mount("third"); window.ready`);
   await assert.rejects(js(`query.execute({ what: "state" })`), /AbortError/);
   assert.deepEqual((await js(state)).cities.map(c => c.id), ["third"]);
+});
+
+test("entity framing fits the projected lots immediately without selecting or stepping", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await send("Emulation.setDeviceMetricsOverride", { width: 820, height: 720, deviceScaleFactor: 1, mobile: false });
+  const url = "/public/?config=%7B%7D&cityTime";
+  await navigate(url);
+  const state = () => js(`RepoTown.query("town", "state")`);
+  const before = await state();
+  const fit = refs => js(`webMcpTools.get("repotown_city_fit").execute({refs:${JSON.stringify(refs)}})`);
+  const result = await fit(["triage", "#2", "fix"]);
+  assert.deepEqual(result.ids, ["triage", "fix"]);
+  assert.equal(result.city, "town");
+  const after = await state();
+  assert.deepEqual(after.camera, result.camera);
+  assert.ok(after.camera.zoom > before.camera.zoom);
+  assert.deepEqual([after.live, after.frame, after.navigationStep, after.selected], [false, 0, 0, null]);
+  const [a, b] = await js(`["triage", "fix"].map(id => town.viewer.locate(id))`);
+  const radius = 0.42 * Math.SQRT2 * after.camera.zoom;
+  assert.ok(Math.abs(a.x - radius - 24) < 0.01 && Math.abs(b.x + radius - 796) < 0.01);
+  await assert.rejects(fit(["bug", "unknown"]), /no position/);
+  await assert.rejects(fit([]), /refs/);
+  await assert.rejects(fit([2]), /refs/);
+  assert.deepEqual((await state()).camera, after.camera);
+  const options = parseCLI(["http://localhost/", "city", "town", "screenshot", "fit=bug,fix"]);
+  assert.ok("args" in options);
+  const shot = await inspectCity(send, options);
+  assert.match(shot.dataUrl, /^data:image\/png;base64,/);
+  const focused = (await state()).camera;
+  assert.notDeepEqual(focused, after.camera);
+  await navigate(`${url}&cityFit=bug&cityFit=%232`);
+  const initial = (await state()).camera;
+  for (const key of ["x", "z", "zoom"]) assert.ok(Math.abs(initial[key] - focused[key]) < 1e-8);
+  const person = await js(`RepoTown.query("town", "npcs").items[0].id`);
+  const mixed = await fit([person, "playbook:+"]);
+  assert.deepEqual(mixed.ids, [person, "playbook:+"]);
+  await js("town.viewer.fit()");
+  await js(`RepoTown.advanceTime("town", {wall:1})`);
+  const overview = (await state()).camera;
+  for (const key of ["x", "z", "zoom"]) assert.ok(Math.abs(overview[key] - before.camera[key]) < 1e-8);
 });
 
 test("diagnose city and the city WebMCP tools read a standalone city game's state", browserOptions, async t => {
@@ -265,8 +310,8 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const empty = tables.items.find(e => e.state === "empty");
   assert.deepEqual((await tool("repotown_city_query", { what: "entity", ref: empty.id })).lot, empty.lot);
   assert.equal(town.cities[0].vitals.openPulls, 1);
-  assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query"]);
-  assert.ok(await js("[...webMcpTools.values()].filter(t => t.name.startsWith('repotown_city_')).every(t => t.annotations.readOnlyHint && t.annotations.untrustedContentHint)"));
+  assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query", "repotown_city_fit"]);
+  assert.ok(await js("[...webMcpTools.values()].every(t => t.annotations.readOnlyHint === (t.name !== 'repotown_city_fit') && t.annotations.untrustedContentHint)"));
   await assert.rejects(tool("repotown_city_state", { game: 2 }), /unknown argument game/);
   await assert.rejects(tool("repotown_city_query", {}), /missing what/);
   await assert.rejects(tool("repotown_city_query", { what: "entities", limit: 501 }), /limit/);

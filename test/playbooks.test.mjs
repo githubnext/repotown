@@ -10,8 +10,9 @@ import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
-const [triage, review, repair, code, delegate] = C.playbooks;
+const [triage, review, repair, code, delegate, createIssue, createEpic, assign, place] = C.playbooks;
 const both = ["mona", "ducky"];
+const runs = [{ id: "ci", status: "success" }];
 /** @template T @param {T} rows */
 const data = rows => ({ ...C.emptyCity("sample/playbooks"), ...rows });
 const five = () => data({ pulls: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, number: i + 1, checks: i < 2 ? "failure" : "success" })) });
@@ -62,7 +63,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 15);
+  assert.equal(new Set(corpus.map(book => book.id)).size, 19);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -171,6 +172,153 @@ function short(book, minutes = 5) {
     workMinutes: [[minutes, 50], [minutes + 1, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
   return copy;
 }
+
+const manager = { id: "a-pm", avatar: "waypoint", script: "idle", label: "Program manager" };
+const pmGame = (simulation = {}) => game({ ...simulation,
+  developers: { "a-pm": { role: "pm" }, ...simulation.developers } });
+
+test("PM planning works from an empty town, stays inert until enabled and replays mid-claim", () => {
+  const options = pmGame(), w = C.createWorld(data({ people: [manager], issues: [], pulls: [] }), options);
+  const book = short(createIssue, 1), b = w.playbooks;
+  assert.equal(b.preview(book, [manager.id]).choices[0].pick.action, "createIssue");
+  b.pin(book);
+  ticks(w, 120);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 0);
+  b.enable(book, [manager.id]);
+  ticks(w, 10);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 110);
+  ticks(copy, 110);
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  assert.deepEqual(copy.playbooks.save(), b.save());
+  const issues = w.model.entities.filter(e => e.kind === "issue");
+  assert.equal(issues.length, 1);
+  assert.ok(issues[0].work.domain);
+  assert.equal(issues[0].work.unplaced, true);
+  assert.equal(w.plan.lots.has(issues[0].id), false);
+  assert.equal(issues[0].assignee, "");
+  assert.equal(claims(b).length, 1);
+  assert.match(b.status(manager.id).last.result, /^Created /);
+  assert.deepEqual(w.errors, []);
+});
+
+test("PM epics atomically create an issue with two linked children, never an implementation of the parent", () => {
+  const options = pmGame(), w = C.createWorld(data({ people: [manager, { id: "dev", avatar: "ducky", script: "idle" }] }), options);
+  w.playbooks.enable(short(createEpic, 1), [manager.id]);
+  ticks(w, 90);
+  const issues = w.model.entities.filter(e => e.kind === "issue"), epic = issues.find(e => e.labels.includes("epic"));
+  assert.equal(issues.length, 3);
+  const children = epic.related.filter(link => link.relation === "subIssue");
+  assert.equal(children.length, 2);
+  for (const child of children) assert.ok(w.resolve(child.id).related.some(link => link.relation === "parent" && link.id === epic.id));
+  assert.ok(issues.every(issue => issue.work.unplaced && !w.plan.lots.has(issue.id)));
+  w.playbooks.enable(short(place, 1), [manager.id]);
+  ticks(w, 300);
+  assert.ok(issues.every(issue => w.plan.lots.has(issue.id)));
+  const preview = w.playbooks.preview(code, ["dev"]).choices.find(choice => choice.id === "dev");
+  assert.ok(children.some(child => preview.pick.target === child.id));
+  assert.ok(preview.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
+  const copy = restore(json(saveOf(w)), options);
+  assert.deepEqual(copy.resolve(epic.id).related, epic.related);
+  w.playbooks.disable(createEpic.id);
+  w.playbooks.disable(place.id);
+  for (const child of children) w.editIssue(child.id, { state: "closed" });
+  ticks(w, 1441);
+  assert.ok(children.every(child => !w.model.byId.has(child.id)));
+  const afterExpiry = w.playbooks.preview(code, ["dev"]).choices.find(choice => choice.id === "dev");
+  assert.equal(afterExpiry.pick, null);
+  assert.ok(afterExpiry.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
+  assert.deepEqual(w.errors, []);
+});
+
+test("PM assignment selects a qualified resident, not every developer sharing their avatar", () => {
+  const people = [manager, ...["b-dev", "c-dev"].map(id => ({ id, avatar: "ducky", script: "idle" }))];
+  const w = C.createWorld(data({ people, issues: [{ id: "task", work: { domain: "api" } }] }), pmGame({
+    developers: { "b-dev": { skills: { ui: 100 } }, "c-dev": { skills: { api: 100 } } },
+  }));
+  const b = w.playbooks;
+  b.enable(short(assign, 1), [manager.id]);
+  b.enable(short(code, 120), ["b-dev", "c-dev"]);
+  ticks(w, 90);
+  assert.equal(w.resolve("task").assignee, "ducky");
+  assert.equal(w.resolve("task").work.assigneeId, "c-dev");
+  assert.match(b.status(manager.id).last.result, /Assigned to c-dev/);
+  assert.equal(b.status("c-dev").doing.target, "task");
+  const copy = restore(json(saveOf(w)), pmGame());
+  assert.equal(copy.resolve("task").work.assigneeId, "c-dev");
+  assert.equal(copy.playbooks.status("c-dev").doing.target, "task");
+  assert.deepEqual(w.errors, []);
+
+  const same = C.createWorld(data({ people, issues: [{ id: "task", assignee: "ducky",
+    work: { assigneeId: "c-dev" } }] }), pmGame());
+  assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick, null);
+  assert.equal(same.playbooks.preview(code, ["c-dev"]).choices[0].pick.target, "task");
+  same.editIssue("task", { assignee: "" }, "You");
+  assert.equal(same.resolve("task").work.assigneeId, undefined);
+  assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick.target, "task");
+});
+
+test("PMs choose unplaced backlog issues and expose their lots for developers to claim without assignment", () => {
+  const second = { ...manager, id: "b-pm" }, options = pmGame({ developers: { [second.id]: { role: "pm" } } });
+  const w = C.createWorld(data({
+    people: [manager, second, { id: "dev", avatar: "ducky", script: "idle" }],
+    issues: [{ id: "queued", work: { domain: "api", regions: ["search"], requireCI: false, unplaced: true } }],
+  }), options);
+  const b = w.playbooks;
+  b.enable(short(code, 120), ["dev"]);
+  const issue = () => w.resolve("queued");
+  assert.equal(w.plan.lots.has("queued"), false);
+  assert.equal(b.status("dev").reason, "Waiting for placement");
+  assert.equal(b.preview(assign, [manager.id]).choices[0].reason, "Waiting for placement");
+  assert.equal(b.preview(delegate, ["dev"]).choices[0].reason, "Waiting for placement");
+  assert.equal(w.code("queued", "ducky"), "");
+  const events = [];
+  w.on("issue:placed", event => events.push(event));
+  b.enable(short(place, 30), [{ id: manager.id, priority: 40 }, second.id]);
+  ticks(w, 10);
+  assert.equal(b.status(manager.id).doing.target, "queued");
+  assert.equal(claims(b).filter(claim => claim.target === "queued").length, 1);
+  assert.equal(w.plan.lots.has("queued"), false);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.plan.lots.has("queued"), false);
+  ticks(w, 90);
+  ticks(copy, 90);
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  assert.deepEqual(copy.playbooks.save(), b.save());
+  assert.equal(w.plan.lots.has("queued"), true);
+  assert.deepEqual(issue().work, { domain: "api", regions: ["search"], requireCI: false });
+  assert.equal(issue().assignee, "");
+  assert.deepEqual(events, [{ type: "issue:placed", id: "queued", by: manager.id }]);
+  assert.deepEqual(b.currentWork("dev"), { action: "code", target: "queued", phase: "edit" });
+  ticks(w, 300);
+  ticks(copy, 300);
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  const pull = w.model.entities.find(e => e.kind === "pull" && e.closes === "queued");
+  assert.equal(pull.work.requireCI, false);
+  assert.deepEqual(pull.work.files.map(file => file.path), ["api:search"]);
+  assert.deepEqual(w.errors, []);
+});
+
+test("PM planning respects backlog and issue feature limits without partial epics or fallback workers", () => {
+  const input = data({ people: [manager], issues: [], pulls: [] });
+  const w = C.createWorld(input, pmGame({ planningLimit: 2 }));
+  const b = w.playbooks;
+  b.enable(short(createEpic, 1), [manager.id]);
+  ticks(w, 120);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 0);
+  assert.equal(b.status(manager.id).reason, "Planning backlog limit reached");
+  b.enable(short(createIssue, 1), [manager.id]);
+  ticks(w, 2 * 1440);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 2);
+  assert.equal(b.status(manager.id).reason, "Planning backlog limit reached");
+  const off = C.createWorld(input, { ...pmGame(), features: { issues: false } });
+  assert.equal(off.playbooks.preview(createIssue, [manager.id]).choices[0].pick, null);
+  const nobody = C.createWorld(data({ people: [manager], issues: [{ id: "task" }] }), pmGame());
+  assert.match(nobody.playbooks.preview(assign, [manager.id]).choices[0].reason, /No qualified developer/);
+  assert.equal(nobody.playbooks.preview(code, [manager.id]).choices[0].pick, null);
+  const ordinary = C.createWorld(data({ issues: [] }), game());
+  assert.equal(ordinary.playbooks.preview(createIssue, ["ducky"]).choices[0].reason, "Requires a program manager");
+});
 
 test("debt settles once on merge, stays local and caps concurrent repayments at the remaining balance", () => {
   const pull = (id, strategy, region = "form", domain = "ui") => ({
@@ -300,7 +448,7 @@ function conserved(board) {
   for (const [type, r] of Object.entries(ledger)) {
     const active = items.flatMap(([, p]) => p.bugs.filter(b => b.type === type));
     assert.equal(r.initial + r.regressions, r.removed + r.escaped + r.pending);
-    assert.equal(r.test + r.review, r.removed + r.knownPending);
+    assert.equal(r.test + r.review, r.removed + r.knownPending + r.knownEscaped);
     assert.equal(r.pending - r.withdrawn, active.length);
     assert.equal(r.knownPending - r.knownWithdrawn, active.filter(b => b.found).length);
   }
@@ -687,6 +835,7 @@ test("qualified distinct humans are paid once per verdict; new heads cancel stal
 
 test("playbook CI and reload retain requested reviewers and explicit links, not stale inferred edges", () => {
   const input = data({
+    runs,
     issues: [{ id: "task", number: 1, body: "See #2" }],
     pulls: [{ id: "p", number: 2, health: 100, reviewers: ["team"], related: [{ relation: "blocks", ref: "#1" }] }],
   });
@@ -784,12 +933,158 @@ test("two simultaneous adoptions recheck conflicts before the second earns Value
   assert.equal(copy.economy().value, 10);
 });
 
+test("personal edits debug one build break, replay the retry and carry the remaining break through review to main", () => {
+  const options = game({ manualMinutes: 2, coverage: coverage(0), developers: { mona: { skills: { ui: 0 } } } });
+  const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: ["7", "14"] } }] }), options);
+  const b = w.playbooks;
+  b.enable(short(code, 2), ["ducky"]);
+  ticks(w, 65);
+  assert.equal(b.currentWork("ducky").phase, "build");
+  assert.deepEqual(b.inspect("x").files.map(f => f.build), [false, false]);
+  w.step();
+  assert.equal(b.currentWork("ducky").phase, "debug");
+  assert.deepEqual(b.status("ducky").doing.failure, { check: "build", path: "ui:7" });
+  const saved = json(saveOf(w)), copy = restore(saved, options);
+  saved.playbooks.jobs[0][1].fault.index = 2;
+  assert.throws(() => restore(saved, options), /coding state/);
+  for (const world of [w, copy]) {
+    const board = world.playbooks;
+    for (const phase of ["edit", "build", undefined]) {
+      world.step();
+      assert.equal(board.currentWork("ducky")?.phase, phase);
+    }
+    assert.equal(board.status("ducky").awaitingCI, undefined);
+    const id = world.model.entities.find(e => e.closes === "x").id;
+    assert.equal(world.model.byId.get(id).checks, "");
+    assert.equal(world.model.byId.get(id).branch, "issue/x");
+    assert.equal(world.model.byId.get(id).base, "main");
+    assert.deepEqual(board.snapshot().main, []);
+    const files = board.inspect(id).files;
+    assert.deepEqual(files.map(f => f.build), [true, false]);
+    board.enable(short(review, 2), ["mona"]);
+    ticks(world, 100);
+    assert.equal(world.model.byId.get(id).state, "merged");
+    assert.deepEqual(board.snapshot().main, files);
+  }
+  assert.deepEqual(copy.playbooks.snapshot(), b.snapshot());
+});
+
+test("a failed automated test returns through edit and build before manual use", () => {
+  const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: [..."abcdefgh"] } }] }), game({ manualMinutes: 2 }));
+  w.playbooks.enable(short(code, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 80; i++) {
+    w.step();
+    const phase = w.playbooks.currentWork("ducky")?.phase;
+    if (phase && phase !== phases.at(-1)) phases.push(phase);
+  }
+  assert.deepEqual(phases, ["preparing", "traveling", "edit", "build", "test", "debug", "edit", "build", "test", "use"]);
+});
+
+test("manual-only developers skip automated failures across a retry and reload", () => {
+  const file = { path: "ui:form", build: true, test: false, use: false };
+  const input = data({ pulls: [{ ...green("p"), review: "changes", work: { regions: ["form"], files: [file] } }] });
+  const options = game({ manualMinutes: 2, developers: { ducky: { localChecks: "use" } } });
+  let w = C.createWorld(input, options);
+  w.playbooks.enable(short(repair, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 80 && !w.playbooks.snapshot().stats.repairs; i++) {
+    w.step();
+    const phase = w.playbooks.currentWork("ducky")?.phase;
+    if (!phase || phase === phases.at(-1)) continue;
+    phases.push(phase);
+    if (phase === "use") w = restore(json(saveOf(w)), options);
+  }
+  assert.deepEqual(phases.slice(phases.indexOf("edit")), ["edit", "build", "use", "debug", "edit", "build", "use"]);
+  assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);
+  assert.throws(() => C.createWorld(input, game({ developers: { ducky: { localChecks: "use" } } })), /manualMinutes/);
+});
+
+test("manual use can diagnose a repair without mutating the published head until submission", () => {
+  const file = { path: "ui:form", build: true, test: true, use: false };
+  const w = C.createWorld(data({ pulls: [{ ...green("p"), review: "changes",
+    work: { regions: ["form"], files: [file] } }] }), game({ manualMinutes: 2 }));
+  const board = w.playbooks;
+  board.enable(short(repair, 2), ["ducky"]);
+  for (let i = 0; i < 80 && board.currentWork("ducky")?.phase !== "debug"; i++) w.step();
+  assert.deepEqual(board.status("ducky").doing.failure, { check: "use", path: "ui:form" });
+  ticks(w, 2);
+  assert.equal(board.inspect("p").files[0].use, true);
+  assert.equal(w.model.byId.get("p").work.files[0].use, false);
+  ticks(w, 4);
+  assert.equal(w.model.byId.get("p").work.files[0].use, true);
+  assert.equal(board.snapshot().stats.repairs, 1);
+  assert.deepEqual(board.snapshot().main, []);
+});
+
+test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", () => {
+  const file = (name, build, test) => ({ path: `ui:${name}`, build, test, use: true });
+  const a = file("a", false, true), b = file("b", true, false), fixed = file("b", true, true);
+  const pull = (id, regions, files) => ({ ...green(id), review: "approved", work: { regions, files } });
+  const input = data({ pulls: [pull("first", ["a", "b"], [a, b]), pull("second", ["b"], [fixed])],
+    issues: [{ id: "later", work: { regions: ["a"] } }] });
+  const w = C.createWorld(input, game());
+  w.playbooks.enable(triage, ["mona"]);
+  assert.ok(w.merge("first"));
+  assert.deepEqual(w.playbooks.snapshot().main, [a, b]);
+  assert.deepEqual(w.playbooks.inspect("second").files, [fixed]);
+  const copy = restore(json(saveOf(w)), game());
+  assert.ok(copy.merge("second"));
+  assert.deepEqual(copy.playbooks.snapshot().main, [a, fixed]);
+  copy.playbooks.enable(short(code), ["ducky"]);
+  copy.step();
+  assert.deepEqual(copy.playbooks.inspect("later").files, [a]);
+  assert.throws(() => C.createWorld(data({ pulls: [pull("bad", ["a"], [b])] }), game()), /file/);
+});
+
+test("PR Actions catch the same submitted break independently of whether the merge rule requires CI", () => {
+  const run = (workflow, requireCI) => {
+    const work = { regions: ["7", "14"], ...(requireCI != null && { requireCI }) };
+    const options = game({ coverage: coverage(0), developers: { mona: { skills: { ui: 0 } } } });
+    const w = C.createWorld(data({ branch: { requireCI: true }, issues: [{ id: "x", work }],
+      runs: workflow ? [{ id: "ci", workflow }] : [] }), options);
+    w.playbooks.enable(short(code, 2), ["ducky"]);
+    w.playbooks.enable(short(review, 2), ["mona"]);
+    ticks(w, 69);
+    const copy = restore(json(saveOf(w)), options);
+    ticks(copy, 100);
+    const p = copy.model.entities.find(e => e.closes === "x");
+    assert.equal(p.work.files[1].build, false);
+    return [p.checks, p.state, copy.playbooks.snapshot().main[1]?.build, copy.playbooks.inspect(p.id)?.failedCheck];
+  };
+  const build = { on: "pull_request", jobs: ["build"] };
+  assert.deepEqual(run(build, undefined), ["failure", "open", undefined, "build"]);
+  assert.deepEqual(run(build, false), ["failure", "merged", false, undefined]);
+  assert.deepEqual(run(null, true), ["", "open", undefined, undefined]);
+  assert.deepEqual(run({ on: "push", jobs: ["build"] }, false), ["", "merged", false, undefined]);
+  assert.deepEqual(run({ on: "pull_request", jobs: ["lint"] }, true), ["success", "merged", false, undefined]);
+});
+
+test("manual merge respects required, advisory and absent checks without bypassing approval", () => {
+  const file = { path: "ui:form", build: false, test: true, use: true };
+  const work = { regions: ["form"], files: [file] };
+  const w = C.createWorld(data({ branch: { requireCI: true }, runs, pulls: [
+    { id: "required", review: "approved", work },
+    { id: "optional", review: "approved", work: { ...work, requireCI: false } },
+    { id: "missing", review: "approved" },
+    { id: "pending", checks: "pending", review: "approved" },
+    { id: "unapproved", checks: "failure", work: { requireCI: false } },
+  ] }), game());
+  assert.equal(w.resolve("required").checks, "failure");
+  for (const id of ["required", "missing", "pending", "unapproved"]) assert.equal(w.merge(id), false);
+  assert.ok(w.merge("optional"));
+  assert.equal(w.resolve("optional").checks, "failure");
+  assert.equal(w.model.branch.requireCI, true);
+  assert.throws(() => C.normalize(data({ branch: { requireCI: "false" } })), /requireCI/);
+  assert.throws(() => C.normalize(data({ pulls: [{ id: "p", work: { requireCI: 0 } }] })), /requireCI/);
+});
+
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
-  const input = data({ issues: [{ id: "x" }, { id: "y" }] });
+  const input = data({ runs, issues: [{ id: "x" }, { id: "y" }] });
   const options = game({ buildMinutes: 14 });
   const w = C.createWorld(input, options);
   w.playbooks.enable(short(code, 2), ["ducky"]);
-  ticks(w, 66);
+  ticks(w, 67);
   const status = w.playbooks.status("ducky");
   assert.ok(!status.doing && status.awaitingCI);
   assert.match(status.reason, /Waiting for CI/);
@@ -803,7 +1098,7 @@ test("personal CI releases attention but not the coding slot until its actual co
 });
 
 test("one personal coding identity survives exclusive attention for parallel agent sessions and off-shift CI", () => {
-  const input = data({ issues: Array.from({ length: 5 }, (_, i) => ({ id: `i${i}` })) });
+  const input = data({ runs, issues: Array.from({ length: 5 }, (_, i) => ({ id: `i${i}` })) });
   const start = sessionLimit => {
     const w = C.createWorld(input, game({ developers: { ducky: { sessionLimit, proficiency: "experienced" } } }));
     w.playbooks.enable(short(code, 800), [{ id: "ducky", priority: 80 }]);
@@ -840,7 +1135,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(agentCost(299).warm, true);
   assert.equal(agentCost(300).warm, false);
   const run = (buildMinutes, flakePercent = 0) => {
-    const w = C.createWorld(data({ issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
+    const w = C.createWorld(data({ runs, issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
     w.playbooks.enable(short(delegate, 3), ["ducky"]);
     ticks(w, 25);
     return w.playbooks.snapshot().stats;
@@ -921,8 +1216,9 @@ test("overlap adds one reconciliation per revision pair, not one per region or r
 });
 
 test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
-  function run(reach, assertion) {
-    const input = data({ pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] });
+  function run(reach, assertion, requireCI) {
+    const work = { regions: ["a", "b", "c", "d", "e", "f", "g", "h"], ...(requireCI != null && { requireCI }) };
+    const input = data({ pulls: [{ ...green("p"), health: 5, work }] });
     const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
       developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
     const b = w.playbooks;
@@ -935,12 +1231,16 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
     assert.equal(Object.hasOwn(b.inspect("p"), "bugs"), false);
     return w;
   }
+  const advisory = run(100, 100, false);
+  ticks(advisory, 100);
+  assert.equal(advisory.resolve("p").state, "merged");
+  assert.ok(Object.values(advisory.playbooks.snapshot().ledger).some(r => r.knownEscaped > 0));
   const full = run(100, 100), b = full.playbooks;
   assert.ok(b.inspect("p").findings.length);
   assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
-  const original = b.save().items[0][1];
+  const original = b.save().items.find(([id]) => id === "p")[1];
   ticks(full, 75);
-  const revision = b.save().items[0][1];
+  const revision = b.save().items.find(([id]) => id === "p")[1];
   assert.notEqual(revision.head, original.head);
   assert.ok(revision.quality > original.quality);
   assert.deepEqual(revision.votes, []);
@@ -1021,7 +1321,7 @@ test("briefed residents walk to the meeting room and back within the meeting, re
   const trip = run(560, 100, false);
   assert.equal(trip.lots[30], C.MEETING_ROOM);
   assert.equal(trip.lots.indexOf("i"), 79);
-  assert.equal(trip.save.jobs[0][1].phase, "working");
+  assert.equal(trip.save.jobs[0][1].phase, "edit");
   const cancelled = run(560, 60, false, true);
   assert.equal(cancelled.lots[30], C.MEETING_ROOM);
   assert.equal(cancelled.lots.at(-1), C.HALL);

@@ -1,5 +1,5 @@
 // WebGL shaders and the sprite atlas layout: mascots, agent engine discs and one Octicon sign per entity state.
-import { ENGINES, SIGNS } from "../catalog.js";
+import { AVATARS, ENGINES, SIGNS } from "../catalog.js";
 import { heightOf } from "../layout.js";
 
 const VERTEX = `
@@ -18,8 +18,8 @@ attribute vec3 aPos;attribute vec2 aUV;attribute float aAlpha;uniform mat4 uMVP;
 void main(){vUV=aUV;vA=aAlpha;gl_Position=uMVP*vec4(aPos,1.0);}`;
 const SPRITE_FRAGMENT = `precision mediump float;uniform sampler2D uTex;varying vec2 vUV;varying float vA;
 void main(){vec4 t=texture2D(uTex,vUV);if(t.a<0.06)discard;gl_FragColor=vec4(t.rgb,t.a*vA);}`;
-// Atlas cells, 8 per row: Mona, Ducky, the engine discs, then one Octicon sign per entry in SIGNS.
-const ATLAS_CELL = 128, ATLAS_COLS = 8, ATLAS_SLOTS = ["mona", "ducky", ...ENGINES, ...Object.keys(SIGNS)];
+// Atlas cells, 8 per row: mascots, engine discs, then one Octicon sign per entry in SIGNS.
+const ATLAS_CELL = 128, ATLAS_COLS = 8, ATLAS_SLOTS = [...AVATARS, ...ENGINES, ...Object.keys(SIGNS)];
 const ATLAS_ROWS = Math.ceil(ATLAS_SLOTS.length / ATLAS_COLS);
 // A feature's occupied (merged) and broken-out (closed) floors carry no sign; an unapproved open pull request shows
 // that it blocks its building.

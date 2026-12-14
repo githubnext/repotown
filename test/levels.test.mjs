@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
-import { randomWorld } from "../public/random-world.js";
+import { enableStarters, randomWorld } from "../public/random-world.js";
 
 test("random town recipes reproduce a bounded synthetic workforce with the requested delegation mix", () => {
   const recipe = { seed: 42, size: 63, affinity: 25, experience: 50, workload: 2 };
@@ -10,8 +10,8 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
   assert.deepEqual(randomWorld(JSON.parse(JSON.stringify(recipe))), town);
   assert.notDeepEqual(randomWorld({ ...recipe, seed: 43 }).data.issues, town.data.issues);
   const worlds = [town, ...town.neighbors].map(t => RepoTown.createWorld(t.data, t.game));
-  assert.deepEqual(worlds.map(w => w.model.people.length), [16, 16, 16, 15]);
-  assert.equal(new Set(worlds.flatMap(w => w.model.people.map(p => p.id))).size, recipe.size);
+  assert.deepEqual(worlds.map(w => w.model.people.length), [19, 19, 19, 18]);
+  assert.equal(new Set(worlds.flatMap(w => w.model.people.map(p => p.id))).size, recipe.size + 12);
   const profiles = worlds.flatMap(w => Object.values(w.game.simulation.developers));
   assert.equal(profiles.filter(d => d.sessionLimit).length, 16);
   assert.equal(profiles.filter(d => d.proficiency === "experienced").length, 8);
@@ -21,8 +21,33 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
   assert.deepEqual(randomWorld(recipe, 3).data, town.neighbors[1].data);
   const large = randomWorld({ ...recipe, size: 1000001 });
   assert.equal(large.neighbors.length, 7);
-  assert.equal(randomWorld(large.config, large.config.repos).data.people.at(-1).id, "dev-1000001");
+  assert.equal(randomWorld(large.config, large.config.repos).data.people.filter(p => p.id.startsWith("dev-")).at(-1).id, "dev-1000001");
   assert.throws(() => randomWorld({ ...recipe, host: "https://github.com" }), /host/);
+});
+
+test("generated towns bind PM playbooks only to PMs and preserve the requested developer mix", () => {
+  const town = randomWorld({ seed: 42, size: 13, repos: 2, affinity: 50, experience: 50, workload: 1 });
+  for (const repo of [town, ...town.neighbors]) {
+    const world = RepoTown.createWorld(repo.data, repo.game);
+    enableStarters(world);
+    const books = world.playbooks.entries();
+    const managers = world.model.people.filter(p => world.game.simulation.developers[p.id].role === "pm");
+    const developers = Object.values(world.game.simulation.developers).filter(p => p.role !== "pm");
+    const teams = [...new Set(developers.map(p => p.team))];
+    assert.deepEqual(managers.map(p => world.game.simulation.developers[p.id].team), teams);
+    assert.ok(managers.every(p => p.avatar === "waypoint" && p.label.startsWith("Program manager")));
+    for (const book of books) {
+      const pm = ["town.createIssue", "town.createEpic", "town.place"].includes(book.manifest.id);
+      const assignedManagers = book.developers.filter(d => managers.some(p => p.id === d.id));
+      assert.equal(assignedManagers.length, pm ? teams.length : 0);
+      if (pm) assert.equal(book.developers.length, teams.length);
+    }
+    assert.ok(books.some(b => b.manifest.id === "town.place"));
+    assert.ok(!books.some(b => b.manifest.id === "town.assign"));
+    assert.ok(repo.data.issues.every(issue => issue.work.unplaced && !world.plan.lots.has(issue.id)));
+    assert.equal(books.find(b => b.manifest.id === "town.delegate").developers.length, developers.filter(p => p.sessionLimit).length);
+    assert.equal(books.find(b => b.manifest.id === "town.code").developers.length, developers.filter(p => !p.sessionLimit).length);
+  }
 });
 
 test("lesson halls follow the feature allowlist unless the designer picks a size", () => {

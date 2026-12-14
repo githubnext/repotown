@@ -10,7 +10,7 @@ import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
-const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["copilot", "Copilot"]];
+const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["waypoint", "Waypoint"], ["copilot", "Copilot"]];
 let forms = 0;
 
 /**

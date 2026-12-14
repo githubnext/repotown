@@ -50,8 +50,9 @@ export function authorTiles(h, graph, change, report) {
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
     const paired = consumer && !consumer.action.strategy && !query.checks;
     const choices = sourcesFor(graph, node);
-    const roots = paired ? ["issue", "pull"] : choices.roots;
-    const defaultOffer = kind => kind === "issue" ? "code" : "review";
+    const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
+      ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
+    const defaultOffer = kind => kind === "issue" ? "code" : kind === "hall" ? "createIssue" : "review";
     const sources = choices.queries.map(n => `@${n.row.id}`);
     const source = menu(`${id} source`, [...roots, ...sources], query.kind ?? `@${query.from}`, value => {
       delete query.kind;
@@ -168,7 +169,7 @@ export function authorTiles(h, graph, change, report) {
       tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
       tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
         v => { rule.cooldownMinutes = v; }), "min")));
-    if (kind === "issue") params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
+    if (["code", "delegate"].includes(action.id)) params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
       if (v) action.strategy = v;
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
@@ -229,12 +230,13 @@ export function authorTiles(h, graph, change, report) {
       nodes.push({ row: { id, point: `simulation.${type === "query" ? "queries" : type + "s"}`, [type]: body } });
       return `${id} identifier`;
     };
-    panels.Query.append(line(add("Query", ["issue", "pull", ...queries.map(n => `@${n.row.id}`)], v =>
+    panels.Query.append(line(add("Query", ["issue", "pull", "hall", ...queries.map(n => `@${n.row.id}`)], v =>
       append("query", v.startsWith("@") ? { from: v.slice(1) } : { kind: v }), v => v.startsWith("@") ? v : specs.get(v).label)));
     panels.Metric.append(line(add("Metric", queries.map(n => n.row.id), v =>
       append("metric", { ratioOfCounts: [v, v] }), v => `Count @${v} / ...`)));
     panels.Rule.append(line(add("Rule", queries.map(n => n.row.id), targets => append("rule", {
-      action: { id: byId.get(targets).kind === "issue" ? "code" : "review", targets }, priority: 0, cooldownMinutes: 0,
+      action: { id: byId.get(targets).kind === "issue" ? "code" : byId.get(targets).kind === "hall" ? "createIssue" : "review", targets },
+      priority: 0, cooldownMinutes: 0,
     }), v => `Offer on @${v}`)));
   }
   for (const panel of Object.values(panels)) tileTips(h, panel);

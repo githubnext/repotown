@@ -149,7 +149,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k
 
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model, includeDebt = true) {
-  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files"]) },
+  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files", "requireCI"]) },
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (includeDebt && (model.debt || model.savedDebt)) {
@@ -363,7 +363,7 @@ function createRunner(host) {
   const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
 
   function issueScope(issue) {
-    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy"]) } : {};
+    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy", "requireCI"]) } : {};
   }
   function prepare(state, agent, target, guidance, debtPlan) {
     const a = state.agents.find(o => o.id === agent.id);
@@ -748,7 +748,7 @@ function createRunner(host) {
       recordIssue(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
-  /** Merges a pull request that is ready: approved, checks green and every floor below it merged. */
+  /** Merges an approved pull with all required checks passing and every floor below it merged. */
   function merge(id, by = "") {
     const pull = pullOf(id, "merge");
     if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
@@ -760,10 +760,10 @@ function createRunner(host) {
     host.emit("pull:merged", { id: pull.id, by });
     return true;
   }
-  // The playbook board has validated the head and counted distinct human votes. Publish only the aggregate.
+  // The playbook board validates claims before publishing their aggregate changes.
   function publish(changes, event) {
     edit(state => {
-      for (const pull of state.pulls) if (changes.has(pull.id)) Object.assign(pull, changes.get(pull.id));
+      for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) Object.assign(row, changes.get(row.id));
     });
     if (event) host.emit(event.type, event);
   }
@@ -827,7 +827,8 @@ function createRunner(host) {
   function summon(issueId) {
     if (live) return "";
     const issue = host.model.byId.get(issueId);
-    if (!enabled("people") || !enabled("pulls") || issue?.kind !== "issue" || issue.state !== "open" || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
+    if (!enabled("people") || !enabled("pulls") || issue?.kind !== "issue" || issue.state !== "open" ||
+        issue.work?.unplaced || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
     if (host.model.people.length >= MAX_PEOPLE) return "";
     let id = "";
     edit(state => {
@@ -848,7 +849,7 @@ function createRunner(host) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
-    if (issue.state !== "open" || created >= MAX_CREATED) return "";
+    if (issue.state !== "open" || issue.work?.unplaced || created >= MAX_CREATED) return "";
     const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
     const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
       .find(f => f && (f.stack?.floors.length ?? 0) < MAX_FLOORS);
@@ -920,6 +921,32 @@ function createRunner(host) {
     host.emit("issue:filed", { id, about: issue.about, assignee: issue.assignee, labels: issue.labels, by });
     return id;
   }
+  function canPlan(count) {
+    return enabled("issues") && host.model.entities.length + host.reserved.size + count <= MAX_ENTITIES;
+  }
+  // Publish an epic and its children together so observers never see an implementable, childless parent.
+  function createPlan({ domain, epic }, by) {
+    const count = epic ? 3 : 1, ids = [];
+    if (!canPlan(count)) fail("Town capacity reached");
+    edit(state => {
+      for (let i = 0; i < count; i++) {
+        const id = uid(state, "issue");
+        const title = `${epic && i === 0 ? "Epic: improve" : i === 2 ? "Test" : "Improve"} ${domain} (${id})`;
+        const row = { id, title, state: "open", labels: epic && i === 0 ? ["epic"] : [],
+          body: epic && i === 0 ? "Coordinate implementation and testing through the child issues." :
+            `Deliver and verify a focused ${domain} improvement.`,
+          work: { domain, priority: "maintenance", unplaced: true },
+          ...(i > 0 && { related: [{ relation: "parent", ref: ids[0] }] }) };
+        recordIssue(row, `${by} opened this issue`);
+        state.issues.push(row);
+        ids.push(id);
+      }
+      for (const id of ids) own(id, "issue", state);
+      say(state, `${by} planned ${epic ? "an epic with two child issues" : "an issue"}`);
+    });
+    for (const id of ids) host.emit("issue:filed", { id, by, labels: epic && id === ids[0] ? ["epic"] : [] });
+    return ids;
+  }
   /**
    * Edits an issue: patch { title, body, labels, assignee, about, state, closeReason } (see issues.js; state is open or closed, and keys
    * left out keep their value). A new about replaces the issue's about flow. Returns the changed keys ([] when nothing
@@ -944,6 +971,10 @@ function createRunner(host) {
         else delete o.closeReason;
       }
       if (next.assignee) o.assignee = next.assignee; else delete o.assignee;
+      if (changed.includes("assignee") && o.work?.assigneeId) {
+        o.work = { ...o.work };
+        delete o.work.assigneeId;
+      }
       if (changed.includes("about")) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
         if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
@@ -972,7 +1003,7 @@ function createRunner(host) {
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch, status, publish, saveWork, resumeWork,
+  return { tick, set, add, dispatch, status, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },

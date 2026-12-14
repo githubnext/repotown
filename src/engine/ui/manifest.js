@@ -117,8 +117,10 @@ function checkFilterState({ kind, state }, path) {
 // Enumerate the model's possible PRs, not the current town's search results.
 const possiblePulls = [];
 for (const state of STATES.pull) for (const review of [...REVIEWS, ""]) for (const checks of [...CHECKS, ""]) {
-  const pull = { state, review, checks };
-  for (const blocker of [false, true]) possiblePulls.push({ ...pull, ...pullStatus(pull, blocker) });
+  for (const requireCI of [false, true]) {
+    const pull = { state, review, checks, requireCI };
+    for (const blocker of [false, true]) possiblePulls.push({ ...pull, ...pullStatus(pull, blocker) });
+  }
 }
 
 function checkPickerFilter(filter, path) {

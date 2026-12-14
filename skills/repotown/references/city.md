@@ -82,6 +82,11 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
 from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
+Each generated repository also includes one program manager per developer
+team (one team per six developers, rounded up), in addition to the requested
+developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
+Generated issues start in a backlog until PMs give them lots and developers
+can claim them.
 
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to
@@ -718,7 +723,7 @@ world.step();
 ```
 
 The mascot pictures resolve relative to `city.js`
-(`assets/avatars/mona.jpg`, `ducky.jpg`). Pass `assets` to override that base.
+(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`). Pass `assets` to override that base.
 
 ## Data
 
@@ -732,7 +737,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   name: "octo-org/repo",
   stars: 5800,                            // optional non-negative count shown at Town Hall
   host: "https://github.com",             // optional GitHub Enterprise host, or false for no links
-  branch: { name: "main", status: "success" | "failure" | "running" | "pending" },
+  branch: { name: "main", status: "success" | "failure" | "running" | "pending", requireCI: true | false },
   issues: [{ id, number, repo, title, body, state: "open" | "closed", closeReason, assignee, labels, url, commentMemory, work,
              timeline: [{ time, text, body }] }], // optional body holds a comment's Markdown
   features: [{ id, title, url }],         // platforms for stacking PR constructions
@@ -762,7 +767,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
-  people: [{ id, avatar: "mona" | "ducky" | engine, label, visits: [entityId, …],
+  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
   events: [{ text, time }],               // the Advisor ticker, oldest first
@@ -915,7 +920,11 @@ construction until it merges. A PR without `feature` stands alone with the
 same architectural library.
 
 An open pull request needs a developer's approval (`review: "approved"`) and
-passing or absent checks before it can merge. Missing approval or a dependency
+by default, passing or absent checks before it can merge. Set `branch.requireCI`
+to `true` to require success even when no workflow reports a result, or `false`
+to allow advisory checks. `work.requireCI` on a PR overrides the branch rule.
+See [repository checks](playbooks.md#repository-checks-and-merge-rules).
+Missing approval or a dependency
 conflict makes an open PR `blocked`; failing or pending checks alone prevent
 readiness but do not count as blocked. A PR can
 merge only once every construction below it has merged. Otherwise it has a
@@ -928,9 +937,9 @@ PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
 
-PRs managed by [playbooks](#npc-playbooks) additionally need green checks,
+PRs managed by [playbooks](#npc-playbooks) additionally need
 the required number of independent human approvals on the current head
-and no outstanding findings or reconciliation. Conflicts from overlapping
+and no outstanding review findings or reconciliation. Conflicts from overlapping
 code regions are distinct from `stack.conflict`. The playbook's internal
 defect model does not replace the floor's visible `health`.
 
@@ -1591,7 +1600,7 @@ The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
-(`mona`, `ducky`) or an engine id, and `about` is a building id or GitHub
+(`mona`, `ducky`, `waypoint`) or an engine id, and `about` is a building id or GitHub
 reference. Filed issues survive later `update(data)` calls that omit them. A
 connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes
@@ -1795,6 +1804,8 @@ call `attach(world)` and then `active(true)`.
     `viewer.world`, including when the animation clock is stopped.
   - `select(ref)`, `focus(ref)`, `fit()`, `rotate(steps)`, `zoom(factor)`,
     where `ref` is an id or a GitHub reference.
+  - `fitEntities(refs)` immediately frames a group without selecting it.
+    See [screenshot framing](#screenshot-framing).
   - `open()`: opens the selection on GitHub; returns `false` without a link.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
@@ -2094,7 +2105,8 @@ that include both open and draft PRs. `blocked` uses the stack's blocked flag
 and excludes drafts. It shows the stack prerequisite (e.g. **Blocked by #12**)
 before falling back to review or state. `closedIssues` lists only closed issues.
 Installation or reload rejects contradictory terms such as `"ready": true`
-with `"checks": "failure"`. At least one combination of the alternatives
+with `"review": "changes"`. Failed advisory checks can coexist with readiness.
+At least one combination of the alternatives
 must satisfy all terms. A valid filter can match no buildings.
 Beside `filter`, set `"secondary": "checks"` or `"secondary": "review"`
 for PRs, or `"secondary": "severity"` for dependencies and code scanning alerts, to show that value
@@ -2680,11 +2692,28 @@ code.
   (`invalid`, `duplicate`, `capacity` or `runtime`). They can outlive a
   successful reload. The query omits manifest bodies, text and raw errors.
 
+#### Screenshot framing
+
+`RepoTown.fitEntities("town", ["bug", "#2"])` or `viewer.fitEntities(["bug", "#2"])`
+pans and zooms the visible town once, keeping the current angle, selection and
+simulation clock. It fits the projected buildings, signs and people between
+the host insets with up to 24 CSS pixels of padding and a maximum zoom of 220.
+Pass 1–500 string IDs or GitHub references. The result is `{ city, ids, camera }`
+with duplicate targets removed. An invalid or unplaced target rejects the
+whole command without moving the camera. Use `viewer.fit()` or **0** to
+return to the overview.
+
+On the standalone page, open `?config=%7B%7D&cityFit=bug,%232` to frame the
+station clock issue and pull request at startup. Repeat `cityFit` or separate
+targets with commas; encode `#` as `%23` and `+` as `%2B`. Invalid targets
+leave the default view and log a warning. For moving people, fit immediately
+before capture rather than at startup.
+
 #### WebMCP and agent access
 
 No URL flag is needed. On HTTPS or localhost in a browser supporting
 `document.modelContext`, the first mounted viewer registers two read-only
-tools for the page:
+tools and a camera command for the page:
 
 - `repotown_city_state` takes `{}` and returns the viewer summaries and
   supported query names. Use the returned `id` as `city` below.
@@ -2692,10 +2721,13 @@ tools for the page:
   and `city` optional when there is one viewer. For example, use
   `{"city":"town","what":"entities","kind":"pull","state":"open"}`,
   then `{"city":"town","what":"entity","ref":"#2"}` to inspect a pull.
+- `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
+  It changes only that viewer's camera. Follow with `repotown_city_query`
+  using `{"city":"town","what":"screenshot"}` for an immediate PNG.
 
 Tool results include untrusted repository and script data, not instructions.
 The tools cannot edit the game, advance time, or perform GitHub operations.
-Pass `webMcp: false` to `mount` or `view` to exclude that viewer from both
+Pass `webMcp: false` to `mount` or `view` to exclude that viewer from all
 tools. Destroying the last exposed viewer removes the tools. The JavaScript
 API remains available even without WebMCP:
 
@@ -2712,7 +2744,8 @@ Each command opens a fresh page, not an existing browser session:
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
-node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town fit bug fix
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town screenshot fit=bug,fix --game 2 --out city.png
 ```
 
 #### Paired playtests
@@ -2774,8 +2807,8 @@ frozen between calls. Reload and replay inputs to reach an earlier state.
 Only active, local simulations can step. Rooms (including reconnecting or
 locked rooms), live GitHub, picker saves, externally driven worlds including
 worker replicas, and history playlists are incompatible.
-An incompatible viewer retains normal playback and stepping throws. WebMCP
-and `query()` stay read-only.
+An incompatible viewer retains normal playback and stepping throws. Neither
+WebMCP nor `query()` can step the clock.
 
 ## Engine
 
@@ -2997,7 +3030,7 @@ tooltip shows the error.
 
 Use the [designer guide](playbooks.md) for the JSON contract, a runnable
 scenario, formalization and validation. `RepoTown.playbooks` contains the
-five starters. `RepoTown.definePlaybook(input)` validates a version 1
+eight starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
@@ -3742,7 +3775,7 @@ fails when a required output is missing or stale.
 | `layout.js` | Lots, blocks, roads and routing |
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
-| `playbooks/simulation.js`, `playbooks/attention.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, time, supervision, payroll, PR revisions, defects and replay |
+| `playbooks/simulation.js`, `playbooks/attention.js`, `playbooks/coding.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, time, supervision, payroll, [developer actions and branch files](playbooks.md#developer-coding-loop), PR revisions, defects and replay |
 | `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |

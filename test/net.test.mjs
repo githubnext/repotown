@@ -59,8 +59,8 @@ test("one client observes a mixed playbook month with travel, reviews, retries a
   assert.equal(report.transactions, C.economy.days);
   const { standard, paired, manual, "slow-ci": slow } = report.policies;
   for (const group of [standard, paired, slow, manual]) {
-    assert.equal(group.npcs, 5);
-    assert.equal(group.issues, 10);
+    assert.equal(group.npcs, 6);
+    assert.ok(group.issues >= 10);
     assert.ok(group.stats.travelSeconds > 0 && group.stats.merges > 0);
     assert.equal(group.stats.submissions, group.stats.merges + group.openPulls);
   }

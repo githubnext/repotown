@@ -214,9 +214,10 @@ test("seeded multi-repo random town pipes deterministically through community an
   const recipe = { seed: 42, size: 160, repos: 10, affinity: 50, experience: 50, workload: 2 };
   const first = runRandomTownPipeline(recipe, { warmupDays: 1, measuredSeconds: 20 });
   const second = runRandomTownPipeline(recipe, { warmupDays: 1, measuredSeconds: 20 });
+  const residents = recipe.size + recipe.repos * Math.ceil(recipe.size / recipe.repos / 6);
 
   assert.equal(first.worlds.length, 10);
-  assert.equal(first.lastState.people.length, 160);
+  assert.equal(first.lastState.people.length, residents);
   assert.ok(first.metrics.pulls > 0, "starter playbooks should open pull requests in the random town");
   assert.ok(first.metrics.historySamples > 0, "metric sampling should record simulation-time observations");
 
@@ -229,7 +230,7 @@ test("seeded multi-repo random town pipes deterministically through community an
   const matchingIssues = first.lastState.entities.filter(entity =>
     entity.kind === "issue" && /search|billing/i.test(entity.label)).length;
   assert.equal(first.lastOverview.results.find(r => r.panel === "pulls").rows[0].value, openPulls);
-  assert.equal(first.lastOverview.results.find(r => r.panel === "people").rows[0].value, 160);
+  assert.equal(first.lastOverview.results.find(r => r.panel === "people").rows[0].value, residents);
   assert.equal(first.lastStress.results.find(r => r.panel === "like-search").rows[0].value, matchingIssues);
 
   const groupedTotal = first.lastStress.results.find(r => r.panel === "by-kind").rows
@@ -238,7 +239,7 @@ test("seeded multi-repo random town pipes deterministically through community an
 
   const busyTotal = first.lastStress.results.find(r => r.panel === "people-busy").rows
     .reduce((sum, row) => sum + row.total, 0);
-  assert.equal(busyTotal, 160);
+  assert.equal(busyTotal, residents);
 
   // Determinism: identical seed and steps produce identical dashboard snapshots.
   assert.deepEqual(stripTimings(first.lastOverview), stripTimings(second.lastOverview));

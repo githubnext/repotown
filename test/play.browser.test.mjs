@@ -84,7 +84,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
     return [w.model.people.length, board.books.find(b => b.manifest.id === "town.delegate").developers.length,
       board.stats.calls, board.now];
   })()`);
-  assert.equal(count, 4);
+  assert.equal(count, 5);
   assert.equal(delegates, 4);
   assert.ok(calls > 0);
   assert.deepEqual(await evaluate(`(() => {
@@ -94,7 +94,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
     w.playbooks.disable("town.delegate");
     return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
       w.model.name, w.model.people.length, w.playbooks.save().now < ${now}];
-  })()`), [0, `synthetic-${world.seed}/repo-2`, 4, true]);
+  })()`), [0, `synthetic-${world.seed}/repo-2`, 5, true]);
   await navigate();
   const previous = await evaluate(`(async () => {
     document.querySelector("#generate").click();

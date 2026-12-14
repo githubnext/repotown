@@ -128,6 +128,10 @@ function cityOf(id, registry = cities) {
   return entry || bad(`unknown city ${id}; live cities: ${[...registry.keys()].join(", ") || "none"}`);
 }
 
+function fitEntities(id, refs) {
+  return cityOf(id).fitEntities(refs);
+}
+
 // Separate from query(): WebMCP's read-only tools must never drive the clock.
 function advanceTime(id, delta) {
   const entry = cityOf(id);
@@ -271,7 +275,7 @@ function describe(entries) {
   return { version: 1, cities: Array.from(entries, summary), queries: QUERIES };
 }
 
-// Share one pair of tools per document, without exposing other viewers in the host page.
+// Share tools per document, without exposing other viewers in the host page.
 function expose(entry) {
   const context = entry.el.ownerDocument.modelContext;
   if (typeof context?.registerTool !== "function") return;
@@ -303,6 +307,8 @@ function checkInput(input, { properties, required }) {
     const { type, minimum, maximum } = properties[key];
     if (type === "integer") {
       if (!Number.isInteger(value) || value < minimum || value > maximum) bad(`${key} must be an integer from ${minimum} to ${maximum}`);
+    } else if (type === "array") {
+      if (!Array.isArray(value)) bad(`${key} must be an array`);
     } else if (typeof value !== type) bad(`${key} must be a ${type}`);
   }
 }
@@ -312,7 +318,7 @@ function checkInput(input, { properties, required }) {
  * @param {AbortSignal} signal
  */
 async function registerTools(context, viewers, signal) {
-  const annotations = { readOnlyHint: true, untrustedContentHint: true };
+  const cityId = { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." };
   const schema = (properties = {}, required = []) => ({ type: "object", properties, required, additionalProperties: false });
   const tools = [
     {
@@ -326,7 +332,7 @@ async function registerTools(context, viewers, signal) {
       description: "Inspect a running RepoTown game without advancing it. Read state, navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
-        city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },
+        city: cityId,
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
@@ -342,11 +348,21 @@ async function registerTools(context, viewers, signal) {
       }, ["what"]),
       run: ({ city = null, ...input }) => read(cityOf(city, viewers), input),
     },
+    {
+      name: "repotown_city_fit",
+      description: "Pan and zoom this viewer immediately to frame buildings and people together. Then query screenshot. Does not select items or advance time.",
+      inputSchema: schema({
+        city: cityId,
+        refs: { type: "array", items: { type: "string", minLength: 1 }, minItems: 1, maxItems: MAX_LIMIT,
+          description: "Entity IDs or GitHub references such as #12." },
+      }, ["refs"]),
+      run: input => cityOf(input.city, viewers).fitEntities(input.refs),
+    },
   ];
   const ready = Promise.all(tools.map(async ({ run, ...tool }) => {
     try {
       await context.registerTool({
-        ...tool, annotations,
+        ...tool, annotations: { readOnlyHint: tool.name !== "repotown_city_fit", untrustedContentHint: true },
         async execute(input = {}, request) {
           signal.throwIfAborted();
           request?.signal?.throwIfAborted();
@@ -361,4 +377,4 @@ async function registerTools(context, viewers, signal) {
   context.waitForToolsUntil?.(ready);
 }
 
-export { track, untrack, query, diagnostics, advanceTime, QUERIES };
+export { track, untrack, query, diagnostics, advanceTime, fitEntities, QUERIES };
