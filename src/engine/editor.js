@@ -10,6 +10,7 @@
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
 import { toMarkdown, validModel } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
+import { craftItem, craftSlot, craftTooltip } from "./ui/craft.js";
 
 const GRID = 9;
 // Ingredients that shape the agent's body rather than its tools; richer ones (RAG, skills...) join here later.
@@ -220,14 +221,13 @@ function createEditor(env, profile = AGENT) {
   const blockOf = key => { const [prefix, id] = key.split(/:(.*)/s); return { prefix, id, block: GROUPS[prefix]?.[2][id] }; };
   const label = key => { const { block } = blockOf(key); return block ? `${profile.yaml(key)} \u00B7 ${block[0]}` : key; };
   const keyed = text => h("span", { class: "ccity-wf-key" }, text);
-  const item = (oct, tint) => h("span", { class: "ccity-wf-item", style: `--_wf-item-tone:${tone(tint)}` }, octicon(oct, "currentColor"));
+  const item = (oct, tint) => craftItem(h, octicon(oct, "currentColor"), tone(tint));
   const icon = key => { const { block } = blockOf(key); return item(block[1], block[2]); };
 
   const meta = h("p", { class: "ccity-wf-meta" });
   const closeButton = h("button", { type: "button", class: "ccity-wf-x", "data-act": "close", title: "Close (Escape)", "aria-label": "Close the crafting table (Escape)" }, octicon("x", "currentColor"));
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Crafting stations" });
   const status = h("span", { class: "ccity-wf-status", role: "status", "aria-live": "polite" });
-  const tip = h("div", { class: "ccity-wf-tip", role: "tooltip", id: `ccity-wf-tip-${n}`, hidden: true });
   const cursor = h("div", { class: "ccity-wf-cursor", "aria-hidden": "true", hidden: true });
   const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub")) : null;
   const agentButton = profile.kind === "agent" && env.onEditWithAgent
@@ -290,7 +290,7 @@ function createEditor(env, profile = AGENT) {
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
   const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
     ...(readOnly ? { "data-readonly": "true" } : {}), hidden: true },
-    header.el, tabs, ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), tip, cursor);
+    header.el, tabs, ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), cursor);
 
   const entity = () => (id && world.model.byId.get(id)?.kind === profile.kind ? world.model.byId.get(id) : null);
   const station = sid => SHOWN.find(st => st.id === sid);
@@ -447,23 +447,14 @@ function createEditor(env, profile = AGENT) {
     if (focus) tabs.querySelector(`[data-tab="${next}"]`)?.focus();
   }
 
-  // Keep the tooltip in the visible table, even for a block in the last inventory row.
-  function showTip(key, target, x, y) {
+  const hideTip = craftTooltip(h, el, "[data-block]", target => {
+    const key = target.dataset.block;
     const { prefix, block } = blockOf(key);
-    if (!block) return hideTip();
+    if (!block) return null;
     const about = block[3] || GROUPS[prefix][1], st = STATION_OF[prefix];
-    tip.replaceChildren(h("strong", {}, block[0]), keyed(profile.yaml(key)), h("span", {}, profile.lore(key, about, st)),
-      ...(readOnly ? [] : [h("em", {}, held ? "Click a slot to place" : `Click to pick up \u00B7 shift-click to ${tab === st?.id || tab === "search" ? "quick-move" : "add"}`)]));
-    tip.hidden = false;
-    const box = el.getBoundingClientRect(), r = target.getBoundingClientRect(), pad = 8;
-    const left = (x ?? r.right) - box.left - el.clientLeft, top = (y ?? r.top) - box.top - el.clientTop;
-    const maxLeft = el.clientWidth - tip.offsetWidth - pad, maxTop = el.clientHeight - tip.offsetHeight - pad;
-    tip.style.left = `${el.scrollLeft + Math.max(pad, Math.min(left + pad, maxLeft))}px`;
-    const above = r.top - box.top - el.clientTop - tip.offsetHeight - pad;
-    tip.style.top = `${el.scrollTop + Math.max(pad, Math.min(top > maxTop ? above : top, maxTop))}px`;
-    target.setAttribute("aria-describedby", tip.id);
-  }
-  function hideTip() { tip.hidden = true; el.querySelector(`[aria-describedby="${tip.id}"]`)?.removeAttribute("aria-describedby"); }
+    return [h("strong", {}, block[0]), keyed(profile.yaml(key)), h("span", {}, profile.lore(key, about, st)),
+      ...(readOnly ? [] : [h("em", {}, held ? "Click a slot to place" : `Click to pick up \u00B7 shift-click to ${tab === st?.id || tab === "search" ? "quick-move" : "add"}`)])];
+  });
   function moveCursor(x, y) {
     cursor.hidden = !held;
     if (!held) return;
@@ -472,7 +463,7 @@ function createEditor(env, profile = AGENT) {
   }
 
   function slotButton(key, attrs, name = "") {
-    return h("button", { type: "button", class: "ccity-wf-slot", draggable: readOnly ? "false" : "true", ...attrs }, icon(key), name);
+    return craftSlot(h, icon(key), { draggable: readOnly ? "false" : "true", ...attrs }, name);
   }
   function renderGrid(st, spec) {
     const pos = layout(st, spec);
@@ -626,16 +617,11 @@ function createEditor(env, profile = AGENT) {
     const next = all[i + step];
     if (next) { e.preventDefault(); next.focus(); }
   });
-  el.addEventListener("pointermove", e => {
-    moveCursor(e.clientX, e.clientY);
-    const t = e.target.closest?.("[data-block]");
-    if (t && el.contains(t)) showTip(t.dataset.block, t, e.clientX, e.clientY); else if (!tip.hidden) hideTip();
-  });
-  el.addEventListener("pointerleave", () => { hideTip(); cursor.hidden = true; });
+  el.addEventListener("pointermove", e => moveCursor(e.clientX, e.clientY));
+  el.addEventListener("pointerleave", () => { cursor.hidden = true; });
   el.addEventListener("focusin", e => {
     const t = e.target.closest?.("[data-block]");
-    if (t) { showTip(t.dataset.block, t); const r = t.getBoundingClientRect(); moveCursor(r.left + r.width / 2, r.top + r.height / 2); }
-    else hideTip();
+    if (t) { const r = t.getBoundingClientRect(); moveCursor(r.left + r.width / 2, r.top + r.height / 2); }
   });
   // HTML5 drag and drop: drag a block into a slot, between slots, or back to the inventory.
   el.addEventListener("dragstart", e => {

@@ -1,7 +1,6 @@
 import { ACTION_TARGETS, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
-import { lane, renderTile, tileFace } from "./render.js";
-import { glyph } from "./glyphs.js";
+import { lane, renderTile, tileButton, tileTips } from "./render.js";
 
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
@@ -35,7 +34,7 @@ export function authorTiles(h, graph, change, report) {
   }
   function add(label, values, update, title = s => s) {
     const select = menu(label, ["", ...values], "", update, v => v ? title(v) : `+ ${label}`);
-    return tileFace(h, { Query: "from", Metric: "metric", Rule: "rule" }[label], select);
+    return tile(`add${label}`, select);
   }
   function number(label, value, { min, max }, update) {
     const input = h("input", { type: "number", "aria-label": label, value, min, max, step: 1, required: true });
@@ -65,7 +64,7 @@ export function authorTiles(h, graph, change, report) {
     }, value => value.startsWith("@") ? value : specs.get(value).label +
       (paired && value !== node.kind ? ` + offer ${defaultOffer(value)}` : ""));
     const filters = Object.keys(query).filter(key => key !== "kind" && key !== "from");
-    const row = line(tileFace(h, query.kind ?? "from", source));
+    const row = line(tile(query.kind ?? "from", source));
     filters.forEach((key, i) => {
       const { label, parameters: p } = specs.get(key);
       const title = `${id} ${label}`;
@@ -86,21 +85,19 @@ export function authorTiles(h, graph, change, report) {
     card.append(row);
     const available = filtersFor(node);
     if (!available.length) return;
-    const palette = h("div", { class: "ccity-tile-palette", role: "group", "aria-label": `${id} filters`, hidden: true });
-    const slot = button(`${id} filter`, "Filter", () => {
+    const palette = h("div", { class: "ccity-wf-row", role: "group", "aria-label": `${id} filters`, hidden: true });
+    const slot = tileButton(h, "filter", { "aria-label": `${id} filter`, "aria-expanded": "false" });
+    slot.onclick = () => {
       palette.hidden = !palette.hidden;
       slot.setAttribute("aria-expanded", String(!palette.hidden));
       if (!palette.hidden) palette.firstElementChild.focus();
-    });
-    slot.className = "ccity-tile-slot";
-    slot.setAttribute("aria-expanded", "false");
-    slot.prepend(glyph(slot.ownerDocument, "plus"));
+    };
     row.append(slot);
     for (const { id: key, parameters: p, label } of available) {
-      palette.append(button(`Add ${id} ${label}`, tile(key), () => {
+      palette.append(tileButton(h, key, { "aria-label": `Add ${id} ${label}`, onclick() {
         query[key] = p.values?.[0] ?? p.min;
         change(key === "state" ? `${id} source` : `${id} ${label}`);
-      }));
+      } }));
     }
     card.append(palette);
   }
@@ -162,16 +159,16 @@ export function authorTiles(h, graph, change, report) {
         if (metric) rule.when = { metric, abovePercent: when?.abovePercent ?? 25 };
         else delete rule.when;
       }, metric => metric ? `@${metric}` : "No condition");
-      card.append(line(h("strong", {}, "When"), tileFace(h, "metric", condition), when ? tileFace(h, "abovePercent", "Above %",
-        number(`${id} threshold (%)`, when.abovePercent, specs.get("abovePercent").parameters, v => { when.abovePercent = v; })) : null));
+      card.append(line(h("strong", {}, "When"), tile("metric", condition), when ? tile("abovePercent",
+        line(number(`${id} threshold (%)`, when.abovePercent, specs.get("abovePercent").parameters, v => { when.abovePercent = v; }), "%")) : null));
     }
     const target = menu(`${id} targets`, queryIds(kind), action.targets, v => { action.targets = v; }, v => `@${v}`);
     const select = menu(`${id} offer`, offers(kind), action.id, next => replaceOffer(rule, next));
-    const params = line(h("strong", {}, "Offer"), tileFace(h, action.id, select), "on", tileFace(h, "from", target),
+    const params = line(h("strong", {}, "Offer"), tile(action.id, select), "on", tile("from", target),
       tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
-      tileFace(h, "cooldownMinutes", "Cooldown (min)", number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
-        v => { rule.cooldownMinutes = v; })));
-    if (kind === "issue") params.append(tileFace(h, action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
+      tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
+        v => { rule.cooldownMinutes = v; }), "min")));
+    if (kind === "issue") params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
       if (v) action.strategy = v;
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
@@ -213,7 +210,7 @@ export function authorTiles(h, graph, change, report) {
       const pair = metric.ratioOfCounts;
       const operand = i => menu(`${id} ${i ? "denominator" : "numerator"}`, queryIds(node.kind), pair[i],
         v => { pair[i] = v; }, v => `@${v}`);
-      card.append(line(tileFace(h, "from", operand(0)), "/", tileFace(h, "from", operand(1)), "\u2192", tile("ratioOfCounts")));
+      card.append(line(tile("from", operand(0)), "/", tile("from", operand(1)), "\u2192", tile("ratioOfCounts")));
     } else ruleCard(card, node);
     root.append(card);
   });
@@ -232,5 +229,5 @@ export function authorTiles(h, graph, change, report) {
         action: { id: byId.get(targets).kind === "issue" ? "code" : "review", targets }, priority: 0, cooldownMinutes: 0,
       }), v => `Offer on @${v}`)));
   }
-  return root;
+  return tileTips(h, root);
 }

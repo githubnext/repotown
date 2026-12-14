@@ -2553,7 +2553,7 @@ function view(container, input, options = {}) {
     }
     if (editor && editor.id && editor.el.contains(e.target)) {
       if (e.key === "Tab") {
-        const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
+        const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href],[tabindex]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }

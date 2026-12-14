@@ -37,7 +37,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
    crafting table with the **+** sign, or activate **New playbook** in
    the keyboard-accessible Buildings list. Choose **Investigate failing PRs**
    and set **Playbook ID** to `team.triage`.
-2. In **Tiles**, change **Above** to `40` percent. Two of five
+2. In **Tiles**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
    choose **Create playbook**. The form closes and selects the new tile.
    The starter is unchanged and the **+** table is still empty. Nobody has a job.
@@ -62,7 +62,9 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 the five starters. Expand **Tile catalog and examples** to browse the
 vocabulary, starters and ten additional designs. **Use template** opens a
 draft; it never schedules work. The blank design starts with open issues.
-Choose the empty **+ Filter** slot to see the tiles that fit that set.
+Hover over a crafting slot or focus it with **Tab** to see the Octicon's
+name and what it does. References, values and units stay visible.
+Choose the **+** slot beside a query to see only filters that fit that set.
 To target failures instead,
 choose **Pull request + offer review** as the source, add **Check status**
 and select **failure**, then switch the offer to **investigate**. **Templates**

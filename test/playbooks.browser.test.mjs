@@ -42,9 +42,17 @@ cityTest("typed slots preserve shared references and independent conditions thro
     window.rowsOf = () => JSON.parse(find("textarea").value).contributes;
     set("Query", "pull");
     field("query filter").click();
-    const palette = field("query filter").getAttribute("aria-expanded")==="true" &&
-      document.activeElement.closest(".ccity-tile-palette")?.contains(field("Add query Check status"));
-    field("Add query Check status").click();
+    const check = field("Add query Check status"), tip = find(".ccity-pb-form [role=tooltip]");
+    const opened = field("query filter").getAttribute("aria-expanded")==="true" &&
+      document.activeElement.closest(".ccity-wf-row")?.contains(check);
+    check.focus();
+    const palette = opened && check.matches(".ccity-wf-row > button.ccity-wf-slot") &&
+      !tip.hidden && check.getAttribute("aria-describedby")===tip.id && tip.textContent.includes("Match the PR's check status.");
+    const domain = field("Add query Domain");
+    domain.querySelector("svg path").dispatchEvent(new PointerEvent("pointermove", {bubbles:true}));
+    const hover = !check.hasAttribute("aria-describedby") && domain.getAttribute("aria-describedby")===tip.id &&
+      tip.querySelector("strong").textContent==="Domain" && tip.getBoundingClientRect().bottom<=domain.getBoundingClientRect().top;
+    check.click();
     set("query Check status", "failure");
     set("Query", "@query");
     set("Metric", "query");
@@ -63,13 +71,13 @@ cityTest("typed slots preserve shared references and independent conditions thro
     const undone = rowsOf().at(-1).id;
     act("redo");
     control("tiles").focus();
-    return { palette, moved, undone, redone:rowsOf().at(-1).id, actions:options("work offer"), targets:options("rule targets"),
+    return { palette, hover, moved, undone, redone:rowsOf().at(-1).id, actions:options("work offer"), targets:options("rule targets"),
       checks:!!field("Add open Check status"), sources:options("failures source"),
       denominator:options("metric denominator"), locked:field("Remove metric").disabled,
       strategy:!!field("rule strategy"), missingNames:[...find(".ccity-program").querySelectorAll("input,select,button")]
         .filter(e => !e.getAttribute("aria-label")).length };
   })()`);
-  assert.deepEqual(choices, { palette:true, moved:"metric", undone:"rule", redone:"metric", actions:["code", "delegate"],
+  assert.deepEqual(choices, { palette:true, hover:true, moved:"metric", undone:"rule", redone:"metric", actions:["code", "delegate"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -116,7 +124,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
     const select = find('[aria-label="Gallery page"]');
     const tiles = [...gallery.querySelectorAll('[data-gallery=catalog] [data-tile]')];
     const pages = [...select.options].map(o => o.value);
-    const overflow = [], contrast = [];
+    const overflow = [], contrast = [], iconContrast = [];
     const ctx = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
     const light = value => {
       ctx.fillStyle = value;
@@ -126,15 +134,18 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
         return sum + [0.2126,0.7152,0.0722][i]*(x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
       },0);
     };
+    const ratio = el => {
+      const style = getComputedStyle(el), a = light(style.color), b = light(style.backgroundColor);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    };
     for (const skin of ["daylight","night"]) {
       citySim.skin(skin); await paint();
       for (const page of pages) {
         input(select,page);
         const section = gallery.querySelector("[data-gallery]:not([hidden])");
         if (section.dataset.gallery!==page || section.scrollWidth>section.clientWidth || pb.scrollWidth>pb.clientWidth) overflow.push(page);
-        const style = getComputedStyle(section.querySelector("[data-tile]"));
-        const a = light(style.color), b = light(style.backgroundColor);
-        contrast.push((Math.max(a,b)+.05)/(Math.min(a,b)+.05));
+        contrast.push(ratio(section.querySelector(".ccity-tile-card")));
+        iconContrast.push(ratio(section.querySelector(".ccity-wf-item")));
       }
     }
     for (const page of pages.slice(1)) {
@@ -148,13 +159,19 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
     act("cancel");
     v.inspect("playbook:town.review");
     const compact = v.el.querySelector("dialog[open] .ccity-program");
-    return { count:pages.length, tiles:tiles.map(t=>t.dataset.tile), icons:tiles.every(t=>!!t.querySelector("svg path")),
+    const offer = compact.querySelector("[data-tile=review]");
+    offer.focus();
+    const tip = compact.querySelector("[role=tooltip]");
+    return { count:pages.length, tiles:tiles.map(t=>t.dataset.tile), icons:tiles.every(t=>t.matches(".ccity-wf-slot[aria-label]") &&
+        !t.textContent && !!t.querySelector(":scope > .ccity-wf-item > svg.ccity-oct path")),
+      described:!tip.hidden && tip.textContent.includes("Offer: review") && offer.getAttribute("aria-describedby")===tip.id,
       compact:!!compact?.querySelector("[data-tile=pull]") && !compact.querySelector("[data-row=open],input,select,button"),
-      overflow, contrast:Math.min(...contrast), entries:board.entries(), active:board.snapshot() };
+      overflow, contrast:Math.min(...contrast), iconContrast:Math.min(...iconContrast), entries:board.entries(), active:board.snapshot() };
   })()`);
   assert.ok(result.contrast >= 7, JSON.stringify(result));
-  assert.deepEqual(result, { count:16, tiles:TILES.map(t => t.id), icons:true, compact:true, overflow:[],
-    contrast:result.contrast, entries:[], active:null });
+  assert.ok(result.iconContrast >= 3, JSON.stringify(result));
+  assert.deepEqual(result, { count:16, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+    contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
 cityTest("tile catalog and fifteen expanded playbooks match the visual gallery snapshot", async browser => {

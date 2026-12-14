@@ -9,7 +9,7 @@ import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
 import { renderGallery } from "./render.js";
 import { declaration, projectPlaybook, specs } from "./language.js";
-import { glyph } from "./glyphs.js";
+import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
 const ref = (world, id) => world.model.byId.get(id)?.ref || id;
@@ -112,7 +112,7 @@ export function createPlaybookTable(env) {
   for (const book of [null, ...STARTERS]) {
     const icon = book ? specs.get(firstRule(book).action.id).icon : "plus";
     const card = button("template", [
-      h("span", { class: "ccity-wf-item" }, glyph(el.ownerDocument, icon)),
+      craftItem(h, octicon(icon, "currentColor"), "var(--_cc-accent)"),
       h("strong", {}, book ? label(book) : "Start from scratch"),
       h("small", {}, book ? book.id : "Start with open issues"),
     ], { class: "ccity-wf-card", "data-template": book?.id ?? "blank" });
