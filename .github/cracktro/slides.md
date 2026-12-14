@@ -425,7 +425,7 @@ illustrative
 
 #### Summary
 
-The people of a synthetic town: residents with Mona or Ducky avatars run built-in scripts or take paid work from playbooks, and coding agents wear their engine's badge. Cards select each inhabitant and a live readout shows what it is doing right now.
+Residents with Mona or Ducky avatars run scripts or take paid work from playbooks. Coding agents wear their engine's badge. Stationary residents show a clock when idle or paused and an action icon while working. Only parcel and error badges remain visible in transit. Pick a card to follow an inhabitant live, even while they walk.
 
 #### Keywords
 
@@ -438,7 +438,9 @@ resident, Mona, Ducky, Maintainer, Contributor, coding agent, engine avatar, NPC
 - What decides where they go?
 - Either a built-in script, like a reviewer that walks to open pull requests and says the checks are red, or a playbook that offers a resident paid work such as coding an issue or reviewing a teammate's pull request.
 - And how do I see what one is doing?
-- Pick one. The readout follows it live: walking, seated on an issue or standing at a building, what it just said, its playbook phase, and whether it's off shift or in the morning stand-up.
+- Pick a card. The live readout follows that person’s movement, speech, playbook phase and shift. When they stop, a clock means idle or paused. An action icon means work. Hover over or select the worker to see the action and target.
+- What about when they walk?
+- They don't announce their destination. Routine hints disappear, but you can still see a parcel for a delivery or an X for an error.
 
 #### Reading
 
