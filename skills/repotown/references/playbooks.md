@@ -941,7 +941,7 @@ absolute path `TLA_JAR`:
 
 ```sh
 npm run build
-node --test test/playbooks.test.mjs test/serve.test.mjs
+node --test test/playbooks.test.mjs test/playbook-study.test.mjs test/serve.test.mjs
 node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
 node scripts/playbook-study.mjs
 (
@@ -956,7 +956,7 @@ node scripts/playbook-study.mjs
 ### Read a paired study
 
 `scripts/playbook-study.mjs` runs the production engine with ten fictional
-developers, 20 initial PRs (14 by agents), 24 issues, 12 scenarios and the
+developers, 20 initial PRs (14 by agents), 24 issues, 14 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
@@ -964,20 +964,75 @@ coins, one required reviewer, a PR build and test workflow and a daily 09:00 mee
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 25.38 | 24.19 | 19.81 | 4.69 | 4.39 |
-| Five coins per review | 2.69 | 17.63 | 16.81 | 27.19 | 7.13 | 2.97 |
-| Five coins and 350 weekly | 2.69 | 28.00 | 26.94 | 17.06 | 5.81 | 3.02 |
-| Review priority 12 instead of 5 | 2.81 | 29.31 | 27.81 | 16.19 | 5.50 | 4.27 |
-| Two required reviewers | 0.88 | 28.38 | 5.81 | 38.19 | 5.38 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 23.56 | 23.19 | 20.81 | 3.13 | 2.16 |
+| None | 0.81 | 27.50 | 26.13 | 17.88 | 4.25 | 5.26 |
+| Five coins per review | 2.69 | 17.75 | 16.94 | 27.06 | 6.81 | 4.06 |
+| Five coins and 350 weekly | 2.69 | 29.13 | 28.00 | 16.00 | 5.38 | 3.35 |
+| Review priority 12 instead of 5 | 2.88 | 30.88 | 29.38 | 14.63 | 5.25 | 4.26 |
+| Two required reviewers | 0.88 | 29.75 | 5.69 | 38.31 | 5.38 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 24.69 | 24.31 | 19.69 | 3.00 | 2.31 |
 
-Five coins attracted earlier reviews but used 138.69 of 140 coins on
-average, versus 112.56 at baseline. Increasing only the budget left the
+Five coins attracted earlier reviews but used 138.75 of 140 coins on
+average, versus 110.56 at baseline. Increasing only the budget left the
 merge count unchanged; raising both changed it. Two reviewers produced no
 observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.50 to 5.63 per run. Compare removals and pending work before
+removals from 3.81 to 5.94 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
+
+The JSON includes scenario overrides (`cases`), individual `runs`, `means`
+and paired `comparisons` against baseline. `interaction` is the effect of
+raising review pay at 350 weekly coins minus its effect at 140. For merges
+that difference is +11.06 per week (95% bootstrap interval +10.00 to +12.19).
+Each of 1,000 deterministic resamples draws whole seed blocks across policies
+and recomputes the pooled escape rate. `n` counts matched seeds, not PRs.
+Missing durations are excluded, not zero. A rate without merges is `null`;
+intervals are `null` with fewer than two observations or an undefined draw.
+
+- `medianHours` and `p95Hours` measure elapsed time from Monday 09:00 to
+  the first completed review of each **initial** PR, including nights and
+  time blocked. They exclude `unreviewed` PRs; `cappedHours` instead
+  averages all 20, counting each unserved PR as 120 hours. Later submissions
+  contribute to weekly throughput, not this cohort.
+- `busiestShare` is the largest share of all completed reviews by one
+  resident. `revisits` counts personal claims A–B–A within one hour, excluding
+  delegated work; inspect the trace before calling a return a mistake.
+  `cancelled` counts abandoned claims, not completed tasks.
+- `exhaustedHours` measures time until available payroll first hits zero,
+  including reservations. `payrollBlocked` and `idleWithOffers` count idle
+  residents with insufficient funds or a selectable offer at noon each
+  workday (50 observations). Expensive offers can be blocked before zero.
+- `noBudget` checks starvation. In `delayedReviewers` only Ada can take
+  reviews until Tuesday 09:00; `recoveryHours` measures time from then to
+  the first completed review by a returning teammate.
+
+Replay an individual case with `node scripts/playbook-study.mjs --trace review-0 --case higherPay`.
+Match the checkout and local changes. Inspect the claim's score components,
+sampled alternatives and rejections, available coins and eventual settlement.
+The trace follows events throughout the week, not just the inspector's tail.
+
+### Search review policies
+
+Run `node scripts/tune-playbooks.mjs` for an offline search. Policy IDs are
+`weeklyCoins-reviewCoins-reviewPriority`. Each method evaluates ten policies
+on the same eight training seeds. They share five starting policies including
+the baseline. Random search samples without replacement; evolutionary search
+changes one setting of a current non-dominated policy at a time.
+
+The frontier keeps policies where no other candidate delivers at least as
+many merges with no higher `cappedHours`, `escapesPer100` or `paid` and
+improves at least one of those measures. Missing objectives disqualify a
+candidate. Approval, accounting and claim violations stop the experiment.
+The combined frontier and baseline are frozen before `validation` runs on
+eight new seeds per workload: standard, no delegation, delayed reviewers
+and slow, flaky CI with more conflicts. Inspect each workload separately.
+The intervals describe sampling variation, not a guarantee after searching
+many policies. Use fresh seeds if you tune again using these results.
+
+No search result changes player towns. Before adopting a setting, compare
+it with the baseline in synthetic play sessions, alternating which comes
+first. Ask players to predict the next task, explain the choice, and redirect
+the resident. Record successful redirections, perceived control and enjoyment
+separately from simulated throughput.
 
 ### Why these mechanisms
 

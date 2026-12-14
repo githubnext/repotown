@@ -1,8 +1,14 @@
 // A paired synthetic workload, not a target or a calibration of real developers.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { parseArgs } from "node:util";
 import RepoTown from "../src/engine/index.js";
 import { DAY } from "../src/engine/economy.js";
+import { HOUR } from "../src/engine/playbooks/settings.js";
+import { random } from "../src/engine/util.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
+import { summarize } from "./production-study.mjs";
+import { checkApprovals } from "./check-approvals.mjs";
 
 const developers = {
   ada: { team: "app", skills: { ui: 90, a11y: 86 }, affinity: { ui: 4 }, buddies: ["bea"], proficiency: "experienced" },
@@ -31,8 +37,11 @@ const pulls = Array.from({ length: 20 }, (_, i) => {
       { work, ...(i < 18 && { author: "copilot", health: 55 + i * 7 % 36 }) }) };
 });
 
-function run(seed, options) {
-  const { fixed, agents = true, reviewPriority, ...policy } = options;
+const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
+const initial = new Set(pulls.map(p => p.id));
+
+export function run(seed, options = {}, trace = null) {
+  const { fixed, agents = true, reviewPriority, delayedReviewers, ...policy } = options;
   const issues = Array.from({ length: 24 }, (_, i) => {
     const work = scope(i + pulls.length);
     return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
@@ -41,18 +50,70 @@ function run(seed, options) {
     seed, step: 0.25, simulation: { developers, weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy },
   });
   const board = world.playbooks;
-  for (const book of RepoTown.playbooks.slice(1)) {
-    if (!agents && book.id === "town.delegate") continue;
-    board.enable(book, book.id === "town.review" && reviewPriority != null ?
-      board.roster().map(id => ({ id, priority: reviewPriority })) : board.roster());
+  checkApprovals(world);
+  const roster = board.roster();
+  const enableReviews = ids => board.enable(books.get("town.review"), reviewPriority == null ?
+    ids : ids.map(id => ({ id, priority: reviewPriority })));
+  enableReviews(delayedReviewers ? ["ada"] : roster);
+  for (const id of ["town.repair", "town.code", ...(agents ? ["town.delegate"] : [])]) board.enable(books.get(id), roster);
+  const start = board.snapshot().now;
+  const first = new Map(), byReviewer = new Map(), claims = new Map(), history = new Map();
+  let cancelled = 0, revisits = 0, availableCoins = board.settings.weeklyCoins, recoveryHours = null;
+  let exhaustedHours = availableCoins ? null : 0;
+  // Listen to events instead of sampling the bounded inspector history.
+  world.on("playbook:claimed", event => {
+    const { owner, target, time, pay, action } = event;
+    assert(!claims.has(target), `Duplicate claim on ${target}`);
+    claims.set(target, event);
+    availableCoins -= pay;
+    assert(availableCoins >= 0);
+    if (!availableCoins) exhaustedHours ??= (time - start) / HOUR;
+    if (action !== "delegate") {
+      const recent = history.get(owner) ?? [];
+      if (recent[0]?.target === target && recent[1].target !== target && time - recent[0].time <= HOUR) revisits++;
+      history.set(owner, [recent[1], event]);
+    }
+  });
+  function settle(event) {
+    const claim = claims.get(event.target);
+    assert.equal(claim.owner, event.owner);
+    claims.delete(event.target);
+    if (event.type === "playbook:cancelled") {
+      availableCoins += claim.pay;
+      cancelled++;
+    } else if (event.action === "review") {
+      byReviewer.set(event.owner, (byReviewer.get(event.owner) ?? 0) + 1);
+      if (initial.has(event.target) && !first.has(event.target)) first.set(event.target, (event.time - start) / HOUR);
+      if (delayedReviewers && event.owner !== "ada") recoveryHours ??= (event.time - start) / HOUR - 24;
+    }
   }
+  world.on("playbook:completed", settle);
+  world.on("playbook:cancelled", settle);
+  if (trace) world.on("*", event => {
+    if (event.type.startsWith("playbook:")) trace.push({ ...event, availableCoins });
+  });
   // Monday 09:00 through Saturday 09:00, including unattended work at night.
   const day = DAY / world.game.step;
-  for (let i = 0; i < day; i++) world.step();
-  const firstDayReviews = board.snapshot().stats.reviews;
-  for (let i = day; i < 5 * day; i++) world.step();
-  assert.deepEqual(world.errors, []);
-  const { stats, payroll, ledger } = board.snapshot();
+  let firstDayReviews, idleWithOffers = 0, payrollBlocked = 0;
+  for (let d = 0; d < 5; d++) {
+    for (let i = 0; i < day; i++) {
+      world.step();
+      if (i + 1 !== day / 8) continue;
+      // One noon sample per resident per workday, not a count of every rejected offer.
+      for (const id of roster) {
+        const status = board.status(id);
+        if (status.doing || status.paused) continue;
+        if (!status.reason && status.todo.length) idleWithOffers++;
+        if (status.reason === "Not enough payroll") payrollBlocked++;
+      }
+    }
+    if (!d) {
+      firstDayReviews = board.snapshot().stats.reviews;
+      if (delayedReviewers) enableReviews(roster);
+    }
+  }
+  const { stats, payroll, ledger, now, error } = board.snapshot();
+  assert.equal(error, null);
   const { issued, available, reserved, paid, expired } = payroll;
   assert.equal(issued, available + reserved + paid + expired);
   assert.equal(reserved, board.save().jobs.reduce((n, [, j]) => n + j.pay, 0));
@@ -63,10 +124,22 @@ function run(seed, options) {
   const open = world.model.entities.filter(e => e.kind === "pull" && e.state === "open").length;
   const { reviews, repairs, submissions, merges, collisions, rerouted, calls } = stats;
   assert.equal(merges + open, pulls.length + submissions);
+  // World events are delivered at the start of the following step. Freeze all
+  // counters above before draining the final tick's events.
+  world.step();
+  assert.deepEqual(world.errors, []);
+  assert.equal(availableCoins, available);
+  assert.equal([...byReviewer.values()].reduce((a, b) => a + b, 0), reviews);
+  const waits = [...first.values()], served = summarize(waits), unreviewed = pulls.length - first.size;
+  const horizon = (now - start) / HOUR;
   const total = key => Object.values(ledger).reduce((n, row) => n + row[key], 0);
-  return { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
-    paid, collisions, rerouted, calls,
-    detected: total("test") + total("review"), removed: total("removed"), pending: total("pending"), escaped: total("escaped") };
+  return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
+    paid, reserved, available, exhaustedHours, collisions, rerouted, calls, cancelled, revisits, flowBreaks: stats.flowBreaks,
+    reviewers: byReviewer.size, busiestShare: reviews ? Math.max(...byReviewer.values()) / reviews : null, recoveryHours,
+    idleWithOffers, payrollBlocked,
+    unreviewed, medianHours: served.median ?? null, p95Hours: served.p95 ?? null,
+    cappedHours: (waits.reduce((a, b) => a + b, 0) + unreviewed * horizon) / pulls.length,
+    detected: total("test") + total("review"), removed: total("removed"), pending: total("pending"), escaped: total("escaped") } };
 }
 
 const coverage = Object.fromEntries(Object.keys(defects.profiles).map(type => [type, { reach: 90, assertion: 90 }]));
@@ -76,10 +149,73 @@ const cases = {
   twoReviewers: { requiredReviewers: 2 }, strongerTests: { coverage },
   noDelegation: { agents: false }, noSharing: { sharingPercent: 0 }, noFlowBonus: { flowPercent: 100 },
   fixedScope: { fixed: true }, fixedNoAgentBriefing: { fixed: true, briefPercent: 0 },
+  noBudget: { weeklyCoins: 0 }, delayedReviewers: { delayedReviewers: true },
 };
-const seeds = Array.from({ length: 16 }, (_, i) => `review-${i}`);
-const results = Object.fromEntries(Object.entries(cases).map(([name, options]) => [name, seeds.map(seed => run(seed, options))]));
-assert.deepEqual(results.fixedScope, results.fixedNoAgentBriefing);
-const means = Object.fromEntries(Object.entries(results).map(([name, runs]) => [name,
-  Object.fromEntries(Object.keys(runs[0]).map(key => [key, runs.reduce((sum, row) => sum + row[key], 0) / seeds.length]))]));
-console.log(JSON.stringify({ seeds: seeds.length, means }, null, 2));
+
+export function scorecard(rows) {
+  const means = Object.fromEntries(Object.keys(rows[0].metrics).map(key =>
+    [key, summarize(rows.map(row => row.metrics[key])).mean ?? null]));
+  means.escapesPer100 = means.merges ? 100 * means.escaped / means.merges : null;
+  return means;
+}
+
+// Resample whole seed blocks. For an interaction subtract the second paired
+// effect from the first; rates always use the exposure in the resampled block.
+export function contrast(...groups) {
+  assert(groups.length === 2 || groups.length === 4);
+  const seeds = groups[0].map(row => row.seed);
+  assert.equal(new Set(seeds).size, seeds.length);
+  for (const rows of groups) assert.deepEqual(rows.map(row => row.seed), seeds);
+  const rng = random("review-bootstrap");
+  const indices = seeds.map((_, i) => i);
+  const samples = Array.from({ length: 1000 }, () => indices.map(() => Math.floor(rng() * seeds.length)));
+  return Object.fromEntries([...Object.keys(groups[0][0].metrics), "escapesPer100"].map(key => {
+    const rate = key === "escapesPer100";
+    const complete = indices.map(i => rate || groups.every(rows => rows[i].metrics[key] != null));
+    const n = complete.filter(Boolean).length;
+    function effect(block) {
+      const paired = block.filter(i => complete[i]);
+      if (!paired.length) return null;
+      const values = groups.map(rows => {
+        const sum = field => paired.reduce((s, i) => s + rows[i].metrics[field], 0);
+        if (!rate) return sum(key) / paired.length;
+        const merges = sum("merges");
+        return merges ? 100 * sum("escaped") / merges : null;
+      });
+      if (values.includes(null)) return null;
+      return (values[1] - values[0]) - (groups.length === 4 ? values[3] - values[2] : 0);
+    }
+    const delta = effect(indices);
+    const draws = n > 1 && delta != null ? samples.map(effect).filter(v => v != null).sort((a, b) => a - b) : [];
+    const ci95 = draws.length === samples.length ? [.025, .975].map(p => draws[Math.ceil(p * draws.length) - 1]) : null;
+    return [key, { n, delta, ci95 }];
+  }));
+}
+
+export function study(count = 16) {
+  const seeds = Array.from({ length: count }, (_, i) => `review-${i}`);
+  const runs = Object.fromEntries(Object.entries(cases).map(([name, options]) => [name, seeds.map(seed => run(seed, options))]));
+  assert.deepEqual(runs.fixedScope, runs.fixedNoAgentBriefing);
+  const means = Object.fromEntries(Object.entries(runs).map(([name, rows]) => [name, scorecard(rows)]));
+  const comparisons = Object.fromEntries(Object.keys(cases).filter(name => name !== "baseline")
+    .map(name => [name, contrast(runs.baseline, runs[name])]));
+  const interaction = contrast(runs.largerBudget, runs.bothHigher, runs.baseline, runs.higherPay);
+  return { seeds: count, cases, means, comparisons, interaction, runs };
+}
+
+export function report(data) {
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: import.meta.dirname, encoding: "utf8" }).trim();
+  console.log(JSON.stringify({ commit, node: process.version, ...data }));
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { trace: { type: "string" }, case: { type: "string" } } });
+  if (values.trace !== undefined) {
+    const name = values.case ?? "baseline", trace = [];
+    assert(values.trace && Object.hasOwn(cases, name), "Expected --trace SEED and a known --case");
+    report({ name, options: cases[name], ...run(values.trace, cases[name], trace), trace });
+  } else {
+    assert(values.case === undefined, "--case requires --trace SEED");
+    report(study());
+  }
+}
