@@ -2896,7 +2896,7 @@ agentic workflow, issue event, safe outputs, review playbook, staffing, quorum, 
 
 - Platform three is missing from the map. Who picks up my report?
 - Map repair sends over a proposed fix. Open the pull request and check what happened after Jo reviewed it.
-- The checks passed and Jo approved. Would another day help?
+- Jo approved, but that’s only one vote. Would another day help?
 - Try it. Jo only gets one vote, so give Sam a turn with the same playbook.
 - Now that it merged, what happened to my report?
 - The merge closed it. Inspect the issue now, then advance a day. Its lot disappears, but the pull request stays.
@@ -2904,7 +2904,7 @@ agentic workflow, issue event, safe outputs, review playbook, staffing, quorum, 
 #### Reading
 
 [
-  {"type":"text","text":"In this simulated town, filing “Station map hides platform 3” starts Map repair. Its courier delivers a linked pull request. The checks pass. Only Jo starts with the review playbook."},
+  {"type":"text","text":"In this simulated town, filing “Station map hides platform 3” starts Map repair. Its courier delivers a linked pull request. No CI checks are configured. Only Jo starts with the review playbook."},
   {"type":"table","caption":"Review decisions in this scenario","columns":["Action","Approvals","Pull request","Value"],"rows":[["Deliver pull request","0 of 2","Open",0],["Advance one day","Jo: 1 of 2","Open",0],["Wait another day","Jo: 1 of 2","Open",0],["Assign Sam and advance one day","Jo and Sam: 2 of 2","Merged",10]]},
   {"type":"text","text":"The merge closes the linked issue as completed. Inspect the report before advancing another day. Closed issue lots expire one game day after closure by default (closedIssueRetentionDays). The merged pull request remains available for inspection."}
 ]
