@@ -804,7 +804,7 @@ Issue `dialog.fields` may also set a plain-text `label`, `placeholder` and
 `guidance` linked to the input as its accessible description.
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
-`issue` targets the issue permit and editor, not the [playbook form](playbooks.md#choose-what-to-edit)
+`issue` targets the issue permit and editor, not the [playbook crafting table](playbooks.md#choose-what-to-edit)
 that shares their controls. `pull` controls are reserved for a future
 editor; use `dialog.views` for the existing pull request inspector.
 

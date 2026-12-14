@@ -104,7 +104,7 @@ can claim them.
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to
 design a new one from scratch or a template. Click a book to edit shared
-rules and assignees in the issue-style form, or a resident to assign
+rules in the workflow crafting table, or a resident to assign
 playbooks and adjust personal priorities on their crafting grid.
 Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
@@ -3086,12 +3086,11 @@ Pinned rules take precedence for the same ID. `viewer.model` and
 `world.plan` do not. The tables have no external links, map zoning character
 or saved lot positions. If the town builds over a block, its tables move.
 
-**Create playbook** closes the form and selects the new, unassigned tile.
-On an existing tile, **[Tiles](playbook-tiles.md)** and **JSON** share a draft. The timeline
-shows recent activity; the **Assignees** chips allow multiple residents.
-Use **Enable playbook** to start offering work, **Save playbook** to save
-edits or **Cancel** to discard them. The form shares issue controls, not
-issue data: it never files an issue or opens a GitHub link.
+**Create playbook** closes the crafting table and selects the new, unassigned tile.
+On an existing tile, **Queries**, **Metrics** and **Rules** share one
+[typed draft](playbook-tiles.md). The timeline shows recent activity. Use
+**Save playbook** to update rules without changing assignments, or **Cancel**
+to discard edits. Use a resident's personal grid to assign playbooks.
 
 `viewer.editPlaybooks(ref)` opens an eligible resident's personal grid or
 the editor on a playbook tile. Pass a resident ID, a tile ID (normally

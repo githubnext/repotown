@@ -212,7 +212,7 @@ function view(container, input, options = {}) {
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     onOpen: e => {
       navigate("editor", e.id); sound?.ui("editor");
-      host.classList.toggle("ccity-crafting", e.kind !== "playbook");
+      host.classList.add("ccity-crafting");
       options.onEditor?.(true);
     },
     onDispatch: ok => sound?.ui("dispatch", { ok }),
@@ -252,8 +252,7 @@ function view(container, input, options = {}) {
   };
   const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
   const residentTable = catalog ? createResidentTable(bookEnv) : null;
-  const grids = [agentTable, actionsTable, queueTable, residentTable].filter(Boolean);
-  const tables = playbookTable ? [...grids, playbookTable] : grids;
+  const tables = [agentTable, actionsTable, queueTable, residentTable, playbookTable].filter(Boolean);
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
   function loadDraft(id, t) {
@@ -389,7 +388,7 @@ function view(container, input, options = {}) {
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
-    foot, tooltip, list, grids.map(t => t.el), permit?.el, playbookTable?.el, live ? realBox : null);
+    foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -1162,7 +1161,7 @@ function view(container, input, options = {}) {
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
       boardAt = now + 0.25;
-      playbookTable?.refresh();
+      playbookTable?.refreshPreview();
       residentTable?.refreshPreview();
       if (details.open) refreshWork?.();
     }
@@ -1843,14 +1842,15 @@ function view(container, input, options = {}) {
     let previous;
     function render(e, label = e.label) {
       metrics.replaceChildren(...economyMetrics(e));
-      const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
+      const gh = e && itemLink(e), ref = gh?.site ? gh.text : e?.kind === "playbook" ? e.playbookId : e && itemRef(e);
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
       const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
-      heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
+      heading.setAttribute("aria-label", `${purpose}${label}${!ref || label === ref ? "" : ` ${ref}`}`);
+      if (!ref) { heading.textContent = label; return; }
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
       const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
