@@ -1,6 +1,7 @@
 import { PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
-import { dialogField, dialogForm, stateBadge } from "../ui/dialog.js";
+import { textBox } from "../dictation/control.js";
+import { dialogForm, stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { createUserPicker } from "../ui/users.js";
 import { ACTIONS, compare, definePlaybook, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
@@ -70,29 +71,24 @@ export function createPlaybookTable(env) {
   const canvas = h("div", {}, panels);
   const undo = button("undo", "Undo"), redo = button("redo", "Redo");
   const breakdown = h("div");
-  const editJson = button("json", "Edit JSON"), resume = button("tiles", "Back to tiles");
   const settings = h("div");
-  const more = h("details", { "data-explanation": "" }, h("summary", {}, "More"), editJson, settings, breakdown);
-  const code = h("textarea", { id: `${prefix}-code`, class: "ccity-wf-prompt", "aria-label": "Playbook JSON", rows: 10, spellcheck: false });
+  const more = h("details", { "data-explanation": "" }, h("summary", {}, "More"), settings, breakdown);
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Playbook editor" });
-  const source = h("div", { class: "ccity-is-fields" }, dialogField(h, code, "Playbook JSON"));
-  const identity = h("div", { class: "ccity-is-fields" }, dialogField(h, name, "Playbook ID"));
   const preview = h("div", { class: "ccity-pb-preview", "data-preview": "playbook" });
   const timeline = createTimeline(h);
   const diagnostics = h("details", { hidden: true });
   const validation = h("p", { class: "ccity-is-status", role: "alert", id: `${prefix}-error` });
   name.setAttribute("aria-errormessage", validation.id);
-  code.setAttribute("aria-errormessage", validation.id);
   const fields = h("div", { class: "ccity-is-fields ccity-pb-form" },
-    identity, h("div", { class: "ccity-pb-tabs" }, tabs, resume, undo, redo, back),
-    canvas, more, source, timeline.el, preview, assignments);
+    textBox(name), h("div", { class: "ccity-pb-tabs" }, tabs, undo, redo, back),
+    canvas, more, timeline.el, preview, assignments);
   const enable = button("enable", [octicon("check-circle", "currentColor"), "Enable playbook"], { class: "ccity-is-file" });
   const disable = button("disable", "Disable playbook", { class: "ccity-is-state" });
   form.prepend(diagnostics, templates, fields, validation);
   footer.prepend(h("div", { class: "ccity-pb-files" }, file, load, download));
   cancel.after(disable);
   footer.append(enable);
-  let draft, returnFocus, key, reading, id = null, roster = "", tab = 0;
+  let draft, returnFocus, key, reading, id = null, roster = "";
 
   function fromTemplate(book) {
     const base = book ? book.id.replace(/^town\./, "my.") : "my.playbook";
@@ -154,15 +150,14 @@ export function createPlaybookTable(env) {
     }
     draft.redo.length = 0;
     draft.text = text;
-    if (code.value !== text) code.value = text;
     changed();
   }
   function restore(from, to) {
     if (!from.length) return;
     if (draft.book) to.push(draft.text);
-    draft.text = code.value = from.pop();
+    draft.text = from.pop();
     changed();
-    if (source.hidden) tiles();
+    tiles();
   }
   undo.onclick = () => restore(draft.undo, draft.redo);
   redo.onclick = () => restore(draft.redo, draft.undo);
@@ -288,7 +283,6 @@ export function createPlaybookTable(env) {
     }
     controls(creating, installed, bindings, error);
     name.setAttribute("aria-invalid", String(duplicate || draft.error.includes("playbook.id")));
-    code.setAttribute("aria-invalid", String(duplicate || !draft.book));
     const active = el.ownerDocument.activeElement;
     const card = error && canvas.contains(active) && active.closest(".ccity-tile-card");
     if (card && validation.parentNode !== card) card.append(validation);
@@ -332,8 +326,7 @@ export function createPlaybookTable(env) {
     for (const control of tabs.children) control.disabled = !draft.book;
     refresh();
   }
-  function select(index, focus) {
-    tab = index;
+  function select(tab, focus) {
     panels.forEach((panel, i) => {
       panel.hidden = i !== tab;
       tabs.children[i].setAttribute("aria-selected", String(!panel.hidden));
@@ -353,21 +346,9 @@ export function createPlaybookTable(env) {
     });
     tabs.append(control);
   });
-  function showSource(open) {
-    fields.after(validation);
-    source.hidden = resume.hidden = !open;
-    identity.hidden = tabs.hidden = canvas.hidden = more.hidden = open;
-    more.open = false;
-    if (!open) tiles();
-  }
-  editJson.onclick = () => { showSource(true); code.focus(); };
-  resume.onclick = () => {
-    if (!draft.book) { code.focus(); return; }
-    showSource(false);
-    tabs.children[tab].focus();
-  };
   function showDraft(next) {
     draft = { ...next, undo: [], redo: [] };
+    fields.after(validation);
     for (const panel of panels) panel.replaceChildren();
     templates.hidden = true;
     fields.hidden = download.hidden = false;
@@ -375,16 +356,15 @@ export function createPlaybookTable(env) {
     el.classList.toggle("ccity-work", !!key);
     if (key) header.render(entity(id), label(catalog.entries.get(key).manifest));
     else header.render(null, "New playbook");
-    roster = ""; code.value = draft.text;
+    roster = "";
+    more.open = false;
     changed();
     select(0, false);
-    showSource(!draft.book);
+    tiles();
     el.scrollTop = 0;
-    const field = source.hidden ? name : code;
-    field.focus({ preventScroll: true });
-    field.select();
+    name.focus({ preventScroll: true });
+    name.select();
   }
-  code.addEventListener("input", () => edit(code.value));
   function commit(action) {
     const book = draft.book;
     try {

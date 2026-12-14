@@ -80,8 +80,8 @@ is a layout decision and never splices a declaration out of the graph.
 The inverse `toManifest` emits version 1, the playbook ID and precisely the
 ordered rows of the graph, with no indexes, inferred types or usage counts.
 It runs `V` before returning a detached copy. In the editor the same
-`declaration` can be serialized **before** validation to show an incomplete
-field in JSON. Only the validator's result goes to the board. No execution
+`declaration` can be serialized **before** validation to diagnose an incomplete
+tile value. Only the validator's result goes to the board. No execution
 primitive, assignment, or town state is encoded by a tile.
 
 1. **Type preservation.** Induct on dependency depth, not display order.

@@ -76,7 +76,7 @@ export function projectPlaybook(input) {
   return { id: input.id, nodes, byId };
 }
 
-// Incomplete field edits can be shown in JSON, but cannot be published.
+// Incomplete field edits still need a declaration for validation.
 export const declaration = graph => ({ version: 1, id: graph.id, contributes: graph.nodes.map(n => n.row) });
 
 export function toManifest(graph) {

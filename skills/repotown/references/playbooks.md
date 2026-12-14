@@ -36,7 +36,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 1. Find the **Playbooks** district south of the plaza. Click the empty
    crafting table with the **+** sign, or activate **New playbook** in
    the keyboard-accessible Buildings list. Choose **Investigate failing PRs**
-   and set **Playbook ID** to `team.triage`.
+   and enter `team.triage` in the ID field above the tabs.
 2. In **Rules**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
    choose **Create playbook**. The form closes and selects the new tile.
@@ -74,10 +74,9 @@ an unassigned copy, never a rename or an overwrite of another tile.
 
 **Shared behavior:** click a book to open the same form used for issues.
 The heading shows the action, the copyable playbook ID and its current
-state. **Queries**, **Metrics** and **Rules** share one draft. Choose
-**More → Edit JSON** to edit the manifest directly. **Back to tiles** returns
-to the same tab, preserving references, ordering, units and custom distributions. Invalid JSON stays
-editable but cannot be saved, enabled or exported.
+state. **Queries**, **Metrics** and **Rules** share one draft. **More** shows
+timing and scoring details. Use **Import** and **Export** to exchange JSON
+files. Invalid edits cannot be saved, enabled or exported.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
 
@@ -467,8 +466,8 @@ and [deliberate borrowing](https://martinfowler.com/bliki/TechnicalDebtQuadrant.
 
 In a synthetic town, choose **Implementation** on a Code or Delegate
 playbook. `action.strategy` overrides the issue's `work.strategy`, then
-`game.debt.strategy`. To choose based on pressure and return, paste this
-playbook into **More → Edit JSON**, preview, then assign a resident:
+`game.debt.strategy`. To choose based on pressure and return, save this
+playbook as a JSON file, choose **Import**, preview, then assign a resident:
 
 ```json
 {
@@ -671,7 +670,7 @@ Expose the reason for waiting in the inspector, not just a new animation.
    saved town before assigning either: expect one tile per ID, one empty
    table and no claims. Select an assignee, cancel, then reopen the tile:
    expect **Nobody** and no activation. Round-trip a custom distribution
-   through **More → Edit JSON** and **Back to tiles**. Give two residents the same book; reject an
+   through **Export** and **Import**. Give two residents the same book; reject an
    invalid grid without changing either resident. Remove one binding mid-job
    and verify the accepted terms and the other person's priority survive.
    Inspect both a chosen and a rejected task. Distinguish waiting for someone,

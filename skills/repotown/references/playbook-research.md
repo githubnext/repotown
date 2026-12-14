@@ -121,7 +121,7 @@ Hazelnut gives incomplete terms with holes a static meaning and relates
 expected and inferred types during edits. RepoTown uses the narrower idea
 of checking an expected target kind against the kind inherited through
 `from`. It does not implement the hole calculus or inherit its proofs.
-An invalid JSON draft can remain editable without being a valid playbook.
+An incomplete tile value can remain editable without being a valid playbook.
 
 ### Refinements — distinguish a kind from a restriction on its values
 
