@@ -974,7 +974,12 @@ test("task agents walk to pending labs in FIFO order independently of workflow c
   assert.deepEqual(world.npcs.map(n => n.lot), ["a", "b"]);
   assert.deepEqual(sessions(), ["running", "running", 1, 2]);
   world.replySession("a", "More work");
-  run(world, 4);
+  const worker = world.npcs.find(n => n.lot === "a"), phases = [];
+  for (let i = 0; i < 4 * 30; i++) {
+    if (worker.memory.phase !== phases.at(-1)) phases.push(worker.memory.phase);
+    world.step();
+  }
+  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
   assert.equal(world.economy().broken, true);
   assert.deepEqual(sessions(), ["running", "success", 1, 2]);
   assert.deepEqual(world.npcs.map(n => n.target || n.lot), ["a", "c"]);
@@ -1094,7 +1099,13 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
   assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
   world.on("pull:ready", () => assert.equal(npc().seated, id, "it stays seated until the pull request is ready"));
-  run(world, 8);
+  const phases = [];
+  for (let i = 0; i < 8 * 30; i++) {
+    world.step();
+    const phase = npc()?.memory.phase;
+    if (phase && phase !== phases.at(-1)) phases.push(phase);
+  }
+  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
   assert.ok(built);
   assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
   assert.ok(!npc() || npc().seated === null, "it stood up to leave");

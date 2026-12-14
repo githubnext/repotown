@@ -466,7 +466,7 @@ an impossible one.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
   10. `buildMinutes` defaults to 4 and `flakePercent` to 25. Automatic
   retries take time but do not refresh a prefix or reroll test coverage.
-  The simulated agent makes one cold call after editing and another only
+  The simulated agent makes one cold call after local checks and another only
   if CI runs. At 299 elapsed seconds the second is warm; at 300 it is cold.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
   Keep these separate from human coins, factory AI Credits and adoption Value.
@@ -481,8 +481,8 @@ The board simulates remote CI, review and merge separately.
 
 `code` and `repair` each reserve one developer for the whole loop, not
 one claim per phase. Hover the resident or focus them in the list to see
-**Developer state** update in the tooltip. Their badge changes from a pencil
-(edit) to tools (build), a check circle (automated tests), a browser (manual
+**Developer state** update in the tooltip. Their badge changes from speech
+bubbles (Thinking) to a pencil (edit), tools (build), a check circle (automated tests), a browser (manual
 testing) or a magnifying glass (debug). Read `board.currentWork(id)` for the
 current phase. A meeting, recovery or steering can pause the
 loop; it cannot run a second coding action in parallel.
@@ -496,19 +496,24 @@ untouched, even on retry.
 
 | Phase | Work | Next |
 | --- | --- | --- |
-| `edit` | Spend the rule's sampled work on the planned files | `build` |
+| `think` | Plan the next edit for one minute | `edit` |
+| `edit` | Spend the rule's sampled work on the planned files, or one minute on a retry | `build` |
 | `build` | Build locally for one minute | On success, `use` for manual-only developers, otherwise `test` |
 | `test` | Run automated tests for one minute | On success, `use` for `both`, otherwise submit |
 | `use` | Try the change manually for `manualMinutes` | On success, submit |
-| `debug` | Diagnose the first failing file for one minute | Spend one minute editing that flag, then rebuild |
+| `debug` | Diagnose the first failing file for one minute | `think`, then edit the failing flag and rebuild |
 
 The first failure goes to `debug` instead of the next check. During debug,
 `board.status(id).doing.failure` names the check and path. A second failure
 ends local work and submits the branch **with the break**. There is only
 one local retry and one payment per completed task.
-The offer estimate includes only the developer's planned checks, not speculative
-retries. Delegated work edits a branch too, but uses the agent's existing
-autonomous and verification phases, not the supervisor's coding loop.
+The offer estimate includes thinking and planned checks, not speculative retries.
+
+After briefing or redirection, a delegated agent runs `think`, `edit`,
+`writeTests` (one minute), `build` and `test` independently of its supervisor.
+It uses the same debug and retry budget, but never runs `use`, even if its
+supervisor only tests manually. Follow the phases in `board.status(id).sessions`.
+Remote CI, when available, and human verification follow the local loop.
 
 Each issue branches directly from the default branch (`main` by default)
 at planning time. Its ordered write set is the chosen `domain:region`

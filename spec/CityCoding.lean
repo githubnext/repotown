@@ -25,7 +25,7 @@ theorem disjoint (m : Tree) (a b : Branch) (h : ∀ i, a i = none ∨ b i = none
   · simp [merge, hb]
 
 inductive Phase where
-  | edit | build | test | use | debug | submitted
+  | think | edit | build | test | use | debug | submitted
 open Phase
 
 inductive Checks where
@@ -35,12 +35,17 @@ inductive Checks where
 def step (p : Phase) (passed retried : Bool) (checks : Checks) : Phase :=
   let failed := if retried then submitted else debug
   match p with
+  | think => edit
   | edit => build
   | build => if passed then (if checks = .manual then use else test) else failed
   | test => if passed then (if checks = .both then use else submitted) else failed
   | use => if passed then submitted else failed
-  | debug => edit
+  | debug => think
   | submitted => submitted
+
+theorem editRequiresThinking (p : Phase) (ok retry : Bool) (checks : Checks) :
+    step p ok retry checks = edit → p = think := by
+  cases p <;> cases ok <;> cases retry <;> cases checks <;> simp [step]
 
 theorem testRequiresBuild (p : Phase) (ok retry : Bool) (checks : Checks) :
     step p ok retry checks = test → p = build ∧ ok = true ∧ checks ≠ .manual := by

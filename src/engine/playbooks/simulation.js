@@ -9,11 +9,11 @@ import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, 
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, green, interval, meeting, onDuty, scheduledMeetings, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
-import { coding, codingPhases, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
+import { agentCodingPhases, coding, codingPhases, fork, mergeFiles, pathsOf, startThinking, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
 
 const SCALE = 1000000, TRACE = 100;
-const agentPhases = ["brief", "autonomous", "redirect", "ci", "verify"];
+const agentPhases = ["brief", ...agentCodingPhases, "redirect", "ci", "verify"];
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && e.state === "open";
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
@@ -173,8 +173,7 @@ function collide(ctx, p) {
     if (job) {
       if (job.phase === "validating") { job.phase = "working"; job.left = 0; }
       if (job.action === "repair" && codingPhases.includes(job.phase)) {
-        job.phase = "edit";
-        job.left = 0;
+        startThinking(job);
       }
       job.units += seconds * 100;
     }
@@ -264,8 +263,8 @@ function restore(host, step, input) {
         !Array.isArray(job.key) || job.phase === "ci" && !validBuild(job.ci) ||
         job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner))
       fail("Invalid saved playbook claim");
-    if (coding(job.action)) {
-      const checks = localChecks(ctx.config, developer(ctx.config, job.owner));
+    if (coding(job.action) || job.action === "delegate") {
+      const checks = job.action === "delegate" ? "test" : localChecks(ctx.config, developer(ctx.config, job.owner));
       if (job.localChecks !== checks || job.after !== (checks === "test" ? 0 : ctx.config.manualMinutes * 60))
         fail("Invalid saved local checks");
     }
