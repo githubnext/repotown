@@ -11,7 +11,12 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-They occasionally call out their destination. In the workday demo, select
+They occasionally call out their destination. An Octicon stays on each avatar
+even during dialogue: a clock for idle or paused, an arrow for walking, a
+package for deliveries, an X for errors, or an action icon for active work.
+The icon shifts around the avatar to avoid buildings and neighbors as the camera turns.
+Hover over a working resident to see the action and target, such as **Reviewing PR #42**.
+In the workday demo, select
 either walker to stop them for a greeting, then click again for details.
 Select something else or press Escape on the map to let them continue.
 In Creative, selecting an editable resident opens their [crafting grid](#npc-playbooks).
@@ -2974,6 +2979,8 @@ On `world.playbooks`:
   Use `[]` to clear the list. This cannot change shared rules or another
   resident's assignments. A book with no remaining assignees stays pinned
   but disabled.
+- `currentWork(personId)` returns the active action, target ID and phase, or
+  `null` when idle, paused or waiting for autonomous work.
 - `status(personId)` reports current and interrupted work, CI, sessions,
   ranked offers, rejections and the last outcome. `inspect(itemId)` reports
   ownership, waiting reason, alert, head, votes, required approvals, conflicts
