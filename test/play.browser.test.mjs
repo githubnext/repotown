@@ -1035,6 +1035,71 @@ cityTest("Waypoint places an issue before a developer claims it without assignme
   })()`), [[false, null, null], [true, null, null], [true, null, "search"]]);
 });
 
+cityTest("Cracktro owns one audible score and mounts silent towns regardless of game preferences", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(`localStorage.setItem("repotown-city-sound", "on");
+    localStorage.setItem("repotown-city-volume", '{"music":0.7,"effects":1}');
+    location.origin`);
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.contexts = [];
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args);
+        contexts.push(this);
+        this.meter = this.createAnalyser();
+      }
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(target, ...args) {
+      if (target === this.context.destination) connect.call(this, this.context.meter);
+      return connect.call(this, target, ...args);
+    };
+    window.audible = () => contexts.some(ctx => {
+      const samples = new Float32Array(ctx.meter.fftSize);
+      ctx.meter.getFloatTimeDomainData(samples);
+      return samples.some(v => Math.abs(v) > 0.0001);
+    });
+  ` });
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html?slide=com-recipes&sound=1" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.waitUntil = async check => {
+      for (let i = 0; i < 150; i++) {
+        if (check()) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Timed out: " + check);
+    };
+    window.towns = () => [...document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow);
+    waitUntil(() => towns()[0]?.town?.viewer)`);
+  assert.deepEqual(await evaluate("[deck.soundState().on, contexts.length, towns()[0].town.viewer.sound, towns()[0].contexts.length]"), [true, 0, null, 0]);
+  const key = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: "Key" + key.toUpperCase() });
+  };
+  await key("a");
+  await evaluate("waitUntil(audible)");
+  for (const [id, count] of [["com-ab", 2], ["learn-first", 1]]) {
+    await evaluate(`deck.go("${id}"); waitUntil(() => towns().length === ${count} && towns().every(w => w.town?.viewer))`);
+    assert.ok(await evaluate("towns().every(w => w.town.viewer.sound === null && !w.contexts.length)"));
+    await evaluate("waitUntil(audible)");
+    assert.equal(await evaluate("contexts.length"), 1);
+  }
+  await key("m");
+  await evaluate("waitUntil(() => !deck.soundState().on && !audible())");
+  const button = await evaluate(`(() => {
+    const r = document.querySelector('[aria-label="Toggle sound (M)"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
+  await evaluate("waitUntil(audible)");
+  assert.deepEqual(await evaluate(`[contexts.length, localStorage.getItem("repotown-city-sound"),
+    localStorage.getItem("repotown-city-volume")]`), [1, "on", '{"music":0.7,"effects":1}']);
+  const opened = waitForNavigation();
+  await send("Page.navigate", { url: await evaluate("towns()[0].location.href") });
+  await opened;
+  assert.deepEqual(await evaluate("[town.viewer.sound.muted, town.viewer.sound.volume.music]"), [false, 0.7]);
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
