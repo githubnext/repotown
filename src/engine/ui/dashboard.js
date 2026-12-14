@@ -15,7 +15,10 @@ function check(rule, value, path) {
   if (type === "number" && (!Number.isFinite(value) || value < (rule.minimum ?? -Infinity) || value > (rule.maximum ?? Infinity))) throw new RangeError(`${path}: out of range`);
   if (type === "array") {
     if (value.length < (rule.minItems ?? 0) || value.length > (rule.maxItems ?? Infinity)) throw new RangeError(`${path}: invalid number of items`);
-    value.forEach((item, index) => check(rule.items, item, `${path}[${index}]`));
+    for (let index = 0; index < value.length; index++) {
+      if (!Object.hasOwn(value, index)) throw new TypeError(`${path}[${index}]: missing array item`);
+      check(rule.items, value[index], `${path}[${index}]`);
+    }
   }
   if (type === "object") {
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError(`${path}: expected a JSON object`);

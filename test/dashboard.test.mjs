@@ -60,6 +60,9 @@ test("dashboard validation reports actionable schema, query and layout errors", 
   const duplicate = dashboard();
   duplicate.spec.panels.pulls.spec.queries.push(duplicate.spec.panels.pulls.spec.queries[0]);
   assert.throws(() => validate(duplicate), /duplicate query count/);
+  const sparse = dashboard();
+  sparse.spec.panels.pulls.spec.queries.length = 2;
+  assert.throws(() => validate(sparse), /queries\[1\]: missing array item/);
   const outside = dashboard();
   outside.spec.layouts[0].spec.items[0].x = 10;
   assert.throws(() => validate(outside), /exceeds the 12-column grid/);
