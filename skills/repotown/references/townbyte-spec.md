@@ -489,6 +489,28 @@ not need a valid tree to locate the missing token. If someone changed the
 line in the meantime, return `STALE`. Do not guess a repair. Normal rules
 never bypass syntax checks; they can still introduce gameplay bugs.
 
+### Browser-local edit suggestions (experiment only)
+
+In a small Chrome WebGPU trial using Clover's worker, we supplied the
+target lines for 12 edits to short TownByte programs. The host kept the
+indentation, comments and surrounding code. Qwen2.5-Coder-1.5B Instruct
+(`q4f16`) produced 11 patches that parsed and 10 that matched the intended
+edit exactly, compared with one exact edit from Clover's current 0.5B
+model. On the nine tasks tried both ways, the 1.5B model made eight exact
+edits with the lines selected and five when rewriting the whole file.
+The trial did **not** test whether the model could find the right lines.
+
+On an Apple M5 Pro, the 1.5B model used about 1.35 GB of browser storage.
+It loaded in 17–23 seconds cold or 1.4 seconds cached. A targeted edit
+took 0.83 seconds at the median.
+
+**Keep suggestions separate from deterministic rules.** One patch parsed
+but used `pressed(B)` instead of `held(B)`, so holding B scored only once.
+The trial checked behavior against the expected input and drawing traces,
+not a running Simulator. A future editor could show a diff for the player
+to review after checking the revision, edit scope, syntax and behavior.
+Never apply a model reply automatically.
+
 ## Six issues for Ducky
 
 Can a deterministic NPC build [Three in a Row](#three-in-a-row)? **Yes,
