@@ -3,14 +3,14 @@
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
 import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
-import { normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
+import { filterModel, normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
 import { GAMES, SCRIPTS } from "./games.js";
 import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
-import { defineEconomy, createEconomy } from "./economy.js";
+import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
@@ -20,7 +20,7 @@ import { productionHost } from "./production-host.js";
 
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "economy", "quality", "debt", "features", "simulation", "production"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production"];
 const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -48,6 +48,8 @@ function defineGame(def = {}) {
   if (maxRepos !== undefined && (!Number.isSafeInteger(maxRepos) || maxRepos < 1)) fail("game.maxRepos must be a positive safe integer");
   const { maxTaskAgents = 2 } = def;
   if (!Number.isSafeInteger(maxTaskAgents) || maxTaskAgents < 1) fail("game.maxTaskAgents must be a positive safe integer");
+  const { closedIssueRetentionDays = 1 } = def;
+  if (!Number.isSafeInteger(closedIssueRetentionDays) || closedIssueRetentionDays < 0) fail("game.closedIssueRetentionDays must be a non-negative safe integer");
   const defaultScript = def.defaultScript ?? GAMES[id];
   if (typeof defaultScript !== "string" || !scripts.has(defaultScript)) fail(`game.defaultScript "${defaultScript}" is not defined`);
   const cast = new Map();
@@ -65,7 +67,7 @@ function defineGame(def = {}) {
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
-    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
+    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -405,6 +407,19 @@ function createWorld(state, gameInput, options = {}) {
     }
   }
   const dt = game.step;
+  const retention = options.live || options.history ? 0 : game.closedIssueRetentionDays * DAY;
+  const expires = new Map();
+  function trackClosures(next) {
+    if (!retention) return;
+    for (const id of expires.keys()) {
+      const e = next.byId.get(id);
+      if (e?.kind !== "issue" || e.state !== "closed") expires.delete(id);
+    }
+    for (const e of next.entities) {
+      if (e.kind === "issue" && e.state === "closed" && !expires.has(e.id)) expires.set(e.id, time + retention);
+    }
+  }
+  trackClosures(model);
   let queuedSteps = 0;
   function step() {
     if (production?.waiting) { queuedSteps++; return world; }
@@ -427,6 +442,16 @@ function createWorld(state, gameInput, options = {}) {
       }
     }
     time += dt; frame++;
+    // A fixed retention interval keeps deadlines in insertion order.
+    if (expires.size && expires.values().next().value <= time + 1e-9) {
+      const expired = new Set();
+      for (const [id, deadline] of expires) {
+        if (deadline > time + 1e-9) break;
+        expired.add(id);
+      }
+      update(filterModel(model, e => !expired.has(e.id)));
+      workflows.forgetIssues(expired);
+    }
     production?.tick();
     if (npcs.size) for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
     return world;
@@ -485,6 +510,8 @@ function createWorld(state, gameInput, options = {}) {
       const invalid = building ? dest || next.entities.length >= MAX_ENTITIES : (dest || reserved.get(n.target))?.kind !== kind;
       if (next.byId.has(id) || invalid) finishDelivery(n, r, true);
     }
+    if (next.name !== model.name || next.host !== model.host) expires.clear();
+    trackClosures(next);
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
     plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);

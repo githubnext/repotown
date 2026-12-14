@@ -114,6 +114,8 @@ async function benchmark() {
         const policy = policyAt(servers.length);
         if (policy) {
           data.runs = [{ id: "ci", status: "success" }];
+          // Keep the full month's issue-to-PR links for the submission audit.
+          game.closedIssueRetentionDays = 0;
           Object.assign(game.simulation, policies[policy]);
           if (policy === "manual") for (const d of Object.values(game.simulation.developers)) d.sessionLimit = 0;
         } else {
