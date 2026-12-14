@@ -956,7 +956,7 @@ node scripts/playbook-study.mjs
 ### Read a paired study
 
 `scripts/playbook-study.mjs` runs the production engine with ten fictional
-developers, 20 initial PRs (14 by agents), 24 issues, 12 scenarios and the
+developers, 20 initial PRs (14 by agents), 24 issues, 14 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
@@ -964,20 +964,37 @@ coins, one required reviewer, a PR build and test workflow and a daily 09:00 mee
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 25.38 | 24.19 | 19.81 | 4.69 | 4.39 |
-| Five coins per review | 2.69 | 17.63 | 16.81 | 27.19 | 7.13 | 2.97 |
-| Five coins and 350 weekly | 2.69 | 28.00 | 26.94 | 17.06 | 5.81 | 3.02 |
-| Review priority 12 instead of 5 | 2.81 | 29.31 | 27.81 | 16.19 | 5.50 | 4.27 |
-| Two required reviewers | 0.88 | 28.38 | 5.81 | 38.19 | 5.38 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 23.56 | 23.19 | 20.81 | 3.13 | 2.16 |
+| None | 0.81 | 27.50 | 26.13 | 17.88 | 4.25 | 5.26 |
+| Five coins per review | 2.69 | 17.75 | 16.94 | 27.06 | 6.81 | 4.06 |
+| Five coins and 350 weekly | 2.69 | 29.13 | 28.00 | 16.00 | 5.38 | 3.35 |
+| Review priority 12 instead of 5 | 2.88 | 30.88 | 29.38 | 14.63 | 5.25 | 4.26 |
+| Two required reviewers | 0.88 | 29.75 | 5.69 | 38.31 | 5.38 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 24.69 | 24.31 | 19.69 | 3.00 | 2.31 |
 
-Five coins attracted earlier reviews but used 138.69 of 140 coins on
-average, versus 112.56 at baseline. Increasing only the budget left the
+Five coins attracted earlier reviews but used 138.75 of 140 coins on
+average, versus 110.56 at baseline. Increasing only the budget left the
 merge count unchanged; raising both changed it. Two reviewers produced no
 observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.50 to 5.63 per run. Compare removals and pending work before
+removals from 3.81 to 5.94 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
+
+### What if Waypoint places the backlog?
+
+Two more runs per seed add the same Waypoint PM with only `town.place`.
+In `waypointPreplaced`, all 24 issues already have lots. In `waypointBacklog`,
+they start unplaced. Waypoint places them without assigning them. The same
+ten developers can review the 20 existing PRs while they wait for new work.
+
+| Mean per simulated town | First-day submissions | First-day reviews | Five-day submissions | Five-day merges |
+| --- | ---: | ---: | ---: | ---: |
+| Already placed | 20.44 | 0.81 | 24.00 | 26.13 |
+| Placed by Waypoint | 8.75 | 5.00 | 24.00 | 28.81 |
+
+The staged backlog shifted the first day toward reviews. Both groups
+submitted all 24 changes by Saturday, but the staged towns merged more PRs
+on average. Merges include the initial PRs. This compares when work becomes
+available, not having a PM versus having none.
 
 ### Why these mechanisms
 

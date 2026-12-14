@@ -16,7 +16,14 @@ const developers = {
   ivy: { team: "tools", skills: { ci: 74, release: 78 }, affinity: { release: 3 }, proficiency: "learning" },
   jay: { team: "app", skills: { ui: 77, test: 72, api: 70 }, minimumScore: 8, sessionLimit: 0 },
 };
-const people = Object.keys(developers).map((id, i) => ({ id, avatar: i % 2 ? "mona" : "ducky", script: "idle" }));
+const staff = Object.keys(developers);
+const people = staff.map((id, i) => ({ id, avatar: i % 2 ? "mona" : "ducky", script: "idle" }));
+const waypoint = { id: "pm", avatar: "waypoint", script: "idle" };
+function starter(id) {
+  const book = RepoTown.playbooks.find(book => book.id === id);
+  assert.ok(book, `Missing study playbook: ${id}`);
+  return book;
+}
 const domains = ["ui", "api", "ui", "db", "ops", "api", "a11y", "test", "ci", "release"];
 function scope(i) {
   const domain = domains[i % domains.length], priority = ["security", "maintenance", "ux"][i % 3];
@@ -32,26 +39,43 @@ const pulls = Array.from({ length: 20 }, (_, i) => {
 });
 
 function run(seed, options) {
-  const { fixed, agents = true, reviewPriority, ...policy } = options;
+  const { fixed, agents = true, reviewPriority, placement, ...policy } = options;
   const issues = Array.from({ length: 24 }, (_, i) => {
     const work = scope(i + pulls.length);
+    if (placement === "backlog") work.unplaced = true;
     return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
   });
-  const world = RepoTown.createWorld({ name: "sample/review", host: false, people, pulls, issues, runs: [{ id: "ci", status: "success" }] }, {
-    seed, step: 0.25, simulation: { developers, weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy },
+  const world = RepoTown.createWorld({
+    name: "sample/review", host: false, people: placement ? [...people, waypoint] : people,
+    pulls, issues, runs: [{ id: "ci", status: "success" }],
+  }, {
+    seed, step: 0.25, simulation: {
+      developers: placement ? { ...developers, pm: { role: "pm" } } : developers,
+      weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy,
+    },
   });
   const board = world.playbooks;
-  for (const book of RepoTown.playbooks.slice(1)) {
-    if (!agents && book.id === "town.delegate") continue;
-    board.enable(book, book.id === "town.review" && reviewPriority != null ?
-      board.roster().map(id => ({ id, priority: reviewPriority })) : board.roster());
+  // Keep the workload and calendar fixed as new starter playbooks are added.
+  for (const id of ["town.review", "town.repair", "town.code", "town.delegate"]) {
+    if (!agents && id === "town.delegate") continue;
+    board.enable(starter(id), id === "town.review" && reviewPriority != null ?
+      staff.map(id => ({ id, priority: reviewPriority })) : staff);
+  }
+  const placed = new Set();
+  if (placement) {
+    world.on("issue:placed", ({ id, by }) => {
+      assert.equal(by, waypoint.id);
+      placed.add(id);
+    });
+    board.enable(starter("town.place"), [waypoint.id]);
   }
   // Monday 09:00 through Saturday 09:00, including unattended work at night.
   const day = DAY / world.game.step;
   for (let i = 0; i < day; i++) world.step();
-  const firstDayReviews = board.snapshot().stats.reviews;
+  const { reviews: firstDayReviews, submissions: firstDaySubmissions } = board.snapshot().stats;
   for (let i = day; i < 5 * day; i++) world.step();
   assert.deepEqual(world.errors, []);
+  assert.equal(placed.size, placement === "backlog" ? issues.length : 0);
   const { stats, payroll, ledger } = board.snapshot();
   const { issued, available, reserved, paid, expired } = payroll;
   assert.equal(issued, available + reserved + paid + expired);
@@ -64,7 +88,7 @@ function run(seed, options) {
   const { reviews, repairs, submissions, merges, collisions, rerouted, calls } = stats;
   assert.equal(merges + open, pulls.length + submissions);
   const total = key => Object.values(ledger).reduce((n, row) => n + row[key], 0);
-  return { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
+  return { firstDayReviews, firstDaySubmissions, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
     paid, collisions, rerouted, calls,
     detected: total("test") + total("review"), removed: total("removed"), pending: total("pending"), escaped: total("escaped") };
 }
@@ -76,6 +100,7 @@ const cases = {
   twoReviewers: { requiredReviewers: 2 }, strongerTests: { coverage },
   noDelegation: { agents: false }, noSharing: { sharingPercent: 0 }, noFlowBonus: { flowPercent: 100 },
   fixedScope: { fixed: true }, fixedNoAgentBriefing: { fixed: true, briefPercent: 0 },
+  waypointPreplaced: { placement: "preplaced" }, waypointBacklog: { placement: "backlog" },
 };
 const seeds = Array.from({ length: 16 }, (_, i) => `review-${i}`);
 const results = Object.fromEntries(Object.entries(cases).map(([name, options]) => [name, seeds.map(seed => run(seed, options))]));
