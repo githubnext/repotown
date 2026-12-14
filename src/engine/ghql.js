@@ -85,31 +85,56 @@ function parse(source) {
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const GHQL_PATH = Symbol("ghqlPath");
 
 /** Runs a query document (a string or parse()'s result) over root and returns its data; throws on the first error. */
 function execute(source, root) {
-  const resolve = (selections, obj, where) => {
+  const resolve = (selections, obj, isRoot) => {
     const out = {};
-    for (const s of selections) {
-      const at = where ? `${where}.${s.alias}` : s.alias;
+    for (let i = 0; i < selections.length; i++) {
+      const s = selections[i];
       let v = Object.prototype.hasOwnProperty.call(obj, s.name) ? obj[s.name] : undefined;
       if (typeof v === "function") v = v(s.args);
-      out[s.alias] = complete(v, s, at);
+      try {
+        out[s.alias] = complete(v, s);
+      } catch (error) {
+        if (error && error[GHQL_PATH]) error.parts.push(isRoot ? s.alias : `.${s.alias}`);
+        throw error;
+      }
     }
     return out;
   };
-  const complete = (v, s, at) => {
+  const complete = (v, s) => {
     if (v === undefined || v === null) return null;
-    if (Array.isArray(v)) return v.map((item, i) => complete(item, s, `${at}[${i}]`));
-    const named = s.alias === s.name ? at : `${at} (${s.name})`;
-    if (isObject(v)) {
-      if (!s.selections) throw new Error(`${named} is an object; select its fields`);
-      return resolve(s.selections, v, at);
+    if (Array.isArray(v)) {
+      const out = new Array(v.length);
+      for (let i = 0; i < v.length; i++) {
+        try {
+          out[i] = complete(v[i], s);
+        } catch (error) {
+          if (error && error[GHQL_PATH]) error.parts.push(`[${i}]`);
+          throw error;
+        }
+      }
+      return out;
     }
-    if (s.selections) throw new Error(`${named} has no fields to select`);
+    if (isObject(v)) {
+      if (!s.selections) throw { [GHQL_PATH]: true, parts: [], alias: s.alias, name: s.name, suffix: " is an object; select its fields" };
+      return resolve(s.selections, v, false);
+    }
+    if (s.selections) throw { [GHQL_PATH]: true, parts: [], alias: s.alias, name: s.name, suffix: " has no fields to select" };
     return v;
   };
-  return resolve(typeof source === "string" ? parse(source) : source, root, "");
+  try {
+    return resolve(typeof source === "string" ? parse(source) : source, root, true);
+  } catch (error) {
+    if (error && error[GHQL_PATH]) {
+      const at = error.parts.reverse().join("");
+      const named = error.alias === error.name ? at : `${at} (${error.name})`;
+      throw new Error(`${named}${error.suffix}`);
+    }
+    throw error;
+  }
 }
 
 export { parse, execute };

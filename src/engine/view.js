@@ -17,6 +17,7 @@ import { town, repository, economy, polling, entities, minimapState, eventState 
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
 import { track, untrack } from "./debug.js";
+import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
@@ -29,7 +30,7 @@ import { drawSignals } from "./render/layers.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap } from "./minimap.js";
+import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
@@ -405,7 +406,7 @@ function view(container, input, options = {}) {
   let lotStyles = new Map();
   const cityData = {
     production: () => world.production,
-    model: () => model, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
+    model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
   const database = createCityDatabase(cityData);
@@ -553,18 +554,7 @@ function view(container, input, options = {}) {
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
   }
-  // The tone (a theme colour's name) a building's state is drawn in.
-  const toneOf = (e) => {
-    const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)][1];
-    if (s === "closed") return "fail";
-    if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
-    if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
-    if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
-    return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
-  };
   const stateColor = e => theme[toneOf(e)];
-  const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
 
   // ----- WebGL -----
   let gl = null, prog = null, sprite = null, atlasTexture = null, glBuffers = null;
@@ -1021,6 +1011,7 @@ function view(container, input, options = {}) {
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
+    if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
@@ -1314,9 +1305,6 @@ function view(container, input, options = {}) {
       tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
-  // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
-  // show theirs through their walls.
-  const healthOf = e => e.kind === "feature" ? e.stack?.health ?? null : e.kind === "pull" && !e.stack?.feature ? e.health ?? null : null;
   const roundRect = (ctx, x, y, w, hh, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
   const short = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 
@@ -2602,7 +2590,7 @@ function view(container, input, options = {}) {
   on(realNo, "click", () => answerReal(false));
   on(host, "keydown", e => {
     e.stopPropagation();
-    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open) return;
+    if (details.open || cityLayers.panel.open || chat?.el.open || simChat?.el.open || dashboardView?.contains(e.target)) return;
     if (!realBox.hidden) {
       // "It's for real!" stays until answered: Escape cancels, Tab moves between its two buttons, nothing else runs.
       if (e.key === "Escape") { e.preventDefault(); answerReal(false); }
@@ -2806,7 +2794,36 @@ function view(container, input, options = {}) {
     }
     refreshMapList();
   }
+  let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
+  function feedAnalytics(force = false) {
+    if (!analyticsEnabled || destroyed) return Promise.resolve();
+    const version = world.version ?? world.revision ?? 0;
+    if (!force && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
+    if (analyticsRunning) {
+      if (!force) return analyticsRunning;
+      analyticsQueued ??= analyticsRunning.then(() => feedAnalytics(true)).finally(() => { analyticsQueued = null; });
+      return analyticsQueued;
+    }
+    const time = world.time, previousTime = analyticsLatestTime;
+    analyticsLatestTime = time;
+    if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
+    if (!force) { analyticsTime = time; analyticsVersion = version; }
+    const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
+      frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs,
+      attentionRules: hud.attentionRules, sample: !force };
+    const reset = previousTime >= 0 && time < previousTime;
+    const captured = reset ? structuredClone(state) : state;
+    analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
+      .then(result => { dashboardView?.refresh(); return result; })
+      .finally(() => { analyticsRunning = null; });
+    return analyticsRunning;
+  }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+    analyticsChanged(enabled) {
+      analyticsEnabled = enabled;
+      if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
+      dashboardView?.changed();
+    },
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];
@@ -2838,6 +2855,7 @@ function view(container, input, options = {}) {
     },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
+  dashboardView = dashboardOverlay({ h, doc, host, map, bar, request: hud.analytics, beforeSnapshot: feedAnalytics });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
@@ -3088,7 +3106,7 @@ function view(container, input, options = {}) {
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       if (!options.world) world.disposeProduction?.();
       notifications?.destroy();
-      planetariums.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -3124,7 +3142,9 @@ function view(container, input, options = {}) {
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
-    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution });
+    wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
+      hud.settleAnalytics().then(() => feedAnalytics(true)).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

@@ -4,6 +4,7 @@ import { renderer } from "./render.js";
 import { canonicalLocale, messages, translate } from "./locales.js";
 import { rows as queryRows } from "../query.js";
 import { matchingSessionPrompts } from "../task-dialog.js";
+import { ANALYTICS_PROTOCOL } from "./analytics-protocol.js";
 import hud from "./hud.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
@@ -52,7 +53,7 @@ export function tooltipFields(facts, widgets = []) {
 
 let worker, next = 0;
 const viewers = new Map();
-function connect(receive, fail) {
+export function connect(receive, fail) {
   if (!worker) {
     worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module", name: "RepoTown UI" });
     worker.onmessage = ({ data }) => viewers.get(data.id)?.receive(data);
@@ -64,11 +65,71 @@ function connect(receive, fail) {
     };
   }
   const id = ++next;
-  viewers.set(id, { receive, fail });
+  let serial = 0, active = null;
+  const pending = new Map();
+  const queue = [];
+  function sendNext() {
+    if (active !== null || !queue.length) return;
+    const item = queue.shift();
+    active = item.request;
+    try { worker.postMessage({ ...item.data, protocol: ANALYTICS_PROTOCOL, id, request: item.request }); }
+    catch (error) {
+      active = null;
+      const request = pending.get(item.request);
+      if (request) { pending.delete(item.request); request.finish(); request.reject(error); }
+      sendNext();
+    }
+  }
+  function rejectPending(message) {
+    for (const request of pending.values()) { request.finish(); request.reject(new Error(message)); }
+    pending.clear();
+    queue.length = 0;
+    active = null;
+  }
+  viewers.set(id, {
+    receive(data) {
+      if (data.protocol !== ANALYTICS_PROTOCOL) { receive(data); return; }
+      if (data.request === active) active = null;
+      const request = pending.get(data.request);
+      if (request) {
+        pending.delete(data.request);
+        request.finish();
+        if (data.error) request.reject(new Error(data.error));
+        else request.resolve(data.result);
+      }
+      sendNext();
+    },
+    fail(message) { rejectPending(message); fail(message); },
+  });
   return {
-    send: data => worker.postMessage({ id, ...data }),
+    send: data => { if (viewers.has(id)) worker.postMessage({ id, ...data }); },
+    request(data, signal) {
+      if (!viewers.has(id)) return Promise.reject(new Error("analytics worker closed"));
+      // One reserved slot for the serialized extension lifecycle, even during inspection bursts.
+      const lifecycle = data.op === "replaceExtension" || data.op === "finishExtension";
+      if (pending.size >= (lifecycle ? 65 : 64)) return Promise.reject(new Error("too many pending analytics requests"));
+      if (signal?.aborted) return Promise.reject(new Error("analytics request cancelled"));
+      const request = ++serial;
+      return new Promise((resolve, reject) => {
+        const cancel = () => {
+          pending.delete(request);
+          const index = queue.findIndex(item => item.request === request);
+          if (index >= 0) queue.splice(index, 1);
+          signal?.removeEventListener("abort", cancel);
+          reject(new Error("analytics request cancelled"));
+        };
+        const finish = () => signal?.removeEventListener("abort", cancel);
+        pending.set(request, { resolve, reject, finish });
+        signal?.addEventListener("abort", cancel, { once: true });
+        try {
+          queue.push({ data: active === null ? data : structuredClone(data), request });
+          sendNext();
+        } catch (error) { pending.delete(request); finish(); reject(error); }
+      });
+    },
     close() {
       if (!viewers.delete(id)) return;
+      rejectPending("analytics worker closed");
       if (viewers.size) worker.postMessage({ id });
       else { worker.terminate(); worker = null; }
     },
@@ -91,9 +152,9 @@ export function createUI(host) {
   let message = key => messages[key];
   host.localeChanged(message, "en");
   const mount = renderer({ ...host, legendItems, message: key => message(key) });
-  const extensions = new Map(), errors = [], state = Object.create(null);
+  const extensions = new Map(), pendingExtensions = new Set(), pendingAnalytics = new Set(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
-  let bindings = [], dirty = false, sending = false, closed = false, channel;
+  let bindings = [], dirty = false, sending = false, closed = false, channel, analyticsWaiters = 0;
   let inspected = null, local = [], eventBindings = [], branchSource = null;
   let counts = Object.create(null);
   let memberships = Object.create(null);
@@ -104,6 +165,22 @@ export function createUI(host) {
     errors.push({ id, message, reason, contribution });
     if (errors.length > 32) errors.shift();
   };
+  function notifyAnalytics() {
+    host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length));
+  }
+  let activation = Promise.resolve();
+  function trackAnalytics(operation, notify = false) {
+    let tracked;
+    tracked = activation.then(async () => {
+      const result = await operation();
+      pendingAnalytics.delete(tracked);
+      if (notify && !closed) notifyAnalytics();
+      return result;
+    }).finally(() => pendingAnalytics.delete(tracked));
+    activation = tracked.catch(() => {});
+    pendingAnalytics.add(tracked);
+    return tracked;
+  }
   function settle() {
     resolve?.();
     resolve = null;
@@ -372,51 +449,56 @@ export function createUI(host) {
     ext.nodes.push(node);
     for (const child of w.children ?? []) attach(ext, null, child, view.container, false, true);
   }
-  function install(input, builtin = false) {
-    let current;
-    function load(data) {
+  function install(input, builtin = false, persist = null) {
+    let current, pending = null, disposed = false, removal;
+    let completion = Promise.resolve();
+    function checkResources(checked) {
+      for (const key of checked.brands.keys()) {
+        if (brands.has(key) && !current?.brands.has(key)) throw new TypeError(`duplicate brand ${key}`);
+      }
+      if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
+      let { count, subscriptions } = checked;
+      let layers = checked.layers.size;
+      let cityLayers = checked.cityLayers.length;
+      let barCount = checked.bars.length;
+      let views = checked.views.size;
+      let actionCount = checked.actions.length;
+      for (const ext of extensions.values()) if (ext !== current) {
+        actionCount += ext.actions.length;
+        for (const key of checked.views.keys()) if (ext.views.has(key)) {
+          const index = checked.manifest.contributes.findIndex(c => c.id === key);
+          throw new TypeError(`extension.contributes[${index}].id: duplicate picker ${key}`);
+        }
+        views += ext.views.size;
+        if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
+        if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
+        if (ext.manifest.id !== hud.id) for (const key of checked.dialogs.keys()) {
+          if (ext.dialogs.has(key)) throw new TypeError(`duplicate dialog control ${key}`);
+        }
+        count += ext.count;
+        layers += ext.layers.size;
+        cityLayers += ext.cityLayers.length;
+        barCount += ext.bars.length;
+        subscriptions += ext.subscriptions;
+      }
+      if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
+      if (cityLayers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} city layers`);
+      if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
+      if (views > 44) throw new RangeError("UI exceeds 44 picker views");
+      if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
+      if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
+    }
+    function load(data, save = null) {
       let checked;
       try {
         if (closed) throw new Error("UI is closed");
+        if (disposed) throw new Error("extension is disposed");
+        if (pending) throw new Error("extension reload is already in progress");
         checked = validate(data, picks);
         const id = checked.manifest.id;
         if (current && (current.manifest.id !== id || extensions.get(id) !== current)) throw new Error("reload requires the same installed extension");
-        if (!current && extensions.has(id)) throw new TypeError(`duplicate extension ${id}`);
-        for (const key of checked.brands.keys()) {
-          if (brands.has(key) && !current?.brands.has(key)) throw new TypeError(`duplicate brand ${key}`);
-        }
-        if (brands.size - (current?.brands.size ?? 0) + checked.brands.size > MAX_BRANDS) throw new RangeError(`UI exceeds ${MAX_BRANDS} brands`);
-        let { count, subscriptions } = checked;
-        let layers = checked.layers.size;
-        let cityLayers = checked.cityLayers.length;
-        let barCount = checked.bars.length;
-        let views = checked.views.size;
-        let actionCount = checked.actions.length;
-        for (const ext of extensions.values()) if (ext !== current) {
-          actionCount += ext.actions.length;
-          for (const key of checked.views.keys()) if (ext.views.has(key)) {
-            const index = checked.manifest.contributes.findIndex(c => c.id === key);
-            throw new TypeError(`extension.contributes[${index}].id: duplicate picker ${key}`);
-          }
-          views += ext.views.size;
-          if (checked.minimap && ext.minimap) throw new TypeError("duplicate minimap widget");
-          if (checked.legend && ext.legend) throw new TypeError("duplicate legend widget");
-          if (ext.manifest.id !== hud.id) for (const key of checked.dialogs.keys()) {
-            if (ext.dialogs.has(key)) throw new TypeError(`duplicate dialog control ${key}`);
-          }
-          count += ext.count;
-          layers += ext.layers.size;
-          cityLayers += ext.cityLayers.length;
-          barCount += ext.bars.length;
-          subscriptions += ext.subscriptions;
-        }
-        if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
-        if (cityLayers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} city layers`);
-        if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
-        if (views > 44) throw new RangeError("UI exceeds 44 picker views");
-        if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
-        if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
-        if (current?.layers.size || checked.layers.size) minimap?.contribute(id, checked.layers);
+        if (!current && (extensions.has(id) || pendingExtensions.has(id))) throw new TypeError(`duplicate extension ${id}`);
+        checkResources(checked);
       } catch (err) {
         const index = /^extension\.contributes\[(\d+)\]/.exec(err.message)?.[1];
         const contribution = index && data?.contributes?.[index]?.id;
@@ -425,7 +507,48 @@ export function createUI(host) {
           typeof contribution === "string" && /^[a-z][a-zA-Z0-9.-]{0,63}$/.test(contribution) ? contribution : null);
         throw err;
       }
+      if (checked.dashboards.length || checked.metrics.length || current?.dashboards.length || current?.metrics.length) {
+        const id = checked.manifest.id;
+        if (pendingExtensions.size >= 66) throw new RangeError("UI capacity exceeded");
+        pendingExtensions.add(id);
+        channel ??= connect(receive, fail);
+        pending = trackAnalytics(async () => {
+          if (disposed || closed) throw new Error("extension was disposed during reload");
+          await channel.request({ op: "replaceExtension", stage: true, extension: id, dashboards: checked.dashboards, metrics: checked.metrics });
+          const previous = current;
+          try {
+            if (disposed || closed) throw new Error("extension was disposed during reload");
+            checkResources(checked);
+            activate(checked);
+            if (save) await save();
+          } catch (error) {
+            if (!closed) await channel.request({ op: "finishExtension", extension: id, commit: false });
+            if (!closed && current !== previous) {
+              if (previous) activate(previous);
+              else detach();
+            }
+            throw error;
+          }
+          if (closed) return;
+          await channel.request({ op: "finishExtension", extension: id, commit: true });
+        }, true)
+          .catch(error => {
+            report(id, error.message, "invalid");
+            throw error;
+          })
+          .finally(() => { pendingExtensions.delete(id); pending = null; });
+        completion = pending;
+        return pending;
+      }
+      try { activate(checked); }
+      catch (err) {
+        report(checked.manifest.id, err.message, err instanceof RangeError ? "capacity" : "invalid");
+        throw err;
+      }
+    }
+    function activate(checked) {
       const { manifest } = checked;
+      if (current?.layers.size || checked.layers.size) minimap?.contribute(manifest.id, checked.layers);
       host.replaceViews(current?.views, checked.views);
       const ends = current?.ends ?? new Map([stats, head, bar, foot, fields, sections, actions, legendItems].map(parent => [parent, parent.appendChild(host.doc.createComment(manifest.id))]));
       const brandsChanged = current?.brands.size || checked.brands.size;
@@ -486,24 +609,42 @@ export function createUI(host) {
       rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();
     }
-    load(input);
-    return Object.freeze({
+    const handle = Object.freeze({
       reload: load,
+      get ready() { return completion; },
       dispose() {
-        if (closed || extensions.get(current.manifest.id) !== current) return;
-        extensions.delete(current.manifest.id);
-        host.replaceViews(current.views, new Map());
-        if (current.layers.size) minimap?.contribute(current.manifest.id, null);
-        for (const key of current.brands.keys()) brands.delete(key);
-        current.nodes.forEach(n => n.remove());
-        current.ends.forEach(end => end.remove());
-        rebuild(current.lots.size, current, null);
-        if (current.brands.size) host.brandsChanged();
+        if (disposed) return removal;
+        disposed = true;
+        removal = pending ? pending.then(remove, remove) : remove();
+        return removal;
       },
     });
+    function remove() {
+      if (closed || !current || extensions.get(current.manifest.id) !== current) return;
+      if (!current.dashboards.length && !current.metrics.length) return detach();
+      return trackAnalytics(async () => {
+        if (closed) return;
+        await channel.request({ op: "replaceExtension", extension: current.manifest.id, dashboards: [] });
+        detach();
+      }, true);
+    }
+    function detach() {
+      extensions.delete(current.manifest.id);
+      host.replaceViews(current.views, new Map());
+      if (current.layers.size) minimap?.contribute(current.manifest.id, null);
+      for (const key of current.brands.keys()) brands.delete(key);
+      current.nodes.forEach(n => n.remove());
+      current.ends.forEach(end => end.remove());
+      rebuild(current.lots.size, current, null);
+      if (current.brands.size) host.brandsChanged();
+      current = null;
+    }
+    const result = load(input, persist);
+    if (result) result.catch(() => {});
+    return handle;
   }
   const ui = Object.freeze({
-    install: input => install(input), points,
+    install: (input, persist) => install(input, false, persist), points,
     get cloverProjection() { return [...extensions.values()].findLast(ext => ext.projection)?.projection; },
     messages,
     get locales() { return [...new Set(["en", ...[...extensions.values()].flatMap(ext => [...ext.locales.keys()])])]; },
@@ -550,8 +691,38 @@ export function createUI(host) {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
       listCount: minimap.picker ? commands.get(`pick.${minimap.picker}`)?.count ?? null : minimap.listCount } : null;
   }
+  function analytics(message, signal) {
+    if (closed) return Promise.reject(new Error("UI is closed"));
+    if (signal?.aborted) return Promise.reject(new Error("analytics request cancelled"));
+    if (pendingAnalytics.size) {
+      if (analyticsWaiters >= 64) return Promise.reject(new Error("too many pending analytics requests"));
+      const captured = structuredClone(message);
+      analyticsWaiters++;
+      return new Promise((resolve, reject) => {
+        let waiting = true;
+        const finish = () => {
+          if (!waiting) return false;
+          waiting = false;
+          analyticsWaiters--;
+          signal?.removeEventListener("abort", cancel);
+          return true;
+        };
+        const cancel = () => { if (finish()) reject(new Error("analytics request cancelled")); };
+        signal?.addEventListener("abort", cancel, { once: true });
+        Promise.allSettled([...pendingAnalytics]).then(() => {
+          if (finish()) resolve(analytics(captured, signal));
+        });
+      });
+    }
+    channel ??= connect(receive, fail);
+    return channel.request(message, signal);
+  }
+  async function settleAnalytics() {
+    while (pendingAnalytics.size) await Promise.allSettled([...pendingAnalytics]);
+  }
   return {
-    ui, update, rows, inspect, cityBars, minimapDiagnostics,
+    ui, update, rows, inspect, cityBars, minimapDiagnostics, analytics, settleAnalytics,
+    get attentionRules() { return barAttention; },
     promptMatches(item, intent) {
       return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));
     },

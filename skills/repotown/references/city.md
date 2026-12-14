@@ -2523,6 +2523,34 @@ Each select compiles to one ghql root field with Hasura-style arguments:
 }
 ```
 
+The shared query module also supports `COUNT(*)`, `COUNT(field)`,
+`SUM(field)`, `AVG(field)`, `MIN(field)` and `MAX(field)` with `AS` aliases
+and optional `GROUP BY`, for example
+`SELECT state, COUNT(*) AS total FROM pulls GROUP BY state ORDER BY total DESC`.
+Non-aggregate columns must be selected grouping fields; aggregate `ORDER BY`
+uses selected names or aliases. Numeric aggregates accept finite numbers only,
+ignore nulls, and return null for an empty input; `COUNT` returns zero. Groups
+are ordered by their grouping values as a deterministic tie-breaker. Each
+aggregate reads at most 10,000 matching rows; exceeding that limit is an error,
+not a truncated result. Aggregates cannot identify individual map items and
+therefore are not supported by minimap layers or city bars. The caller runs the
+query; this API does not itself move work to a worker.
+
+Code using `query.compile` can bind `:name` placeholders in `WHERE` values or
+`TIME_BUCKET` widths with its `parameters` option, for example
+`compile("SELECT id FROM pulls WHERE number >= :min", { parameters: { min: 5 } })`.
+Values must be strings (at most 512 characters), finite numbers, booleans or
+null. Missing or invalid parameters fail compilation. Values are serialized
+as data, never interpolated into SQL. Extension minimap layers and city bars
+do not currently supply parameters.
+
+Aggregate queries can bucket numeric simulation-time fields, for example
+`SELECT TIME_BUCKET(60, time) AS minute, COUNT(*) AS total FROM observations GROUP BY minute`.
+The positive bucket width is in the field's units; buckets are aligned to zero
+and null timestamps stay null. Bucket expressions require an alias and must
+be grouped by that alias. `observations` is available only in the experimental
+analytics worker, not in minimap or city-bar queries.
+
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |

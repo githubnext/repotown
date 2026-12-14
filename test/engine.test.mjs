@@ -1727,3 +1727,145 @@ test("the minimap's SQL dialect compiles to ghql and filters, sorts and limits r
     ["SELECT id FROM pulls; DROP TABLE pulls", /unexpected ";"/],
   ])) assert.throws(() => Q.compile(sql, { tables: ["pulls", "people"] }), error, sql);
 });
+
+test("SQL computed projections use bounded arithmetic and CASE over GHQL rows", () => {
+  const data = [
+    { id: "b", health: 4, state: "open", stack: { blocked: true } },
+    { id: "a", health: 4, state: "open", stack: { blocked: false } },
+    { id: "c", health: null, state: "closed", stack: null },
+  ];
+  const root = { pulls: args => Q.table(data, args) };
+  const sql = "SELECT id, (health + :bonus) * 2 AS score, CASE WHEN stack.blocked OR state = 'closed' THEN 0 ELSE health / 2 END AS impact FROM pulls ORDER BY score DESC";
+  const compiled = Q.compile(sql, { parameters: { bonus: 1 } });
+  assert.match(compiled.ghql, /stack \{ blocked \}/);
+  assert.deepEqual(Q.rows(compiled, root), [
+    { id: "a", score: 10, impact: 2 },
+    { id: "b", score: 10, impact: 0 },
+    { id: "c", score: null, impact: 0 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT health - 2 AS delta FROM pulls WHERE health >= -5 LIMIT 1"), root),
+    [{ delta: 2, id: "a" }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT case, end FROM pulls"), { pulls: () => [{ id: "p", case: 1, end: 2 }] }),
+    [{ case: 1, end: 2, id: "p" }]);
+  assert.throws(() => Q.compile("SELECT health + 1 FROM pulls"), /computed projection requires AS/);
+  assert.throws(() => Q.rows(Q.compile("SELECT health / 0 AS bad FROM pulls"), root), /division by zero/);
+  assert.throws(() => Q.rows(Q.compile("SELECT health + 1 AS bad FROM pulls"),
+    { pulls: () => Array(10001).fill({ id: "x", health: 1 }) }), /projection input exceeds 10000/);
+});
+
+test("SQL aggregates group filtered GHQL rows with deterministic ordering and SQL null semantics", () => {
+  const pulls = [
+    { id: "1", state: "open", health: 20 },
+    { id: "2", state: "closed", health: null },
+    { id: "3", state: "open", health: 40 },
+    { id: "4", state: "closed", health: 10 },
+  ];
+  const root = { pulls: args => Q.table(pulls, args) };
+  const query = Q.compile("SELECT state, COUNT(*) AS total, COUNT(health) AS measured, SUM(health) AS sum, AVG(health) AS avg, MIN(health) AS min, MAX(health) AS max FROM pulls GROUP BY state ORDER BY total DESC");
+  assert.match(query.ghql, /pulls\(limit: 10001\) \{ state health \}/);
+  assert.deepEqual(Q.rows(query, root), [
+    { state: "closed", total: 2, measured: 1, sum: 10, avg: 10, min: 10, max: 10 },
+    { state: "open", total: 2, measured: 2, sum: 60, avg: 30, min: 20, max: 40 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT COUNT(*) AS n, SUM(health) AS sum FROM pulls WHERE state = 'missing'"), root), [{ n: 0, sum: null }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT state AS status, COUNT(*) AS n FROM pulls GROUP BY state ORDER BY n DESC LIMIT 1"), root), [{ status: "closed", n: 2 }]);
+  assert.deepEqual(Q.rows(query, { pulls: args => Q.table([...pulls].reverse(), args) }), Q.rows(query, root));
+});
+
+test("SQL aggregates accept bounded arithmetic and conditional arguments", () => {
+  const pulls = [
+    { id: "1", state: "open", health: 20, stack: { blocked: true } },
+    { id: "2", state: "open", health: null, stack: { blocked: false } },
+    { id: "3", state: "closed", health: 10, stack: { blocked: false } },
+  ];
+  const root = { pulls: args => Q.table(pulls, args) };
+  const sql = "SELECT state, SUM(health * :factor) AS total, COUNT(health + 1) AS measured, " +
+    "SUM(CASE WHEN stack.blocked THEN 1 ELSE 0 END) AS blocked FROM pulls GROUP BY state ORDER BY state";
+  const query = Q.compile(sql, { parameters: { factor: 2 } });
+  assert.match(query.ghql, /stack \{ blocked \}/);
+  assert.deepEqual(Q.rows(query, root), [
+    { state: "closed", total: 20, measured: 1, blocked: 0 },
+    { state: "open", total: 40, measured: 1, blocked: 1 },
+  ]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT SUM(1) AS total FROM pulls"), root), [{ total: 3 }]);
+  assert.deepEqual(Q.rows(Q.compile("SELECT SUM(health * 2) AS total FROM pulls WHERE state = 'missing'"), root), [{ total: null }]);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(health / 0) AS total FROM pulls"), root), /division by zero/);
+});
+
+test("SQL aggregates reject ambiguous queries, nonnumeric metrics and oversized inputs", () => {
+  for (const [sql, message] of /** @type {[string, RegExp][]} */ ([
+    ["SELECT state, COUNT(*) AS n FROM pulls", /state must appear in GROUP BY/],
+    ["SELECT COUNT(*) FROM pulls", /requires AS/],
+    ["SELECT SUM(*) AS n FROM pulls", /requires a field/],
+    ["SELECT COUNT(*) AS n FROM pulls GROUP BY state", /must be selected/],
+    ["SELECT COUNT(*) AS n FROM pulls ORDER BY state", /must name a selected column/],
+  ])) assert.throws(() => Q.compile(sql), message);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(state) AS n FROM pulls"), { pulls: () => [{ state: "open" }] }), /requires finite numbers/);
+  assert.throws(() => Q.rows(Q.compile("SELECT COUNT(*) AS n FROM pulls"), { pulls: () => Array.from({ length: 10001 }, (_, id) => ({ id })) }), /exceeds 10000 rows/);
+});
+
+test("SQL named parameters bind scalar values without interpolating query text", () => {
+  const source = "SELECT id FROM pulls WHERE state = :state AND number >= :from ORDER BY number";
+  const root = { pulls: args => Q.table([
+    { id: "p", state: "open", number: 2 },
+    { id: "q", state: "open' OR state = 'closed", number: 3 },
+    { id: "r", state: "closed", number: 4 },
+  ], args) };
+  const options = { parameters: { state: "open' OR state = 'closed", from: 1 } };
+  assert.deepEqual(Q.rows(Q.compile(source, options), root).map(row => row.id), ["q"]);
+  assert.throws(() => Q.compile(source, { parameters: { state: "open" } }), /missing parameter :from/);
+  assert.throws(() => Q.compile(source, { parameters: { state: "open", from: Infinity } }), /parameter :from must be a scalar/);
+});
+
+test("SQL LIKE preserves wildcard and case semantics within a work budget", () => {
+  const values = ["", "Alpha", "alpha\nbeta", "A.b", "ſ", "S", "K", "k", "Σ", "ς"];
+  const data = values.map((title, id) => ({ id: String(id), title }));
+  const root = { pulls: args => Q.table(data, args) };
+  for (const pattern of ["%", "a%", "a_b", "%a%", "A.b", "_", "s", "k", "σ", "%%%%"]) {
+    const expected = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "is");
+    const query = Q.compile("SELECT id FROM pulls WHERE title LIKE :pattern", { parameters: { pattern } });
+    assert.deepEqual(Q.rows(query, root).map(row => row.id), data.filter(row => expected.test(row.title)).map(row => row.id), pattern);
+  }
+  const pattern = `%${"a".repeat(120)}b`, long = { pulls: args => Q.table([{ id: "p", title: "a".repeat(10000) }], args) };
+  assert.throws(() => Q.rows(Q.compile("SELECT id FROM pulls WHERE title LIKE :pattern", { parameters: { pattern } }), long), /LIKE evaluation exceeds/);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(CASE WHEN title LIKE :pattern THEN 1 ELSE 0 END) AS n FROM pulls", { parameters: { pattern } }), long), /LIKE evaluation exceeds/);
+});
+
+test("SQL time buckets group numeric simulation-time observations", () => {
+  const source = "SELECT TIME_BUCKET(:width, time) AS bucket, COUNT(*) AS n, SUM(value) AS total FROM observations WHERE time >= :start GROUP BY bucket ORDER BY bucket";
+  const query = Q.compile(source, { parameters: { width: 10, start: 0 } });
+  const root = { observations: args => Q.table([
+    { id: "1", time: 1, value: 2 }, { id: "2", time: 9, value: 3 },
+    { id: "3", time: 10, value: 4 }, { id: "4", time: 20, value: null },
+  ], args) };
+  assert.deepEqual(Q.rows(query, root), [{ bucket: 0, n: 2, total: 5 }, { bucket: 10, n: 1, total: 4 }, { bucket: 20, n: 1, total: null }]);
+  assert.throws(() => Q.compile(source, { parameters: { width: 0, start: 0 } }), /TIME_BUCKET width/);
+  assert.throws(() => Q.compile("SELECT TIME_BUCKET(10, time) AS bucket FROM observations"), /requires an aggregate query/);
+  assert.throws(() => Q.rows(Q.compile("SELECT TIME_BUCKET(10, time) AS bucket, COUNT(*) AS n FROM observations GROUP BY bucket"),
+    { observations: () => [{ time: "bad" }] }), /requires a finite number/);
+});
+
+test("SQL ORDER BY LIMIT top-K preserves exact tie stability and GHQL error paths stay intact", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    id: `r${String(i).padStart(2, "0")}`,
+    score: i % 5,
+    title: i % 7 === 0 ? null : `Item ${i % 4}`,
+  }));
+  const root = { pulls: args => Q.table(rows, args) };
+  for (const limit of [0, 1, 5, 9, 40]) {
+    const top = Q.rows(Q.compile(`SELECT id, score, title FROM pulls ORDER BY score ASC, title DESC LIMIT ${limit}`), root);
+    const full = Q.rows(Q.compile("SELECT id, score, title FROM pulls ORDER BY score ASC, title DESC"), root).slice(0, limit);
+    assert.deepEqual(top, full, `limit=${limit}`);
+  }
+  // Single-key tie-breaking must keep original input order identically to full sort.
+  const singleTop = Q.table(rows, { order_by: [{ score: "asc" }], limit: 6 });
+  const singleFull = Q.table(rows, { order_by: [{ score: "asc" }] }).slice(0, 6);
+  assert.deepEqual(singleTop, singleFull);
+
+  // GHQL error path formatting across nested arrays, objects and aliases.
+  assert.throws(() => execute("{ items: list { nested { leaf } } }", { list: [{ nested: { leaf: { bad: 1 } } }] }),
+    { message: /^items\[0\]\.nested\.leaf is an object; select its fields$/ });
+  assert.throws(() => execute("{ items: list { sub: nested { x } } }", { list: [{ nested: 42 }] }),
+    { message: /^items\[0\]\.sub \(nested\) has no fields to select$/ });
+});
+

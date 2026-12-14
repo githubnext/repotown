@@ -5,7 +5,8 @@
 import { summarize } from "./model.js";
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "screenshot"]);
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "screenshot",
+  "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -144,7 +145,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, action?: string}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -160,13 +161,36 @@ function read(entry, q) {
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "navigation", "entities", "npcs", "events", "errors"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "navigation", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
+  if (q.panel !== undefined && (what !== "dashboardPanel" || typeof q.panel !== "string" || !q.panel)) bad("panel requires dashboardPanel and a panel identifier");
   const end = offset + limit;
   const page = list => ({ total: list.length, ...(list.length > end && { more: list.length - end }), items: list.slice(offset, end) });
   switch (what) {
+    case "dashboards":
+    case "dashboard":
+    case "dashboardPanel":
+    case "dashboardSnapshot":
+    case "dashboardMetrics":
+    case "dashboardHistory":
+    case "dashboardPerformance": {
+      if (!entry.analytics) bad(`Dashboard analytics unavailable for city ${entry.id}`);
+      if (["dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardHistory"].includes(what) &&
+          (typeof q.ref !== "string" || !q.ref)) bad(`${what} needs ref`);
+      if (what === "dashboardPanel" && !q.panel) bad("dashboardPanel needs panel");
+      const message = {
+        dashboards: { op: "listDashboards" },
+        dashboard: { op: "getDashboard", dashboard: q.ref },
+        dashboardPanel: { op: "getPanel", dashboard: q.ref, panel: q.panel },
+        dashboardSnapshot: { op: "dashboardSnapshot", dashboard: q.ref, ...(q.offset !== undefined && { offset, limit }) },
+        dashboardMetrics: { op: "listMetrics" },
+        dashboardHistory: { op: "history", metric: q.ref, limit: Math.min(limit, 256) },
+        dashboardPerformance: { op: "diagnostics" },
+      }[what];
+      return entry.analytics(message).then(result => ({ city: entry.id, ...result }));
+    }
     case "actions":
       if (!entry.guideActions) bad(`Actions unavailable for city ${entry.id}`);
       return { city: entry.id, ...page(entry.guideActions().filter(a => matches(q.match, a.id, a.label, a.keywords))) };
@@ -305,6 +329,7 @@ async function registerTools(context, viewers, signal) {
         city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
+        panel: { type: "string", description: "Panel ID for dashboardPanel." },
         kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },
         script: { type: "string", description: "NPC script name for npcs." },

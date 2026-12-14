@@ -8,6 +8,8 @@ import { INK, contrast, defineScale, scaleColor, scales, tones as TONES } from "
 import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
 import { shortcuts } from "./ui/shortcuts.js";
+import { SIGNS } from "./catalog.js";
+import { signOf } from "./render/atlas.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
@@ -85,7 +87,10 @@ function defineLayer(def, where, checkPicker = null) {
   let compiled;
   try { compiled = compile(def.query, { tables: TABLES }); } catch (error) { fail(`${where}.query: ${error.message}`); }
   const column = def.palette ? "value" : "status";
-  for (const s of compiled.selects) if (!s.columns.includes(column)) fail(`${where}.query: select a ${column} column from ${s.table}`);
+  for (const s of compiled.selects) {
+    if (s.aggregate) fail(`${where}.query: aggregate queries cannot identify map items`);
+    if (!s.columns.includes(column)) fail(`${where}.query: select a ${column} column from ${s.table}`);
+  }
   return { ...layer, query: def.query, compiled, list: def.list === true };
 }
 
@@ -104,36 +109,24 @@ function bright(c) {
 const severity = n => !n ? null : n < 10 ? "Low" : n < 30 ? "Medium" : "High";
 const reading = row => [row.status, row.value].filter(v => v != null && v !== "").join(" · ");
 
+export function buildingTone(e) {
+  const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
+  if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)]?.[1] ?? "idle";
+  if (s === "closed") return "fail";
+  if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
+  if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
+  if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
+  return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
+}
+export const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
+// Feature floors contribute to the feature's health, not a separate building reading.
+const healthOf = e => e.kind === "feature" ? e.stack?.health ?? null : e.kind === "pull" && !e.stack?.feature ? e.health ?? null : null;
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
-    const model = host.model(), runtime = new Map(host.people().map(n => [n.id, n]));
-    function attentionFor(e, health) {
-      const facts = {
-        blocker: e.stack?.conflict && model.byId.get(e.stack.blockingPR)?.ref,
-        failing: host.failing(e), conflict: e.stack?.conflict, blocked: e.stack?.blocked,
-        alert: e.kind === "dependency" && e.state === "alert" || e.kind === "scan" && e.state === "open",
-        outdated: e.kind === "dependency" && e.state === "outdated",
-        poorHealth: health != null && health < 50, lowHealth: health != null && health < 75,
-      };
-      const rule = attentionRules?.find(r => (!r.kind || r.kind === e.kind) && facts[r.when]);
-      if (!rule) return null;
-      reasons?.set(e.id, rule.reason.replace(/\{(\w+)\}/g, (_, key) => String(key === "health" ? health : facts[key])));
-      return rule.tone;
-    }
-    const entities = model.entities.map(e => {
-      const health = host.health(e) ?? null;
-      const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
-      const attention = attentionFor(e, health);
-      return { ...e, title: e.label, tone: host.tone(e) ?? "idle", busy, attention, health,
-        debtLevel: severity(e.debt), interestLevel: severity(e.interest) };
-    });
     const production = host.production?.();
-    const engineers = new Map(production?.engineers.map(e => [e.id, { ...e, onCall: e.id === production.owner }]));
-    const people = model.people.map(p => {
-      const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
-      return { ...engineers.get(p.id), id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
-    });
+    const { entities, people, engineers } = cityRows(host.model(), host.people(), attentionRules, reasons, production);
     // Service rows resolve to the airport lot; preserve the incident's own identifier separately.
     const airport = production && entities.find(e => e.kind === "deployment");
     const site = airport && { id: airport.id, title: airport.title };
@@ -158,11 +151,41 @@ export function createCityDatabase(host) {
   };
 }
 
+export function cityRows(model, npcs, attentionRules, reasons = null, production = null) {
+  const runtime = new Map(npcs.map(n => [n.id, n]));
+  const engineers = new Map(production?.engineers.map(e => [e.id, { ...e, onCall: e.id === production.owner }]));
+  function attentionFor(e, health) {
+    const facts = {
+      blocker: e.stack?.conflict && model.byId.get(e.stack.blockingPR)?.ref,
+      failing: failing(e), conflict: e.stack?.conflict, blocked: e.stack?.blocked,
+      alert: e.kind === "dependency" && e.state === "alert" || e.kind === "scan" && e.state === "open",
+      outdated: e.kind === "dependency" && e.state === "outdated",
+      poorHealth: health != null && health < 50, lowHealth: health != null && health < 75,
+    };
+    const rule = attentionRules?.find(r => (!r.kind || r.kind === e.kind) && facts[r.when]);
+    if (!rule) return null;
+    reasons?.set(e.id, rule.reason.replace(/\{(\w+)\}/g, (_, key) => String(key === "health" ? health : facts[key])));
+    return rule.tone;
+  }
+  const entities = model.entities.map(e => {
+    const health = healthOf(e);
+    const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
+    const attention = attentionFor(e, health);
+    return { ...e, title: e.label, tone: buildingTone(e) ?? "idle", busy, attention, health,
+      debtLevel: severity(e.debt), interestLevel: severity(e.interest) };
+  });
+  const people = model.people.map(p => {
+    const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
+    return { ...engineers.get(p.id), id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
+  });
+  return { entities, people, engineers };
+}
+
 /**
  * Creates the minimap. host supplies the viewer's state and actions:
  * theme(), plan(), model(), picker(key), viewport() (the four ground corners the main view shows), at(e) (a building's
  * { x, z } or null), people() ([{ id, x, z, avatar, busy, error }]), selected(), tone(e) (a building's tone name),
- * failing(e), health(e), district(kind), describe(e), center(x, z, animate), choose(id, event), hover(id, point), zoom(factor)
+ * district(kind), describe(e), center(x, z, animate), choose(id, event), hover(id, point), zoom(factor)
  * and changed(). options.layers adds layers by id or, with false, removes built-in ones.
  * @param {any} h
  * @param {any} on
@@ -552,4 +575,4 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   };
 }
 
-export { createMinimap, defineLayer, TABLES };
+export { createMinimap, defineLayer, TABLES, KIND_TABLES };

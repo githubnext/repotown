@@ -198,12 +198,21 @@ function validateManifest(input, picks) {
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], locales = new Map(), settings = new Map();
+  const dashboards = [], metrics = [];
   let attention, queueCards, projection;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "dashboards" || point === "metrics") {
+      check(/^[a-z][a-z0-9.-]{0,63}$/.test(manifest.id), `${path}: analytics extension id must be lowercase`);
+      const entries = point === "dashboards" ? dashboards : metrics;
+      check(entries.length < 16, `${path}: at most 16 ${point} per extension`);
+      if (point === "dashboards") dashboards.push({ id, definition: view });
+      else metrics.push({ id, sql: view.query, interval: view.interval, capacity: view.capacity });
+      continue;
+    }
     if (point === "navigation.groups" || point === "lots.actions") {
       const entries = point === "navigation.groups" ? groups : lotActions;
       check(!entries.has(view.kind), `${path}.view: duplicate ${point} kind ${view.kind}`);
@@ -363,7 +372,7 @@ function validateManifest(input, picks) {
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
   for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
-    if (point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
+    if (point === "dashboards" || point === "metrics" || point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
         point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
     const path = `extension.contributes[${index}]`;
     if (point === "session.prompts") {
@@ -441,7 +450,8 @@ function validateManifest(input, picks) {
       let compiled;
       try { compiled = compile(query, { tables: TABLES }); }
       catch (error) { throw new TypeError(`${path}.view.query: ${error.message}`); }
-      for (const { columns } of compiled.selects) {
+      for (const { columns, aggregate } of compiled.selects) {
+        check(!aggregate, `${path}.view.query: aggregate queries cannot identify city items`);
         check(columns.every(c => c === "id" || c === "value"), `${path}.view.query: select id or a field AS value`);
       }
       bands.forEach(({ min }, i) => {
@@ -505,5 +515,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics };
 }

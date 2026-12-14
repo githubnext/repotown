@@ -261,7 +261,7 @@ You cannot change anything, browse the web, access local files or run commands.`
       onPreToolUse({ toolName, toolArgs }) {
         if (authoring && ![uiTool, extensionTool, "town_read", "skill"].includes(toolName)) return { permissionDecision: "deny" };
         if (toolName === uiTool && turn.queryUi && toolArgs && typeof toolArgs === "object" && !Array.isArray(toolArgs) &&
-          Object.keys(toolArgs).every(key => ["match", "customOnly", "offset", "limit"].includes(key))) return;
+          Object.keys(toolArgs).every(key => ["what", "ref", "panel", "match", "customOnly", "offset", "limit"].includes(key))) return;
         if (toolName === planTool || toolName === extensionTool) {
           if (turn.plan || turn.contributes) return { permissionDecision: "deny", permissionDecisionReason: "Only one proposal per turn." };
           return;
