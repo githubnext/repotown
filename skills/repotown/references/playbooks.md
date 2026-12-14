@@ -1022,6 +1022,9 @@ The trace follows events throughout the week, not just the inspector's tail.
 
 ### Search review policies
 
+For the game AI literature, metric definitions and three follow-up studies,
+see `spec/npc-tuning.md` in the source checkout.
+
 Run `node scripts/tune-playbooks.mjs` for an offline search. Policy IDs are
 `weeklyCoins-reviewCoins-reviewPriority`. Each method evaluates ten policies
 on the same eight training seeds. They share five starting policies including
