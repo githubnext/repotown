@@ -3,7 +3,9 @@
 Literature review and RepoTown experiments, 14 December 2026. For the commands
 and output fields, see the [playbook study guide](../skills/repotown/references/playbooks.md#read-a-paired-study).
 The [experiment archive](experiments/README.md) preserves the policies, seeds
-and raw measurements, including the ten subsequent single-setting studies.
+and raw measurements. See the [sample-size calculation](experiments/README.md#statistical-review-and-fixed-sample-plan)
+and [delegation results](experiments/README.md#delegation-results) for the
+ten fixed-sample comparisons of simulated developer and agent work.
 
 ## Executive summary
 
@@ -73,7 +75,7 @@ The following operational definitions are proposed for a cooperative simulation.
 2. **Run a paired 2 × 2 comparison.** Cross one versus five coins per review with baseline versus increased weekly budget. Compare each change separately and together. For each seed, calculate the price effect at each budget and subtract the two effects to expose the interaction. Keep the two-reviewer policy as a separate stress case.[^study][^driver]
 3. **Preserve per-run records.** Reuse the documented study as the starting point, not as a held-out benchmark. Pin engine revision, seed, identities, initial data, input order, and horizon. Retain the driver’s individual scenario–seed rows for uncertainty analysis rather than attempting to recover them from means.[^driver][^validation][^stats]
 4. **Build a small regression suite.** Test unusual states (no eligible reviewer, budget exhausted), unusual partners (delayed or competing reviewers), and history-dependent cases (a partner changes course after a handoff). Specify expected behavior and a deadline for each. Report the three families separately from routine throughput.[^robust][^rules]
-5. **Quantify uncertainty.** Compute candidate-minus-baseline differences on matched seeds. For a proposed 95% interval, resample seed pairs together within scenarios; if one seed spans multiple scenarios, resample its whole block to preserve dependence. Recompute pooled ratios on each resample. Report counts and intervals, not just ranks. Add independent seeds if the interval still spans both useful and harmful effects. This paired procedure adapts, rather than reproduces, published stratified-bootstrap guidance.[^stats][^validation]
+5. **Quantify uncertainty.** Compute candidate-minus-baseline differences on matched seeds. For a proposed 95% interval, resample seed pairs together within scenarios; if one seed spans multiple scenarios, resample its whole block to preserve dependence. Recompute pooled ratios on each resample. Report counts and intervals, not just ranks. If the interval spans both useful and harmful effects, plan a separate replication on fresh seeds rather than extending the study until it looks decisive. This paired procedure adapts, rather than reproduces, published stratified-bootstrap guidance.[^stats][^validation]
 6. **Test transfer, then playtest.** Freeze finalists before trying new seeds, different workloads, and player styles. Compare them with the baseline in counterbalanced play sessions. Ask players to predict a decision, explain it afterward, and redirect the NPC. Record task outcomes separately from autonomy, competence, and preference. Treat custom questions as exploratory.[^coord][^personas][^needs]
 
 **Decision example:** If a candidate reduces first-review delay but exhausts the weekly budget early, inspect late-week waits before accepting it. If the aggregate improves but one partner type repeatedly stalls, preserve that case as a regression test. If simulation winners disagree with player preference, report the disagreement rather than hiding it in a weighted score.[^study][^robust][^needs]

@@ -3,6 +3,8 @@ import test from "node:test";
 import { contrast, run, scorecard } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
 import { pack, unpack } from "../scripts/experiments.mjs";
+import { mergeInterval, recipe } from "../scripts/explore-delegation.mjs";
+import { behaviorPlan, behaviorReport } from "../scripts/explore-behaviors.mjs";
 import flow from "../spec/experiments/2026-12-14-flow.json" with { type: "json" };
 
 test("a blocked review cohort stays in the wait metric but has no measured review or escape rate", () => {
@@ -71,4 +73,63 @@ test("the experiment reader rejects incompatible formats and incomplete series",
   const broken = structuredClone(flow);
   broken.measurements.treatment.merges.pop();
   assert.throws(() => unpack(broken), /treatment.merges/);
+});
+
+test("delegation exploration changes only access to agents and keeps batches independent", () => {
+  const study = recipe("2026-12-14", "a", "slow-ci", 12);
+  const { developers, mixed } = study.policies;
+  assert.equal(developers.agents, false);
+  assert.deepEqual(mixed, { ...developers, agents: true });
+  const other = recipe("2026-12-14", "b", "slow-ci", 12);
+  assert(!study.seeds.some(seed => other.seeds.includes(seed)));
+  assert.throws(() => recipe("2026-12-14", "b", "missing", 12), /Unknown workload/);
+});
+
+test("NPC exploration balances workloads and behaviors, remembering even unmerged attempts", () => {
+  const [first] = behaviorPlan([], []).choices;
+  const previous = { policies: first.policies };
+  const attempts = [{ key: first.key, id: `2026-12-14-behavior-${first.key}` }];
+  const plan = behaviorPlan([previous, flow], attempts);
+  assert.equal(plan.covered, 1);
+  assert.deepEqual(plan.choices, behaviorPlan([], attempts).choices);
+  assert.deepEqual(plan.choices, behaviorPlan([previous], []).choices);
+  assert(plan.choices.every(c => c.behavior !== first.behavior && c.workload !== first.workload));
+  assert.throws(() => behaviorPlan([], [...attempts, ...attempts]), /duplicate/);
+  for (let i = 1; i < plan.total; i++) {
+    const { key, change, policies } = behaviorPlan([], attempts).choices[0];
+    const { developers, mixed, changedDevelopers, changedMixed } = policies;
+    assert.deepEqual(changedDevelopers, { ...developers, ...change });
+    assert.deepEqual(changedMixed, { ...mixed, ...change });
+    assert.notDeepEqual(mixed, changedMixed);
+    attempts.push({ key, id: `2026-12-14-behavior-${key}`, interaction: 0 });
+  }
+  assert.deepEqual(behaviorPlan([], attempts).choices, []);
+});
+
+test("NPC results compare the two changes, not the two final throughputs", () => {
+  const { policies } = behaviorPlan([], []).choices[0];
+  const seeds = ["a", "b"];
+  const arm = merges => seeds.map(seed => ({ seed, metrics: { merges, escaped: 1, calls: 0,
+    open: 2, cappedHours: 5, pending: 1, paid: 0, unsubmitted: 1 } }));
+  const record = pack({ ...flow, policies, seeds, reference: "developers" }, {
+    developers: arm(10), mixed: arm(15), changedDevelopers: arm(12), changedMixed: arm(16),
+  });
+  const { interaction, report } = behaviorReport(record);
+  assert.equal(interaction, -1);
+  assert.match(report, /changedMixed .* 2\/32/);
+  record.measurements.changedDevelopers.calls[0] = 1;
+  assert.throws(() => behaviorReport(record), /Unexpected agent call/);
+});
+
+test("delegation intervals use matched differences and ten-comparison critical values", () => {
+  const rows = recipe("2026-12-14", "test", "standard", 12).seeds.map((seed, i) =>
+    ({ seed, metrics: { merges: i % 4 * 5 } }));
+  const mixed = rows.map(({ seed, metrics }, i) => ({ seed, metrics: { merges: metrics.merges + 1 + 2 * (i % 2) } }));
+  const { mean, lower, upper } = mergeInterval(rows, mixed);
+  assert.equal(mean, 2);
+  assert(Math.abs(lower - (2 - 2.85690522 / Math.sqrt(127))) < 1e-8);
+  assert.equal(lower + upper, 4);
+  assert.deepEqual(mergeInterval(rows, rows), { mean: 0, sd: 0, lower: null, upper: null });
+  assert.throws(() => mergeInterval(rows, mixed.toReversed()), assert.AssertionError);
+  assert.throws(() => mergeInterval(rows.slice(1), mixed.slice(1)), assert.AssertionError);
 });

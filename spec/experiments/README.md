@@ -43,6 +43,178 @@ and any trade-off, then commit the new file. Never reuse holdout seeds to
 claim independent confirmation after tuning. Do not store player data,
 credentials, or live repository events.
 
+## Explore developer and agent work
+
+Both workflows run the production simulator on synthetic data. They compare
+developers coding new issues themselves with developers who may also delegate.
+Both start with agent-authored PRs. `calls` counts simulated calls, not real
+agent sessions, completed tasks or human participants. Neither workflow
+changes gameplay defaults.
+
+**Human-directed:** In [NPC delegation experiment](../../.github/workflows/npc-experiment.yml),
+choose a workload and review priority (5, 12 or 16) in **Run workflow**.
+This read-only Action needs no inference. It publishes a paired summary and
+a 30-day JSON artifact. To retain the record, put it in `spec/experiments/`,
+run `show` and `replay`, then submit it for review. Locally, use a unique
+alphanumeric batch name:
+
+```sh
+node scripts/explore-delegation.mjs trial1 slow-ci 12
+```
+
+Workloads start with one coin per review, 140 coins per week and 90%
+reach and assertion for all test profiles unless overridden by the
+[workload definition](../../scripts/explore-delegation.mjs).
+
+### Agent-directed behavior exploration
+
+[Explore NPC behavior](../../.github/workflows/npc-exploration.md) runs on
+the default branch on Tuesdays at 06:23 UTC or on demand. It uses Copilot
+inference to choose a hypothesis and interpret the evidence. It waits while
+a previous result PR is open and serializes runs to protect shared memory.
+
+The [runner](../../scripts/explore-behaviors.mjs) crosses ten workloads at
+priority 12 with five single changes: focus chance 45% to 75%, recovery
+10 to 0 minutes, age bonus after 12 to 4 hours, code pay 5 to 3 coins, or
+repair pay 4 to 8 coins. A stable workload/change key identifies each of
+the 50 comparisons. The runner excludes archived policy sets and keys in
+`attempts.json` on the `memory/npc-exploration` repo-memory branch. It
+offers the untried combinations with the fewest prior attempts across
+their workload and behavior. The agent picks one, states a prediction and
+tests it once. When coverage is complete the workflow stops with `noop`.
+
+Each attempt uses **128 matched seed blocks × four arms = 512 simulated
+weeks**. Both teams run with usual and changed settings on every seed.
+Subtract the change in developer-only merges from the change in mixed
+merges to estimate whether delegation modifies the response. Resample
+all four observations together. The nominal 95% bootstrap intervals are
+exploratory: the power analysis below is not for these interactions.
+
+The runner records the key and result ID before measuring and adds the
+merge interaction on completion. A missing interaction means an unfinished
+attempt, not zero. Memory survives a closed, unmerged PR and does not imply
+successful replay or publication. Inspect failed runs before deliberately
+removing a failed key from memory. After replay, the workflow proposes one
+new `*-behavior-*.json` file in a draft PR, including negative or inconclusive
+findings. Only the separate safe-output and repo-memory jobs publish changes.
+Recompile workflow edits with `gh aw compile npc-exploration`.
+
+**First offline run:** [Earlier review bonuses with two approvals](2026-12-14-behavior-two-reviewers-bonus4.json).
+Moving the bonus from 12 hours to 4 was expected to clear more of the mixed
+team's backlog. Instead, weekly merges changed by -0.02 for developers and
+-0.01 for mixed teams. The interaction was +0.01 merges (paired 95% interval
+-0.16 to +0.16). Mixed teams spent 4.33 more coins and waited 0.61 fewer
+hours for first review, but still ended the week with about 36 open PRs.
+The first scheduled run will skip this comparison based on the archive,
+even with empty repo-memory.
+
+### Statistical review and fixed sample plan
+
+For the ten `2026-12-14-delegation-*-p12-confirm` experiments, fix priority
+12, the ten named workloads, and 128 new seed pairs per workload **before**
+examining results. Each workload uses a different prefix. Run every pair
+once, without outcome-dependent stopping. The primary outcome is weekly
+merges. Secondary outcomes, including escaped defects, are exploratory.
+The design target is 80% power **per comparison** to reject zero when the
+true difference is two merges (about 11% of developer-only pilot volume).
+It is not 80% power to detect all ten effects simultaneously or to prove
+that a difference exceeds two.
+
+**Pilot.** The previous 21 records contained 1,656 simulated weeks but only
+360 distinct seed names, not independent replications of one intervention.
+Use `baseline` minus `noDelegation` in the [paired pilot](2026-12-14-paired.json):
+16 differences, mean 8.19 and sample SD 4.07 merges. This estimates noise
+under another policy, not the effect in this study. The one-sided normal
+model 95% upper bound for SD is $4.07\sqrt{15/7.261}\approx5.85$, using the
+lower 5% chi-square quantile with 15 degrees of freedom. Plan for SD 6.
+This allowance does not guarantee that every workload has SD below 6.
+
+**Proof sketch.** For seed $i$, subtract developer-only merges from mixed
+team merges to get $D_i$. The unit is a pair, not a PR or tick. For
+independent pairs, $\mathrm{Var}(\bar D)=\sigma_D^2/n$; the covariance of
+the two arms is already included in $\sigma_D^2$. Under normal differences,
+the standardized sample mean and scaled sample variance are independent
+normal and chi-square variates, respectively. Thus under a true difference
+$\delta$, the statistic has the distribution
+
+$$
+\frac{\bar D}{s_D/\sqrt n}
+\sim \frac{Z + \sqrt n\,\delta/\sigma_D}{\sqrt{V/(n-1)}},
+\qquad Z\sim N(0,1),\quad V\sim\chi^2_{n-1}.
+$$
+
+Allocate $0.05/10=0.005$ two-sided error per workload. By the union bound,
+the chance of any false positive is at most $10(0.005)=0.05$ if each test
+is calibrated, even if workloads are dependent. For $n=128$, use
+$\bar D \pm 2.85690522\, s_D/\sqrt{128}$ (99.5% paired t intervals).
+With discrete counts this is an approximation, not a distribution-free
+guarantee. Report all ten results and inspect actual paired SDs.
+
+**Power.** A normal approximation gives
+$n \approx (2.807+0.842)^2(\sigma_D/\delta)^2$.
+Integrating the two tails of the above noncentral t distribution beyond
+the corresponding critical values at SD 6 and $|\delta|=2$ gives 9.5%
+power at 24 pairs, 80.1% at 124 and 81.7% at 128. A one-merge difference
+has only 17.1% power at 128 pairs and would require about 484 pairs for
+80%. The earlier 24-pair studies are exploratory. The ten-test adjustment
+does not cover future searches over all 30 settings or repeated weekly looks.
+
+Reproduce the calculation in base R:
+
+```r
+power <- function(n, delta = 2, sd = 6) {
+  df <- n - 1
+  critical <- qt(1 - 0.05 / (2 * 10), df)
+  lambda <- sqrt(n) * delta / sd
+  pt(-critical, df, ncp = lambda) + pt(critical, df, ncp = lambda, lower.tail = FALSE)
+}
+power(c(24, 123, 124, 128))
+power(c(128, 483, 484), delta = 1)
+```
+
+The generic `show` command reports unadjusted 95% bootstrap intervals.
+For the primary comparison use `mergeInterval` in the exploration script.
+For secondary escape rates, resample matched seeds and recompute pooled
+ratios; inspect raw escapes, merges and pending defects together. Few
+events cannot establish equivalent quality. This sample covers simulated
+randomness in one town, not variation among human players or repositories.
+
+### Delegation results
+
+The ten runs used the plan frozen at `e6f168c`: 1,280 fresh pairs, or
+2,560 simulated five-day weeks. Each week starts with ten developers,
+20 PRs and 24 issues. Differences below are **mixed minus developers**
+per week. SD is for paired merge differences. The 99.5% intervals apply
+only to merges. The last two columns give total escaped defects / total
+merges over all 128 weeks in each arm.
+
+| Workload (raw record) | Extra merges | SD | 99.5% interval | Extra open PRs | Developers | Mixed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Standard](2026-12-14-delegation-standard-p12-confirm.json) | 6.17 | 2.73 | 5.48 to 6.86 | 2.66 | 52/2843 | 57/3633 |
+| [80 coins](2026-12-14-delegation-constrained-p12-confirm.json) | 7.07 | 2.94 | 6.33 to 7.81 | 6.95 | 36/2097 | 50/3002 |
+| [350 coins](2026-12-14-delegation-expanded-p12-confirm.json) | 6.52 | 2.81 | 5.81 to 7.23 | 2.20 | 44/2846 | 46/3681 |
+| [Delayed reviewers](2026-12-14-delegation-delayed-p12-confirm.json) | 5.38 | 3.35 | 4.54 to 6.23 | 2.92 | 39/2508 | 49/3197 |
+| [Slow, flaky CI](2026-12-14-delegation-slow-ci-p12-confirm.json) | 6.35 | 2.85 | 5.63 to 7.07 | 2.69 | 44/2797 | 54/3610 |
+| [Two approvals](2026-12-14-delegation-two-reviewers-p12-confirm.json) | 0.69 | 1.95 | 0.19 to 1.18 | 10.78 | 8/952 | 4/1040 |
+| [Fixed scope](2026-12-14-delegation-fixed-scope-p12-confirm.json) | 3.57 | 2.34 | 2.98 to 4.16 | 5.70 | 42/2619 | 53/3076 |
+| [No meetings](2026-12-14-delegation-no-meetings-p12-confirm.json) | 4.14 | 2.68 | 3.46 to 4.82 | 4.37 | 45/2624 | 55/3154 |
+| [60% conflict chance](2026-12-14-delegation-high-conflict-p12-confirm.json) | 5.29 | 2.77 | 4.59 to 5.99 | 4.10 | 33/2657 | 46/3334 |
+| [No agent briefing](2026-12-14-delegation-no-briefing-p12-confirm.json) | 3.84 | 2.64 | 3.17 to 4.50 | 5.19 | 50/2810 | 51/3301 |
+
+All paired SDs were below the planning value of 6. Nine intervals lie
+entirely above two extra merges. **Two approvals** is the exception:
+delegation produced 11.47 extra submissions but only 0.69 extra merges.
+The other 10.78 PRs were still open at the end of the week. Test whether
+limiting delegation when reviews back up helps before increasing agent use.
+
+Even in the standard workload, merges rose from 22.21 to 28.38 but capped
+time to first review for the original PRs grew by 4.47 hours. Pending
+defects rose from 610 to 625 across the 128 weeks. The escape rate fell
+from 1.83 to 1.57 per 100 merges despite more escapes in total. All ten
+nominal 95% intervals for escape-rate differences include zero. This is
+not evidence of equal quality; testing that would require a prespecified
+acceptable margin and a separate sample calculation.
+
 ## Format v1
 
 - `id` is the filename without `.json`, in `YYYY-MM-DD-slug` form.
@@ -73,8 +245,10 @@ credentials, or live repository events.
 | [Scheduled](2026-12-14-burst-scheduled.json) and [live](2026-12-14-burst-live.json) bursts | Six change-risk conditions after a seven-day warm-up | 192 |
 | Three `followup-*` records | Separate priority, budget and coverage effects on 32 seeds per workload | 384 |
 | `aging`, `briefing`, `conflicts`, `flakes`, `flow`, `meetings`, `priority`, `retention`, `setup`, `sharing` | Ten single-setting comparisons on 24 fresh seed pairs each | 480 |
+| [Ten delegation comparisons](#delegation-results) | Optional delegation versus developer-only coding on 128 fresh seed pairs per workload | 2,560 |
+| [Earlier review bonuses](2026-12-14-behavior-two-reviewers-bonus4.json) | Four-arm behavior interaction on 128 fresh seeds | 512 |
 
-These 1,656 simulation rows are **not** independent observations. Training
+The 32 records contain 4,728 simulation rows but only 1,768 distinct seeds. Training
 reuses the first eight paired seeds. Holdouts share eight other seeds
 across workloads. The paired and search reports initially ran with local
 changes on `67990d9`; their records point to `e537ff4`, the commit that
