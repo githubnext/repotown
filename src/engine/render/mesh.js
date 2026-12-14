@@ -3,6 +3,8 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // Growable interleaved vertex buffer: position 3, normal 3, rgba 4, glow 1, born 1.
 const STRIDE = 12;
+// Water uses the 2..3 range of the glow channel for shaded through unshaded surfaces.
+export const WATER = 2;
 function buffer() {
   let data = new Float32Array(STRIDE * 4096), n = 0;
   return {

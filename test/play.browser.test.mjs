@@ -1109,8 +1109,61 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  })()`), [["language"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  })()`), [["language", "lighting"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
+});
+
+cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
+  const samples = await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const lighting = document.querySelector("#lighting"), v = town.viewer;
+    const ctx = document.createElement("canvas").getContext("2d");
+    function brightness(mode) {
+      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]').closest("label").click();
+      v.snapshot();
+      ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
+      const pixels = ctx.getImageData(0, 0, 300, 150).data;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) sum += 0.213 * pixels[i] + 0.715 * pixels[i+1] + 0.072 * pixels[i+2];
+      return sum;
+    }
+    const samples = [];
+    for (let i = 0; i <= 4; i++) {
+      if (i) RepoTown.advanceTime("town", { game: RepoTown.economy.dayLength / 4 });
+      const solar = brightness(i ? "solar" : null);
+      const label = () => v.el.querySelector(".ccity-daylight").textContent;
+      samples.push([solar, label(), brightness("night"), label(), brightness("day"), label()]);
+    }
+    return samples;
+  })()`);
+  for (const [i, [solar, period, night, fixedNight, day, fixedDay]] of samples.entries()) {
+    assert.deepEqual([period, fixedNight, fixedDay], [["Night", "Day", "Day", "Night", "Night"][i], "Night", "Day"]);
+    assert.ok(night < day && night > day * 0.96);
+    if (i % 2) assert.ok(night < solar && solar < day);
+    else assert.equal(solar, i === 2 ? day : night);
+  }
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(`document.querySelector("#lighting :checked").value`), "day");
+});
+
+cityTest("open sea dims with the town clock and fixed night lighting", async ({ evaluate, navigate }) => {
+  await navigate("?islands&cityTime");
+  const [midnight, noon, night] = await evaluate(`(() => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
+    const ctx = document.createElement("canvas").getContext("2d");
+    function sea() {
+      v.snapshot();
+      ctx.drawImage(canvas, 0, 0, 64, 64, 0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }
+    const midnight = sea();
+    RepoTown.advanceTime(v.debugId, { game: RepoTown.economy.dayLength / 2 });
+    const noon = sea();
+    v.setLighting("night");
+    return [midnight, noon, sea()];
+  })()`);
+  assert.deepEqual(midnight, night);
+  assert.ok(night.every((value, i) => value < noon[i] * 0.75 && value > noon[i] * 0.65));
 });
 
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
