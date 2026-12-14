@@ -328,9 +328,9 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const partial = await d("city", null, { what: "state" }, { wall: 0.01 });
   assert.deepEqual([partial.wallTime, partial.frame], [0.01, 0]);
   const early = await d("city", null, { what: "state" }, { wall: 0.09 });
-  assert.deepEqual([early.wallTime, early.frame, early.errors], [0.1, 3, 0]);
+  assert.deepEqual([early.wallTime, early.frame, early.errors], [0.1, 1, 0]);
   const later = await d("city", null, { what: "screenshot" }, { game: 2 });
-  assert.deepEqual([later.wallTime, later.time, later.frame], [2.1, 2.1, 63]);
+  assert.deepEqual([later.wallTime, later.time, later.frame], [4.1, 2.033, 61]);
   assert.ok(await js(`(() => {
     const shot = () => RepoTown.query("town", "screenshot").dataUrl;
     const first = shot();
@@ -372,6 +372,6 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
     history.replaceState(null, "", url);
     box.remove();
     return results;
-  })()`), [[2, 60, 90], false, [2, 60, 90], false, false, false]);
+  })()`), [[2, 30, 60], false, [2, 30, 60], false, false, false]);
   await assert.rejects(d("city", "missing", { what: "npcs" }), /missing/);
 });

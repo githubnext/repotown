@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Game pace.** Local and shared towns now run at half speed. For manual
+playback, use `advanceTime(id, { game: n })` or `--game n` to advance
+`n` simulation seconds. `{ wall: n }` and `--wall n` now advance half
+that many simulation seconds. Direct world steps and `advance(dt)` still
+use game time. Scripted NPCs now walk at 80% of courier speed on an
+equivalent route. Set `game.speed` to `0.8` for the previous fixed
+walking rate in cells per game second.
+
 **Developer coding loop.** `code` and `repair` now report `edit`, `build`,
 `test`, `debug` and `use` phases instead of `working` and `validating`.
 Active playbook saves use version 2 to retain branch files and retries.

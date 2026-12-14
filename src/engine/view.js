@@ -15,7 +15,7 @@ import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
-import { createWorld } from "./world.js";
+import { createWorld, GAME_SECONDS_PER_SECOND } from "./world.js";
 import { DAY } from "./economy.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
@@ -1061,7 +1061,11 @@ function view(container, input, options = {}) {
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
-    if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
+    if (!manual && active) {
+      const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
+      simTime += dt;
+      world.advance(dt);
+    }
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
@@ -1079,14 +1083,15 @@ function view(container, input, options = {}) {
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
     if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(seconds) {
+  function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
+    const seconds = unit === "wall" ? amount * GAME_SECONDS_PER_SECOND : amount;
     // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
     const step = world.game.step, from = wall, fraction = world.alpha;
     let elapsed = 0;
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
-      wall = from + next;
+      wall = from + next / GAME_SECONDS_PER_SECOND;
       world.advance(next - elapsed);
       elapsed = next;
     }
@@ -1316,9 +1321,9 @@ function view(container, input, options = {}) {
       const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
       const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
         { action: "code", phase: "working", target: n.lot } : null);
-      const stationary = !n.walking && work?.phase !== "traveling";
-      if (stationary || n.error || n.carrying) {
-        const icon = n.error ? "x-circle" : n.carrying ? "package" : work ? PLAYBOOK_ICONS[work.action] : "clock";
+      const stationary = !n.carrying && !n.walking && work?.phase !== "traveling";
+      if (stationary || n.error) {
+        const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : "clock";
         const { x, y } = badgePosition(p, radius, obstacles, width, height);
         obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
         ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
