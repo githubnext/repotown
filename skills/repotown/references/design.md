@@ -22,13 +22,59 @@ The [TownByte guide](townbyte-spec.md) includes two small games for the
 worker-hosted Simulator, three-way source merges and deterministic NPC
 edits that build a game across six pull requests.
 
+Use the latest verified [runtime](runtime.md) for scenarios supported by
+its existing options. Changing mechanics, adding a built-in game or NPC
+script, or changing the renderer requires modifying the source.
+
+### Design a campaign level
+
+Start with one decision the player should learn to make. For example:
+“Does the agent's change keep the paddle on screen?” Give the player a
+specific action, an observable result and a reason to withhold approval.
+Across lessons, demonstrate a skill, let the player try it, then ask them
+to check it again while reviewing a different change. Only enable
+[features](#level-features-and-town-hall) needed for that lesson.
+
 For a [catalog lesson](city.md#levels), edit `src/engine/levels.contributes.json`,
 not the JavaScript loader. Add a `campaign.levels` contribution with a
-stable `id` and a `level` payload. Store each runnable TownByte revision
+stable `id` and a `level` payload to `contributes`. The order determines
+level numbers; `requires` can only name earlier entries. The catalog is
+separate from HUD extensions and NPC playbooks.
+
+For example, this entry reuses two existing game revisions. Insert it after
+`agent-scope` as an optional exercise, or require it from the next lesson
+to make it part of the main progression.
+
+```json
+{
+  "id": "paddle-boundaries",
+  "point": "campaign.levels",
+  "level": {
+    "goal": "Check the paddle at both edges",
+    "icon": "code",
+    "requires": ["agent-scope"],
+    "features": ["task", "merge"],
+    "events": ["tile", "task", "review"],
+    "brief": "Move the paddle with Left and Right. Keep the whole paddle visible.",
+    "changes": "The proposed change moves the paddle two pixels per frame and stops at each edge.",
+    "reviewCriteria": [
+      "Hold Right until the paddle stops. Is the entire paddle visible?",
+      "Hold Left to reach the opposite edge. Can you move back toward the center?"
+    ],
+    "townbyte": { "base": "paddle", "head": "movement" },
+    "metric": { "name": "pullsMerged", "target": 1 },
+    "config": {
+      "data": { "name": "octo/three-in-a-row", "host": false },
+      "game": { "seed": "paddle", "maxRepos": 1, "economy": false, "map": { "grid": "Hi", "ring": 0 } },
+      "links": false,
+      "islands": false
+    }
+  }
+}
+```
+
+Store each runnable TownByte revision
 once as a named array of lines in `sources` (end with `""` for a final newline).
-Set `level.townbyte` to `{"base":"paddle","head":"movement"}` to reuse
-the paddle and movement revisions. Write the brief and review criteria around observable differences:
-say what input to try and what should happen, including a regression check.
 Players can choose **Play pull request** before approving; merging publishes
 the reviewed head to main. Use the same source on both sides when the lesson
 changes a workflow rather than the game. Scenarios are independent, so seed
@@ -36,9 +82,19 @@ each lesson with its intended starting revision instead of assuming progress
 persists. Fixed snapshots and structural rules are authored examples, not
 proof that Copilot interpreted a prompt or that a workflow ran.
 
-Use the latest verified [runtime](runtime.md) for scenarios supported by
-its existing options. Changing mechanics, adding a built-in game or NPC
-script, or changing the renderer requires modifying the source.
+For an automation lesson, put the proposed configuration in `level.adds.agents`
+or `level.adds.runs`. Ask who starts the work, what it can read and what it
+may change. Compare manual dispatch with a schedule. A merge installs the
+configuration; it does not demonstrate that a run produced useful output.
+
+**Playtest the lesson.** [Build and serve](#modify-the-engine) the checkout,
+then open `?practice&level=paddle-boundaries` (substitute your ID). Inspect
+Town Hall for the starting game. Assign the task, play the PR and try each
+review criterion. Close the simulator without merging: main should still
+have the starting game. Reopen the review, approve and check Town Hall
+again. Verify prerequisites and saved progress separately outside practice
+mode. Update campaign expectations in `test/levels.test.mjs` and
+`test/play.browser.test.mjs` when changing the sequence.
 
 ### Design NPC behavior
 
