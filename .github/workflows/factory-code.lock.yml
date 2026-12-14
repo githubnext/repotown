@@ -1150,7 +1150,7 @@ jobs:
           GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve"]'
           GH_AW_PI_SYSTEM_PROMPT: /tmp/gh-aw/aw-prompts/system.txt
           GH_AW_PI_TOOL_BUDGET_DIR: /tmp/gh-aw/pi-agent-dir/tool-budget
-          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","node scripts/build.mjs","node scripts/build.mjs --check","node --test:*","npm ci","npm run lint","npm run typecheck","git diff:*","git status:*","grep:*","node src/runtime/serve.mjs --city --port 4329","curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --connect-timeout 2 --max-time 5 http://127.0.0.1:4329/","kill:*","mkdir -p \"$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/factory\"","git checkout:*","git branch:*","git switch:*","git add:*","git rm:*","git commit:*","git merge:*","git status","safeoutputs:*","playwright-cli:*"],"edit":true}'
+          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","node scripts/build.mjs","node scripts/build.mjs --check","node --test:*","npm ci","npm run lint","npm run typecheck","git diff:*","git status:*","grep:*","node .github/scripts/playtest-server.mjs","kill:*","mkdir -p \"$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/factory\"","git checkout:*","git branch:*","git switch:*","git add:*","git rm:*","git commit:*","git merge:*","git status","safeoutputs:*","playwright-cli:*"],"edit":true}'
           GH_AW_PI_USER_PROMPT: /tmp/gh-aw/aw-prompts/user.txt
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
