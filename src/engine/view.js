@@ -212,7 +212,7 @@ function view(container, input, options = {}) {
     onChange: e => { sync(); if (drafts) editor?.refresh(); if (e?.kind === "agent") options.onWorkflow?.(e, specOf(e)); else if (e?.kind === "run") options.onActions?.(e, specOf(e)); },
     onOpen: e => {
       navigate("editor", e.id); sound?.ui("editor");
-      host.classList.toggle("ccity-crafting", e.kind !== "playbook");
+      host.classList.add("ccity-crafting");
       options.onEditor?.(true);
     },
     onDispatch: ok => sound?.ui("dispatch", { ok }),
@@ -252,8 +252,7 @@ function view(container, input, options = {}) {
   };
   const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
   const residentTable = catalog ? createResidentTable(bookEnv) : null;
-  const grids = [agentTable, actionsTable, queueTable, residentTable].filter(Boolean);
-  const tables = playbookTable ? [...grids, playbookTable] : grids;
+  const tables = [agentTable, actionsTable, queueTable, residentTable, playbookTable].filter(Boolean);
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
   function loadDraft(id, t) {
@@ -389,7 +388,7 @@ function view(container, input, options = {}) {
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
-    foot, tooltip, list, grids.map(t => t.el), permit?.el, playbookTable?.el, live ? realBox : null);
+    foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -489,7 +488,8 @@ function view(container, input, options = {}) {
     }
     schedule();
   }
-  const reducedMotion = () => options.motion === false || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const reducedMotion = () => options.motion === false || systemReduced?.matches;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
     && !inRoom() && !params.has("room") && !/(?:^#|&)room=/.test(win.location?.hash)
@@ -568,6 +568,7 @@ function view(container, input, options = {}) {
   const images = {};
   const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL("../", import.meta.url).href;
   const staticSolid = buffer(), staticAlpha = buffer(), staticLines = buffer(), dynSolid = buffer(), dynAlpha = buffer();
+  const buildingRanges = new Map();
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
   function compile(type, source) {
     const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
@@ -584,8 +585,8 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime"]);
-    sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
+    sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
@@ -790,9 +791,77 @@ function view(container, input, options = {}) {
     const table = [...plan.blocks.values()].find(b => b.kind === "playbook" && b.slots.some(id => id && id !== world.portal?.id));
     if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
   }
+  // Presentation fades use real time even when a lesson steps the simulation by hand.
+  let spotlight = false, animateSpotlight = true, subject = null, fadeStart = 0, fading = false;
+  const weights = new Map(), fromWeights = new Map();
+  let strength = 0;
+  function updateSpotlight() {
+    const target = spotlight && !islands?.overview ? selected ?? null : null;
+    if (!fading && target === subject) return;
+    const now = win.performance.now();
+    if (target !== subject) {
+      subject = target;
+      fadeStart = now;
+      fading = true;
+      fromWeights.clear();
+      for (const [id, weight] of weights) fromWeights.set(id, weight);
+      if (target && !weights.has(target)) weights.set(target, 0);
+    }
+    const p = animateSpotlight && !systemReduced?.matches
+      ? Math.min(1, (now - fadeStart) / 360) : 1;
+    const t = p * p * (3 - 2 * p);
+    strength = 0;
+    for (const id of weights.keys()) {
+      const weight = (fromWeights.get(id) ?? 0) * (1 - t) + Number(id === subject) * t;
+      if (p === 1 && !weight) weights.delete(id);
+      else weights.set(id, weight);
+      strength += weight;
+    }
+    fading = p < 1;
+  }
+  const ghost = id => strength - (weights.get(id) ?? 0);
+  // Track ownership at geometry boundaries, not screen rectangles: overlapping
+  // buildings keep their depth order and static meshes survive selection changes.
+  const sprites = { get count() { return spriteCount; } };
+  const ranges = new Map([staticSolid, staticLines, staticAlpha, dynSolid, dynAlpha, sprites].map(buf => [buf, []]));
+  function mark(buf, id) {
+    const list = ranges.get(buf), start = buf.count;
+    if (list.at(-1)?.start === start) list.pop();
+    if ((list.at(-1)?.id ?? null) !== id) list.push({ start, id });
+  }
+  function markDynamic(id) {
+    if (!strength) return;
+    if (!weights.has(id)) id = null;
+    mark(dynSolid, id); mark(dynAlpha, id); mark(sprites, id);
+  }
+  function drawBuffer(buf, mode = gl.TRIANGLES, highlight = null, opacity = 1) {
+    const uniform = buf === sprites ? sprite.u.uGhost : prog.u.uGhost;
+    let start = 0, amount = strength;
+    function flush(end) {
+      if (end > start) {
+        gl.uniform2f(uniform, amount, dot(theme.bg, [0.2126, 0.7152, 0.0722]));
+        // Spotlight boundaries surround whole buildings. Split only the batch containing the selection.
+        if (highlight && start <= highlight.start && highlight.end <= end) {
+          gl.drawArrays(mode, start, highlight.start - start);
+          gl.uniform4f(prog.u.uHighlight, ...theme.ok, opacity * (1 - amount));
+          gl.drawArrays(mode, highlight.start, highlight.end - highlight.start);
+          gl.uniform4f(prog.u.uHighlight, 0, 0, 0, 0);
+          gl.drawArrays(mode, highlight.end, end - highlight.end);
+        } else gl.drawArrays(mode, start, end - start);
+        start = end;
+      }
+    }
+    if (strength) for (const range of ranges.get(buf)) {
+      const next = ghost(range.id);
+      if (next !== amount) { flush(range.start); amount = next; }
+    }
+    flush(buf.count);
+  }
   let townLayer = null;
   const signals = [];
   function buildStatic() {
+    buildingRanges.clear();
+    for (const buf of [staticSolid, staticLines, staticAlpha]) ranges.get(buf).length = 0;
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
     if (islands) {
@@ -804,11 +873,13 @@ function view(container, input, options = {}) {
       }
     }
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
+    mark(staticSolid, null);
     signals.length = 0;
     if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
+    const track = local && (spotlight || fading);
     flat(staticSolid, e.x0 - 1, islands && plan.river ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
@@ -842,11 +913,13 @@ function view(container, input, options = {}) {
         }
       }
       if (block?.kind === "hall") {
+        if (track) { mark(staticSolid, HALL); mark(staticAlpha, HALL); }
         flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS);
         if (islands && local) {
           ring(staticSolid, 0, 0, 1.3, 1.46, 0.01, 0.02, c(T.accent, 1, 1), ALWAYS, 48);
           ring(staticAlpha, 0, 0, 0.9, 1.3, 0.01, 0.015, c(T.accent, 0.18, 1), ALWAYS, 48);
         }
+        if (track) { mark(staticSolid, null); mark(staticAlpha, null); }
         continue;
       }
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
@@ -857,9 +930,12 @@ function view(container, input, options = {}) {
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
         if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T, c);
+        const owner = track && block?.slots[slot];
+        if (owner) mark(staticSolid, owner);
         if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
         else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
         else drawFreeLot(lotCtx, x, z, r);
+        if (owner) mark(staticSolid, null);
       }
     }
     const still = !local || reducedMotion();
@@ -867,7 +943,10 @@ function view(container, input, options = {}) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       if (!lot) continue;
       const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      const start = staticSolid.count;
+      if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); }
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      if (local && staticSolid.count > start) buildingRanges.set(entity.id, { start, end: staticSolid.count });
       // A fully lit, opaque key above the roof stays legible even at zero tint
       // or when the layer and the underlying building have the same color.
       const marker = local && townLayer?.marker(entity.id, T);
@@ -888,6 +967,7 @@ function view(container, input, options = {}) {
     }
   }
   function buildDynamic(time, still) {
+    for (const buf of [dynSolid, dynAlpha, sprites]) ranges.get(buf).length = 0;
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
     boatMarkers.length = 0;
     const T = theme, ALWAYS = -1000, b = basis();
@@ -901,10 +981,11 @@ function view(container, input, options = {}) {
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
-    if (boat) drawBoat(fx, entityOf(boat.id), boat);
+    if (boat) { markDynamic(boat.id); drawBoat(fx, entityOf(boat.id), boat); }
     for (const e of model.entities) {
       const lot = lotOf(e.id);
       if (!lot) continue;
+      markDynamic(e.id);
       const t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
       if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
@@ -928,12 +1009,7 @@ function view(container, input, options = {}) {
       }
     }
     fx.c = c;
-    const glow = !still && beaconState();
-    if (glow) {
-      // A column of light that rises and fades over the centred item.
-      const fade = 1 - glow.p, r = 0.3 + 0.25 * glow.p;
-      box(dynAlpha, glow.x - r, 0, glow.z - r, glow.x + r, 0.2 + 2.6 * Math.sin(Math.min(1, glow.p * 2) * Math.PI / 2) * fade, glow.z + r, c(T.accent, 0.4 * fade, 1), ALWAYS);
-    }
+    markDynamic(null);
     // Show only the selected factory's dispatch links, with an arrow toward each receiver.
     if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
       if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
@@ -947,6 +1023,7 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
+      markDynamic(id);
       const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
       const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
       const footprint = lot.hall ?? lot.airport;
@@ -957,6 +1034,7 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x - rx + w, lot.z + rz, y, col, ALWAYS);
       flat(dynSolid, lot.x + rx - w, lot.z - rz, lot.x + rx, lot.z + rz, y, col, ALWAYS);
     }
+    markDynamic(null);
     const highlights = [[hoverLot, 0.45], [menuLot, 0.8]];
     for (const lot of actionLots) if (lotAction(lot)) highlights.push([lot, 0.65]);
     for (const [lot, strength] of highlights) {
@@ -971,7 +1049,7 @@ function view(container, input, options = {}) {
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
-    if (islands?.overview) return;
+    if (islands?.overview) { beacon = null; return; }
     const t = still ? 1 : world.alpha, walkers = visibleNpcs();
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
@@ -980,6 +1058,7 @@ function view(container, input, options = {}) {
       doors.get(n.lot).push(n);
     }
     for (const n of walkers) {
+      markDynamic(n.id);
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
       const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
@@ -1016,6 +1095,12 @@ function view(container, input, options = {}) {
       }
       npcAt.set(n.id, { x, y, z });
     }
+    const glow = beaconState();
+    if (glow && !buildingRanges.has(glow.id)) {
+      markDynamic(glow.id);
+      ring(dynAlpha, glow.x, glow.z, 0.36, 0.44, 0.023, 0.023, c(T.accent, still ? 1 : 1 - glow.p, 1), ALWAYS, 48);
+    }
+    return glow;
   }
   const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
@@ -1076,12 +1161,12 @@ function view(container, input, options = {}) {
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
       boardAt = now + 0.25;
-      playbookTable?.refresh();
+      playbookTable?.refreshPreview();
       residentTable?.refreshPreview();
       if (details.open) refreshWork?.();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
+    if (fading || !manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
@@ -1110,6 +1195,7 @@ function view(container, input, options = {}) {
   }
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
+    updateSpotlight();
     if (!theme) theme = readTheme();
     const layer = minimap?.townLayer() ?? null;
     if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
@@ -1118,14 +1204,15 @@ function view(container, input, options = {}) {
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
     if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
-    buildDynamic(simTime, still);
+    const glow = buildDynamic(simTime, still);
     const night = updateLighting();
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
       const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
-      gl.clearColor(background[0], background[1], background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const sky = strength ? mix(background, Array(3).fill(dot(background, [0.2126, 0.7152, 0.0722])), strength) : background;
+      gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
@@ -1135,9 +1222,11 @@ function view(container, input, options = {}) {
       gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, staticSolid.count);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); bindMesh(); gl.drawArrays(gl.LINES, 0, staticLines.count);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, dynSolid.count);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
+      const range = !islands?.overview && buildingRanges.get(glow?.id ?? selected);
+      drawBuffer(staticSolid, gl.TRIANGLES, range, glow && glow.id !== selected && !still ? 1 - glow.p : 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); bindMesh(); drawBuffer(staticLines, gl.LINES);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynSolid);
       if (spriteCount) {
         gl.enable(gl.BLEND);
         gl.useProgram(sprite.p); gl.uniformMatrix4fv(sprite.u.uMVP, false, mvp);
@@ -1146,13 +1235,13 @@ function view(container, input, options = {}) {
         gl.enableVertexAttribArray(sprite.a.aPos); gl.vertexAttribPointer(sprite.a.aPos, 3, gl.FLOAT, false, 24, 0);
         gl.enableVertexAttribArray(sprite.a.aUV); gl.vertexAttribPointer(sprite.a.aUV, 2, gl.FLOAT, false, 24, 12);
         gl.enableVertexAttribArray(sprite.a.aAlpha); gl.vertexAttribPointer(sprite.a.aAlpha, 1, gl.FLOAT, false, 24, 20);
-        gl.drawArrays(gl.TRIANGLES, 0, spriteCount);
+        drawBuffer(sprites);
         for (const n of Object.values(sprite.a)) gl.disableVertexAttribArray(n);
         gl.useProgram(prog.p);
       }
       gl.enable(gl.BLEND); gl.depthMask(false);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticAlpha); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, staticAlpha.count);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, dynAlpha.count);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticAlpha); bindMesh(); drawBuffer(staticAlpha);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynAlpha);
       gl.depthMask(true);
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
     }
@@ -1199,6 +1288,13 @@ function view(container, input, options = {}) {
     const ctx = labels.getContext("2d");
     bars = [];
     if (!ctx) return;
+    const filter = id => {
+      if (!strength) return;
+      const amount = ghost(id);
+      ctx.filter = amount ? `grayscale(${amount})` : "none";
+    };
+    ctx.filter = "none";
+    filter(null);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
     if (islands) {
       const tile = islandPointer && islandAt(islandPointer);
@@ -1251,6 +1347,7 @@ function view(container, input, options = {}) {
       bars.push({ id, health: percent, x: top.x, y: y + hh / 2, width: w });
     }
     for (const { e, img, p, r, alpha } of boatMarkers) {
+      filter(e.id);
       ctx.save(); ctx.globalAlpha = alpha;
       portrait(ctx, img, p, hex(stateColor(e)), r);
       if (e.state !== "healthy") {
@@ -1274,6 +1371,7 @@ function view(container, input, options = {}) {
         }
       }
       if (e.kind !== "hall" && failing(e) && e.state !== "failure") {
+        filter(e.id);
         // Failing checks on a PR add a "!" beside its sign, so colour is never the only cue (failed runs already show x-circle).
         const r = clamp(camera.k * 0.12, 6, 10), top = project(b, lot.x + signShift(e), signHeight(e), lot.z), x = top.x + signSize;
         ctx.beginPath(); ctx.arc(x, top.y - r * 0.6, r, 0, Math.PI * 2); ctx.fillStyle = hex(T.fail); ctx.fill();
@@ -1281,34 +1379,13 @@ function view(container, input, options = {}) {
         ctx.font = `800 ${Math.round(r * 1.5)}px ${T.sans}`; ctx.fillStyle = bg; ctx.fillText("!", x, top.y - r * 0.6 + 0.5);
       }
       if (!values.has(e.id)) continue;
+      filter(e.id);
       const alpha = growthAlpha(still ? -1000 : (born.get(e.id) ?? -1000));
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
     }
-    const glow = beaconState();
-    if (glow) {
-      // Glowing rings ripple out on the ground around the centred item; one steady ring under reduced motion.
-      const g = project(b, glow.x, 0, glow.z), base = clamp(camera.k * 0.8, 24, 80), tilt = Math.max(0.3, Math.sin(camera.pitch));
-      const col = hex(T.accent), core = hex(mix(T.accent, T.light ? T.fg : [1, 1, 1], 0.35));
-      ctx.save();
-      // Light adds up on dark themes, so the glow reads over any building or park.
-      if (!T.light) ctx.globalCompositeOperation = "lighter";
-      // A soft halo under the rings.
-      const halo = ctx.createRadialGradient(g.x, g.y / tilt, 0, g.x, g.y / tilt, base * 1.4);
-      halo.addColorStop(0, col); halo.addColorStop(1, "transparent");
-      ctx.globalAlpha = still ? 0.35 : 0.55 * (1 - glow.p); ctx.fillStyle = halo;
-      ctx.setTransform(ratio, 0, 0, ratio * tilt, 0, 0); ctx.beginPath(); ctx.arc(g.x, g.y / tilt, base * 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.strokeStyle = core; ctx.shadowColor = col; ctx.shadowBlur = 24; ctx.lineWidth = 4;
-      for (const q of still ? [0.4] : [0, 1, 2].map(i => glow.p * 1.6 - i * 0.3)) {
-        if (q <= 0 || q >= 1) continue;
-        const rx = base * (0.4 + q * 1.6);
-        ctx.globalAlpha = still ? 0.9 : (1 - q) * 0.95;
-        ctx.beginPath(); ctx.ellipse(g.x, g.y, rx, rx * tilt, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-    }
     for (const n of visibleNpcs()) {
+      filter(n.id);
       const at = npcAt.get(n.id);
       if (!at) continue;
       const p = at.screen;
@@ -1345,6 +1422,7 @@ function view(container, input, options = {}) {
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
     if (overReleaseBoat(b, hoverPoint)) {
+      filter(boat.id);
       const e = entityOf(boat.id), top = project(b, boat.x, RELEASE_BOAT_HEIGHT, boat.z);
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
@@ -1352,6 +1430,7 @@ function view(container, input, options = {}) {
     const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
     if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
+      filter(id);
       const e = id && model.byId.get(id);
       if (!e || e.kind === "hall" || e.kind === "release" || arrival?.id === id) continue;
       if (e.kind === "person") {
@@ -1763,14 +1842,15 @@ function view(container, input, options = {}) {
     let previous;
     function render(e, label = e.label) {
       metrics.replaceChildren(...economyMetrics(e));
-      const gh = e && itemLink(e), ref = gh?.site ? gh.text : e && itemRef(e);
+      const gh = e && itemLink(e), ref = gh?.site ? gh.text : e?.kind === "playbook" ? e.playbookId : e && itemRef(e);
       // Preserve keyboard focus when the model refreshes under an open editor.
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
       const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
-      heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
+      heading.setAttribute("aria-label", `${purpose}${label}${!ref || label === ref ? "" : ` ${ref}`}`);
+      if (!ref) { heading.textContent = label; return; }
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
       const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
       const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
@@ -2180,6 +2260,7 @@ function view(container, input, options = {}) {
       id = e.id;
     }
     if (selected !== id) {
+      if (beacon?.id === selected) beacon = null;
       navigate("select", id);
       if (cityLayers.active) staticDirty = true;
     }
@@ -3077,6 +3158,12 @@ function view(container, input, options = {}) {
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
+    setSpotlight(enabled, animate = options.motion !== false) {
+      if (enabled && !spotlight) staticDirty = true;
+      spotlight = !!enabled;
+      animateSpotlight = animate;
+      schedule();
+    },
     setLighting(mode) {
       if (!["solar", "day", "night"].includes(mode)) fail("invalid town lighting");
       lighting = mode;
