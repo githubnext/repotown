@@ -10,7 +10,7 @@ import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
-const [triage, review, repair, code, delegate] = C.playbooks;
+const [triage, review, repair, code, delegate, createIssue, createEpic, assign] = C.playbooks;
 const both = ["mona", "ducky"];
 /** @template T @param {T} rows */
 const data = rows => ({ ...C.emptyCity("sample/playbooks"), ...rows });
@@ -62,7 +62,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 15);
+  assert.equal(new Set(corpus.map(book => book.id)).size, 18);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -171,6 +171,98 @@ function short(book, minutes = 5) {
     workMinutes: [[minutes, 50], [minutes + 1, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
   return copy;
 }
+
+const manager = { id: "a-pm", avatar: "waypoint", script: "idle", label: "Program manager" };
+const pmGame = (simulation = {}) => game({ ...simulation,
+  developers: { "a-pm": { role: "pm" }, ...simulation.developers } });
+
+test("PM planning works from an empty town, stays inert until enabled and replays mid-claim", () => {
+  const options = pmGame(), w = C.createWorld(data({ people: [manager], issues: [], pulls: [] }), options);
+  const book = short(createIssue, 1), b = w.playbooks;
+  assert.equal(b.preview(book, [manager.id]).choices[0].pick.action, "createIssue");
+  b.pin(book);
+  ticks(w, 120);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 0);
+  b.enable(book, [manager.id]);
+  ticks(w, 10);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 110);
+  ticks(copy, 110);
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  assert.deepEqual(copy.playbooks.save(), b.save());
+  const issues = w.model.entities.filter(e => e.kind === "issue");
+  assert.equal(issues.length, 1);
+  assert.ok(issues[0].work.domain);
+  assert.equal(issues[0].assignee, "");
+  assert.equal(claims(b).length, 1);
+  assert.match(b.status(manager.id).last.result, /^Created /);
+  assert.deepEqual(w.errors, []);
+});
+
+test("PM epics atomically create an issue with two linked children, never an implementation of the parent", () => {
+  const options = pmGame(), w = C.createWorld(data({ people: [manager, { id: "dev", avatar: "ducky", script: "idle" }] }), options);
+  w.playbooks.enable(short(createEpic, 1), [manager.id]);
+  ticks(w, 90);
+  const issues = w.model.entities.filter(e => e.kind === "issue"), epic = issues.find(e => e.labels.includes("epic"));
+  assert.equal(issues.length, 3);
+  const children = epic.related.filter(link => link.relation === "subIssue");
+  assert.equal(children.length, 2);
+  for (const child of children) assert.ok(w.resolve(child.id).related.some(link => link.relation === "parent" && link.id === epic.id));
+  const preview = w.playbooks.preview(code, ["dev"]).choices.find(choice => choice.id === "dev");
+  assert.ok(children.some(child => preview.pick.target === child.id));
+  assert.ok(preview.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
+  const copy = restore(json(saveOf(w)), options);
+  assert.deepEqual(copy.resolve(epic.id).related, epic.related);
+  assert.deepEqual(w.errors, []);
+});
+
+test("PM assignment selects a qualified resident, not every developer sharing their avatar", () => {
+  const people = [manager, ...["b-dev", "c-dev"].map(id => ({ id, avatar: "ducky", script: "idle" }))];
+  const w = C.createWorld(data({ people, issues: [{ id: "task", work: { domain: "api" } }] }), pmGame({
+    developers: { "b-dev": { skills: { ui: 100 } }, "c-dev": { skills: { api: 100 } } },
+  }));
+  const b = w.playbooks;
+  b.enable(short(assign, 1), [manager.id]);
+  b.enable(short(code, 120), ["b-dev", "c-dev"]);
+  ticks(w, 90);
+  assert.equal(w.resolve("task").assignee, "ducky");
+  assert.equal(w.resolve("task").work.assigneeId, "c-dev");
+  assert.match(b.status(manager.id).last.result, /Assigned to c-dev/);
+  assert.equal(b.status("c-dev").doing.target, "task");
+  const copy = restore(json(saveOf(w)), pmGame());
+  assert.equal(copy.resolve("task").work.assigneeId, "c-dev");
+  assert.equal(copy.playbooks.status("c-dev").doing.target, "task");
+  assert.deepEqual(w.errors, []);
+
+  const same = C.createWorld(data({ people, issues: [{ id: "task", assignee: "ducky",
+    work: { assigneeId: "c-dev" } }] }), pmGame());
+  assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick, null);
+  assert.equal(same.playbooks.preview(code, ["c-dev"]).choices[0].pick.target, "task");
+  same.editIssue("task", { assignee: "" }, "You");
+  assert.equal(same.resolve("task").work.assigneeId, undefined);
+  assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick.target, "task");
+});
+
+test("PM planning respects backlog and issue feature limits without partial epics or fallback workers", () => {
+  const input = data({ people: [manager], issues: [], pulls: [] });
+  const w = C.createWorld(input, pmGame({ planningLimit: 2 }));
+  const b = w.playbooks;
+  b.enable(short(createEpic, 1), [manager.id]);
+  ticks(w, 120);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 0);
+  assert.equal(b.status(manager.id).reason, "Planning backlog limit reached");
+  b.enable(short(createIssue, 1), [manager.id]);
+  ticks(w, 2 * 1440);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue").length, 2);
+  assert.equal(b.status(manager.id).reason, "Planning backlog limit reached");
+  const off = C.createWorld(input, { ...pmGame(), features: { issues: false } });
+  assert.equal(off.playbooks.preview(createIssue, [manager.id]).choices[0].pick, null);
+  const nobody = C.createWorld(data({ people: [manager], issues: [{ id: "task" }] }), pmGame());
+  assert.match(nobody.playbooks.preview(assign, [manager.id]).choices[0].reason, /No qualified developer/);
+  assert.equal(nobody.playbooks.preview(code, [manager.id]).choices[0].pick, null);
+  const ordinary = C.createWorld(data({ issues: [] }), game());
+  assert.equal(ordinary.playbooks.preview(createIssue, ["ducky"]).choices[0].reason, "Requires a program manager");
+});
 
 test("debt settles once on merge, stays local and caps concurrent repayments at the remaining balance", () => {
   const pull = (id, strategy, region = "form", domain = "ui") => ({
@@ -938,9 +1030,9 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
   const full = run(100, 100), b = full.playbooks;
   assert.ok(b.inspect("p").findings.length);
   assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
-  const original = b.save().items[0][1];
+  const original = b.save().items.find(([id]) => id === "p")[1];
   ticks(full, 75);
-  const revision = b.save().items[0][1];
+  const revision = b.save().items.find(([id]) => id === "p")[1];
   assert.notEqual(revision.head, original.head);
   assert.ok(revision.quality > original.quality);
   assert.deepEqual(revision.votes, []);

@@ -745,6 +745,7 @@ function createWorld(state, gameInput, options = {}) {
         r.walk = walk;
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
+      canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       awaitsAdoption: economy.awaitsAdoption,
       submit: (id, producer, by, work, tested, debtPlan) => workflows.code(id, producer, by, {
         debtPlan,

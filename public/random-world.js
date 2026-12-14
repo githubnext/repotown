@@ -1,4 +1,4 @@
-import { DOMAINS, whole, STARTERS } from "./engine/modules/playbooks/manifest.js";
+import { DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks/manifest.js";
 import { PER_REPO, readRecipe, recipe } from "./engine/modules/random-recipe.js";
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
@@ -45,9 +45,12 @@ function repository(config, number, maxRepos) {
     return { id: `issue-${i + 1}`, number: i + 1, title: `${pick(["Improve", "Fix", "Test"])} ${area} · ${domain}`,
       work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]) } };
   });
+  const pm = `pm-${number}`;
+  developers[pm] = { role: "pm", sessionLimit: 0 };
+  people.push({ id: pm, label: "Program manager", avatar: "waypoint", script: "idle" });
   const data = { name: `synthetic-${root}/repo-${number}`, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
-    const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
+    const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people.slice(0, count));
     return { id: `pull-${number}`, number, title: `${pick(["Update", "Refactor", "Test"])} ${domain} · ${number}`,
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
   });
@@ -59,6 +62,9 @@ export function enableStarters(world, profile = undefined) {
   const roster = world.playbooks.roster();
   for (const book of STARTERS) {
     const ids = roster.filter((id, index) => {
+      const pm = world.game.simulation.developers[id].role === "pm";
+      if (PM_ACTIONS.includes(book.contributes.find(row => row.rule).rule.action.id)) return pm;
+      if (pm) return false;
       if (profile && book.id === "town.review") return index < profile.reviewers;
       const agent = world.game.simulation.developers[id].sessionLimit > 0;
       return book.id === "town.delegate" ? agent : book.id === "town.code" ? !agent : true;

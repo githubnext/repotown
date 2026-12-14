@@ -3,15 +3,17 @@ import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
 import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
-import { ACTIONS, bindings, compare, definePlaybook, draw, fields, materialize, MAX_BOOKS, sample, whole } from "./manifest.js";
+import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, green, interval, meeting, onDuty, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
+import { assigneeFor } from "./planning.js";
 
 const SCALE = 1000000, TRACE = 100;
 const phases = ["preparing", "traveling", "working", "validating", "brief", "autonomous", "redirect", "ci", "verify"];
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
+const isTarget = e => e?.kind === "hall" || isWork(e) && e.state === "open";
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
 const linked = model => new Set(model.entities.filter(e => e.kind === "pull" && e.state !== "closed" && e.closes).map(e => e.closes));
 const booksOf = ctx => [...ctx.books.values()].map(({ manifest, developers, enabled }) => ({ manifest, developers, enabled }));
@@ -54,7 +56,8 @@ function fresh(host, step) {
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
-    roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
+    roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan,
+    canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
@@ -63,7 +66,7 @@ function fresh(host, step) {
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
   };
-  for (const e of model.entities) if (isWork(e) && e.state === "open") {
+  for (const e of model.entities) if (isTarget(e)) {
     const p = item(ctx, e);
     ctx.items.set(e.id, p);
     observeAlert(ctx, p, e);
@@ -222,7 +225,7 @@ function restore(host, step, input) {
   const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0;
   for (const [id, p] of ctx.items) {
     const e = ctx.model.byId.get(id);
-    if (!isWork(e) || e.state !== "open" || p.id !== id || p.kind !== e.kind || p.head !== headOf(e) ||
+    if (!isTarget(e) || p.id !== id || p.kind !== e.kind || p.head !== headOf(e) ||
         p.domain !== domainOf(e) || p.required !== (e.work?.requiredReviewers ?? ctx.config.requiredReviewers) ||
         !Array.isArray(p.bugs) || p.bugs.some(b => !Object.hasOwn(ctx.ledger, b.type)) || !Array.isArray(p.regions) ||
         !Array.isArray(p.contributors) || !Array.isArray(p.reviewers) || !Array.isArray(p.votes) ||
@@ -315,7 +318,7 @@ export function createPlaybooks(host, saved) {
   function observe(before, model) {
     if (!ctx) return;
     ctx.model = model;
-    const ids = new Set([...before.entities, ...model.entities].filter(isWork).map(e => e.id));
+    const ids = new Set([...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id));
     const people = new Set(host.roster());
     for (const id of ctx.held) if (!people.has(id) || before.byId.get(id)?.script !== model.byId.get(id)?.script) {
       for (const job of ctx.jobs.values()) if (job.owner === id) release(job, "Developer unavailable", false);
@@ -326,12 +329,13 @@ export function createPlaybooks(host, saved) {
       if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
           old.checks === e.checks && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
           old.closes === e.closes && old.size === e.size && old.repo === e.repo && old.branch === e.branch &&
+          JSON.stringify(old.related) === JSON.stringify(e.related) &&
           JSON.stringify(old.work) === JSON.stringify(e.work) &&
           JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics)) continue;
       ctx.dirty = true;
       for (const book of ctx.books.values()) book.update(id, e);
       let p = ctx.items.get(id);
-      if (!isWork(e) || e.state !== "open") {
+      if (!isTarget(e)) {
         if (p) retire(ctx, p, e?.state === "merged");
         if (p && e?.state === "merged") {
           collide(ctx, p);
@@ -390,6 +394,20 @@ export function createPlaybooks(host, saved) {
     const reason = eligible(ctx, d, p, action);
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
     if (action === "investigate") return release(job, job.outcome, true);
+    if (PM_ACTIONS.includes(action)) {
+      job.submitting = true;
+      if (action === "assign") {
+        const id = assigneeFor(ctx, p), e = ctx.model.byId.get(target);
+        host.publish(new Map([[target, { assignee: ctx.model.byId.get(id).avatar, work: { ...e.work, assigneeId: id } }]]),
+          { type: "issue:assigned", id: target, assignee: id, by: owner });
+        release(job, `Assigned to ${id}`, true);
+      } else {
+        const domain = DOMAINS[draw(DOMAINS.length, ...job.key, ctx.now, action)];
+        const ids = host.createPlan({ domain, epic: action === "createEpic" }, owner);
+        release(job, `Created ${ids.join(", ")}`, true);
+      }
+      return;
+    }
     if (action === "code" || action === "delegate") {
       const agent = action === "delegate", e = ctx.model.byId.get(target);
       const work = { domain: p.domain, priority: p.priority, regions: job.regions, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };

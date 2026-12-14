@@ -16,6 +16,7 @@ const bounds = {
   buildMinutes: [4, 1, 1440], flakePercent: [25, 0, 99], setupMinutes: [15, 0, 480], manualMinutes: [15, 0, 480],
   conflictPercent: [30, 0, 100], flowPercent: [150, 100, 300], focusPercent: [45, 0, 100], recoveryMinutes: [10, 0, 120],
   retentionHours: [48, 1, 168], sharingPercent: [80, 0, 100], briefPercent: [75, 0, 100],
+  planningLimit: [32, 0, 1000],
 };
 const id = (value, at) => {
   if (typeof value !== "string" || !value.trim() || value.length > 120) fail(`${at} needs a nonempty ID of up to 120 characters`);
@@ -28,7 +29,8 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives", "assigneeId"])], at);
+  if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
@@ -63,7 +65,8 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost"], where);
+    if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
     for (const name of ["skills", "affinity"]) if (name in person) {
       fields(person[name], DOMAINS, `${where}.${name}`);
       for (const [domain, n] of Object.entries(person[name])) whole(n, name === "skills" ? 0 : -100, 100, `${where}.${name}.${domain}`);
@@ -89,7 +92,7 @@ export function settings(input = {}) {
 
 export function developer(config, id) {
   const profile = Object.hasOwn(config.developers, id) ? config.developers[id] : {};
-  return { id, team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
+  return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
     sessionLimit: 2, proficiency: "practiced", ...profile };
 }
 export const competency = (person, domain) => person.skills ? person.skills[domain] : 60 + draw(36, "competency", person.id, domain);

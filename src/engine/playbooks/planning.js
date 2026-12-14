@@ -1,0 +1,34 @@
+import { compare, PM_ACTIONS } from "./manifest.js";
+import { competency, developer } from "./settings.js";
+
+export const isEpic = entity => entity.related?.some(link => link.relation === "subIssue");
+
+export function assigneeFor(ctx, issue) {
+  const load = new Map();
+  for (const entity of ctx.model.entities) if (entity.kind === "issue" && entity.state === "open" && entity.work?.assigneeId) {
+    const id = entity.work.assigneeId;
+    load.set(id, (load.get(id) ?? 0) + 1);
+  }
+  return ctx.roster().map(id => developer(ctx.config, id)).filter(person =>
+    person.role === "developer" && competency(person, issue.domain) != null &&
+    [...ctx.books.values()].some(book => book.enabled && book.developers.some(d => d.id === person.id) &&
+      book.rules.some(rule => ["code", "delegate"].includes(rule.action.id) && rule.targets.has(issue.id) &&
+        (rule.action.id !== "delegate" || ctx.canDelegate && person.sessionLimit > 0))))
+    .sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || compare(a.id, b.id))[0]?.id;
+}
+
+export function planningBlocker(ctx, person, item, action) {
+  if (!PM_ACTIONS.includes(action)) return person.role === "pm" ? "Program manager does not implement or review" : null;
+  if (person.role !== "pm") return "Requires a program manager";
+  if (action === "assign") {
+    const entity = ctx.model.byId.get(item.id);
+    if (isEpic(entity)) return "Assign the child issues";
+    if (entity.assignee || entity.work?.assigneeId) return "Already assigned";
+    if (ctx.linked.has(item.id)) return "Already has a pull request";
+    return assigneeFor(ctx, item) ? null : "No qualified developer with an implementation playbook";
+  }
+  const count = action === "createEpic" ? 3 : 1;
+  if (!ctx.canPlan(count)) return "Town capacity reached";
+  const open = [...ctx.items.values()].filter(item => item.kind === "issue").length;
+  return open + count > ctx.config.planningLimit ? "Planning backlog limit reached" : null;
+}

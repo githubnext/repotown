@@ -82,6 +82,8 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
 from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
+Each generated repository also includes one program manager, in addition to
+its developer count, running the [PM planning and assignment playbooks](playbooks.md#program-managers).
 
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to
@@ -689,7 +691,7 @@ world.step();
 ```
 
 The mascot pictures resolve relative to `city.js`
-(`assets/avatars/mona.jpg`, `ducky.jpg`). Pass `assets` to override that base.
+(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`). Pass `assets` to override that base.
 
 ## Data
 
@@ -733,7 +735,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
-  people: [{ id, avatar: "mona" | "ducky" | engine, label, visits: [entityId, …],
+  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
   events: [{ text, time }],               // the Advisor ticker, oldest first
@@ -1562,7 +1564,7 @@ The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
-(`mona`, `ducky`) or an engine id, and `about` is a building id or GitHub
+(`mona`, `ducky`, `waypoint`) or an engine id, and `about` is a building id or GitHub
 reference. Filed issues survive later `update(data)` calls that omit them. A
 connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes
@@ -2967,7 +2969,7 @@ tooltip shows the error.
 
 Use the [designer guide](playbooks.md) for the JSON contract, a runnable
 scenario, formalization and validation. `RepoTown.playbooks` contains the
-five starters. `RepoTown.definePlaybook(input)` validates a version 1
+eight starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`

@@ -5,7 +5,7 @@ const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
 const weighted = value => ({ value, choices: [2, 8], weight: integer(1, 100, "%"), total: 100 });
 const duration = min => weighted({ Hours: integer(min, 168, "h"), Minutes: integer(min, 10080, "min") });
-const entity = kind => kind === "pull" ? "PullRequest" : "Issue";
+const entity = kind => kind === "pull" ? "PullRequest" : kind === "hall" ? "TownHall" : "Issue";
 const tile = (id, label, icon, inputs, output, parameters, help) => ({ id, label, icon, inputs, output, parameters, help });
 const filter = (id, label, icon, parameters, help, type = "T") =>
   tile(id, label, icon, [`Query<${type}>`], `Filter<${type}>`, parameters, help);
@@ -13,6 +13,7 @@ const filter = (id, label, icon, parameters, help, type = "T") =>
 export const TILES = freeze([
   tile("issue", "Issue", "issue-opened", [], "Query<Issue>", {}, "Start with all issues."),
   tile("pull", "Pull request", "git-pull-request", [], "Query<PullRequest>", {}, "Start with all pull requests."),
+  tile("hall", "Town hall", "git-branch", [], "Query<TownHall>", {}, "Plan new work, even in an empty town."),
   tile("from", "Query reference", "git-branch", ["Query<T>"], "Query<T>", { ref: "query" }, "Reuse a named set without copying its filters."),
   filter("state", "Open", "issue-opened", { values: ["open"] }, "Keep open items only."),
   filter("checks", "Check status", "check-circle", { values: [...CHECKS] }, "Match the PR's check status.", "PullRequest"),
@@ -25,7 +26,7 @@ export const TILES = freeze([
   tile("abovePercent", "Above", "eye", ["Metric<T>", "Percent"], "Condition", integer(0, 100, "%"), "Strictly greater; an empty denominator never matches."),
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
-    return tile(id, `Offer: ${id}`, PLAYBOOK_ICONS[id], [`Query<${type}>`, ...(type === "Issue" ? ["Strategy?"] : [])],
+    return tile(id, `Offer: ${id}`, PLAYBOOK_ICONS[id], [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : [])],
       `Action<${type}>`, { targets: "query" }, `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),
@@ -97,6 +98,7 @@ export function rename(graph, node, next) {
 }
 
 export function filtersFor({ row: { query }, kind }) {
+  if (kind === "hall") return [];
   return TILES.filter(t => t.output.startsWith("Filter<") && !(t.id in query) &&
     (t.output === "Filter<T>" || t.output === `Filter<${entity(kind)}>`));
 }
@@ -114,7 +116,7 @@ export function sourcesFor({ nodes }, node) {
     return descendants.has(first);
   });
   return {
-    roots: fixed ? [node.kind] : ["issue", "pull"],
+    roots: fixed ? [node.kind] : ["issue", "pull", "hall"],
     queries: nodes.filter(n => n.row.query && !descendants.has(n) && (!fixed || n.kind === node.kind)),
   };
 }

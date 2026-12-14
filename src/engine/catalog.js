@@ -36,8 +36,9 @@ const DECLARATIVE_ENGINES = {
 const ENGINE_NAMES = { codex: "Codex", claude: "Claude", copilot: "Copilot", pi: "Pi", agy: "Antigravity", ...DECLARATIVE_ENGINES };
 const ENGINES = Object.keys(ENGINE_NAMES);
 const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
-const AVATARS = ["mona", "ducky"];
-const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
+const AVATARS = ["mona", "ducky", "waypoint"];
+export const AVATAR_NAMES = { mona: "Mona", ducky: "Ducky", waypoint: "Waypoint" };
+const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg", waypoint: "assets/avatars/waypoint.jpg" };
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
 // The local lot residents walk to for a playbook briefing. Repository ids never use the reserved prefix.
@@ -52,7 +53,8 @@ const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dep
 const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
 const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
-export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent" };
+export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent",
+  createIssue: "issue-opened", createEpic: "git-branch", assign: "agent" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
   "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"], "issue:not-planned": ["circle-slash", "idle"],
