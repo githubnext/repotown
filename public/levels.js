@@ -35,7 +35,8 @@ function town(grid, townHall) {
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
- *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
+ *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
+ *   reviewCriteria?: string[], adds?: {runs?: object[], agents?: object[]},
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
 /** @type {LevelEvent[]} */
@@ -47,7 +48,11 @@ export const levels = [
     id: "poem-generator", icon: "browser", goal: "Build a poem generator", features: ["task", "merge"],
     brief: "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
     changes: "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
+    reviewCriteria: [
+      "The pull request closes the issue you assigned to Copilot.",
+      "Readers can choose a theme and generate a four-line poem.",
+    ],
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
   },
   {
     id: "pages-action", icon: "workflow", goal: "Add an Action for Pages", requires: ["poem-generator"], features: ["task", "merge"],
@@ -113,7 +118,8 @@ export function playLevel(level, world, refresh) {
     if (!pull) return { label: "Copilot is working…" };
     if (step() === "mona-merge") return { label: "Mona is reviewing…" };
     return {
-      label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes, submit: "Approve and merge",
+      label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
+      criteria: level.reviewCriteria, submit: "Approve and merge",
       run() {
         if (!world.approve(pull, "You") || !world.merge(pull, "You")) throw new Error("This pull request is not ready to merge.");
       },

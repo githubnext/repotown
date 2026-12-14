@@ -296,7 +296,16 @@ window.citySim = citySim;
     }
     function showChallenge(action) {
       const { index } = mission;
-      const progress = `Level ${active.number} · ${Math.max(0, index)}/${active.events.length} steps done`;
+      const step = active.events[index];
+      const stepLabels = {
+        tile: "Choose a work site",
+        task: "Assign work to Copilot",
+        review: "Review Copilot's pull request",
+        "mona-merge": "Watch Mona review Copilot's pull request",
+      };
+      const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
+        !step ? `Level ${active.number} · Complete` :
+          `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
         const next = campaign.slice(active.number).find(level => !level.blockedBy);
         levelViewer.setCommand("goal", {
@@ -309,9 +318,11 @@ window.citySim = citySim;
       } else if (mission.busy) {
         levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
       } else {
-        const tile = active.events[index] === "tile";
+        const tile = step === "tile";
         levelViewer.setCommand("goal", {
           progress, label: tile ? "Choose nearest tile (B)" : action.label,
+          status: step === "review" && action.label === "Review pull request"
+            ? "The pull request is ready. Check the review criteria before approving." : "",
           run: () => tile ? levelViewer.buildMenu() : openMission(),
         });
       }
@@ -364,6 +375,14 @@ window.citySim = citySim;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;
       dialog.querySelector("p").textContent = action.text;
+      const criteria = /** @type {HTMLElement} */ (dialog.querySelector("#review-criteria"));
+      const list = criteria.querySelector("ul");
+      list.replaceChildren(...(action.criteria ?? []).map(text => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
+      criteria.hidden = !list.childElementCount;
       dialog.querySelector("[type=submit]").textContent = action.submit;
       const error = dialog.querySelector("[role=alert]");
       error.textContent = "";
