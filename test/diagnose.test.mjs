@@ -302,6 +302,13 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const live = await tool("repotown_city_query", { what: "screenshot", city: "town" });
   assert.equal(live.frame, 0);
   assert.match(live.dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
+  const catalog = await tool("repotown_city_query", { what: "levels", city: "town", match: "agent-context" });
+  assert.equal(catalog.total, 1);
+  assert.equal(catalog.attempt, null);
+  const lesson = await tool("repotown_city_query", { what: "level", city: "town", ref: catalog.items[0].id });
+  assert.match(lesson.sources.head, /held\(RIGHT\)/);
+  assert.doesNotMatch(lesson.sources.base, /held\(RIGHT\)/);
+  assert.equal(lesson.progress, null);
   const town = await d("city", "town");
   // The new workbench projection contributes four entries to the city's eight playbooks.
   assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 16]]);

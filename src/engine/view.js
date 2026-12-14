@@ -38,6 +38,7 @@ import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
+import { fileContents } from "./townbyte/highlight.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -1915,11 +1916,13 @@ function view(container, input, options = {}, surface = {}) {
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  // A repo-memory branch's content pane: each file, the first open, its text as written (never parsed or run).
+  // A repo-memory branch's content pane: each file, the first open, its text as written.
   function memoryFiles(e) {
     if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
     return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
-      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 }, h("summary", {}, octicon("file-code", "currentColor"), f.path), h("pre", {}, f.content || "(empty)"))));
+      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 },
+        h("summary", {}, octicon("file-code", "currentColor"), f.path),
+        h("pre", {}, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
@@ -3519,7 +3522,7 @@ function view(container, input, options = {}, surface = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    viewer: catalog ? api : null,
+    viewer: catalog ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),

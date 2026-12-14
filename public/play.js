@@ -4,7 +4,7 @@ import { cloverConsole } from "./engine/modules/clover.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, levels, playLevel } from "./levels.js";
+import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -237,10 +237,7 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
-            extensions: [{ version: 1, id: "campaign", contributes: [{
-              id: "challenge", point: "hud.widgets",
-              widget: { type: "goal", avatar: "mona", label: level.goal, command: "goal" },
-            }] }],
+            extensions: [campaignHud(level.goal)],
             inset: () => {
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
@@ -258,6 +255,10 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
+    if (campaign.length) options.campaign = () => ({
+      attempt: mission?.snapshot() ?? null,
+      progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
+    });
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
@@ -396,6 +397,12 @@ window.citySim = citySim;
         return item;
       }));
       criteria.hidden = !list.childElementCount;
+      const play = /** @type {HTMLButtonElement} */ (dialog.querySelector("#play-mission"));
+      play.hidden = !action.play;
+      play.onclick = () => {
+        dialog.close();
+        levelViewer.inspect(action.play);
+      };
       dialog.querySelector("[type=submit]").textContent = action.submit;
       const error = dialog.querySelector("[role=alert]");
       error.textContent = "";

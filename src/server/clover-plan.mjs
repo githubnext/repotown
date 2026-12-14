@@ -14,11 +14,11 @@ const plan = {
 };
 const ui = {
   name: "ui", title: "Inspect RepoTown UI",
-  description: "Read the player's current WebMCP ui diagnostics: extensions, contributions, visibility, picker counts, minimap and errors. Includes supported contribution points and the approved Clover manifest, if any. For dashboardSnapshot pass nextOffset as offset until null; compare simulationStateRevision across pages.",
+  description: "Read the player's current WebMCP diagnostics. Use levels for campaign progress, level with ref for a lesson's design, TownByte sources and current attempt (omit ref for active lesson). UI includes supported contribution points and the approved Clover manifest, if any. For dashboardSnapshot pass nextOffset as offset until null; compare simulationStateRevision across pages.",
   inputSchema: { type: "object", additionalProperties: false, properties: {
-    what: { type: "string", enum: ["ui", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"] },
+    what: { type: "string", enum: ["ui", "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"] },
     ref: { type: "string" }, panel: { type: "string" },
-    match: { type: "string", description: "Substring of extension, contribution ID or point." },
+    match: { type: "string", description: "Substring of extension, contribution ID, point, lesson ID or goal." },
     customOnly: { type: "boolean" }, offset: { type: "integer", minimum: 0 },
     limit: { type: "integer", minimum: 1, maximum: 500 },
   } },

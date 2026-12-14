@@ -380,6 +380,11 @@ has operator privileges (level 4). In a local production simulation, use
 and `/weather auto` to return control to the simulation. NPC commands never
 reach Copilot, local model downloads or checkout skills.
 
+Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
+Use `/level` for your current attempt or `/level agent-context` to see a
+specific brief, TownByte revision names, review criteria and practice path.
+These commands run locally without a model and never start or complete work.
+
 `/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
 enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
 to enable the SDK's built-in `/research` command.
@@ -399,6 +404,10 @@ modes or tasks.
   records, cites sources and flags uncertainty.
 - `/dev How should we fix the empty config crash?` investigates code and
   suggests a focused change and tests.
+- `/level-design Review agent-context for missing edge cases` inspects
+  campaign data from this tab. Ask it to draft a new lesson or propose a
+  revision as an agent session. It cannot install campaign data as a HUD
+  extension or start the session for you.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
@@ -506,11 +515,12 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated `octo/poem-generator` town. Mona walks
+Each level uses a small, simulated repository town. Mona walks
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
 attempt's current phase and next action, or who is working. In the first
 lesson, you review Copilot's pull request yourself using the visible criteria;
-later lessons show Mona reviewing and merging it.
+the next two show Mona reviewing and merging it, and the five agent lessons
+return the review decision to you.
 Choose an outlined tile (or use **Choose nearest tile** or **B**), select
 **Assign to Copilot**, then follow the work to the review. The level button
 brings the tiles back into view or reopens a canceled task. Nothing is sent to
@@ -522,6 +532,28 @@ GitHub.
    The Action appears when its pull request merges.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that looks for repeated lines.
+4. **Give Copilot a focused task** (`?level=agent-scope`). Review a paddle
+   added to a blank TownByte game.
+5. **Give Copilot context and verify** (`?level=agent-context`). Play the
+   proposed paddle movement and check the screen edges.
+6. **Review an agent's game change** (`?level=agent-review`). Play a PR
+   that adds a drop and check that movement still works.
+7. **Propose a manual triage agent** (`?level=agent-manual-triage`). Review
+   a manually triggered workflow limited to suggesting next steps.
+8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
+   Review a scheduled workflow that proposes an issue.
+
+Each lesson is an independent synthetic town, not a continuation of the
+previous town's files. The five agent lessons supply authored TownByte
+snapshots as the base and simulated pull request head. Select **Play pull
+request** from the review dialog to play and inspect its `main.tb`; return
+to the goal to approve it. Merging publishes that head to the town's main.
+The briefs and PR changes are fixed: the game does not evaluate an edited
+prompt or automatically judge the review criteria.
+The last two add a configured workflow on merge; completion does not mean
+that workflow has run or that its output was reviewed. Simulated workflow
+runs produce their configured safe outputs rather than interpreting the
+prompt or checking the game contents.
 
 When the pull request merges, the issue closes and the town celebrates with
 confetti (a static message with reduced motion). Follow **Next** or select
@@ -529,8 +561,12 @@ the completed level button to choose a level. Only the current level's task
 counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
-The standalone catalog in `public/levels.js` lists levels in display order.
-Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
+The version 1 campaign manifest in `src/engine/levels.contributes.json`
+lists `campaign.levels` contributions in display order. Each has a stable
+`id`, `point` and `level` payload. This is a standalone campaign catalog,
+not a HUD extension; only its `hud` template goes to the viewer, with the
+active goal as its label. Rebuild after editing the manifest.
+Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
 result; optional `reviewCriteria` lists what the player should verify before
@@ -538,13 +574,19 @@ approving. `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
+For a playable lesson, add named `main.tb` line arrays to `sources` and
+reference them in `level.townbyte`, e.g. `{"base":"blank","head":"paddle"}`.
+The loader seeds main with the base. The matching Copilot PR receives
+that head when built; unrelated PRs do not. This is a scenario-authored
+snapshot, not an edit inferred from the task text. For an automation-only
+change, use the same game source for base and head.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
-Use `town(grid)` for
-a single repository without an economy or extra parkland beyond the minimum
-3 by 3 blocks around Town Hall. The hall scales with the number of distinct
+Use `config.game.map.grid` to zone the town and `ring: 0` for no extra
+parkland beyond the minimum 3 by 3 blocks around Town Hall.
+The hall scales with the number of distinct
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
-for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
-or `town(grid, "capital")`.
+for Capital. Override `config.game.map.townHall` with `"village"`, `"city"`
+or `"capital"`.
 
 Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
@@ -847,6 +889,10 @@ on both sides, choose **Keep main** or **Keep PR** for each conflict in
 Simulator, then review the new head. See [merging TownByte text](townbyte-spec.md#merging-text)
 for the saved history and review API. Omit `pulls[].files` on unrelated PRs;
 an explicit empty array represents a head without `main.tb`.
+
+The Code tab, repo-memory files and Simulator show `.tb` keywords and operators
+in red, built-ins in purple, constants in blue and comments in muted text.
+Highlighting works on incomplete programs and conflict snippets without running them.
 
 Otherwise, click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 its details. Town Hall opens on **Team** when people are enabled. Select
@@ -2763,6 +2809,8 @@ code.
   |---|---|
   | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
+  | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
+  | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |

@@ -344,14 +344,14 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
     await rm(dir, { recursive: true, force: true });
   });
   const root = join(dir, ".repotown", "skills");
-  for (const name of ["aw", "dev", "extension", "research"]) {
+  for (const name of ["aw", "dev", "extension", "level-design", "research"]) {
     await mkdir(join(root, name), { recursive: true });
     await copyFile(new URL(`../.repotown/skills/${name}/SKILL.md`, import.meta.url), join(root, name, "SKILL.md"));
   }
   await mkdir(join(dir, "other"));
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
-  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "extension", "research"]);
+  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "extension", "level-design", "research"]);
   const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
     queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
       approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
@@ -432,6 +432,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.doesNotMatch(planning, /save it to the plan file/);
   await askClover(session, skills, "/extension Show my issue inbox", turn);
   assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /smallest live binding.*Show my issue inbox/);
+  await askClover(session, skills, "/level-design Review paddle movement", turn);
+  assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /campaign\.levels.*Review paddle movement/);
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",

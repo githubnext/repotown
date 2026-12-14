@@ -26,6 +26,84 @@ Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
 
+### Design a campaign level
+
+Start with one decision the player should learn to make. For example:
+“Does the agent's change keep the paddle on screen?” Give the player a
+specific action, an observable result and a reason to withhold approval.
+Across lessons, demonstrate a skill, let the player try it, then ask them
+to check it again while reviewing a different change. Only enable
+[features](#level-features-and-town-hall) needed for that lesson.
+
+For a [catalog lesson](city.md#levels), edit `src/engine/levels.contributes.json`,
+not the JavaScript loader. Add a `campaign.levels` contribution with a
+stable `id` and a `level` payload to `contributes`. The order determines
+level numbers; `requires` can only name earlier entries. The catalog is
+separate from HUD extensions and NPC playbooks.
+
+For example, this entry reuses two existing game revisions. Insert it after
+`agent-scope` as an optional exercise, or require it from the next lesson
+to make it part of the main progression.
+
+```json
+{
+  "id": "paddle-boundaries",
+  "point": "campaign.levels",
+  "level": {
+    "goal": "Check the paddle at both edges",
+    "icon": "code",
+    "requires": ["agent-scope"],
+    "features": ["task", "merge"],
+    "events": ["tile", "task", "review"],
+    "brief": "Move the paddle with Left and Right. Keep the whole paddle visible.",
+    "changes": "The proposed change moves the paddle two pixels per frame and stops at each edge.",
+    "reviewCriteria": [
+      "Hold Right until the paddle stops. Is the entire paddle visible?",
+      "Hold Left to reach the opposite edge. Can you move back toward the center?"
+    ],
+    "townbyte": { "base": "paddle", "head": "movement" },
+    "metric": { "name": "pullsMerged", "target": 1 },
+    "config": {
+      "data": { "name": "octo/three-in-a-row", "host": false },
+      "game": { "seed": "paddle", "maxRepos": 1, "economy": false, "map": { "grid": "Hi", "ring": 0 } },
+      "links": false,
+      "islands": false
+    }
+  }
+}
+```
+
+Store each runnable TownByte revision
+once as a named array of lines in `sources` (end with `""` for a final newline).
+Players can choose **Play pull request** before approving; merging publishes
+the reviewed head to main. Use the same source on both sides when the lesson
+changes a workflow rather than the game. Scenarios are independent, so seed
+each lesson with its intended starting revision instead of assuming progress
+persists. Fixed snapshots and structural rules are authored examples, not
+proof that Copilot interpreted a prompt or that a workflow ran.
+
+For an automation lesson, put the proposed configuration in `level.adds.agents`
+or `level.adds.runs`. Ask who starts the work, what it can read and what it
+may change. Compare manual dispatch with a schedule. A merge installs the
+configuration; it does not demonstrate that a run produced useful output.
+
+**Playtest the lesson.** [Build and serve](#modify-the-engine) the checkout,
+then open `?practice&level=paddle-boundaries` (substitute your ID). Inspect
+Town Hall for the starting game. Assign the task, play the PR and try each
+review criterion. Close the simulator without merging: main should still
+have the starting game. Reopen the review, approve and check Town Hall
+again. Verify prerequisites and saved progress separately outside practice
+mode. Update campaign expectations in `test/levels.test.mjs` and
+`test/play.browser.test.mjs` when changing the sequence.
+
+**Inspect without changing the attempt.** In [Clover](city.md#clover-console),
+use `/levels paddle` and `/level paddle-boundaries`. With the SDK skill
+available, try `/level-design Review paddle-boundaries for regressions`.
+For automation, query `repotown_city_query` with `{"what":"levels"}` then
+`{"what":"level","ref":"paddle-boundaries"}`. Compare the authored sources
+with the intended behavior and watch `attempt.step` separately from saved
+progress. These reads neither play the PR nor prove the criteria passed.
+
 ### Design NPC behavior
 
 For a local synthetic town, start with a [playbook](playbooks.md) rather
@@ -118,7 +196,7 @@ players craft playbooks. `editor` controls workflows separately.
 
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
-5 or more **Capital** (2×2). To override, use `config: town("Hi", "city")`.
+5 or more **Capital** (2×2). To override, set `config.game.map.townHall` to `"city"`.
 
 For a [standalone scenario](city.md#standalone-play), `game.features` is
 instead a set of boolean switches. Omitted switches are **on**. Use
