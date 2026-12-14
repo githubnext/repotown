@@ -748,6 +748,7 @@ function createRunner(host) {
   }
   function mergePull(state, pull) {
     pull.state = "merged";
+    state.branch.status = host.pushStatus() ?? state.branch.status;
     const links = host.model.byId.get(pull.id).related;
     const closes = new Set(links.filter(link => link.relation === "closes" && link.id).map(link => link.id));
     for (const issue of state.issues) {
@@ -772,6 +773,7 @@ function createRunner(host) {
   // The playbook board validates claims before publishing their aggregate changes.
   function publish(changes, event) {
     edit(state => {
+      if (changes.has("branch")) state.branch.status = changes.get("branch").status;
       for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) Object.assign(row, changes.get(row.id));
     });
     if (event) host.emit(event.type, event);

@@ -1,5 +1,5 @@
 import { fail } from "../util.js";
-import { checksAllowMerge, failedStep, pullCI } from "../actions.js";
+import { checksAllowMerge, failedStep, workflowCI } from "../actions.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
@@ -7,7 +7,7 @@ import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
-import { assignment, buildBand, calendar, green, interval, meeting, onDuty, scheduledMeetings, startBuild, transition } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, flakyAttempt, green, interval, meeting, onDuty, scheduledMeetings, startBuild, testFlakePercent, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { agentCodingPhases, coding, codingPhases, fork, mergeFiles, pathsOf, startThinking, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
@@ -59,18 +59,20 @@ function fresh(host, step) {
   const { model, game } = host, config = game.simulation;
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
-    model, config, ci: pullCI(model), seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
+    model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan,
     canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     stats: { calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
-      retries: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
+      retries: 0, ciDebtSeconds: 0, mainFlakes: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
   };
-  for (const e of model.entities) if (e.kind === "pull" && e.state === "merged" && e.work?.files) mergeFiles(ctx.main, e.work.files);
+  for (const e of model.entities) if (e.kind === "pull" && e.state === "merged") {
+    mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e)));
+  }
   for (const e of model.entities) if (isTarget(e)) {
     const p = item(ctx, e);
     ctx.items.set(e.id, p);
@@ -146,6 +148,7 @@ function unavailable(ctx, person, ready) {
 function clockWake(ctx) {
   if (ctx.nextChoice <= ctx.now) ctx.nextChoice = null;
   ctx.wake = ctx.nextChoice ?? Infinity;
+  if (ctx.mainCI) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
   for (const [key, due] of ctx.cooldowns) {
     if (due <= ctx.now) ctx.cooldowns.delete(key);
     else ctx.wake = Math.min(ctx.wake, due);
@@ -236,7 +239,16 @@ function restore(host, step, input) {
     if (!Array.isArray(r.to) || !Array.isArray(r.regions)) fail("Invalid saved briefing");
   }
   const trip = id => !!ctx.meeting?.room?.seats[id]?.trip;
-  const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0;
+  const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0 &&
+    Number.isInteger(ci.flakePercent) && ci.flakePercent >= 0 && ci.flakePercent <= 99 &&
+    Number.isSafeInteger(ci.seconds) && ci.seconds > 0 && Number.isSafeInteger(ci.start) && ci.start >= 0 && ci.start <= ctx.now &&
+    ci.due === ci.start + (ci.attempt + 1) * ci.seconds;
+  if (saved.mainCI != null) {
+    const run = saved.mainCI;
+    if (!validBuild(run) || run.attempt !== 0 || typeof run.target !== "string" ||
+        typeof run.build !== "boolean" || typeof run.test !== "boolean" || !run.test && run.flakePercent) fail("Invalid saved main CI");
+    ctx.mainCI = run;
+  }
   for (const [id, p] of ctx.items) {
     const e = ctx.model.byId.get(id);
     if (!isTarget(e) || p.id !== id || p.kind !== e.kind || p.head !== headOf(e) ||
@@ -344,7 +356,7 @@ export function createPlaybooks(host, saved) {
   function observe(before, model) {
     if (!ctx) return;
     ctx.model = model;
-    const ci = pullCI(model);
+    const ci = workflowCI(model, "pull_request");
     if (ci?.build !== ctx.ci?.build || ci?.test !== ctx.ci?.test) ctx.dirty = true;
     ctx.ci = ci;
     const ids = new Set([...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id));
@@ -367,7 +379,12 @@ export function createPlaybooks(host, saved) {
       if (!isTarget(e)) {
         if (p) retire(ctx, p, e?.state === "merged");
         if (p && e?.state === "merged") {
-          if (p.kind === "pull") mergeFiles(ctx.main, e.work?.files ?? p.files);
+          if (p.kind === "pull") {
+            mergeFiles(ctx.main, e.work?.files ?? p.files);
+            const push = !host.history && workflowCI(model, "push");
+            // Only the latest merged head can update Town Hall.
+            ctx.mainCI = push ? { ...startBuild(ctx, null, push), ...push, target: id } : null;
+          }
           collide(ctx, p);
           ctx.stats.merges++;
           record("merged", { target: id, head: p.head });
@@ -516,6 +533,16 @@ export function createPlaybooks(host, saved) {
   }
   function stepBoard() {
     if (ctx.wake <= ctx.now) ctx.dirty = true;
+    const run = ctx.mainCI;
+    if (run && run.due <= ctx.now) {
+      ctx.mainCI = null;
+      const failure = failedStep(run, [...ctx.main.values()]);
+      const flake = flakyAttempt(ctx, run, ["push", run.target, ctx.stats.merges]) && !failure;
+      if (flake) ctx.stats.mainFlakes++;
+      const status = failure || flake ? "failure" : "success";
+      host.publish(new Map([[HALL, { status }]]));
+      record("main-checks", { target: run.target, checks: status, failedCheck: failure ?? (flake ? "test" : null), flake, flakePercent: run.flakePercent });
+    }
     for (const job of [...ctx.jobs.values()].sort(byOwner)) {
       if (ctx.jobs.get(job.seat) !== job || job.phase === "preparing") continue;
       const event = transition(ctx, job, host);
@@ -794,13 +821,14 @@ export function createPlaybooks(host, saved) {
   function snapshot() {
     if (!ctx) return null;
     const { now, payroll, stats, trace, ledger, meeting: briefing } = ctx;
+    const seconds = ciSeconds(ctx);
     return structuredClone({ now, payroll, stats, trace, ledger, main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
-      error: ctx.error, build: buildBand(ctx.config.buildMinutes) });
+      error: ctx.error, ciSeconds: seconds, flakePercent: testFlakePercent(ctx), mainCI: ctx.mainCI, build: buildBand(seconds / 60) });
   }
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
-    return structuredClone({ version: 2, repo: ctx.model.name, main: [...ctx.main.values()], seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+    return structuredClone({ version: 2, repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       quality: ctx.quality, nextChoice: ctx.nextChoice, work: host.saveWork(),
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
       jobs: [...ctx.jobs], cooldowns: [...ctx.cooldowns], last: [...ctx.last] });
@@ -820,6 +848,11 @@ export function createPlaybooks(host, saved) {
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
   return { api, tick, observe, holds: id => ctx?.held.has(id),
+    pushStatus() {
+      if (!ctx || host.history) return;
+      if (workflowCI(ctx.model, "push")) return "running";
+      if (ctx.mainCI) return "pending";
+    },
     removeResident(id) {
       if (ctx) apply(ctx, withAssignments(ctx, id, [], true));
     },

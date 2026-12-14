@@ -917,20 +917,42 @@ test("a factory adoption waits for the remaining human, including across a save,
   conserved(copy.playbooks);
 });
 
-test("two simultaneous adoptions recheck conflicts before the second earns Value", () => {
+test("a conflicting adoption cannot overwrite a merged build break or earn Value", () => {
+  const broken = { path: "ui:x", build: false, test: true, use: true };
+  const fixed = { ...broken, build: true };
   const input = data({ agents: [{ id: "factory", engine: "copilot" }],
-    pulls: ["a", "b"].map(id => ({ ...green(id), work: { head: "start", regions: ["x"] } })) });
-  const options = { ...game({ conflictPercent: 100 }), seed: 18, step: 0.25 };
-  const w = C.createWorld(input, options);
-  w.playbooks.enable(short(review, 2), both);
-  const save = saveOf(w);
-  save.playbooks.work.adoptions = input.pulls.map(p => ({ target: p.id, agent: "factory", remaining: 3, adopted: true }));
-  const copy = restore(save, options);
-  ticks(copy, 14);
+    pulls: ["a", "b"].map(id => ({ ...green(id), work: { head: "start", regions: ["x"], files: [id === "a" ? broken : fixed] } })) });
+  function adopt(conflictPercent) {
+    const options = { ...game({ conflictPercent }), seed: 18, step: 0.25 };
+    const w = C.createWorld(input, options);
+    w.playbooks.enable(short(review, 2), both);
+    const save = saveOf(w);
+    save.playbooks.work.adoptions = input.pulls.map(p => ({ target: p.id, agent: "factory", remaining: 3, adopted: true }));
+    const world = restore(save, options);
+    ticks(world, 14);
+    return world;
+  }
+  const copy = adopt(100);
   assert.equal(copy.playbooks.snapshot().stats.merges, 1);
+  assert.equal(copy.model.byId.get("a").state, "merged");
+  assert.equal(copy.model.byId.get("b").state, "open");
+  assert.equal(copy.model.byId.get("b").stack.conflict, false, "the collision is not a stack dependency");
   assert.equal(copy.playbooks.inspect("b").conflicts, 1);
+  assert.deepEqual(copy.playbooks.snapshot().main, [broken]);
   assert.equal(copy.economy().pending, 1);
   assert.equal(copy.economy().value, 10);
+  const resumed = restore(json(saveOf(copy)), copy.game);
+  assert.equal(resumed.playbooks.inspect("b").conflicts, 1);
+  resumed.update({ ...C.toState(resumed.model), issues: [{ id: "later", work: { regions: ["x"] } }] });
+  resumed.playbooks.enable(short(code), ["ducky"]);
+  resumed.step();
+  assert.deepEqual(resumed.playbooks.inspect("later").files, [broken]);
+  assert.deepEqual(resumed.playbooks.snapshot().main, [broken]);
+
+  const clean = adopt(0);
+  assert.equal(clean.model.byId.get("b").state, "merged");
+  assert.deepEqual(clean.playbooks.snapshot().main, [fixed]);
+  assert.equal(clean.economy().value, 20);
 });
 
 test("personal edits debug one build break, replay the retry and carry the remaining break through review to main", () => {
@@ -1090,15 +1112,109 @@ test("manual merge respects required, advisory and absent checks without bypassi
     { id: "optional", review: "approved", work: { ...work, requireCI: false } },
     { id: "missing", review: "approved" },
     { id: "pending", checks: "pending", review: "approved" },
+    { id: "running", checks: "running", review: "approved" },
+    { id: "passing", checks: "success", review: "approved" },
     { id: "unapproved", checks: "failure", work: { requireCI: false } },
   ] }), game());
   assert.equal(w.resolve("required").checks, "failure");
-  for (const id of ["required", "missing", "pending", "unapproved"]) assert.equal(w.merge(id), false);
+  for (const id of ["required", "missing", "pending", "running"]) {
+    assert.equal(w.resolve(id).stack.ciBlocked, true);
+    assert.equal(w.merge(id), false);
+  }
+  for (const id of ["passing", "optional", "unapproved"]) assert.equal(w.resolve(id).stack.ciBlocked, false);
+  assert.equal(w.merge("unapproved"), false);
+  assert.ok(w.merge("passing"));
   assert.ok(w.merge("optional"));
   assert.equal(w.resolve("optional").checks, "failure");
   assert.equal(w.model.branch.requireCI, true);
   assert.throws(() => C.normalize(data({ branch: { requireCI: "false" } })), /requireCI/);
   assert.throws(() => C.normalize(data({ pulls: [{ id: "p", work: { requireCI: 0 } }] })), /requireCI/);
+});
+
+test("merged files and debt slow local checks and CI; repayment speeds up future runs only", () => {
+  const regions = ["a", "b", "c"];
+  const input = data({ runs, issues: [{ id: "x", work: { regions: ["form"] } }], pulls: [
+    { id: "old", state: "merged", work: { regions, strategy: "rapid" } },
+  ] });
+  function submit(options) {
+    const w = C.createWorld(input, options);
+    w.playbooks.enable(short(code, 2), ["ducky"]);
+    for (let i = 0; i < 100 && !w.playbooks.status("ducky").awaitingCI; i++) w.step();
+    const id = w.playbooks.status("ducky").awaitingCI;
+    const { ci } = w.playbooks.save().items.find(([key]) => key === id)[1];
+    return { w, ci };
+  }
+  const options = game();
+  const { w, ci } = submit(options);
+  const clean = submit({ ...options, debt: false });
+  assert.equal(clean.ci.due - clean.ci.start, 246, "three files scanned by both checks");
+  assert.equal(ci.start - clean.ci.start, 60, "90 minutes owed add 30 seconds each to local build and test");
+  assert.equal(ci.due - ci.start, 306);
+  assert.equal(w.playbooks.snapshot().build, "standard");
+
+  const state = C.toState(w.model);
+  state.pulls.push({ ...green("pay"), size: 180, review: "approved", work: { regions, strategy: "refactor" } });
+  w.update(state);
+  assert.ok(w.merge("pay"));
+  assert.equal(w.model.debt.principal, 0);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.playbooks.snapshot().ciSeconds, 246);
+  assert.equal(copy.playbooks.snapshot().build, "fast");
+  ticks(copy, 6);
+  const { trace, stats } = copy.playbooks.snapshot();
+  assert.equal(trace.find(e => e.type === "checks").time, ci.due);
+  assert.equal(stats.ciDebtSeconds, 66 + 6, "the original PR and the refactor's push both consumed CI time");
+});
+
+test("debt can turn a passing required PR into a flaky red main, reproducibly after reload", () => {
+  function merge(seed, debt) {
+    const options = { ...game({ flakePercent: 15 }, seed), debt };
+    const w = C.createWorld(data({ branch: { requireCI: true }, runs, pulls: [
+      { id: "old", state: "merged", work: { regions: ["a", "b", "c"], strategy: "rapid" } },
+      { id: "p", author: "copilot", health: 100, work: { regions: ["x"], strategy: "refactor" } },
+    ] }), options);
+    w.playbooks.enable(short(review, 2), ["ducky"]);
+    for (let i = 0; i < 150 && w.resolve("p").state === "open"; i++) w.step();
+    assert.equal(w.resolve("p").checks, "success");
+    assert.equal(w.resolve("p").state, "merged");
+    assert.equal(w.model.branch.state, "running");
+    const copy = restore(json(saveOf(w)), options);
+    for (const world of [w, copy]) ticks(world, 8);
+    assert.equal(copy.model.branch.state, w.model.branch.state);
+    assert.deepEqual(json(copy.playbooks.snapshot()), json(w.playbooks.snapshot()));
+    return w;
+  }
+  const clean = merge(4, false), indebted = merge(4, true);
+  assert.equal(clean.model.branch.state, "success");
+  assert.equal(indebted.model.branch.state, "failure");
+  const { trace, stats, main } = indebted.playbooks.snapshot();
+  assert.ok(main.every(f => f.test && f.build));
+  const result = trace.find(e => e.type === "main-checks");
+  assert.equal(result.flakePercent, 21);
+  assert.equal(result.flake, true);
+  assert.equal(stats.mainFlakes, 1);
+  assert.equal(merge(1, true).model.branch.state, "success");
+  assert.ok(merge(2, true).playbooks.snapshot().stats.retries > merge(2, false).playbooks.snapshot().stats.retries);
+});
+
+test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
+  const pull = (id, build) => ({ ...green(id), review: "approved", work: { regions: ["form"],
+    files: [{ path: "ui:form", build, test: true, use: true }] } });
+  const w = C.createWorld(data({ runs: [{ id: "ci", workflow: { on: "push", jobs: ["build"] } }],
+    pulls: [pull("bad", false), pull("fix", true), pull("again", false)] }), game({ flakePercent: 99 }));
+  w.playbooks.enable(triage, ["ducky"]);
+  assert.ok(w.merge("bad"));
+  ticks(w, 2);
+  assert.ok(w.merge("fix"));
+  ticks(w, 3);
+  assert.equal(w.model.branch.state, "running");
+  ticks(w, 2);
+  assert.equal(w.model.branch.state, "success");
+  assert.ok(w.merge("again"));
+  ticks(w, 5);
+  assert.equal(w.model.branch.state, "failure");
+  const results = w.playbooks.snapshot().trace.filter(e => e.type === "main-checks");
+  assert.deepEqual(results.map(e => [e.target, e.failedCheck, e.flakePercent]), [["fix", null, 0], ["again", "build", 0]]);
 });
 
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
@@ -1169,6 +1285,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(cold.tokenCost, 27000);
   const retry = run(4, 80);
   assert.ok(retry.retries > 0);
+  assert.equal(retry.ciDebtSeconds, retry.retries * 240);
   assert.equal(retry.calls, 2);
   assert.equal(retry.tokenCost, cold.tokenCost);
 });

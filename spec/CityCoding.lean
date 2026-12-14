@@ -53,4 +53,39 @@ theorem testRequiresBuild (p : Phase) (ok retry : Bool) (checks : Checks) :
 
 theorem manualAfterBuild (retry : Bool) : step build true retry .manual = use := by
   rfl
+
+-- All times are seconds except outstanding remediation principal (minutes).
+def overhead (files principal : Nat) := files + (principal + 2) / 3
+def checkSeconds (base phases files principal : Nat) :=
+  base + phases * overhead files principal
+
+theorem fileGrowth (base phases files added principal : Nat) :
+    checkSeconds base phases (files + added) principal =
+      checkSeconds base phases files principal + phases * added := by
+  unfold checkSeconds overhead
+  rw [Nat.add_right_comm files added, Nat.mul_add, Nat.add_assoc]
+
+theorem repayment (base phases files before after : Nat) (h : after ≤ before) :
+    checkSeconds base phases files after ≤ checkSeconds base phases files before := by
+  apply Nat.add_le_add_left
+  apply Nat.mul_le_mul_left
+  unfold overhead
+  omega
+
+def lostSeconds (seconds retries : Nat) := (seconds - 240) + retries * seconds
+
+theorem retryCost (seconds retries : Nat) :
+    lostSeconds seconds (retries + 1) = lostSeconds seconds retries + seconds := by
+  simp [lostSeconds, Nat.add_mul, Nat.add_assoc]
+
+def flakePercent (base principal : Nat) := min 99 (base + min 40 (principal / 15))
+
+theorem flakeRisk (base before after : Nat) (h : before ≤ after) :
+    flakePercent base before ≤ flakePercent base after ∧ flakePercent base after < 100 := by
+  unfold flakePercent
+  omega
+
+-- A PR ticket of 50 passes; the independent push ticket of 18 fails only with debt.
+example : 50 ≥ flakePercent 15 90 ∧ 18 ≥ flakePercent 15 0 ∧ 18 < flakePercent 15 90 := by
+  decide
 end CityCoding

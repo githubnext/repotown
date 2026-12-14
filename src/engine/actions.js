@@ -4,11 +4,11 @@
 // success or failure.
 import { fail, isObject } from "./util.js";
 
-// PR automation is independent of manual workflow dispatch and local developer checks.
-export function pullCI(model) {
+// Automatic checks are independent of manual dispatch and local developer checks.
+export function workflowCI(model, trigger) {
   const steps = new Set();
   for (const run of model.entities) {
-    if (run.kind !== "run" || !run.workflow.on.includes("pull_request")) continue;
+    if (run.kind !== "run" || !run.workflow.on.includes(trigger)) continue;
     for (const job of run.workflow.jobs) for (const step of job.steps) steps.add(step);
   }
   return steps.size ? { build: steps.has("build"), test: ["test", "pytest", "go-test", "playwright"].some(s => steps.has(s)) } : null;

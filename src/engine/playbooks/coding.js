@@ -65,7 +65,7 @@ function editFiles(job) {
 
 // A single local retry fixes the first failing file, not the whole branch.
 // Remote CI samples independent coverage; it need not catch a remaining break.
-export function advanceCoding(job) {
+export function advanceCoding(job, overhead) {
   const { phase, files } = job;
   if (phase === "think") {
     job.phase = "edit";
@@ -92,5 +92,5 @@ export function advanceCoding(job) {
     else if (job.after) job.phase = "use";
     else return "complete";
   }
-  job.left = job.phase === "use" ? job.after : 60;
+  job.left = job.phase === "use" ? job.after : 60 + (job.phase === "build" || job.phase === "test" ? overhead : 0);
 }
