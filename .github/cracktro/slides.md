@@ -152,7 +152,7 @@ gameplay loop, issue to merge, assign to Copilot, coding agent, draft pull reque
 [
   {"type":"text","text":"A synthetic town with one open issue and two residents on a paused clock. Each step runs simulated time until the next stage of the loop and selects the item involved. Two variants: the player assigns the issue to Copilot, or a resident's Code playbook claims it."},
   {"type":"table","caption":"Stages of the loop and the player's move","columns":["Stage","What the town shows","Player's move"],"rows":[["Issue","A zoned plot: planned work","File issues with I or a free lot's build menu"],["Assign","Copilot's coding agent, or a resident, walks to the plot","Edit issue and set the assignee to Copilot, or give a resident the Code an open issue playbook"],["Build","A pull request that closes the issue rises on a lot (a draft for Copilot)","Select it to follow progress; comment on the issue"],["Checks","Checks finish on the pull request","On failure, enable Investigate failing PRs or Repair findings"],["Review","A resident claims the review and walks to the construction","Choose reviewers with the Review open PRs playbook"],["Merge","Approved with green checks, the pull request merges and lights up","Automatic in a synthetic town; a Merge button exists only for a live repository"]]},
-  {"type":"text","text":"Product gap: in a synthetic town, merging does not close the linked issue and does not ship a release."}
+  {"type":"text","text":"In this synthetic town, merging closes linked issue #7 as completed but does not ship a release."}
 ]
 
 #### Evidence
