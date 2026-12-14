@@ -134,6 +134,11 @@ export default (() => {
   ];
 
   function tick() {
+    // The world owns issue edits and expiry. Reconcile before generating new activity.
+    if (demoWorld) {
+      sim.issues = sim.issues.filter(issue => demoWorld.model.byId.has(issue.id));
+      for (const issue of sim.issues) issue.state = demoWorld.model.byId.get(issue.id).state;
+    }
     sim.clock += 3 + Math.floor(random() * 6);
     for (const r of sim.runs) r.age++;
     for (const a of sim.agents) if (a.status === "success" || a.status === "failure") if (random() < 0.4) Object.assign(a, { status: "idle", for: null });
@@ -144,7 +149,6 @@ export default (() => {
     // Old history leaves town so the map stays readable.
     const finished = p => p.state === "merged" || p.state === "closed";
     while (sim.pulls.filter(finished).length > 4) sim.pulls.splice(sim.pulls.findIndex(finished), 1);
-    while (sim.issues.filter(i => i.state === "closed").length > 4) sim.issues.splice(sim.issues.findIndex(i => i.state === "closed"), 1);
     sim.runs = sim.runs.filter(r => r.status === "queued" || r.status === "running" || r.age < 8).slice(-12);
   }
 

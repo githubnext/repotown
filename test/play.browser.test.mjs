@@ -12,6 +12,26 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer, w = v.world;
+    const issues = w.model.entities.filter(e => e.kind === "issue");
+    const closed = issues.find(e => e.state === "closed").id;
+    const edited = issues.find(e => e.state === "open").id;
+    w.editIssue(edited, { state: "closed" });
+    function refresh() {
+      citySim.tick();
+      v.update(citySim.snapshot());
+      return [closed, edited].map(id => v.model.byId.get(id)?.state ?? "gone");
+    }
+    const day = Math.round(w.economy().dayLength / w.game.step);
+    for (let i = 1; i < day; i++) w.step();
+    const before = refresh();
+    w.step();
+    return [before, refresh(), refresh()];
+  })()`), [["closed", "closed"], ["gone", "gone"], ["gone", "gone"]]);
+});
+
 cityTest("Minimal practice HUD is scoped to embeds and preserves selected counters", async ({ evaluate, navigate }) => {
   const search = "?practice&minimal&counters=issues&config=%7B%7D";
   const visible = `doc => [".ccity-stats", ".ccity-bar", ".ccity-foot", "main footer", "#trace"]

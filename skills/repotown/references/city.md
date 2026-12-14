@@ -19,6 +19,8 @@ Hover over a working resident to see the action and target, such as **Reviewing 
 In the workday demo, select
 either walker to stop them for a greeting, then click again for details.
 Select something else or press Escape on the map to let them continue.
+The demo keeps closed issues on the map for one game day (20 seconds of
+world time). Reopening an issue before then cancels its removal.
 In Creative, selecting an editable resident opens their [crafting grid](#npc-playbooks).
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
