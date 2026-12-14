@@ -15,7 +15,7 @@ import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
-import { createWorld } from "./world.js";
+import { createWorld, GAME_SECONDS_PER_SECOND } from "./world.js";
 import { DAY } from "./economy.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
@@ -746,8 +746,8 @@ function view(container, input, options = {}) {
       }
     }
     const inset = insets(), room = height - inset.top - inset.bottom;
-    const padding = Math.min(24, width / 10, room / 10);
-    const scale = Math.min((width - 2 * padding) / (right - left), (room - 2 * padding) / (bottom - top), 220 / camera.k);
+    // Leave room around the group for labels and nearby streets, even on large displays.
+    const scale = Math.min(0.8 * width / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
     const center = ground(b, (left + right) / 2, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
     moveTo({ ...center, k: camera.k * scale }, 0);
     return { city: debugId, ids: [...ids], camera: api.camera() };
@@ -1060,7 +1060,11 @@ function view(container, input, options = {}) {
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
-    if (!manual && active) { const dt = Math.min(0.1, now - (lastTick || now)); simTime += dt; world.advance(dt); }
+    if (!manual && active) {
+      const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
+      simTime += dt;
+      world.advance(dt);
+    }
     lastTick = now;
     draw(now, still);
     tickTicker(now, still);
@@ -1078,14 +1082,15 @@ function view(container, input, options = {}) {
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
     if (!manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
   }
-  function advanceTime(seconds) {
+  function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
+    const seconds = unit === "wall" ? amount * GAME_SECONDS_PER_SECOND : amount;
     // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
     const step = world.game.step, from = wall, fraction = world.alpha;
     let elapsed = 0;
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
-      wall = from + next;
+      wall = from + next / GAME_SECONDS_PER_SECOND;
       world.advance(next - elapsed);
       elapsed = next;
     }
@@ -1315,9 +1320,9 @@ function view(container, input, options = {}) {
       const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
       const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
         { action: "code", phase: "working", target: n.lot } : null);
-      const stationary = !n.walking && work?.phase !== "traveling";
-      if (stationary || n.error || n.carrying) {
-        const icon = n.error ? "x-circle" : n.carrying ? "package" : work ? PLAYBOOK_ICONS[work.action] : "clock";
+      const stationary = !n.carrying && !n.walking && work?.phase !== "traveling";
+      if (stationary || n.error) {
+        const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : "clock";
         const { x, y } = badgePosition(p, radius, obstacles, width, height);
         obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
         ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
@@ -2868,7 +2873,6 @@ function view(container, input, options = {}) {
     pickFilter.setAttribute("aria-label", message("picker.filterLabel"));
     if (minimap) {
       minimap.listButton.textContent = message("map.list");
-      minimap.dataButton.textContent = message("map.data");
     }
     refreshMapList();
   }
@@ -2897,6 +2901,7 @@ function view(container, input, options = {}) {
     return analyticsRunning;
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+    counters: options.counters, navigationButtons: options.navigationButtons,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));

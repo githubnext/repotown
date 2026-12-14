@@ -69,9 +69,11 @@ export function renderPlaybook(h, input, expanded = false) {
     if (rule) {
       const { when, action, priority, cooldownMinutes } = rule;
       if (when) card.append(lane(h, "When", tile("metric", `@${when.metric}`), tile("abovePercent", `${when.abovePercent}%`)));
-      card.append(lane(h, "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
-        lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
-        weights(h, rule, expanded));
+      card.append(lane(h, action.meeting ? "Schedule" : "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
+        action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
+        action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
+          `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
+          action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded));
     }
     el.append(card);
   }

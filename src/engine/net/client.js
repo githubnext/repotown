@@ -5,6 +5,7 @@
 // NPCs are simulated only on the server and drawn with snapshot interpolation a little in the past.
 // The replica has the world interface view() draws (model, plan, npcs, npc, advance, update, on, emit, snapshot).
 import { isObject } from "../util.js";
+import { GAME_SECONDS_PER_SECOND } from "../world.js";
 import { AVATARS, ENGINES } from "../catalog.js";
 import { normalize, planetariumOf, withFeatures, withPlanetariums } from "../model.js";
 import { defineFeatures } from "../features.js";
@@ -220,7 +221,8 @@ function connect(endpoint, options = {}) {
     /** Moves NPCs to their interpolated positions for the current render time; returns the interpolation alpha. */
     advance() {
       if (recvAt === null) return 0;
-      const t = time + Math.min(MAX_EXTRAPOLATE, (clock() - recvAt) / 1000) - (options.delay ?? 2 * interval);
+      const elapsed = Math.min(MAX_EXTRAPOLATE, (clock() - recvAt) / 1000);
+      const t = time + (elapsed - (options.delay ?? 2 * interval)) * GAME_SECONDS_PER_SECOND;
       // Once extrapolation is capped, the same samples give the same positions until the next delta.
       if (t === renderedAt) return 0;
       for (const n of npcs.values()) interpolate(n, t);

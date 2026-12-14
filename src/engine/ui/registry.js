@@ -13,11 +13,13 @@ import codeScanningPack from "./code-scanning.json" with { type: "json" };
 
 // Only built-in inspector rows double as tooltip fields.
 const tooltipRows = [];
+const counterNames = new Set();
 const sessionButton = hud.contributes.find(c => c.widget?.command === "session.create").widget;
 function scopedRows(view) {
   return view.rows.map(row => ({ ...row, target: view.target }));
 }
-for (const { point, widget, view } of [...hud.contributes, ...codeScanningPack.contributes]) {
+for (const { id, point, widget, view } of [...hud.contributes, ...codeScanningPack.contributes]) {
+  if (point === "hud.widgets" && widget.type === "counter") counterNames.add(id.replace(/^counter\./, ""));
   if (point === "dialog.views") {
     tooltipRows.push(...scopedRows(view).filter(row => row.type === "field"));
   } else if (point === "inspector.sections" && widget.type === "field") tooltipRows.push(widget);
@@ -145,6 +147,10 @@ const eventFields = new Set(["eventText", "eventTime"]);
 
 export function createUI(host) {
   const { stats, head, bar, foot, minimap, brands, commands, fields, sections, actions } = host;
+  if (host.counters !== undefined && (!Array.isArray(host.counters) || host.counters.some(name => !counterNames.has(name)))) {
+    throw new Error(`counters: expected an array of built-in names (${[...counterNames].join(", ")})`);
+  }
+  if (host.navigationButtons !== undefined && typeof host.navigationButtons !== "boolean") throw new Error("navigationButtons: expected a boolean");
   const legendItems = host.h("ul");
   const picks = new Set([...commands.keys()].filter(id => id.startsWith("pick.")));
   let locale = host.locale;
@@ -568,6 +574,14 @@ export function createUI(host) {
       current = { ...checked, searches, nodes: [], ends, snapshots: new Map() };
       extensions.set(manifest.id, current);
       for (const { id, widget, point, item, dialog, view } of manifest.contributes) {
+        if (point === "hud.widgets" && (manifest.id === hud.id || manifest.id === codeScanningPack.id)) {
+          const omitCounter = widget.type === "counter" && host.counters && !host.counters.includes(id.replace(/^counter\./, ""));
+          const omitCamera = widget.type === "button" && host.navigationButtons === false && widget.command.startsWith("camera.");
+          if (omitCounter || omitCamera) {
+            current.snapshots.set(id, () => ({ mounted: false, visible: false, open: null, enabled: false }));
+            continue;
+          }
+        }
         if (point === "dialog.views") {
           for (const row of scopedRows(view)) attach(current, null, row, row.type === "field" ? fields : sections, false, true);
           current.snapshots.set(id, () => {

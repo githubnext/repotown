@@ -263,7 +263,8 @@ test("entity framing fits the projected lots immediately without selecting or st
   assert.deepEqual([after.live, after.frame, after.navigationStep, after.selected], [false, 0, 0, null]);
   const [a, b] = await js(`["triage", "fix"].map(id => town.viewer.locate(id))`);
   const radius = 0.42 * Math.SQRT2 * after.camera.zoom;
-  assert.ok(Math.abs(a.x - radius - 24) < 0.01 && Math.abs(b.x + radius - 796) < 0.01);
+  assert.ok(a.x - radius >= 82 - 0.01 && b.x + radius <= 738 + 0.01);
+  assert.ok(Math.abs(a.x + b.x - 820) < 0.01);
   await assert.rejects(fit(["bug", "unknown"]), /no position/);
   await assert.rejects(fit([]), /refs/);
   await assert.rejects(fit([2]), /refs/);
@@ -302,10 +303,10 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(live.frame, 0);
   assert.match(live.dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
   const town = await d("city", "town");
-  // The new workbench projection contributes four entries to the city's existing six playbooks.
-  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 14]]);
+  // The new workbench projection contributes four entries to the city's eight playbooks.
+  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 16]]);
   const tables = await d("city", "town", { what: "entities", kind: "playbook" });
-  assert.equal(tables.total, 10);
+  assert.equal(tables.total, 12);
   const room = await d("city", "town", { what: "entities", kind: "meeting" });
   assert.deepEqual(room.items.map(e => [e.id, e.state]), [["meeting:room", "idle"]]);
   const empty = tables.items.find(e => e.state === "empty");
@@ -329,9 +330,9 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const partial = await d("city", null, { what: "state" }, { wall: 0.01 });
   assert.deepEqual([partial.wallTime, partial.frame], [0.01, 0]);
   const early = await d("city", null, { what: "state" }, { wall: 0.09 });
-  assert.deepEqual([early.wallTime, early.frame, early.errors], [0.1, 3, 0]);
+  assert.deepEqual([early.wallTime, early.frame, early.errors], [0.1, 1, 0]);
   const later = await d("city", null, { what: "screenshot" }, { game: 2 });
-  assert.deepEqual([later.wallTime, later.time, later.frame], [2.1, 2.1, 63]);
+  assert.deepEqual([later.wallTime, later.time, later.frame], [4.1, 2.033, 61]);
   assert.ok(await js(`(() => {
     const shot = () => RepoTown.query("town", "screenshot").dataUrl;
     const first = shot();
@@ -373,6 +374,6 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
     history.replaceState(null, "", url);
     box.remove();
     return results;
-  })()`), [[2, 60, 90], false, [2, 60, 90], false, false, false]);
+  })()`), [[2, 30, 60], false, [2, 30, 60], false, false, false]);
   await assert.rejects(d("city", "missing", { what: "npcs" }), /missing/);
 });

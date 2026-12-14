@@ -196,14 +196,13 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const groups = new Map();
   let layers = new Map(), layer = wanted;
   let attention, attentionRules;
-  const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img" });
+  const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img", "aria-keyshortcuts": "Enter" });
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const legend = h("small", { class: "ccity-minimap-legend", hidden: true });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
   const listButton = h("button", { type: "button", "data-control": "minimap.list", hidden: true, "aria-haspopup": "dialog" }, "View list");
   const apply = h("input", { type: "checkbox" });
   const scale = h("div", { class: "ccity-map-scale", style: { background: hex(INK) } });
-  const dataButton = h("button", { type: "button", "data-control": "minimap.data", "aria-haspopup": "dialog" });
   const close = h("button", { type: "submit" });
   const heading = h("strong"), values = h("ul");
   const dataPanel = h("dialog", { class: "ccity-map-data" },
@@ -211,7 +210,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   on(dataPanel, "keydown", event => event.stopPropagation());
   const el = h("details", { class: "ccity-minimap", open }, group,
     h("label", { class: "ccity-town-layer" }, apply, "Apply layer to town"), canvas, legend, scale,
-    h("div", { class: "ccity-minimap-footer" }, caption, listButton, dataButton), dataPanel);
+    h("div", { class: "ccity-minimap-footer" }, caption, listButton), dataPanel);
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
   const database = (reasons = null) => host.database(attentionRules, reasons);
@@ -222,7 +221,10 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     scale.replaceChildren(String(palette.min), ...scales[palette.name].map(color =>
       h("i", { style: { background: hex(color) } })), String(palette.max));
   }
-  on(dataButton, "click", () => {
+  on(canvas, "keydown", event => {
+    if (event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
     const def = layers.get(layer), { hits, reasons, error } = current();
     heading.textContent = host.message("map.dataLabel").replace("{heading}", () => def.name);
     close.textContent = host.message("settings.done");
@@ -468,7 +470,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const parts = [buildings && plural(buildings, "building", "buildings"), crowd && plural(crowd, "person", "people"), elsewhere && `${elsewhere} off the map`].filter(Boolean);
     summary = error ? `query failed: ${error}` : parts.length ? parts.join(" \u00B7 ") : l.empty;
     caption.textContent = hoverText || `${l.name}: ${summary}`;
-    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, ${shortcuts["minimap.toggle"].key} to hide.`);
+    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, Enter to read layer data, ${shortcuts["minimap.toggle"].key} to hide.`);
   }
 
   function dotAt(px, py) {
@@ -533,7 +535,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 
   return {
-    el, canvas, draw, contribute, listButton, dataButton, townLayer,
+    el, canvas, draw, contribute, listButton, townLayer,
     setAttention(rules) {
       if (attentionRules === rules) return;
       const initial = !attentionRules;

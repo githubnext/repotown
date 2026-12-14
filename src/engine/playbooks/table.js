@@ -453,9 +453,12 @@ export function workDetails(world, item) {
     const { meetings, session } = board.room(), at = m => `${String(Math.floor(m.start / 60)).padStart(2, "0")}:${String(m.start % 60).padStart(2, "0")}`;
     const people = ids => ids.map(id => world.model.byId.get(id)?.label || id).join(", ") || "Nobody";
     return [
-      ["Schedule", meetings.map(m => `Weekdays ${at(m)}, ${m.minutes} min${m.teams ? ` (${m.teams.join(", ")})` : ""}`).join("; ") || "No meetings"],
-      ["Now", session ? `Briefing until ${clock(session.end)}` : "Free"],
-      ...(session ? [["Attending", people(session.people)], ["At the table", people(session.present)]] : []),
+      ["Schedule", meetings.map(m => `${m.action === "standup" ? "Standup: " : ""}Weekdays ${at(m)}, ${m.minutes} min, ` +
+        `${m.mandatory !== false ? "mandatory" : "optional"}, knowledge ${m.sharingPercent ?? board.settings.sharingPercent}%` +
+        `${m.action === "standup" ? " / team size" : ""}${m.teams ? ` (${m.teams.join(", ")})` : ""}`).join("; ") || "No meetings"],
+      ["Now", session ? `${session.action === "standup" ? "Standup" : "Meeting"} until ${clock(session.end)}` : "Free"],
+      ...(session ? [["Attending", people(session.people)], ["At the table", people(session.present)],
+        ["Knowledge-sharing chances", session.knowledge.map(r => `${r.sharingPercent}%`).join(", ") || "No reports"]] : []),
     ];
   }
   if (item.kind === "person") {

@@ -1,6 +1,6 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
-import { fields, freeze, whole, DOMAINS, STRATEGIES, draw } from "./manifest.js";
+import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } from "./manifest.js";
 import { pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 
@@ -94,7 +94,8 @@ export function settings(input = {}) {
   if (!Array.isArray(meetings) || meetings.length > 12) fail(`${at}.meetings needs up to 12 daily briefings`);
   let end = 540;
   for (const meeting of meetings) {
-    fields(meeting, ["start", "minutes", "teams"], `${at}.meetings`);
+    fields(meeting, ["start", "minutes", "teams", "mandatory", "sharingPercent"], `${at}.meetings`);
+    validateMeeting(meeting, "meeting");
     whole(meeting.start, end, 1019, "meeting start minute");
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");

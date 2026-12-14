@@ -8,14 +8,15 @@ optional, `|` alternative, `*` repetition. A row carries the corresponding
 ```text
 Book       ::= version:1 id:Name contributes:[Row{1..32}]
 Row        ::= Name = Query | Name = Metric | Name = Rule
-Entity     ::= Issue (issue) | PullRequest (pull)
+Entity     ::= Issue (issue) | PullRequest (pull) | TownHall (hall)
 Query<T>   ::= (kind:T | from:Ref<Query<T>>) Filter<T>*
 Filter<T>  ::= state:open | domain:Domain | priority:WorkPriority
              | minDebt:Minutes | minForecast:Minutes
 Filter<PullRequest> also admits checks:Check
 Metric<T>  ::= ratioOfCounts:[Ref<Query<T>>, Ref<Query<T>>]
 Condition  ::= metric:Ref<Metric<T>> abovePercent:Percent
-Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy?
+Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? meeting:Meeting?
+Meeting    ::= start:MinuteOfDay minutes:Duration mandatory:Boolean? sharingPercent:Percent?
 Rule       ::= when:Condition? action:Action<T> priority:Priority
                cooldownMinutes:Duration model:Model?
 Model      ::= version:1 preferenceOffset:Distribution<Priority>
@@ -59,11 +60,20 @@ unify `T` by equality, never by coercing an issue to a pull request.
 * `q : Query<PullRequest>` admits investigate, review, repair; `q : Query<Issue>`
   admits code and delegate. Only the latter admit `Strategy` (`standard`,
   `rapid`, `refactor`). Omission inherits the issue/town policy.
+  `Query<TownHall>` also admits `meeting` and `standup`, requiring a
+  `meeting` schedule. Only these actions accept that field. Starts range
+  from minute 540 through 1019; durations must end by minute 1020.
+  Standup requires mandatory attendance and at least 30 minutes.
+  Mandatory attendance defaults to true; omitted sharing inherits the town.
+  Standup divides sharing by the reporter's full team size, rounding down.
 * A matching action, optional condition, priority, cooldown and compatible
   model form a `Rule`. An omitted model denotes the validator's default for
   that action. Distribution order matters: weights occupy consecutive ticket
   ranges. No sorting, unit conversion or resampling is implicit.
-* Rules **offer** work. Eligibility, clocks, resources, arbitration, scoring,
+* Work rules **offer** work. Meeting rules reserve calendar attention for
+  assigned attendees instead of ranking offers; optional meetings skip busy
+  residents. Priority, cooldown and work distributions do not change a meeting.
+  Eligibility, clocks, resources, arbitration, scoring,
   random draws and mutations belong exclusively to the existing simulation.
 
 ## Projection and preservation

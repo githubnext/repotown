@@ -16,6 +16,21 @@ window.citySim = citySim;
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
   let theme = "night";
+  const params = new URLSearchParams(location.search);
+  const practice = params.has("practice");
+  const minimal = practice && window !== window.parent && params.has("minimal");
+  document.querySelector("main").classList.toggle("minimal", minimal);
+  let stageVisible = true;
+  if (practice && window !== window.parent) {
+    window.addEventListener("cracktro:stage-visibility", event => {
+      const detail = /** @type {CustomEvent} */ (event).detail;
+      if (detail?.source !== "cracktro" || typeof detail.visible !== "boolean" || stageVisible === detail.visible) return;
+      stageVisible = detail.visible;
+      if (stageVisible) window.town?.viewer?.resume();
+      else window.town?.viewer?.cancel();
+    });
+    window.cracktroDispose = () => window.town?.destroy();
+  }
   class MissingLevelError extends Error {}
   let startupError;
   button.addEventListener("click", () => {
@@ -65,6 +80,7 @@ window.citySim = citySim;
     failure.querySelector("pre").textContent = error.message;
     for (const link of failure.querySelectorAll("a")) {
       const query = new URLSearchParams(link.getAttribute("href"));
+      if (practice) query.set("practice", "");
       if (theme !== "night") query.set("theme", theme);
       link.setAttribute("href", `?${query}`);
     }
@@ -81,6 +97,7 @@ window.citySim = citySim;
     console.error(error);
   }
   function localKey(name) {
+    if (practice) return null;
     const id = `repotown-${name}`;
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
     if (fresh !== null) {
@@ -96,6 +113,11 @@ window.citySim = citySim;
       return fresh;
     }
   }
+  async function inflate(text) {
+    const bytes = Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(stream).text();
+  }
   // `node src/runtime/serve.mjs --multiplayer`: join the shared city with the token from the join link's fragment.
   async function joinShared() {
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get("join");
@@ -108,16 +130,16 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const params = new URLSearchParams(location.search);
     const requested = params.get("theme");
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
-    const configured = params.has("config");
-    const config = configured ? JSON.parse(params.get("config")) : {};
+    const configured = params.has("config") || params.has("configz");
+    const config = params.has("configz") ? JSON.parse(await inflate(params.get("configz"))) :
+      configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
     for (const key of Object.keys(config)) {
-      if (!(generated ? ["world"] : ["data", "game", "extensions", "locale"]).includes(key)) throw new Error(`Unknown option: ${key}`);
+      if (!(generated ? ["world"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks");
@@ -132,18 +154,49 @@ window.citySim = citySim;
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
     const sampleGame = { ...citySim.game, production: params.has("production"),
       ...(params.has("demo") && !creative && { features: { npcEditor: false } }) };
-    const live = !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    const shared = !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const initialView = config.view ?? {};
+    if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
+    for (const [key, value] of Object.entries(initialView)) {
+      if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
+      if (key === "motion" || key === "sound") {
+        if (value !== false) throw new Error(`view.${key}: only false is accepted`);
+        continue;
+      }
+      if (key !== "select" && key !== "focus") throw new Error(`Unknown view option: ${key}`);
+      if (typeof value !== "string") throw new Error(`view.${key}: expected an item id`);
+    }
+    const counters = params.get("counters");
+    const navigation = params.get("navigationButtons");
+    if (navigation !== null && navigation !== "0" && navigation !== "1") throw new Error("navigationButtons: expected 0 or 1");
+    const display = new URLSearchParams();
+    if (counters !== null) display.set("counters", counters);
+    if (navigation !== null) display.set("navigationButtons", navigation);
+    const initialPlaybooks = config.playbooks ?? [];
+    if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
+    const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
+    const shared = !practice && !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
-    else worldDialog(() => theme, generated?.config);
-    let campaign = live || shared ? [] : createLevels(levels);
+    else worldDialog(() => theme, generated?.config, practice, display);
+    // A shared practice link starts at the named lesson without reading or writing campaign saves.
+    const practiceProgress = new Map();
+    if (practice) {
+      const start = levels.findIndex(level => level.id === params.get("level"));
+      for (const level of levels.slice(0, Math.max(0, start))) {
+        practiceProgress.set(`repotown-level:${level.id}`, String(level.metric.target));
+      }
+    }
+    const campaignHost = practice ? { localStorage: {
+      getItem: key => practiceProgress.get(key) ?? null,
+      setItem: (key, value) => practiceProgress.set(key, value),
+    } } : window;
+    let campaign = live || shared ? [] : createLevels(levels, campaignHost);
     /** @type {typeof campaign[number]} */
     let active;
     /** @type {ReturnType<typeof playLevel>} */
     let mission;
-    let admission = false, steps, timer, unfollow;
+    let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
       if (generated) return generated;
       if (live) return { live };
@@ -151,9 +204,9 @@ window.citySim = citySim;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale };
+        return { data, game, links: creative && !practice, islands, extensions: config.extensions, locale: config.locale, ...initialView };
       }
-      if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
+      if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
       if (params.has("build")) return { data: citySim.features, game: { game: "build", seed: "floors" } };
       if (params.has("review") || params.has("story")) {
@@ -195,6 +248,7 @@ window.citySim = citySim;
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
       const query = new URLSearchParams(location.search);
       const map = { ...game.map, townHall: townHall || undefined };
+      query.delete("configz");
       query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
       location.search = query.toString();
     });
@@ -218,6 +272,8 @@ window.citySim = citySim;
     let celebrated = false;
     function levelUrl(level) {
       const query = new URLSearchParams({ level: level.id });
+      display.forEach((value, key) => query.set(key, value));
+      if (practice) query.set("practice", "");
       if (theme !== "night") query.set("theme", theme);
       return `?${query}`;
     }
@@ -259,7 +315,7 @@ window.citySim = citySim;
       }
     }
     function showLevels() {
-      document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
+      document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}${display.size ? `&${display}` : ""}`);
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -326,7 +382,7 @@ window.citySim = citySim;
       dialog.showModal();
       return true;
     }
-    const worldSession = generated ? await openWorld(generated) : null;
+    const worldSession = generated ? await openWorld(generated, practice) : null;
     function controls(viewer) {
       worldSession?.start(viewer.world);
       if (admission) {
@@ -336,7 +392,7 @@ window.citySim = citySim;
         showLevels();
         menu.show();
         window.addEventListener("pageshow", event => {
-          if (event.persisted) { campaign = createLevels(levels); showLevels(); }
+          if (event.persisted) { campaign = createLevels(levels, campaignHost); showLevels(); }
         });
         return;
       }
@@ -347,6 +403,14 @@ window.citySim = citySim;
         levelViewer = viewer;
         viewer.world.on("level:briefed", () => viewer.fit());
       }
+      // The URL's town author declares these assignments, so they start like an explicit enable on the board.
+      for (const { manifest, developers, ...rest } of seeded ? [] : initialPlaybooks) {
+        if (Object.keys(rest).length) throw new Error(`playbooks: unknown field ${Object.keys(rest)[0]}`);
+        const starter = typeof manifest === "string" && RepoTown.playbooks.find(book => book.id === manifest);
+        if (typeof manifest === "string" && !starter) throw new Error(`playbooks: unknown starter ${manifest}`);
+        viewer.world.playbooks.enable(starter || manifest, developers);
+      }
+      seeded = true;
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");
       const footer = document.createElement("footer");
@@ -381,7 +445,7 @@ window.citySim = citySim;
       if (options.game === sampleGame && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
-          if (!document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
+          if (stageVisible && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
         }, 2400);
       } else if (steps) {
         let step = 0;
@@ -393,7 +457,10 @@ window.citySim = citySim;
           else viewer.fit();
         } });
       }
-      viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
+      // A practice preview must not take the deck's keyboard while it loads.
+      if (!practice || window === window.parent || document.hasFocus()) {
+        viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
+      }
       showTrace(viewer);
       if (viewer.debugId === "town" && params.has("cityFit")) {
         try { viewer.fitEntities(params.getAll("cityFit").flatMap(value => value.split(",").map(ref => ref.trim()))); }
@@ -403,15 +470,18 @@ window.citySim = citySim;
     }
     function showTrace(viewer) {
       bindSettings(viewer);
-      trace.hidden = !!viewer.world.live || !(configured && !generated || params.has("debug"));
+      trace.hidden = !!viewer.world.live || !(configured && !generated && !minimal || params.has("debug"));
       output.textContent = "";
     }
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        ...(window.frameElement?.hasAttribute("data-repotown-silent") && { sound: false }),
+        ...(counters !== null && { counters: counters ? counters.split(",") : [] }),
+        ...(navigation !== null && { navigationButtons: navigation === "1" }),
         onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
-        savedPlanetariums: session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town"),
+        savedPlanetariums: !practice && (session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town")),
         extensionFiles: clover && (async body => {
           const response = await fetch("/.repotown/clover", {
             method: "POST", mode: "same-origin", redirect: "error",
@@ -425,6 +495,7 @@ window.citySim = citySim;
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
         onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
       });
+      if (!stageVisible) window.town.viewer?.cancel();
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();

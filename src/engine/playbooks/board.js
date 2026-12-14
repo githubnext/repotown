@@ -1,4 +1,4 @@
-import { compare, draw, expected, minutes, PM_ACTIONS, quantile } from "./manifest.js";
+import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile } from "./manifest.js";
 import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
@@ -146,6 +146,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       const binding = book.enabled && book.developers.find(d => d.id === id);
       if (!binding) continue;
       for (const rule of book.rules) {
+        if (isMeeting(rule.action.id)) {
+          reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
+          continue;
+        }
         if (onlyAction && rule.action.id !== onlyAction || onlyTarget && !rule.targets.has(onlyTarget)) continue;
         const gate = threshold(rule);
         if (gate || !rule.targets.size) { reject(rule, gate ?? "No matching work"); continue; }

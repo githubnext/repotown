@@ -1,5 +1,5 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
-import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, STARTERS, STRATEGIES } from "./manifest.js";
+import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
@@ -26,8 +26,9 @@ export const TILES = freeze([
   tile("abovePercent", "Above", "eye", ["Metric<T>", "Percent"], "Condition", integer(0, 100, "%"), "Strictly greater; an empty denominator never matches."),
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
-    return tile(id, `Offer: ${id}`, PLAYBOOK_ICONS[id], [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : [])],
-      `Action<${type}>`, { targets: "query" }, `${ACTIONS[id]} if eligible and selected.`);
+    return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
+      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : [])],
+      `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),
   tile("score", "Priority", "star-fill", [], "Priority", priority, "Base score before personal overrides."),

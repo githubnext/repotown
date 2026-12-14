@@ -1,8 +1,8 @@
 import { clamp } from "../util.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { quoteDebt } from "../debt.js";
-import { draw, minutes, sample } from "./manifest.js";
-import { assigned, attention, suspended } from "./board.js";
+import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
+import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
 import { advanceCoding, coding, editFiles, startCoding } from "./coding.js";
 
@@ -11,10 +11,19 @@ export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY 
 export const meeting = (ctx, id) => ctx.meeting?.people.includes(id);
 export const buildBand = minutes => minutes < 5 ? "fast" : minutes > 10 ? "slow" : "standard";
 
+export function scheduledMeetings(ctx, eligibleOnly = true) {
+  const meetings = ctx.config.meetings.map((m, i) => ({ ...m, id: `calendar:${i}`, action: "meeting" }));
+  for (const book of ctx.books.values()) if (book.enabled) for (const rule of book.rules) {
+    if (!isMeeting(rule.action.id) || eligibleOnly && (!rule.targets.size || threshold(rule))) continue;
+    meetings.push({ ...rule.action.meeting, id: rule.id, action: rule.action.id, people: book.developers.map(d => d.id) });
+  }
+  return meetings.sort((a, b) => a.start - b.start || compare(a.id, b.id));
+}
+
 export function calendarDeadline(ctx) {
   const midnight = ctx.now - ctx.now % DAY;
   let next = midnight + DAY;
-  for (const offset of [9 * HOUR, 17 * HOUR, ...ctx.config.meetings.map(m => 60 * m.start)]) {
+  for (const offset of [9 * HOUR, 17 * HOUR, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
   const leave = ctx.meeting?.room?.leave;
@@ -41,7 +50,7 @@ export function calendar(ctx) {
   }
   if (ctx.meeting && ctx.meeting.end <= now) {
     for (const report of ctx.meeting.reports) {
-      if (draw(100, ctx.seed, now, report.key, "share") >= config.sharingPercent) continue;
+      if (draw(100, ctx.seed, now, report.key, "share") >= (report.sharingPercent ?? config.sharingPercent)) continue;
       for (const r of ctx.reports) if (r.key === report.key) r.to = r.to.filter(id => !report.to.includes(id));
       ctx.reports = ctx.reports.filter(r => r.to.length);
       ctx.reports.push({ ...report, expires: now + config.retentionHours * HOUR });
@@ -54,17 +63,26 @@ export function calendar(ctx) {
     return;
   }
   if (now % DAY === 9 * HOUR) ctx.dirty = true;
-  const scheduled = config.meetings.find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
+  const scheduled = scheduledMeetings(ctx).find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;
-  const attends = id => !scheduled.teams || scheduled.teams.includes(developer(config, id).team);
-  const people = ctx.roster().filter(id => attends(id) && ctx.capacity(id));
+  const attends = id => (!scheduled.teams || scheduled.teams.includes(developer(config, id).team)) &&
+    (!scheduled.people || scheduled.people.includes(id));
+  const roster = ctx.roster();
+  const people = roster.filter(id => attends(id) && ctx.capacity(id) &&
+    (scheduled.mandatory !== false || !attention(ctx, id)));
   for (const id of people) interrupt(ctx, assigned(ctx, id), true);
   const reports = [];
   for (const p of ctx.items.values()) {
     if (p.kind !== "pull" || ((p.author || p.sponsor) && !people.includes(p.author || p.sponsor))) continue;
-    reports.push({ key: p.key, head: p.head, domain: p.domain, regions: p.regions, to: people });
+    if (scheduled.action === "standup" && !p.author && !p.sponsor) continue;
+    const team = developer(config, p.author || p.sponsor || people[0]).team;
+    const teamSize = roster.filter(id => developer(config, id).team === team).length;
+    const sharingPercent = Math.floor((scheduled.sharingPercent ?? config.sharingPercent) /
+      (scheduled.action === "standup" ? Math.max(1, teamSize) : 1));
+    reports.push({ key: p.key, head: p.head, domain: p.domain, regions: p.regions, to: people, sharingPercent });
   }
-  ctx.meeting = { people, reports, end: now - now % DAY + 60 * (scheduled.start + scheduled.minutes) };
+  ctx.meeting = { id: scheduled.id, action: scheduled.action, mandatory: scheduled.mandatory !== false,
+    people, reports, end: now - now % DAY + 60 * (scheduled.start + scheduled.minutes) };
   ctx.dirty = true;
 }
 

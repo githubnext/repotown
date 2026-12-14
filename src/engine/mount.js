@@ -32,6 +32,7 @@ function mount(container, options = {}) {
           game: neighborOptions?.game ?? { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
           lots: neighborOptions?.lots, playbookState: neighborOptions?.playbookState, room: options.room,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
+          counters: options.counters, navigationButtons: options.navigationButtons,
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
           editor: options.editor, playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
