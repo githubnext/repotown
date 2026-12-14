@@ -36,7 +36,8 @@ import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } fr
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
-import { hallTabs } from "./ui/team.js";
+import { inspectorTabs } from "./ui/team.js";
+import { createSimulator } from "./townbyte/simulator.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -1641,8 +1642,8 @@ function view(container, input, options = {}, surface = {}) {
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
     if (e.kind === "pull") s += `, ${architectureOf(e).label}`;
-    if (e.kind === "pull" && e.stack?.conflict) s += ", merge conflict: merge the constructions below first";
-    else if (e.kind === "pull" && e.stack?.blocked) s += ", awaiting approval";
+    if (e.kind === "pull" && e.stack?.conflict) s += `, merge conflict: ${e.sourceMerge?.problem || "merge the constructions below first"}`;
+    else if (e.kind === "pull" && e.stack?.blocked) s += `, ${e.sourceMerge?.problem || "awaiting approval"}`;
     if (e.kind === "pull" && e.health != null) s += `, health ${e.health}`;
     if (e.kind === "feature") s += `, ${e.stack.merged} of ${e.stack.floors.length} floors occupied${e.stack.blocked ? `, ${e.stack.blocked} blocked` : ""}`;
     if (e.kind === "feature" && e.stack.health != null) s += `, health ${e.stack.health}`;
@@ -1832,8 +1833,8 @@ function view(container, input, options = {}, surface = {}) {
       const feature = relatedItem(e, "feature"), blocker = relatedItem(e, "blockingPR");
       if (feature) facts.itemFeature = `${feature.label}${e.stack.floor >= 0 ? `, floor ${e.stack.floor + 1}` : ", broke out"}`;
       if (blocker) facts.itemBlockingPR = pickText(blocker);
-      if (e.stack?.conflict) facts.itemConflict = "merge the constructions below first";
-      else if (e.stack?.blocked) facts.itemBlocked = "awaiting a developer's approval";
+      if (e.stack?.conflict) facts.itemConflict = e.sourceMerge?.problem || "merge the constructions below first";
+      else if (e.stack?.blocked) facts.itemBlocked = e.sourceMerge?.problem || "awaiting a developer's approval";
       else if (e.stack?.ready) facts.itemReady = "approved, can merge";
       facts.itemSize = `${e.size.toLocaleString()} lines`;
       if (e.author) facts.itemAuthor = who(e.author);
@@ -2057,8 +2058,14 @@ function view(container, input, options = {}, surface = {}) {
     }
     return rows;
   }
+  let simulator;
+  function hasSimulator(e) {
+    return !live && !world.live && (e?.kind === "hall" || e?.kind === "pull") && !!model.branch.townbyte;
+  }
   function showDetails(e, origin = null) {
     hideTooltip();
+    simulator?.destroy();
+    simulator = hasSimulator(e) ? createSimulator(h, octicon, world, e.id, () => active, sync) : null;
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
@@ -2127,6 +2134,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
+      if (!!simulator !== hasSimulator(item)) { showDetails(item, origin); return; }
       title.render(item, item.kind === "hall" ? model.name : item.label);
       if (extension) {
         extension.summary.textContent = item.summary;
@@ -2152,12 +2160,14 @@ function view(container, input, options = {}, surface = {}) {
       if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
       else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
-    details.replaceChildren(
-      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, title.metrics, summary.card] : [bar, title.heading, title.metrics]));
-    const content = e.kind === "hall" && features.people !== false ? h("section") : details;
+    const content = simulator || (e.kind === "hall" && features.people !== false) ? h("section") : details;
+    if (summary) {
+      details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
+      content.append(summary.meta, title.metrics, summary.card);
+    } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), sections);
     if (e.kind === "memory") details.append(memoryFiles(e));
-    if (activity) details.append(activity);
+    if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
       const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
@@ -2175,7 +2185,8 @@ function view(container, input, options = {}, surface = {}) {
     if (islands) content.append(...islands.links(e, () => details.close()));
     content.append(inspectorActions, actions);
     if (content !== details) {
-      hall = hallTabs({ ...tableEnv, prefix: tooltip.id, editable: !!residentTable, editPlaybooks, sync, pickIcon, who }, content);
+      hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
+        content, e.kind === "hall", features.people !== false, simulator);
       details.append(hall.tabs, ...hall.panels);
     }
     refreshDetails();
@@ -2188,7 +2199,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!details.open) details.showModal();
     inspected = e.id;
     navigate("inspect", inspected);
-    (back && !back.hidden ? back : close).focus();
+    (simulator ? hall.tabs.firstChild : back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
     return hall;
   }
@@ -2207,6 +2218,8 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(details, "close", () => {
     if (details.open) return;
+    simulator?.destroy();
+    simulator = null;
     navigate("closeInspector", inspected);
     inspected = null;
     refreshDetails = null;
@@ -2338,7 +2351,7 @@ function view(container, input, options = {}, surface = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || item.kind === "portal" || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || hasSimulator(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -2739,7 +2752,7 @@ function view(container, input, options = {}, surface = {}) {
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
     if (canEditPlaybooks(e)) return editPlaybooks(e.id);
-    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || hasSimulator(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -3443,14 +3456,15 @@ function view(container, input, options = {}, surface = {}) {
     },
     resume() {
       if (canvas.parentNode !== cover) claimSurface();
-      active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
+      active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
-    cancel() { active = false; syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;
       syncPlayers();
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
+      simulator?.destroy();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       if (!options.world) world.disposeProduction?.();

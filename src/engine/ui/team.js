@@ -109,9 +109,8 @@ export function teamProfile({ h, world, who, editPlaybooks, editable, pickIcon }
   };
 }
 
-export function hallTabs(env, code) {
-  const { h, world, prefix, editable, sync } = env;
-  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Town Hall" });
+function teamPanel(env) {
+  const { h, world, editable, sync } = env;
   const team = h("section", { "data-table": "team" });
   const profile = teamProfile(env);
   function update() { table.setBlocks("npc", profile.inventory()); }
@@ -132,14 +131,29 @@ export function hallTabs(env, code) {
     update();
     if (!table.id) table.open(HALL);
   }
-  const panels = [team, code];
-  ["Team", "Code"].forEach((label, i) => {
+  return { team, refresh };
+}
+
+export function inspectorTabs(env, content, hall, people, simulator) {
+  const { h, prefix } = env;
+  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": hall ? "Town Hall" : "Pull request" });
+  const team = hall && people ? teamPanel(env) : null;
+  const panels = [];
+  function add(label, panel) {
     const id = `${prefix}-${label.toLowerCase()}`;
-    panels[i].id = `${id}-panel`;
-    panels[i].setAttribute("role", "tabpanel");
+    panels.push(panel);
+    panel.id = `${id}-panel`;
+    panel.setAttribute("role", "tabpanel");
     tabs.append(h("button", { type: "button", id, role: "tab" }, label));
-  });
+  }
+  if (simulator) add("Simulator", simulator.panel);
+  if (team) add("Team", team.team);
+  add(hall ? "Code" : "Details", content);
+  function refresh() {
+    team?.refresh();
+    simulator?.refresh();
+  }
   const select = bindTabs(tabs, panels, refresh);
   select(0);
-  return { tabs, panels, refresh, showCode: () => select(1) };
+  return { tabs, panels, refresh, showCode: () => select(panels.length - 1) };
 }

@@ -17,6 +17,11 @@ For a hosted simulation behind GitHub App sign-in, read the
 [setup guide](city.md#hosted-github-app-sign-in) and
 [authentication specification](hosted-auth-spec.md).
 
+To let players **play a PR**, supply a `main.tb` snapshot for each revision.
+The [TownByte guide](townbyte-spec.md) includes two small games for the
+worker-hosted Simulator, three-way source merges and deterministic NPC
+edits that build a game across six pull requests.
+
 Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.

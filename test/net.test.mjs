@@ -680,6 +680,38 @@ test("the worker bootstrap serves clients over transferred ports", async () => {
   relay.port1.close();
 });
 
+test("TownByte Watch needs a worker and a confirmed head, and carries no city revisions", async () => {
+  const files = [{ path: "main.tb", content: "while 1:\n    flip()" }];
+  const data = state({ branch: { files } });
+  const request = { subscription: 1, id: "branch", repo: data.name, revision: "tb000001" };
+  const { port1, port2 } = new MessageChannel(), replies = [];
+  port1.onmessage = event => replies.push(JSON.parse(event.data));
+  async function watch(id, p) {
+    port1.postMessage(frame({ k: "call", id, m: "/cracktro.city.v1.TownByte/Watch", p }));
+    await until(() => replies.length, "TownByte response");
+    return replies.shift();
+  }
+  const local = C.createServer(data), served = local.serve(port2);
+  const ctl = new MessageChannel(), host = C.worker(ctl.port2);
+  try {
+    assert.equal((await watch(1, request)).s.code, C.Code.UNIMPLEMENTED);
+    served.close();
+    ctl.port1.postMessage(frame({ k: "init", p: { data } }));
+    ctl.port1.postMessage(frame({ k: "port", p: { clientId: "viewer", n: 1 } }), [port2]);
+    assert.equal((await watch(2, { ...request, clientId: "other" })).s.code, C.Code.PERMISSION_DENIED);
+    assert.equal((await watch(3, { ...request, revision: "old" })).s.code, C.Code.INVALID_ARGUMENT);
+    const { p } = await watch(4, request);
+    assert.equal(p.revision, request.revision);
+    assert.equal(Buffer.from(p.pixels, "base64").length, 9600);
+    assert.equal(p.control, true);
+    assert.equal(host.server.revision, 1);
+  } finally {
+    local.close();
+    ctl.port1.postMessage(frame({ k: "close" }));
+    port1.close(); ctl.port1.close();
+  }
+});
+
 test("servers and workers take only built-in game ids or data and reject game files", async () => {
   for (const game of ["../evil.js", { scripts: { *x() {} } }, { systems: [() => {}] }, { game: "nope" }]) {
     assert.throws(() => C.createServer(state(), game), { status: "INVALID_ARGUMENT" }, JSON.stringify(game));
@@ -905,5 +937,7 @@ test("maps round-trip through the wire format and city.proto matches the service
   const proto = readFileSync(new URL("../spec/city.proto", import.meta.url), "utf8");
   const [, pkg] = /^package ([\w.]+);/m.exec(proto), [, service] = /^service (\w+) \{/m.exec(proto);
   assert.equal(`${pkg}.${service}`, C.protocol.service);
-  assert.deepEqual([...proto.matchAll(/^\s+rpc (\w+)\(/gm)].map(m => m[1]), [...C.protocol.methods]);
+  const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);
+  assert.deepEqual(methods(service), [...C.protocol.methods]);
+  assert.deepEqual(methods("TownByte"), ["Watch", "Command"]);
 });

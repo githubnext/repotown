@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**TownByte Simulator.** In simulated towns, `main.tb` in branch or PR files
+now opens a playable preview. Keep `branch.townbyte` in saves to preserve
+fork bases and source history. Use one `main.tb` per snapshot, at most
+4,000 UTF-16 code units after newline normalization; oversized programs
+are rejected instead of truncated. For shared play, host the room with
+`RepoTown.spawn()` so participants use the same worker.
+
 **Game pace.** Local and shared towns now run at half speed. For manual
 playback, use `advanceTime(id, { game: n })` or `--game n` to advance
 `n` simulation seconds. `{ wall: n }` and `--wall n` now advance half

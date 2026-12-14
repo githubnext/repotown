@@ -16,6 +16,7 @@ import { freeze } from "../playbooks/manifest.js";
 import { Code, CityError, portEndpoint, channel } from "./rpc.js";
 import { SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
+import { bindTownByteChannel } from "../townbyte/stream.js";
 
 const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", memories: "memory", queues: "queue", codeScanning: "scan" };
 const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
@@ -238,6 +239,7 @@ function connect(endpoint, options = {}) {
       ch.close(closed); endpoint.close?.();
     },
   };
+  bindTownByteChannel(client, ch);
   return client;
 }
 

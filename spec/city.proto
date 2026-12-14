@@ -20,6 +20,42 @@ service City {
   rpc Watch(WatchRequest) returns (stream Delta);
 }
 
+// Optional worker-only service, independent of City.Watch and document revisions.
+// Subscription numbers are local to the served endpoint. Cancel the Watch to leave.
+service TownByte {
+  rpc Watch(GameRequest) returns (stream GameFrame);
+  rpc Command(GameCommand) returns (GameResult);
+}
+
+message GameRequest {
+  uint64 subscription = 1;
+  string repo = 2;
+  string id = 3;                        // branch or pull entity id
+  string revision = 4;                  // pinned TownByte revision
+}
+
+message GameCommand {
+  uint64 subscription = 1;
+  uint64 generation = 2;
+  uint64 seq = 3;                       // strictly increasing per subscription
+  string type = 4;                      // input, release, pause, resume, step, restart
+  uint32 mask = 5;                      // left, right, up, down, A, B from low bit
+}
+
+message GameResult {}
+
+message GameFrame {
+  uint64 generation = 1;
+  uint64 seq = 2;
+  string revision = 3;
+  string state = 4;
+  bool control = 5;
+  optional uint64 frame = 6;
+  bytes pixels = 7;                     // base64 in JSON; null if unchanged or unavailable
+  google.protobuf.Struct debug = 8;     // paused: next line and variables
+  google.protobuf.Struct error = 9;     // broken: located diagnostic
+}
+
 message Op {
   string op = 1;                        // put, merge, delete or emit
   string key = 2;                       // singleton or collection key; see City server specification section 2

@@ -34,6 +34,7 @@ const designReferences = [
   "references/reflection.md",
   "references/room.md",
   "references/runtime.md",
+  "references/townbyte-spec.md",
 ];
 
 test("Pages stages only public game files and the license in a fresh directory", t => {

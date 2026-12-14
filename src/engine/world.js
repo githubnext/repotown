@@ -118,6 +118,7 @@ function createWorld(state, gameInput, options = {}) {
   let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
+  const stepListeners = new Set();
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
   let playbooks;
 
@@ -460,6 +461,9 @@ function createWorld(state, gameInput, options = {}) {
       workflows.forgetIssues(expired);
     }
     production?.tick();
+    for (const tick of stepListeners) {
+      try { tick(); } catch (err) { record({ event: "step", message: messageOf(err) }); }
+    }
     if (npcs.size) for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
     return world;
   }
@@ -502,7 +506,7 @@ function createWorld(state, gameInput, options = {}) {
     };
   }
   function update(next, lots, arriving = null) {
-    next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
+    next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
     if (!options.live && !options.history) next = withPullCI(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
@@ -663,6 +667,11 @@ function createWorld(state, gameInput, options = {}) {
     get game() { return game; },
     get time() { return time; },
     get frame() { return frame; },
+    onStep(tick) {
+      if (typeof tick !== "function") fail("onStep: listener must be a function");
+      stepListeners.add(tick);
+      return () => stepListeners.delete(tick);
+    },
     get version() { return version; },
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
@@ -695,7 +704,8 @@ function createWorld(state, gameInput, options = {}) {
     approve: (id, by) => workflows.review(id, "approved", by),
     requestChanges: (id, by) => workflows.review(id, "changes", by),
     repair: (id, producer = "mona", by) => workflows.repair(id, producer, by),
-    merge: (id, by) => workflows.merge(id, by),
+    merge: (id, by, expected = null) => workflows.merge(id, by, expected),
+    resolveTownByte: (id, expected, choices) => workflows.resolveTownByte(id, expected, choices),
     upgrade: (id, by) => workflows.upgrade(id, by),
     markReady: (id, by) => workflows.markReady(id, by),
     comment: (id, body, by) => workflows.comment(id, body, by),

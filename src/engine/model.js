@@ -11,20 +11,22 @@ import { linkWork } from "./related.js";
 import { workOf } from "./playbooks/settings.js";
 import { readDebt, readQuote } from "./debt.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
+import { trackSources } from "./townbyte/history.js";
 import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
 
 export function stackBlockerReason(model, pull) {
+  if (pull.sourceMerge?.problem) return pull.sourceMerge.problem;
   const ref = model.byId.get(pull.stack.blockingPR)?.ref;
   return ref ? `Blocked by ${ref}` : "Merge conflict";
 }
 
 export function pullStatus(pull, hasBlocker) {
   const { state, review } = pull;
-  const conflict = hasBlocker && (state === "open" || state === "draft");
-  const blocked = state === "open" && (review !== "approved" || conflict);
+  const conflict = (hasBlocker || !!pull.sourceMerge?.conflicts.length) && (state === "open" || state === "draft");
+  const blocked = state === "open" && (review !== "approved" || conflict || !!pull.sourceMerge?.problem);
   const ciBlocked = state === "open" && !checksAllowMerge(pull);
   const ready = state === "open" && !blocked && !ciBlocked;
   return { blocked, conflict, ciBlocked, ready };
@@ -57,7 +59,7 @@ function stack(entities, byId) {
       const h = constructionHeight(p) + 0.08;
       p.stack = { feature: id, floor: floor++, base: y, top: y + h, ...pullStatus(p, blocker !== null), last: false };
       if (p.stack.blocked) count.blocked++;
-      if (p.stack.conflict) p.stack.blockingPR = blocker;
+      if (p.stack.conflict && blocker) p.stack.blockingPR = blocker;
       if (p.state !== "merged") blocker ??= p.id;
       y += h;
     }
@@ -83,15 +85,22 @@ function linkDependencies(entities) {
   }
 }
 
-function branchFiles(raw, where) {
+function branchFiles(raw, where, source = false) {
   if (!Array.isArray(raw)) fail(`${where}: files must be an array`);
   if (raw.length > MAX_MEMORY_FILES) fail(`${where}: more than ${MAX_MEMORY_FILES} files`);
+  let game = false;
   return raw.map((f, j) => {
     if (!f || typeof f !== "object") fail(`${where} files[${j}] must be an object`);
     const path = text(f.path, `${where} files[${j}] path`, 120);
     if (!path) fail(`${where} files[${j}] needs a path`);
     if (f.content != null && typeof f.content !== "string") fail(`${where} files[${j}] content must be text`);
-    return { path, content: (f.content ?? "").replace(/\r\n?/g, "\n").slice(0, MAX_MEMORY_FILE) };
+    const content = (f.content ?? "").replace(/\r\n?/g, "\n");
+    if (source && path === "main.tb") {
+      if (game) fail(`${where}: duplicate main.tb`);
+      if (content.length > MAX_MEMORY_FILE) fail(`${where}: main.tb exceeds ${MAX_MEMORY_FILE} characters`);
+      game = true;
+    }
+    return { path, content: content.slice(0, MAX_MEMORY_FILE) };
   });
 }
 
@@ -123,7 +132,7 @@ export function withPlanetariums(model, tiles) {
  * Entities with a number link back to GitHub; closes, for, feature, visits and flow ends accept ids or GitHub
  * references. Features are buildings whose floors are the pull requests that name them (see stack()).
  */
-function normalize(input) {
+function normalize(input, previous = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("state must be an object");
   const name = text(input.name, "name", 100) || "repository";
   const stars = input.stars;
@@ -168,7 +177,7 @@ function normalize(input) {
   if ("requireCI" in branch && typeof branch.requireCI !== "boolean") fail("branch.requireCI must be a boolean");
   add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"),
     ...("requireCI" in branch && { requireCI: branch.requireCI }),
-    ...(branch.files != null ? { files: branchFiles(branch.files, "branch") } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
+    ...(branch.files != null ? { files: branchFiles(branch.files, "branch", true) } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;
     add({ id, kind: "feature", label: text(o.title, `${where} title`) || id, state: "planned", url: link(o.url, `${where} url`), number: 0, repo: "" });
@@ -199,6 +208,7 @@ function normalize(input) {
       ...(o.debtPlan != null && { debtPlan: structuredClone(readQuote(o.debtPlan)) }),
       related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
+      ...(o.files != null && { files: branchFiles(o.files, where, true) }),
       requireCI: o.work?.requireCI ?? branch.requireCI,
       body: issueBody(o.body, `${where} body`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
@@ -339,6 +349,8 @@ function normalize(input) {
       for (const item of e.items) item.target = ref(item.target, ["issue", "pull", "feature"], `queue ${e.id} item ${item.id} target`);
     }
   }
+  const prior = previous?.name === name && previous.host === host ? previous : null;
+  trackSources(byId.get(HALL), entities, branch.townbyte ?? prior?.branch.townbyte, prior);
   stack(entities, byId);
   linkWork({ entities, byId, repo, host });
   linkDependencies(entities);
