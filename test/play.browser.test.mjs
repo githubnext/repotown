@@ -1338,6 +1338,62 @@ cityTest("Waypoint places an issue before a developer claims it without assignme
   })()`), [[false, null, null], [true, null, null], [true, null, "search"]]);
 });
 
+cityTest("Cracktro lets players test Waypoint’s issue on TownByte main and the PR", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#dev-townbyte" });
+  await loaded;
+  const key = (type, key, windowsVirtualKeyCode, modifiers = 0) =>
+    send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
+  const press = async (...args) => {
+    for (const type of ["keyDown", "keyUp"]) await key(type, ...args);
+  };
+  assert.deepEqual(await evaluate(`(async () => {
+    window.wait = async check => {
+      for (let i = 0; i < 200; i++) {
+        if (check()) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Timed out: " + check);
+    };
+    window.lesson = document.querySelector(".slide.active");
+    await wait(() => lesson.querySelector("iframe")?.contentWindow.town?.viewer?.world.plan.lots.has("drop"));
+    window.frame = lesson.querySelector("iframe");
+    const w = frame.contentWindow;
+    window.panel = () => w.document.querySelector("dialog[open] .ccity-byte");
+    window.pixel = (x, y) => {
+      const gl = panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
+      gl.readPixels(x, 119-y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      return [...rgba.slice(0, 3)].join(",");
+    };
+    await wait(() => lesson.querySelector(".rt-side [role=status]").textContent.includes("Waypoint placed"));
+    return w.RepoTown.query("town", { what: "events", type: "issue:placed" }).items.map(e => [e.id, e.by]);
+  })()`), [["drop", "pm"]]);
+  await press("ArrowRight", 39);
+  await evaluate(`wait(() => frame.contentDocument.querySelector("dialog[open]")?.innerText.includes("Hold Right"))`);
+  for (const [branch, x] of [["main", 105], ["faster", 144]]) {
+    await press("ArrowRight", 39);
+    await evaluate(`wait(() => panel()?.querySelector("strong").textContent === "Playing" &&
+      panel().innerText.includes("${branch} ·") && pixel(0, 108) === "120,220,82")`);
+    assert.equal(await evaluate("document.activeElement === frame"), false);
+    await evaluate(`lesson.querySelector(".rt-primary").click()`);
+    assert.equal(await evaluate(`document.activeElement === frame && frame.contentDocument.activeElement === panel().querySelector("canvas")`), true);
+    await key("keyDown", "ArrowRight", 39);
+    await evaluate(`wait(() => pixel(152, 108) === "255,255,255")`);
+    await key("keyUp", "ArrowRight", 39);
+    assert.equal(await evaluate(`pixel(${x}, 108)`), "120,220,82");
+    // The second row of the score glyph is 10001 for a miss (0), 01100 for a catch (1).
+    assert.equal(await evaluate(`Array.from({length: 5}, (_, i) => Number(pixel(78 + i, 49) === "255,255,255")).join("")`),
+      branch === "main" ? "10001" : "01100");
+    await press("Escape", 27, 8);
+    assert.equal(await evaluate("document.activeElement === frame"), false);
+  }
+  await press("ArrowLeft", 37);
+  await evaluate(`wait(() => panel()?.querySelector("strong").textContent === "Playing" && panel().innerText.includes("main ·"))`);
+  assert.deepEqual(await evaluate(`[document.activeElement === frame, frame.contentWindow.errors, frame.contentWindow.town.viewer.world.errors]`),
+    [false, [], []]);
+});
+
 cityTest("Cracktro owns one audible score and mounts silent towns regardless of game preferences", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate(`localStorage.setItem("repotown-city-sound", "on");
     localStorage.setItem("repotown-city-volume", '{"music":0.7,"effects":1}');

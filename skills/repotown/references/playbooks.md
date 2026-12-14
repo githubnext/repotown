@@ -1022,7 +1022,7 @@ node scripts/playbook-study.mjs --bursts
 ### Read a paired study
 
 `scripts/playbook-study.mjs` runs the production engine with ten fictional
-developers, 20 initial PRs (14 by agents), 24 issues, 14 scenarios and the
+developers, 20 initial PRs (14 by agents), 24 issues, 16 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
@@ -1030,25 +1030,25 @@ coins, one required reviewer, a PR build and test workflow and a daily 09:00 mee
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 27.50 | 26.13 | 17.88 | 4.25 | 5.26 |
-| Five coins per review | 2.69 | 17.75 | 16.94 | 27.06 | 6.81 | 4.06 |
-| Five coins and 350 weekly | 2.69 | 29.13 | 28.00 | 16.00 | 5.38 | 3.35 |
-| Review priority 12 instead of 5 | 2.88 | 30.88 | 29.38 | 14.63 | 5.25 | 4.26 |
-| Two required reviewers | 0.88 | 29.75 | 5.69 | 38.31 | 5.38 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 24.69 | 24.31 | 19.69 | 3.00 | 2.31 |
+| None | 0.81 | 26.63 | 25.44 | 18.56 | 4.69 | 5.41 |
+| Five coins per review | 2.69 | 17.94 | 17.25 | 26.75 | 7.06 | 3.99 |
+| Five coins and 350 weekly | 2.69 | 27.44 | 26.25 | 17.75 | 5.50 | 3.81 |
+| Review priority 12 instead of 5 | 2.81 | 28.19 | 26.75 | 17.25 | 5.06 | 5.37 |
+| Two required reviewers | 0.88 | 29.63 | 6.69 | 37.31 | 5.81 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 24.25 | 23.81 | 20.19 | 3.56 | 2.10 |
 
 Five coins attracted earlier reviews but used 138.75 of 140 coins on
-average, versus 110.56 at baseline. Increasing only the budget left the
+average, versus 106.00 at baseline. Increasing only the budget left the
 merge count unchanged; raising both changed it. Two reviewers produced no
-observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.81 to 5.94 per run. Compare removals and pending work before
+observed escapes here but left 37 PRs open. Stronger tests increased actual
+removals from 3.31 to 5.38 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
 
 The JSON includes scenario overrides (`cases`), individual `runs`, `means`
 and paired `comparisons` against baseline. `interaction` is the effect of
 raising review pay at 350 weekly coins minus its effect at 140. For merges
-that difference is +11.06 per week (95% bootstrap interval +10.00 to +12.19).
+that difference is +9.00 per week (95% bootstrap interval +8.06 to +9.94).
 Each of 1,000 deterministic resamples draws whole seed blocks across policies
 and recomputes the pooled escape rate. `n` counts matched seeds, not PRs.
 Missing durations are excluded, not zero. A rate without merges is `null`;
@@ -1075,6 +1075,25 @@ Replay an individual case with `node scripts/playbook-study.mjs --trace review-0
 Match the checkout and local changes. Inspect the claim's score components,
 sampled alternatives and rejections, available coins and eventual settlement.
 The trace follows events throughout the week, not just the inspector's tail.
+
+### What if Waypoint places the backlog?
+
+Two runs per seed add the same Waypoint PM with only `town.place`.
+In `waypointPreplaced`, all 24 issues already have lots. In `waypointBacklog`,
+they start unplaced. Waypoint places them without assigning them. The same
+ten developers can review the 20 existing PRs while they wait for new work.
+
+| Mean per simulated town | First-day submissions | First-day reviews | Five-day submissions | Five-day merges |
+| --- | ---: | ---: | ---: | ---: |
+| Already placed | 20.44 | 0.81 | 24.00 | 25.44 |
+| Placed by Waypoint | 8.75 | 5.00 | 24.00 | 27.00 |
+
+The staged backlog shifted the first day toward reviews. Both groups
+submitted all 24 changes by Saturday. The difference in merges, including
+initial PRs, averaged +1.56, but the paired 95% bootstrap interval includes
+zero (-0.25 to +3.38). This compares when work becomes available, not
+having a PM versus having none. Inspect the paired estimates with
+`node scripts/experiments.mjs show 2026-12-14-waypoint-placement`.
 
 ### Search review policies
 

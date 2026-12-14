@@ -25,6 +25,7 @@ test("delayed reviewers join after day one; tracing preserves choices and counts
   const trace = [];
   const row = run("review-0", options, trace);
   assert.deepEqual(row, run(row.seed, options));
+  assert("reviews" in row.metrics);
   const reviews = trace.filter(e => e.type === "playbook:completed" && e.action === "review");
   assert.equal(reviews.length, row.metrics.reviews);
   const joined = trace.findLast(e => e.type === "playbook:enabled" && e.id === "town.review");
@@ -36,6 +37,18 @@ test("delayed reviewers join after day one; tracing preserves choices and counts
   assert(initial.length > served.size);
   assert.equal(row.metrics.unreviewed, 20 - served.size);
   assert(trace.some(e => e.type === "playbook:claimed" && e.parts && e.alternatives.length && e.rejected.length));
+});
+
+test("Waypoint only places backlog issues and never joins the developer roster", () => {
+  for (const placement of ["preplaced", "backlog"]) {
+    const trace = [];
+    const { metrics } = run("review-0", { placement }, trace);
+    assert("firstDaySubmissions" in metrics);
+    const claims = trace.filter(e => e.type === "playbook:claimed" && e.owner === "pm");
+    assert(claims.every(e => e.action === "place"));
+    assert.equal(new Set(claims.map(e => e.target)).size, placement === "backlog" ? 24 : 0);
+    assert(metrics.firstDaySubmissions > 0 && metrics.firstDaySubmissions <= metrics.submissions);
+  }
 });
 
 test("bootstrap pairs seeds, recomputes pooled rates, and subtracts the low-budget effect", () => {
