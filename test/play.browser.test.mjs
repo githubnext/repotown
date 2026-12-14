@@ -253,6 +253,8 @@ cityTest("repository portals move one developer between simulated towns and rest
       canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true,
         clientX: box.x + point.x, clientY: box.y + point.y }));
       const dialog = v.el.querySelector(".ccity-details[open]");
+      if (dialog.querySelector("h2").textContent !== "Repository portal" || dialog.innerText.match(/portal/gi)?.length !== 1)
+        throw new Error("Expected a single repository portal title");
       const select = dialog.querySelector("select");
       select.selectedIndex = [...select.options].findIndex(o => o.text.includes("(mona)"));
       select.dispatchEvent(new Event("change"));

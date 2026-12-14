@@ -1625,7 +1625,7 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
-      if (!e) { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
+      if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
       const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
       heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
@@ -1767,7 +1767,7 @@ function view(container, input, options = {}) {
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
-    const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
@@ -1921,7 +1921,7 @@ function view(container, input, options = {}) {
     // The tooltip ignores the pointer, so name the destination and the shortcut.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    const kind = e.kind === "hall" ? hallName() : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
+    const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const inspect = hud.interactions.ctrlClick === "inspect";
     const hint = inspect ? MOD : "Alt";
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
