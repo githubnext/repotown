@@ -29,6 +29,7 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
         if (persist) return install(tile, persist);
         const latest = world.model.byId.get(tile.id);
         if (latest?.kind === "planetarium") return install(latest);
+        return remove(tile.id);
       };
       return ongoing.promise.then(reconcile, reconcile);
     }
@@ -51,22 +52,31 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
     return promise;
   }
   function remove(id) {
+    const ongoing = pending.get(id);
+    if (ongoing) {
+      if (ongoing.json === null) return ongoing.promise;
+      const reconcile = () => {
+        if (destroyed || world.model.byId.get(id)?.kind === "planetarium") return;
+        return remove(id);
+      };
+      return ongoing.promise.then(reconcile, reconcile);
+    }
     const entry = installed.get(id);
-    if (!entry || pending.has(id)) return;
+    if (!entry) return;
     const operation = entry.handle.dispose();
     installed.delete(id);
     if (!operation) return;
-    const promise = operation.finally(() => pending.delete(id));
+    const promise = operation.finally(() => { if (pending.get(id)?.promise === promise) pending.delete(id); });
     pending.set(id, { json: null, promise });
     return promise;
   }
   function sync() {
     if (destroyed) return;
     const tasks = [];
-    for (const id of installed.keys()) {
+    for (const id of new Set([...installed.keys(), ...pending.keys()])) {
       if (world.model.byId.get(id)?.kind === "planetarium") continue;
       const operation = remove(id);
-      if (operation) tasks.push(operation);
+      if (operation) tasks.push(operation.catch(error => console.warn("RepoTown Planetarium:", error.message)));
     }
     for (const tile of world.model.entities) {
       if (tile.kind !== "planetarium") continue;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { connect } from "../src/engine/ui/registry.js";
+import { createPlanetariums } from "../src/engine/ui/planetariums.js";
 import { ANALYTICS_PROTOCOL } from "../src/engine/ui/analytics-protocol.js";
 
 test("analytics transport multiplexes replies, cancellation and viewer cleanup", async () => {
@@ -40,9 +41,13 @@ test("analytics transport multiplexes replies, cancellation and viewer cleanup",
     first.close();
     await assert.rejects(outstanding, /closed/);
     assert.equal(worker.terminated, false);
+    const messagesAfterClose = worker.messages.length;
     assert.deepEqual(worker.messages.at(-1), { id: requestA.id });
+    await assert.rejects(first.request({ op: "finishExtension", extension: "demo", commit: true }), /closed/);
+    assert.equal(worker.messages.length, messagesAfterClose);
     second.close();
     assert.equal(worker.terminated, true);
+    await assert.rejects(second.request({ op: "diagnostics" }), /closed/);
     assert.deepEqual(failures, []);
   } finally {
     first.close();
@@ -110,4 +115,71 @@ test("analytics transport rejects pending work on worker failure", async () => {
     channel.close();
     globalThis.Worker = original;
   }
+});
+
+test("Planetariums dispose tiles removed while an async save is pending", async () => {
+  const byId = new Map();
+  const entities = [];
+  const lots = new Map();
+  const v1 = { id: "p1", kind: "planetarium", name: "Dome", contributes: [
+    { id: "count", point: "metrics", view: { query: "SELECT COUNT(*) AS value FROM pulls", interval: 1 } },
+  ] };
+  const v2 = { id: "p1", kind: "planetarium", name: "Dome", contributes: [
+    { id: "count", point: "metrics", view: { query: "SELECT COUNT(*) AS value FROM pulls", interval: 5 } },
+  ] };
+  byId.set("p1", v1);
+  entities.push(v1);
+  lots.set("p1", { bx: 0, bz: 0, slot: 0 });
+  const defer = () => { let release = () => {}; return { promise: new Promise(r => { release = () => r(undefined); }), resolve: () => release() }; };
+  const reloadGate = defer(), disposeGate = defer();
+  let reloadStarted = false, disposeStarted = false, disposed = 0;
+  const ui = {
+    install() {
+      return {
+        ready: Promise.resolve(),
+        async reload(_manifest, persist) {
+          if (persist) await persist();
+          reloadStarted = true;
+          await reloadGate.promise;
+        },
+        dispose() {
+          disposed++;
+          disposeStarted = true;
+          return disposeGate.promise;
+        },
+      };
+    },
+  };
+  const world = {
+    model: { name: "local/sky", host: "sim", byId, entities },
+    plan: { lots },
+    setPlanetarium(tile) {
+      byId.set(tile.id, { ...tile, kind: "planetarium" });
+      return () => byId.delete(tile.id);
+    },
+  };
+  const planetariums = createPlanetariums(world, ui, () => {}, "scope", async ({ extensions }) =>
+    extensions === "load" ? { tiles: [] } : {});
+  await planetariums.sync();
+  assert.equal(planetariums.manifest("p1").contributes[0].view.interval, 1);
+
+  const saving = planetariums.save(v2, "Update interval");
+  while (!reloadStarted) await new Promise(resolve => setTimeout(resolve, 0));
+  byId.delete("p1");
+  entities.length = 0;
+
+  let synced = false;
+  const syncing = planetariums.sync().then(() => { synced = true; });
+  await Promise.resolve();
+  assert.equal(synced, false);
+
+  reloadGate.resolve();
+  await saving;
+  while (!disposeStarted) await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(synced, false);
+  assert.equal(disposed, 1);
+  disposeGate.resolve();
+  await syncing;
+  assert.equal(synced, true);
+  assert.equal(planetariums.manifest("p1"), undefined);
 });

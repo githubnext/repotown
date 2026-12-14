@@ -2962,7 +2962,7 @@ function view(container, input, options = {}) {
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
-      feedAnalytics(true).then(() => hud.analytics(message)) : hud.analytics(message) });
+      hud.settleAnalytics().then(() => feedAnalytics(true)).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;
   function syncPlayers() {
     if (typeof room?.pipe !== "function" || typeof room.state !== "function" || live || options.playlist || options.players === false || !world.createPlayer || world.live) return;

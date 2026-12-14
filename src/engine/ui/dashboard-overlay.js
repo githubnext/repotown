@@ -14,7 +14,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     status, panels);
   bar.append(button);
   host.append(dialog);
-  let selected = "", definition = null, serial = 0, running = false, dirty = false, destroyed = false;
+  let selected = "", definition = null, renderedKey = "", serial = 0, listSerial = 0, running = false, dirty = false, destroyed = false;
   let definitions = [], previousFocus = null, restored = false, refreshController = null;
   const url = new URL(win.location.href);
   const initialDashboard = url.searchParams.get("dashboard");
@@ -124,9 +124,11 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
         h("tbody", {}, table.rows.map(row => h("tr", {}, row.map(cell => h("td", {}, cell)))))))));
   }
   function render(snapshot) {
-    if (panels.childElementCount) {
+    const key = `${snapshot.dashboard ?? ""}@${snapshot.definitionRevision ?? ""}`;
+    if (panels.childElementCount && renderedKey === key) {
       for (const card of panels.querySelectorAll("[data-panel]")) {
-        const next = renderPanel(snapshot.panelsById[card.dataset.panel]);
+        const data = snapshot.panelsById[card.dataset.panel];
+        const next = data ? renderPanel(data) : h("p", {}, "Panel data unavailable.");
         const current = card.lastElementChild;
         const details = current.querySelector("details"), updated = next.querySelector("details");
         if (details && updated) {
@@ -138,24 +140,28 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
           updated.remove();
           current.prepend(...next.children);
         } else if (current.querySelector("table") && next.querySelector("table")) {
-          const tables = next.querySelectorAll("table");
-          current.querySelectorAll("table").forEach((table, index) => table.replaceWith(tables[index]));
+          const existing = current.querySelectorAll("table"), tables = next.querySelectorAll("table");
+          if (existing.length === tables.length) existing.forEach((table, index) => table.replaceWith(tables[index]));
+          else current.replaceWith(next);
         } else current.replaceWith(next);
       }
-    } else panels.replaceChildren(...definition.spec.layouts.map(layout => {
-      const grid = h("div", { class: "ccity-dashboard-grid" });
-      for (const item of layout.spec.items) {
-        const id = item.content.$ref.slice("#/spec/panels/".length);
-        const panel = definition.spec.panels[id], data = snapshot.panelsById[id];
-        const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, style: {
-          gridColumn: `${item.x + 1} / span ${item.width}`, gridRow: `${item.y + 1} / span ${item.height}`,
-        } }, h("h3", {}, panel.spec.display.name),
-        panel.spec.display.description ? h("p", {}, panel.spec.display.description) : null,
-        data ? renderPanel(data) : h("p", {}, "Panel data unavailable."));
-        grid.append(card);
-      }
-      return h("section", {}, layout.spec.display?.title ? h("h3", {}, layout.spec.display.title) : null, grid);
-    }));
+    } else {
+      renderedKey = key;
+      panels.replaceChildren(...definition.spec.layouts.map(layout => {
+        const grid = h("div", { class: "ccity-dashboard-grid" });
+        for (const item of layout.spec.items) {
+          const id = item.content.$ref.slice("#/spec/panels/".length);
+          const panel = definition.spec.panels[id], data = snapshot.panelsById[id];
+          const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, style: {
+            gridColumn: `${item.x + 1} / span ${item.width}`, gridRow: `${item.y + 1} / span ${item.height}`,
+          } }, h("h3", {}, panel.spec.display.name),
+          panel.spec.display.description ? h("p", {}, panel.spec.display.description) : null,
+          data ? renderPanel(data) : h("p", {}, "Panel data unavailable."));
+          grid.append(card);
+        }
+        return h("section", {}, layout.spec.display?.title ? h("h3", {}, layout.spec.display.title) : null, grid);
+      }));
+    }
     status.textContent = `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
     writeURL(snapshot);
   }
@@ -184,6 +190,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     const token = ++serial;
     refreshController?.abort();
     definition = null;
+    renderedKey = "";
     status.textContent = "Loading dashboard…";
     panels.replaceChildren();
     try {
@@ -228,30 +235,48 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
       if (token === serial && dialog.open) status.textContent = error.message;
     }
   }
-  async function changed() {
+  async function changed(listToken, token) {
     const response = await request({ op: "listDashboards" });
-    if (destroyed) return;
+    if (destroyed || listToken !== listSerial) return;
     definitions = response.dashboards;
     button.hidden = !definitions.length;
     select.replaceChildren(...definitions.map(item => h("option", { value: item.id }, item.name)));
+    if (token !== serial) {
+      if (!definitions.some(item => item.id === selected)) selected = definitions[0]?.id ?? "";
+      select.value = selected;
+      return;
+    }
     if (!restored && initialDashboard && definitions.some(item => item.id === initialDashboard)) {
       restored = true;
       selected = initialDashboard;
-      previousFocus = doc.activeElement;
-      dialog.showModal();
+      definition = null;
+      renderedKey = "";
+      panels.replaceChildren();
+      if (!dialog.open) {
+        previousFocus = doc.activeElement;
+        dialog.showModal();
+      }
       const dashboard = await request({ op: "getDashboard", dashboard: selected });
+      if (destroyed || token !== serial || !dialog.open) return;
       const variables = {};
       for (const variable of dashboard.definition.spec.variables ?? []) {
         const value = url.searchParams.get(`dashboardVar.${variable.spec.name}`);
         if (!variable.spec.constant && value !== null && value.length <= 512) variables[variable.spec.name] = value;
       }
-      if (Object.keys(variables).length) await request({ op: "updateVariables", dashboard: selected, variables });
-      if (Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9) await request({ op: "setTimeRange", dashboard: selected, duration: initialRange });
+      if (Object.keys(variables).length) {
+        await request({ op: "updateVariables", dashboard: selected, variables });
+        if (destroyed || token !== serial || !dialog.open) return;
+      }
+      if (Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9) {
+        await request({ op: "setTimeRange", dashboard: selected, duration: initialRange });
+        if (destroyed || token !== serial || !dialog.open) return;
+      }
     }
     if (!definitions.some(item => item.id === selected)) selected = definitions[0]?.id ?? "";
     if (!selected) {
       if (dialog.open) dialog.close();
       definition = null;
+      renderedKey = "";
       title.textContent = "Dashboards";
       description.textContent = "";
       filters.replaceChildren();
@@ -273,7 +298,14 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
   dialog.addEventListener("close", () => { serial++; refreshController?.abort(); writeURL(); previousFocus?.focus(); });
   return {
     get open() { return dialog.open; },
-    changed() { serial++; refreshController?.abort(); changed().catch(error => { status.textContent = error.message; console.warn("RepoTown dashboards:", error.message); }); },
+    changed() {
+      const listToken = ++listSerial, token = ++serial;
+      refreshController?.abort();
+      changed(listToken, token).catch(error => {
+        if (!destroyed && token === serial) status.textContent = error.message;
+        console.warn("RepoTown dashboards:", error.message);
+      });
+    },
     refresh,
     destroy() { destroyed = true; serial++; refreshController?.abort(); if (dialog.open) dialog.close(); dialog.remove(); button.remove(); },
   };

@@ -102,8 +102,9 @@ export function connect(receive, fail) {
     fail(message) { rejectPending(message); fail(message); },
   });
   return {
-    send: data => worker.postMessage({ id, ...data }),
+    send: data => { if (viewers.has(id)) worker.postMessage({ id, ...data }); },
     request(data, signal) {
+      if (!viewers.has(id)) return Promise.reject(new Error("analytics worker closed"));
       // One reserved slot for the serialized extension lifecycle, even during inspection bursts.
       const lifecycle = data.op === "replaceExtension" || data.op === "finishExtension";
       if (pending.size >= (lifecycle ? 65 : 64)) return Promise.reject(new Error("too many pending analytics requests"));
@@ -164,9 +165,18 @@ export function createUI(host) {
     errors.push({ id, message, reason, contribution });
     if (errors.length > 32) errors.shift();
   };
+  function notifyAnalytics() {
+    host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length));
+  }
   let activation = Promise.resolve();
-  function trackAnalytics(operation) {
-    const tracked = activation.then(operation).finally(() => pendingAnalytics.delete(tracked));
+  function trackAnalytics(operation, notify = false) {
+    let tracked;
+    tracked = activation.then(async () => {
+      const result = await operation();
+      pendingAnalytics.delete(tracked);
+      if (notify && !closed) notifyAnalytics();
+      return result;
+    }).finally(() => pendingAnalytics.delete(tracked));
     activation = tracked.catch(() => {});
     pendingAnalytics.add(tracked);
     return tracked;
@@ -519,9 +529,9 @@ export function createUI(host) {
             }
             throw error;
           }
+          if (closed) return;
           await channel.request({ op: "finishExtension", extension: id, commit: true });
-          notifyAnalytics();
-        })
+        }, true)
           .catch(error => {
             report(id, error.message, "invalid");
             throw error;
@@ -599,9 +609,6 @@ export function createUI(host) {
       rebuild(lotsChanged, previous, current);
       if (brandsChanged && !builtin) host.brandsChanged();
     }
-    function notifyAnalytics() {
-      host.analyticsChanged?.([...extensions.values()].some(ext => ext.dashboards.length || ext.metrics.length));
-    }
     const handle = Object.freeze({
       reload: load,
       get ready() { return completion; },
@@ -619,8 +626,7 @@ export function createUI(host) {
         if (closed) return;
         await channel.request({ op: "replaceExtension", extension: current.manifest.id, dashboards: [] });
         detach();
-        notifyAnalytics();
-      });
+      }, true);
     }
     function detach() {
       extensions.delete(current.manifest.id);
@@ -711,8 +717,11 @@ export function createUI(host) {
     channel ??= connect(receive, fail);
     return channel.request(message, signal);
   }
+  async function settleAnalytics() {
+    while (pendingAnalytics.size) await Promise.allSettled([...pendingAnalytics]);
+  }
   return {
-    ui, update, rows, inspect, cityBars, minimapDiagnostics, analytics,
+    ui, update, rows, inspect, cityBars, minimapDiagnostics, analytics, settleAnalytics,
     get attentionRules() { return barAttention; },
     promptMatches(item, intent) {
       return matchingSessionPrompts(prompts, item, intent).map(({ extension, id }) => ({ extension, id }));

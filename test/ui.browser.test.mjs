@@ -72,6 +72,95 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
   assert.doesNotMatch(result.status, /cancelled/);
 });
 
+cityTest("dashboard URL restore switches cleanly when another dashboard is already open", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const { dashboardOverlay } = await import("/engine/modules/ui/dashboard-overlay.js");
+    const previous = location.href;
+    history.replaceState(history.state, "", "?dashboard=demo%3Atwo");
+    const h = (tag, attributes = {}, ...children) => {
+      const el = document.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) {
+        if (key === "style" && typeof value === "object") Object.assign(el.style, value);
+        else if (typeof value === "boolean") el[key] = value;
+        else el.setAttribute(key, value);
+      }
+      el.append(...children.flat(Infinity).filter(value => value != null));
+      return el;
+    };
+    const host = document.createElement("div"), bar = document.createElement("div");
+    document.body.append(host, bar);
+    let dashboards = [{ id: "demo:one", name: "One" }];
+    const def = (id, panelId, title) => ({
+      definition: { spec: { display: { name: title }, variables: [],
+        panels: { [panelId]: { kind: "Panel", spec: { display: { name: title }, plugin: { kind: "Stat", spec: {} }, queries: [] } } },
+        layouts: [{ kind: "Grid", spec: { items: [{ x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/" + panelId } }] } }] } },
+      variables: {}, range: { duration: 300 },
+    });
+    const request = message => {
+      if (message.op === "listDashboards") return Promise.resolve({ dashboards });
+      if (message.op === "getDashboard") return Promise.resolve(message.dashboard === "demo:one" ?
+        def("demo:one", "p1", "One") : def("demo:two", "p2", "Two"));
+      if (message.op === "dashboardSnapshot") {
+        const panelId = message.dashboard === "demo:one" ? "p1" : "p2";
+        return Promise.resolve({ dashboard: message.dashboard, definitionRevision: message.dashboard === "demo:one" ? 1 : 2,
+          timeText: "0", revision: 1, timeRange: { duration: 300 }, variables: {},
+          panelsById: { [panelId]: { kind: "Stat", values: [{ query: "q", text: message.dashboard }] } } });
+      }
+      throw new Error("unexpected " + message.op);
+    };
+    const overlay = dashboardOverlay({ h, doc: document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
+    try {
+      overlay.changed();
+      for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await frames2();
+      bar.querySelector("button").click();
+      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:one"; i++) await frames2();
+      dashboards = [{ id: "demo:one", name: "One" }, { id: "demo:two", name: "Two" }];
+      overlay.changed();
+      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:two"; i++) await frames2();
+      await overlay.refresh();
+      return {
+        open: host.querySelector("dialog").open,
+        title: host.querySelector("h2").textContent,
+        value: host.querySelector(".ccity-dashboard-stats strong")?.textContent,
+      };
+    } finally {
+      overlay.destroy(); host.remove(); bar.remove();
+      history.replaceState(history.state, "", previous);
+    }
+  })()`);
+  assert.deepEqual(result, { open: true, title: "Two", value: "demo:two" });
+});
+
+cityTest("dashboard inspection waits for initial worldState and destroy during persist does not hang", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "live" },
+      spec: { display: { name: "Live" }, panels: { pulls: { kind: "Panel", spec: {
+        display: { name: "Open" }, plugin: { kind: "Stat", spec: {} },
+        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery",
+          spec: { id: "count", query: "SELECT COUNT(*) AS value FROM pulls" } } } }]
+      } } }, layouts: [{ kind: "Grid", spec: { items: [
+        { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } }
+      ] } }] } };
+    const manifest = id => ({ version: 1, id, contributes: [{ id: "live", point: "dashboards", view: definition }] });
+    const box = document.body.appendChild(document.createElement("div"));
+    const first = RepoTown.view(box, { name: "sample/first", pulls: [{ id: "p1", state: "open" }] }, { renderer: "none", sound: false });
+    const second = RepoTown.view(box, { name: "sample/second", pulls: [] }, { renderer: "none", sound: false });
+    try {
+      const installing = first.ui.install(manifest("first.demo"));
+      const snapshot = await RepoTown.query(first.debugId, { what: "dashboardSnapshot", ref: "first.demo:live" });
+      await installing.ready;
+      let releaseSave;
+      const saving = second.ui.install(manifest("second.demo"), () => new Promise(resolve => { releaseSave = resolve; }));
+      for (let i = 0; i < 60 && !releaseSave; i++) await frames2();
+      second.destroy();
+      releaseSave();
+      await saving.ready;
+      return { value: snapshot.panelsById.pulls.values[0].value };
+    } finally { first.destroy(); second.destroy(); box.remove(); }
+  })()`);
+  assert.deepEqual(result, { value: 1 });
+});
+
 cityTest("dashboard contributions activate atomically after worker validation", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },
