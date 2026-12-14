@@ -379,16 +379,25 @@ cityTest("tile catalog and twenty-one expanded playbooks match the visual galler
   const { evaluate, send } = browser;
   await fixture(browser);
   await send("Emulation.setDeviceMetricsOverride", { width:1440, height:900, deviceScaleFactor:1, mobile:false });
+  const sansFont = readFileSync(new URL("../public/cracktro/fonts/MonaSansVF.woff2", import.meta.url), "base64");
+  const monoFont = readFileSync(new URL("../public/cracktro/fonts/MonaspaceNeonVF.woff", import.meta.url), "base64");
   // Arrange the actual gallery panels on one opaque contact sheet, independent of the animated town.
   const clip = await evaluate(`(async () => {
+    for (const [family, url] of [
+      ["RepoTownTestSans", "url(data:font/woff2;base64,${sansFont})"],
+      ["RepoTownTestMono", "url(data:font/woff;base64,${monoFont})"],
+    ]) {
+      const face = new FontFace(family, url, { weight: "200 900" });
+      document.fonts.add(await face.load());
+    }
     v.editPlaybooks("playbook:+");
     find(".ccity-tile-gallery").open = true;
-    await paint(); await document.fonts.ready;
+    await document.fonts.ready; await paint();
     const sheet = document.body.appendChild(document.createElement("div"));
     sheet.className = "ccity";
     sheet.style.cssText = "position:absolute;inset:0 auto auto 0;z-index:10000;width:1440px;height:auto;display:grid;grid-template-columns:repeat(3,1fr);align-items:start;gap:16px;padding:16px";
-    sheet.style.setProperty("--sans", '"DejaVu Sans",sans-serif');
-    sheet.style.setProperty("--mono", '"DejaVu Sans Mono",monospace');
+    sheet.style.setProperty("--sans", '"RepoTownTestSans",sans-serif');
+    sheet.style.setProperty("--mono", '"RepoTownTestMono",monospace');
     for (const page of pb.querySelectorAll("[data-gallery]")) {
       const copy = page.cloneNode(true);
       copy.hidden = false;
@@ -398,6 +407,7 @@ cityTest("tile catalog and twenty-one expanded playbooks match the visual galler
       }
       sheet.append(copy);
     }
+    await paint();
     return { x:0, y:0, width:sheet.offsetWidth, height:sheet.offsetHeight, scale:1 };
   })()`);
   const { data } = await send("Page.captureScreenshot", { clip, captureBeyondViewport:true });
@@ -405,7 +415,7 @@ cityTest("tile catalog and twenty-one expanded playbooks match the visual galler
   if (process.env.UPDATE_TILE_SNAPSHOTS === "1") writeFileSync(file, Buffer.from(data, "base64"));
   const baseline = readFileSync(file, "base64");
   if (data === baseline) return;
-  const mismatch = await evaluate(`(async () => {
+  const diff = await evaluate(`(async () => {
     async function pixels(data) {
       const image = new Image();
       image.src = "data:image/png;base64," + data; await image.decode();
@@ -413,15 +423,21 @@ cityTest("tile catalog and twenty-one expanded playbooks match the visual galler
       canvas.width = image.width; canvas.height = image.height;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(image,0,0);
-      return ctx.getImageData(0,0,image.width,image.height).data;
+      return { width: image.width, height: image.height, data: ctx.getImageData(0,0,image.width,image.height).data };
     }
     const a = await pixels("${baseline}"), b = await pixels("${data}");
-    if (a.length !== b.length) return 1;
+    if (a.width !== b.width || a.height !== b.height)
+      return { mismatch: 1, expected: a.width + "x" + a.height, actual: b.width + "x" + b.height };
     let changed = 0;
-    for (let i=0;i<a.length;i+=4) if (Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>32) changed++;
-    return changed*4/a.length;
+    for (let i=0;i<a.data.length;i+=4)
+      if (Math.max(Math.abs(a.data[i]-b.data[i]),Math.abs(a.data[i+1]-b.data[i+1]),Math.abs(a.data[i+2]-b.data[i+2]))>32) changed++;
+    return { mismatch: changed*4/a.data.length, expected: a.width + "x" + a.height, actual: b.width + "x" + b.height };
   })()`);
-  assert.ok(mismatch < 0.001, `Gallery changed (${mismatch * 100}% of pixels); inspect before updating UPDATE_TILE_SNAPSHOTS=1`);
+  if (diff.mismatch >= 0.001 && process.env.TILE_SNAPSHOT_ACTUAL)
+    writeFileSync(process.env.TILE_SNAPSHOT_ACTUAL, Buffer.from(data, "base64"));
+  assert.ok(diff.mismatch < 0.001, diff.expected !== diff.actual
+    ? `Gallery dimensions changed (expected ${diff.expected}, got ${diff.actual}); inspect before updating UPDATE_TILE_SNAPSHOTS=1`
+    : `Gallery changed (${(diff.mismatch * 100).toFixed(3)}% of pixels); inspect before updating UPDATE_TILE_SNAPSHOTS=1`);
 });
 
 async function clickMap({ evaluate, send }, id, { sign = false, modifiers = 0 } = {}) {

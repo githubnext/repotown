@@ -43,8 +43,15 @@ test("Pages stages only public game files and the license in a fresh directory",
   const script = fileURLToPath(new URL("./pages.mjs", import.meta.url));
   const stage = () => execFileSync(process.execPath, [script, site], { stdio: "pipe" });
   stage();
-  assert.deepEqual(walk(site), [...PUBLIC_FILES, "LICENSE"].sort());
-  for (const file of PUBLIC_FILES) {
+  const cracktroDir = fileURLToPath(new URL("../../public/cracktro", import.meta.url));
+  const cracktroFiles = walk(cracktroDir)
+    .filter(file => !file.endsWith(".d.ts") && !file.endsWith("README.md"))
+    .map(file => `cracktro/${file}`);
+  const expected = [...PUBLIC_FILES, ...cracktroFiles, "LICENSE"].sort();
+  assert.deepEqual(walk(site), expected);
+  assert.ok(cracktroFiles.includes("cracktro/index.html"), "Cracktro deck is staged");
+  assert.ok(!expected.some(file => file.endsWith(".d.ts") || file.endsWith("README.md")), "non-runtime Cracktro files are excluded");
+  for (const file of [...PUBLIC_FILES, ...cracktroFiles]) {
     assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../public/${file}`, import.meta.url)), file);
   }
   const root = new URL("https://githubnext.github.io/repotown/");

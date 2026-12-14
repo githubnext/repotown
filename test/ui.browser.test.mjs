@@ -354,20 +354,20 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     const metrics = await RepoTown.query(viewer.debugId, { what: "dashboardMetrics" });
     const initial = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     const input = dialog.querySelector('input[type="text"]');
-    input.value = "draft"; input.dispatchEvent(new Event("change"));
+    input.value = "merged"; input.dispatchEvent(new Event("change"));
     let filtered;
     for (let i = 0; i < 120; i++) {
       await frames2();
       filtered = await RepoTown.query(viewer.debugId, { what: "dashboard", ref: "community:overview" });
-      if (filtered.variables.state === "draft") break;
+      if (filtered.variables.state === "merged") break;
     }
-    const drafts = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
+    const merged = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     const range = dialog.querySelector('[aria-label="Simulation time range"]');
     range.value = "300"; range.dispatchEvent(new Event("change"));
     for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
     return { open: dialog.open, chart: !!dialog.querySelector("svg"), visual, history: history.samples.length,
       metric: metrics.metrics.find(metric => metric.id === "community:open-pulls"),
-      count: initial.results[0].rows[0].value, attention: drafts.results.find(result => result.panel === "attention"),
+      count: initial.results[0].rows[0].value, attention: merged.results.find(result => result.panel === "attention"),
       throughput: initial.panelsById.throughput,
       state: filtered.variables.state,
       url: new URL(location.href).searchParams.get("dashboardVar.state"),
@@ -419,23 +419,29 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.ok(result.history >= 2);
   assert.equal(typeof result.count, "number");
   assert.equal(result.attention.error, null);
-  assert.deepEqual(result.attention.rows.map(row => [row.title, row.health, row.status]), [["Search guide", 65, "Needs attention"]]);
+  assert.deepEqual(result.attention.rows.map(row => [row.title, row.health, row.status]), [
+    ["Search guide", 65, "Needs attention"],
+    ["Accessibility", 75, "Healthy"],
+    ["Examples", 80, "Healthy"],
+    ["Release notes", 88, "Healthy"],
+    ["API guide", 95, "Healthy"],
+  ]);
   assert.equal(result.throughput.error, null);
   assert.ok(result.throughput.series[0].points.some(point => typeof point.value === "number"));
-  assert.equal(result.state, "draft");
-  assert.equal(result.url, "draft");
+  assert.equal(result.state, "merged");
+  assert.equal(result.url, "merged");
   assert.equal(result.range, "300");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.equal(await evaluate(`town.viewer.el.querySelector(".ccity-dashboard").open`), false);
-  await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=draft&dashboardRange=300`);
+  await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=merged&dashboardRange=300`);
   await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
   assert.deepEqual(await evaluate(`(async () => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && (!dialog.open || !dialog.querySelector('input[type="text"]')); i++) await frames2();
     return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
       dialog.querySelector('[aria-label="Simulation time range"]')?.value];
-  })()`), [true, "draft", "300"]);
+  })()`), [true, "merged", "300"]);
 });
 
 cityTest("dashboards dock compactly beside the HUD, collapse like the minimap and leave the town interactive", async ({ evaluate, navigate, send }) => {
@@ -1635,10 +1641,10 @@ cityTest("saved searches share results with counters and Clover across updates, 
     chip.click();
     update(2); await ui.ready;
     out.updated = [chip.querySelector("b").textContent, items(), v.pickingVital()];
-    const invalid = manifest("open");
+    const invalid = manifest("draft");
     invalid.contributes[0].view.filter.ready = true;
     try { ext.reload(invalid); } catch (err) {
-      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message && err.message.includes(".view.filter.checks:"),
+      out.retained = [err instanceof TypeError && ui.diagnostics.at(-1).message === err.message && err.message.includes(".view.filter.state:"),
         chip.isConnected, v.pickingVital(), items()];
     }
     const other = ui.install({ version: 1, id: "other", contributes: [
@@ -2443,8 +2449,11 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
   const expected = await evaluate(`town.viewer.minimapQuery(town.viewer.minimapLayers().find(l => l.id === "attention").query).map(r => r.id)`);
   assert.deepEqual(expected.slice().sort(), ["failed", "old"]);
-  assert.deepEqual(await evaluate(`[ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
-    menu.getBoundingClientRect().left >= panel.getBoundingClientRect().right && menu.getBoundingClientRect().right <= innerWidth]`),
+  assert.deepEqual(await evaluate(`(() => {
+    const m = menu.getBoundingClientRect(), p = panel.getBoundingClientRect();
+    return [ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
+      m.left >= 0 && m.right <= innerWidth && (m.right <= p.left || m.left >= p.right)];
+  })()`),
   [expected, "View list: Attention", "true", true, true]);
   const opened = await evaluate(`RepoTown.query("town", "navigation")`);
   assert.deepEqual(opened.controls.map(c => c.id), expected);
