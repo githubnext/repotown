@@ -124,6 +124,8 @@ window.CracktroDeck.slide({
         log,
       ],
       towns: [t],
+      stateButtons: () => [inspect, owner],
+      restoreOverview: () => t.run(v => v.closeInspector()),
       enter() { busy(true); log.textContent = "Loading the airport…"; },
       notes: "The deployment airport is implemented. Production and on-call coverage are experimental. This synthetic town starts with a successful deployment and two developers in a weekly rotation. Seed 546 and fixed storm weather put a simulated outage just before the first handoff. Step through detection, acknowledgement, transfer, emergency fix and verified recovery. The error budget uses delayed observations, not cumulative metrics. Reset repeats the run.",
     });

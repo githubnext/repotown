@@ -162,7 +162,7 @@ window.CracktroDeck.slide({
         worldBtn("Close bug", "closeIssue", "Close the oldest open issue"),
         worldBtn("Open PR", "openPull", "Open a new pull request awaiting review"),
         worldBtn("Approve PR", "approve", "Approve the first pull request awaiting review")),
-      row("HUD", button("Open the counter's search", null, { "aria-label": "Click the awaiting review counter in the town to open its saved search", onclick: () => {
+      row("HUD", button("Open the counter's search", null, { "data-town-step": "", "aria-label": "Click the awaiting review counter in the town to open its saved search", onclick: () => {
         if (!needsWith()) clickIn('button[data-pick="awaitingReview"]', "Opened Pull requests awaiting review: the same list the counter counts.", "The counter has no matches, so it isn't clickable.");
       } })));
 
@@ -182,7 +182,7 @@ window.CracktroDeck.slide({
       json(MANIFESTS.legend, { "aria-label": "legend.items manifest" }),
       row("World", worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request"),
         worldBtn("Fix all checks", "fixChecks", "Make all failing checks pass")),
-      row("HUD", button("Open Legend", null, { "aria-label": "Open the town's Legend", onclick: () => t.run((v, w) => {
+      row("HUD", button("Open Legend", null, { "data-town-step": "", "aria-label": "Open the town's Legend", onclick: () => t.run((v, w) => {
         const d = w.document.querySelector("details.ccity-legend");
         if (!d) return say("Legend not found.", "bad");
         d.open = true; say(withExt() ? "Legend open: the Rooftop light row is last." : "Legend open: no row explains the rooftop light.", "ok");
@@ -201,7 +201,7 @@ window.CracktroDeck.slide({
       const b = [...w.document.querySelectorAll("button")].find(x => x.getAttribute("aria-label") === "Settings");
       if (!b) return say("Settings button not found.", "bad");
       b.click();
-      setTimeout(() => {
+      w.setTimeout(() => {
         const dlg = w.document.getElementById("settings");
         const tab = [...(dlg?.querySelectorAll('[role="tab"]') ?? [])].find(x => /Audio/.test(x.textContent));
         if (query == null) tab?.click();
@@ -214,9 +214,9 @@ window.CracktroDeck.slide({
       h("p", { class: "s-eh-note" }, tag("implemented"), " Reorder, rename and explain existing ", h("b", {}, "Settings"),
         " rows. Hints bind to live values such as ", h("code", {}, "soundEnabled"), "; extensions can't change a value."),
       json(MANIFESTS.settings, { "aria-label": "settings.controls manifest" }),
-      row("Settings", button("Open Audio", null, { "aria-label": "Open the town's Settings on the Audio tab", onclick: () => openSettings(null) }),
-        button("Search “town”", null, { "aria-label": "Search the town's Settings for the word town", onclick: () => openSettings("town") }),
-        button("Search “locale”", null, { "aria-label": "Search the town's Settings for the word locale", onclick: () => openSettings("locale") })));
+      row("Settings", button("Open Audio", null, { "data-town-step": "", "aria-label": "Open the town's Settings on the Audio tab", onclick: () => openSettings(null) }),
+        button("Search “town”", null, { "data-town-step": "", "aria-label": "Search the town's Settings for the word town", onclick: () => openSettings("town") }),
+        button("Search “locale”", null, { "data-town-step": "", "aria-label": "Search the town's Settings for the word locale", onclick: () => openSettings("locale") })));
 
     const notifyPane = pane(
       h("p", { class: "s-eh-note" }, tags("implemented", "live"), " A ", h("b", {}, "filter recipe"), " for the notification bell: alternatives in a list match with OR, different conditions with AND. ",
@@ -264,6 +264,7 @@ window.CracktroDeck.slide({
         out,
       ],
       towns: [t],
+      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
       enter: () => { world = clone(base); for (const v of variants) v.config.data = clone(world); showTab(current, false); say("Pick a tab, then change the world or compare Without and With extension."); },
       notes: "Synthetic town demo/ops-deck: three open bugs and four pull requests, one with failing checks, one awaiting review and one draft. Two variants share data and seed: Without shows the built-in HUD; With extension adds one manifest chosen by the tab. hud.widgets adds a goal card whose progress line reads the open issue count and which disappears at zero, a counter bound to the built-in awaiting review search with a trend sparkline and a warning highlight above one, a three-series categorical chart that also prints its values, and a toolbar button that runs the host's Map toggle; toolbar buttons cannot open searches. World buttons file or close bugs, open or approve pull requests, and the counters, chart and goal follow. alerts adds a saved search for open pull requests with failing checks and a badge visible while it matches; its text states the condition and escalates from warn to fail above one; View opens the same list. legend.items explains the light on top of each pull request, which the built-in Legend leaves out; while checks fail, the row becomes a button to the built-in failing checks search. settings.controls moves Music to the top as Town music and adds hints bound to live sound and language values; extensions cannot change the values. notifications.filters adds a hide recipe for the notification bell, which only signed-in live towns have; in a synthetic town it installs and validates but draws nothing, and a filter without conditions is rejected.",
     });

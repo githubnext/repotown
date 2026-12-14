@@ -85,6 +85,9 @@ window.CracktroDeck.slide({
       title: "Follow two couriers from one factory run",
       lede: "The run finishes before the issue gets its label. A second courier brings the pull request.",
       towns: [t],
+      stateButtons: () => [issueButton, prButton],
+      enter() { prButton.disabled = true; },
+      restoreOverview: () => t.run(v => v.closeInspector()),
       side: [
         tags("implemented", "simulated"),
         h("div", { class: "rt-seg" }, step, issueButton, prButton),

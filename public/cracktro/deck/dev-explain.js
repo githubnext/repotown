@@ -244,8 +244,8 @@ window.CracktroDeck.slide({
         v => v.editPlaybooks(book())));
     const stepper = h("div", { class: "s-dx-row", role: "group", "aria-label": "Step through the timeline" },
       h("p", { class: "s-dx-h" }, "Decision timeline · board trace"),
-      button("◀ Previous", null, { "aria-label": "Previous decision", onclick: () => go(step - 1, true) }),
-      button("Next ▶", null, { "aria-label": "Next decision", onclick: () => go(step + 1, true) }), pos);
+      button("◀ Previous", null, { "aria-label": "Previous decision", onclick: () => list.children[Math.max(0, step - 1)]?.firstElementChild.click() }),
+      button("Next ▶", null, { "aria-label": "Next decision", onclick: () => list.children[Math.min(entries.length - 1, step + 1)]?.firstElementChild.click() }), pos);
     const seedBtn = button(`Try seed “${SEEDS[1]}”`, null, { "aria-label": "Reload the town with a different seed and compare the decision sequence",
       onclick: () => reload(seed === SEEDS[0] ? SEEDS[1] : SEEDS[0]) });
     const replay = h("div", { class: "s-dx-row", role: "group", "aria-label": "Determinism" },
@@ -269,6 +269,8 @@ window.CracktroDeck.slide({
         stepper, list, why, replay, gap,
       ],
       towns: [t],
+      stateButtons: () => [...who, ...list.querySelectorAll("button")],
+      restoreOverview: () => pick("cy"),
       enter: () => {
         current = "cy"; step = -1;
         for (const [i, b] of who.entries()) b.setAttribute("aria-pressed", String(RESIDENTS[i].id === current));

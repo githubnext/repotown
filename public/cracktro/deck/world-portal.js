@@ -94,6 +94,9 @@ window.CracktroDeck.slide({
         h("p", { class: "rt-note" }, tag("gap"), " The generated ", h("b", {}, "Seed 42"), " world starts with two islands but no portal."),
       ],
       towns: [t],
+      stateTabs: t.variants,
+      statePanels: [lab, comparison],
+      stateButtons: () => [...lab.querySelectorAll(".rt-seg button"), ...comparison.querySelectorAll("button")],
       notes: "In Portal, inspect Ada or Kit in the synthetic coastal town, then open the portal. The first use adds a simulated neighbour through the repository map. Choose Teleport to and inspect the same ID: the patrol script travels but the visit to the tide chart stays home. Send them back to restore the route. Reset clears practice progress. Seed 42 shows a separate generated world of twelve developers in two towns; neither has a portal. Public GitHub towns and coding agents cannot participate.",
     });
     sl.el.classList.add("s-world-portal");

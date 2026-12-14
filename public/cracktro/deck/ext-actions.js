@@ -203,12 +203,12 @@ window.CracktroDeck.slide({
         h("code", {}, "inspect.closes"), " follows a real relation; ", h("code", {}, "session.create"),
         " only opens a draft you edit. ", h("code", {}, "when"), " hides, ", h("code", {}, "enablement"), " disables."),
       json(MANIFESTS.actions, { "aria-label": "actions manifest" }),
-      row("Inspect", button("PR #11", null, { "aria-label": "Inspect pull request #11, failing checks, and list its next steps", onclick: () => inspectActions("p1", "PR #11 (failing)") }),
-        button("PR #12", null, { "aria-label": "Inspect pull request #12, passing checks, and list its next steps", onclick: () => inspectActions("p2", "PR #12 (passing)") }),
+      row("Inspect", button("PR #11", null, { "data-town-step": "", "aria-label": "Inspect pull request #11, failing checks, and list its next steps", onclick: () => inspectActions("p1", "PR #11 (failing)") }),
+        button("PR #12", null, { "data-town-step": "", "aria-label": "Inspect pull request #12, passing checks, and list its next steps", onclick: () => inspectActions("p2", "PR #12 (passing)") }),
         button("Follow “Show the issue”", null, { "aria-label": "Press Show the issue it fixes in the open inspector", onclick: follow })),
-      row("Browse", button("Clover on PR #11", null, { "aria-label": "Open Clover's actions for pull request #11", onclick: () => clover("") }),
-        button("Filter “why”", null, { "aria-label": "Filter Clover's actions by the alias why", onclick: () => clover("why") }),
-        button("PR list", null, { "aria-label": "Open the pull requests list and read the next steps on its rows", onclick: pickList })),
+      row("Browse", button("Clover on PR #11", null, { "data-town-step": "", "aria-label": "Open Clover's actions for pull request #11", onclick: () => clover("") }),
+        button("Filter “why”", null, { "data-town-step": "", "aria-label": "Filter Clover's actions by the alias why", onclick: () => clover("why") }),
+        button("PR list", null, { "data-town-step": "", "aria-label": "Open the pull requests list and read the next steps on its rows", onclick: pickList })),
       row("World", worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request"),
         worldBtn("Fix checks", "fixChecks", "Make all failing checks pass")));
 
@@ -336,20 +336,25 @@ window.CracktroDeck.slide({
         button("Let it run, then review", null, { "aria-label": "Advance the town clock until the simulated session completes and read its review", onclick: finish })));
 
     // ---------- queue.cards / queue.review ----------
-    const openQueue = () => t.run((v, w) => {
+    const showQueue = (v, w) => {
       closeAll(v, w); v.select("q1");
-      if (!v.editQueue("q1")) return say("The work queue table is unavailable.", "bad");
-      setTimeout(() => {
+      return v.editQueue("q1");
+    };
+    const openQueue = () => t.run((v, w) => {
+      if (!showQueue(v, w)) return say("The work queue table is unavailable.", "bad");
+      w.setTimeout(() => {
         const cards = [...w.document.querySelectorAll(".ccity-queue:not([hidden]) .ccity-wf-card")].map(c => `• ${text(c.querySelector("strong"))} — ${text(c.querySelector("small"))}`);
         say(`Waiting work (Triage inbox):\n${cards.join("\n")}`, "ok");
       }, 300);
     });
     const reviewCrate = (n) => t.run((v, w) => {
+      if (!w.document.querySelector(".ccity-queue:not([hidden])") && !showQueue(v, w))
+        return say("The work queue table is unavailable.", "bad");
       const q = w.document.querySelector(".ccity-queue:not([hidden])");
       const c = q?.querySelectorAll(".ccity-wf-card")[n];
       if (!c) return say("Open the queue first.", "bad");
       c.click();
-      setTimeout(() => {
+      w.setTimeout(() => {
         const rows = [...q.querySelectorAll(".ccity-wf-table > *")].map(text).filter(Boolean);
         say(`Reviewing crate ${n + 1}:\n${rows.join("\n")}\nDispatch and Cancel stay RepoTown's; nothing was dispatched.`, "ok");
       }, 150);
@@ -358,9 +363,9 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " ", h("b", {}, "Waiting work"), ": ", h("code", {}, "queue.cards"), " rewrites each crate's subtitle; ",
         h("code", {}, "queue.review"), " adds plain rows when a crate is selected. The host keeps titles, order, dispatch and cancel."),
       json(MANIFESTS.queue, { "aria-label": "queue.cards and queue.review manifest" }),
-      row("Queue", button("Open Triage inbox", null, { "aria-label": "Open the Triage inbox work queue and read its crates", onclick: openQueue }),
-        button("Review crate 1", null, { "aria-label": "Select crate 1 and read its review", onclick: () => reviewCrate(0) }),
-        button("Review crate 3", null, { "aria-label": "Select crate 3, which has no target, and read its review", onclick: () => reviewCrate(2) })));
+      row("Queue", button("Open Triage inbox", null, { "data-town-step": "", "aria-label": "Open the Triage inbox work queue and read its crates", onclick: openQueue }),
+        button("Review crate 1", null, { "data-town-step": "", "aria-label": "Select crate 1 and read its review", onclick: () => reviewCrate(0) }),
+        button("Review crate 3", null, { "data-town-step": "", "aria-label": "Select crate 3, which has no target, and read its review", onclick: () => reviewCrate(2) })));
 
     // ---------- craft.recipes / crafting.tabs ----------
     const tabsOf = w => [...w.document.querySelectorAll(".ccity-wf:not([hidden]) [role=tab]")].map(b => text(b.querySelector("span")));
@@ -397,8 +402,8 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " ", h("b", {}, "Recipes"), " offer agentic or Actions workflow presets, previewed before ",
         h("b", {}, "Apply recipe"), ". ", h("b", {}, "Crafting tabs"), " rename and reorder stations; the host keeps slots and rules."),
       json(MANIFESTS.craft, { "aria-label": "craft.recipes and crafting.tabs manifest" }),
-      row("Table", button("Issue triage", null, { "aria-label": "Open the Issue triage agent crafting table and read its stations", onclick: () => openTable("a1") }),
-        button("CI #301", null, { "aria-label": "Open the CI run #301 Actions crafting table and read its stations", onclick: () => openTable("r1") }),
+      row("Table", button("Issue triage", null, { "data-town-step": "", "aria-label": "Open the Issue triage agent crafting table and read its stations", onclick: () => openTable("a1") }),
+        button("CI #301", null, { "data-town-step": "", "aria-label": "Open the CI run #301 Actions crafting table and read its stations", onclick: () => openTable("r1") }),
         button("Show recipes", null, { "aria-label": "Show the recipe station and list its recipes", onclick: recipes }),
         button("Apply “Ask for details”", null, { "aria-label": "Review and apply the Ask for details recipe", onclick: applyRecipe })));
 
@@ -445,6 +450,7 @@ window.CracktroDeck.slide({
         out,
       ],
       towns: [t],
+      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
       enter: () => { world = clone(base); showTab(current, false); say("Pick a tab, then compare Without and With extension."); },
       leave: () => { lab = null; },
       notes: "Synthetic town demo/ship-desk on a paused clock: three open issues, two pull requests that close two of them (one failing checks with low floor health, one passing), a failing CI run, an Issue triage agent factory and a Triage inbox work queue with three crates, two residents. Both variants share data and seed; With extension adds one manifest chosen by the tab. actions adds a Show the issue it fixes step and a Diagnose without editing session draft, hidden or disabled by item facts, in the inspector, search results and Clover. interactions makes clicks centre without opening and Ctrl+click inspect. issue.templates prefills drafts about a failing run, a low-health pull request and a person. session.prompts, session.context and session.review prefill the editable first message, add plain context rows and add a review checklist after a simulated session completes; the player presses Start, nothing is sent to GitHub. queue.cards and queue.review relabel waiting crates and add review rows. craft.recipes and crafting.tabs add workflow presets and rename and reorder crafting stations. clover.projections sets the style of Clover's extension summaries, which need the Copilot SDK. All values are synthetic and all sessions simulated.",

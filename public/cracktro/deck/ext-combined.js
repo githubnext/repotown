@@ -203,9 +203,9 @@ window.CracktroDeck.slide({
     showManifest(0);
     const manifestsPane = h("div", { class: "s-xc-pane" },
       note(tag("implemented"), " ", h("b", {}, `${count} contributions on ${points.length} points`), " from every group of the band, split into three Planetariums by concern. Same data and seed in both variants."),
-      row("Look", button("Map layer", null, { "aria-label": "Open the Map on the Security exposure layer, applied to the town, and read its list", onclick: showLayer }),
-        button("Attention", null, { "aria-label": "Read the Map's Attention list with its reasons", onclick: readAttention }),
-        button("Inspect #21", null, { "aria-label": "Inspect code scanning alert #21 and read its rows", onclick: inspect }),
+      row("Look", button("Map layer", null, { "data-town-step": "", "aria-label": "Open the Map on the Security exposure layer, applied to the town, and read its list", onclick: showLayer }),
+        button("Attention", null, { "data-town-step": "", "aria-label": "Read the Map's Attention list with its reasons", onclick: readAttention }),
+        button("Inspect #21", null, { "data-town-step": "", "aria-label": "Inspect code scanning alert #21 and read its rows", onclick: inspect }),
         button("Draft fix", null, { "aria-label": "Open a new issue draft about code scanning alert #21 and read it", onclick: () => draft("s1", "alert #21") }),
         button("Draft upgrade", null, { "aria-label": "Open a new issue draft about the demo/json-parse dependency and read it", onclick: () => draft("d1", "demo/json-parse") })),
       slotA,
@@ -222,7 +222,8 @@ window.CracktroDeck.slide({
     const openTile = x => t.run((v, w) => {
       if (!custom() || !installed[x.id]) return say(`${x.name} isn't in this town: ${custom() ? "restore it first" : "switch to Security desk"}.`, "bad");
       closeAll(v, w); v.minimap(false); v.select(x.id); v.focus(x.id); v.inspect(x.id);
-      setTimeout(() => {
+      w.setTimeout(() => {
+        if (tilesPane.hidden || w.RepoTown.query("town", "navigation").inspected !== x.id) return;
         const d = w.document.querySelector("dialog[open], .ccity-details:not([hidden])");
         const json = d?.querySelector("details pre");
         say(`Opened the ${x.name} Planetarium: its summary and Extension JSON (${json ? `${JSON.parse(json.textContent).contributes.length} contributions` : "not found"}).\n${x.summary}`, d ? "ok" : "bad");
@@ -248,7 +249,7 @@ window.CracktroDeck.slide({
       toggles[x.id] = button("Installed", null, { "aria-pressed": "true", "aria-label": `Add or remove the ${x.name} Planetarium building from town data`, onclick: () => toggleTile(x) });
       return h("tr", {}, h("th", { scope: "row" }, x.name, h("small", {}, x.id)),
         h("td", {}, `${x.contributes.length}`),
-        h("td", {}, button("Open", null, { "aria-label": `Open the ${x.name} Planetarium's details`, onclick: () => openTile(x) })),
+        h("td", {}, button("Open", null, { "data-town-step": "", "aria-label": `Open the ${x.name} Planetarium's details`, onclick: () => openTile(x) })),
         h("td", {}, toggles[x.id]));
     });
     const tilesPane = h("div", { class: "s-xc-pane", hidden: true },
@@ -292,6 +293,8 @@ window.CracktroDeck.slide({
       side: [h("div", { class: "s-xc-row", role: "group", "aria-label": "Side panel view" }, ...tabs),
         manifestsPane, tilesPane, cloverPane, take],
       towns: [t],
+      stateTabs: tabs, statePanels: panes.map(p => p[1]),
+      restoreOverview: () => t.run(closeAll),
       enter: () => {
         for (const x of TILES) installed[x.id] = true;
         syncTiles(); showTab(0);
