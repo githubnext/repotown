@@ -91,6 +91,12 @@ playbooks and adjust personal priorities on their crafting grid.
 Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
+Add `practice` to a scenario or lesson URL for a repeatable synthetic session.
+For example, `?practice&level=poem-workflow` starts the third lesson with its
+prerequisites complete, independently of the player's saved campaign. Practice
+does not connect to live repositories, shared sessions, local model or checkout
+services, or persist Planetariums. Reload the URL to start again.
+
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
 station clock playtest repository. For a custom scenario, encode an object like:
@@ -105,7 +111,16 @@ station clock playtest repository. For a custom scenario, encode an object like:
 `data` replaces the sample [repository data](#data). `locale` selects a
 [language pack](contributes.md#localize-the-ux) instead of using the browser language. `extensions` adds
 [declarative HUD widgets, legend items, minimap layers and brands](#ui-extensions). `game` accepts a built-in
-game id or game options including a seed and map. Use only synthetic data:
+game id or game options including a seed and map. `view` sets the initial
+view: `select` and `focus` take an item id, `minimap` takes the same
+`{ layer, open }` options as an embed, and `motion: false` or `sound: false`
+turn off animation effects or sound for that page. `playbooks` lists `{ manifest, developers }`
+assignments that start enabled, like **Enable** on the board; `manifest` is a
+playbook manifest or a starter id such as `"town.review"`. For example,
+`"playbooks": [{ "manifest": "town.review", "developers": ["mona"] }]`.
+Assignments need `game.features.npcEditor`, which is on by default. For scenarios too
+large for a link, pass the same JSON as `?configz=`, compressed with deflate-raw and
+base64url encoded (`deflateRawSync(json).toString("base64url")` in Node). Use only synthetic data:
 URLs can appear in logs. Missing level links show a 404 recovery page with
 links to the level chooser and Creative mode, preserving the selected theme.
 Invalid configurations show a startup recovery page with technical details.

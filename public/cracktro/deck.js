@@ -1,0 +1,399 @@
+// RepoTown: play GitHub. Shared styles, band themes and the slide kit; each slide lives in deck/<id>.js.
+// Every game demonstration is a real RepoTown page in an iframe. Its whole starting scenario is in the
+// iframe URL (`../index.html?config=...` or `?level=...`): synthetic data, no sign-in, no GitHub writes.
+(() => {
+  const GAME = "../index.html";
+
+  const css = `
+    :root { --rt-fg: #f0f6fc; --rt-muted: #9198a1; --rt-line: #3d444d; --rt-panel: #151b23; --rt-panel-2: #0d1117;
+      --rt-green: #3fb950; --rt-blue: #4493f8; --rt-purple: #ab7df8; --rt-orange: #f0883e; --rt-yellow: #d29922; --rt-red: #f85149; }
+
+    .bh .bh-head { top: 106px; width: 1100px; }
+    .bh .bh-head h2 { font-size: 104px; }
+    .bh .bh-head .bh-sub { margin-top: 18px; font-size: 32px; }
+    .bh .bh-row.many { bottom: 112px; }
+    .rt { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr; gap: 28px; padding: 64px 88px 96px;
+      color: var(--rt-fg); font: 400 30px/1.4 var(--sans); box-sizing: border-box; }
+    .rt-head .kicker { color: var(--rt-accent, var(--rt-green)); font: 600 22px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+    .rt-head h2 { margin: 14px 0 0; font: 700 60px/1.08 var(--display, var(--sans)); letter-spacing: -.02em; max-width: 1700px; text-wrap: balance; }
+    .rt-head .cr-lede, .rt-head p { margin: 14px 0 0; color: var(--rt-muted); font-size: 28px; max-width: 1650px; }
+    .rt-body { display: grid; grid-template-columns: 560px 1fr; gap: 40px; min-height: 0; }
+    .rt.rt-wide .rt-body { grid-template-columns: 1fr; }
+    .rt.rt-narrow .rt-body { grid-template-columns: 720px 1fr; }
+    .rt-side { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow: hidden; }
+    .rt-side > * { flex-shrink: 0; }
+    .rt-side p { margin: 0; }
+    .rt-side ul, .rt-side ol { margin: 0; padding-left: 1.1em; display: grid; gap: 10px; }
+    .rt-side li::marker { color: var(--rt-accent, var(--rt-green)); }
+    .rt-side b, .rt-side strong { color: var(--rt-fg); }
+    .rt-side .rt-note { color: var(--rt-muted); font-size: 24px; }
+    .rt-stage { display: grid; gap: 20px; min-height: 0; min-width: 0; }
+    .rt-stage.rt-two { grid-template-columns: 1fr 1fr; }
+
+    /* A live town: toolbar above a framed iframe. */
+    .rt-town { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; border: 2px solid var(--rt-line);
+      border-radius: 18px; background: var(--rt-panel-2); overflow: hidden; }
+    .rt-town:focus-within { border-color: var(--rt-accent, var(--rt-green)); }
+    .rt-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 2px solid var(--rt-line);
+      background: var(--rt-panel); font: 500 20px/1.2 var(--sans); min-width: 0; }
+    .rt-bar .rt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rt-fg); font-weight: 600; }
+    .rt-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 2px solid var(--rt-line); border-radius: 10px;
+      background: var(--rt-panel-2); color: var(--rt-fg); font: 600 20px/1.1 var(--sans); cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .rt-btn:hover { border-color: var(--rt-muted); }
+    .rt-btn:focus-visible { outline: 4px solid var(--rt-blue); outline-offset: 2px; }
+    .rt-btn[aria-pressed="true"] { background: var(--rt-accent, var(--rt-green)); border-color: var(--rt-accent, var(--rt-green)); color: #0d1117; }
+    .rt-btn.rt-primary { border-color: var(--rt-accent, var(--rt-green)); }
+    .rt-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+    .rt-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .rt-frame { position: relative; min-height: 0; }
+    .rt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0d1117; color-scheme: normal; }
+    .rt-idle { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 32px;
+      color: var(--rt-muted); text-align: center; font-size: 24px; }
+    .rt-idle[hidden] { display: none; }
+    .rt-hint { padding: 6px 12px; color: var(--rt-muted); font: 500 18px/1.3 var(--sans); border-top: 2px solid var(--rt-line); background: var(--rt-panel); }
+    .rt-town.rt-has-hint { grid-template-rows: auto 1fr auto; }
+
+    /* Status labels never rely on colour alone: each has an icon and a word. */
+    .rt-tag { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border: 2px solid currentColor; border-radius: 999px;
+      font: 600 18px/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; vertical-align: middle; }
+    .rt-tag::before { font: 700 18px/1 var(--mono); }
+    .rt-tag.implemented { color: var(--rt-green); } .rt-tag.implemented::before { content: "✓"; }
+    .rt-tag.simulated { color: var(--rt-blue); } .rt-tag.simulated::before { content: "≈"; }
+    .rt-tag.experimental { color: var(--rt-yellow); } .rt-tag.experimental::before { content: "△"; }
+    .rt-tag.proposed { color: var(--rt-purple); } .rt-tag.proposed::before { content: "◇"; }
+    .rt-tag.gap { color: var(--rt-orange); } .rt-tag.gap::before { content: "!"; }
+    .rt-tag.live { color: var(--rt-red); } .rt-tag.live::before { content: "●"; }
+    .rt-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* Configuration and code. */
+    .rt-code { margin: 0; padding: 16px 18px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel-2);
+      color: var(--rt-fg); font: 400 18px/1.45 var(--mono); white-space: pre; overflow: auto; min-height: 0; tab-size: 2; }
+    .rt-code .k { color: var(--rt-blue); } .rt-code .s { color: var(--rt-green); } .rt-code .n { color: var(--rt-orange); }
+    .rt-code .b { color: var(--rt-purple); } .rt-code .p { color: var(--rt-muted); }
+    .rt-code:focus-visible { outline: 4px solid var(--rt-blue); outline-offset: 2px; }
+
+    /* Inventories: clickable cards that select the real entity in the live town. */
+    .rt-cards { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 12px; align-content: start; min-height: 0; overflow: auto; padding: 2px; }
+    .rt-card { display: grid; gap: 4px; padding: 12px 14px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel);
+      color: var(--rt-fg); font: 400 20px/1.3 var(--sans); text-align: left; }
+    button.rt-card { cursor: pointer; }
+    button.rt-card:hover { border-color: var(--rt-muted); }
+    button.rt-card:focus-visible { outline: 4px solid var(--rt-blue); outline-offset: 2px; }
+    button.rt-card[aria-pressed="true"] { border-color: var(--rt-accent, var(--rt-green)); box-shadow: inset 6px 0 0 var(--rt-accent, var(--rt-green)); }
+    .rt-card b { font-size: 22px; }
+    .rt-card small { color: var(--rt-muted); font-size: 18px; }
+    .rt-card .rt-glyph { font: 700 22px/1 var(--mono); color: var(--rt-accent, var(--rt-green)); }
+
+    /* Facts, tables and readouts. */
+    .rt-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 24px; }
+    .rt-facts dt { color: var(--rt-muted); font: 600 20px/1.5 var(--mono); }
+    .rt-facts dd { margin: 0; }
+    .rt-table { width: 100%; border-collapse: collapse; font-size: 21px; }
+    .rt-table th, .rt-table td { padding: 8px 10px; border-bottom: 2px solid var(--rt-line); text-align: left; vertical-align: top; }
+    .rt-table th { color: var(--rt-muted); font: 600 18px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+    .rt-readout { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 10px; }
+    .rt-readout div { padding: 10px 12px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); }
+    .rt-readout b { display: block; font: 700 34px/1.1 var(--mono); }
+    .rt-readout span { color: var(--rt-muted); font-size: 18px; }
+    .rt-controls { display: grid; gap: 12px; }
+    .rt-controls label { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; font-size: 21px; }
+    .rt-controls input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--rt-accent, var(--rt-green)); height: 28px; }
+    .rt-controls output { font: 700 22px/1 var(--mono); color: var(--rt-fg); }
+    .rt-controls select { font: 500 20px/1.2 var(--sans); padding: 6px; background: var(--rt-panel-2); color: var(--rt-fg); border: 2px solid var(--rt-line); border-radius: 8px; }
+    .rt-controls :focus-visible { outline: 4px solid var(--rt-blue); outline-offset: 2px; }
+    .rt-chart { width: 100%; height: auto; display: block; }
+    .rt-chart text { fill: var(--rt-muted); font: 500 16px var(--sans); }
+    .rt-chart .axis { stroke: var(--rt-line); stroke-width: 2; }
+
+    /* Title and finale. */
+    .rt-hero { position: absolute; inset: 0; display: grid; grid-template-columns: 760px 1fr; gap: 48px; padding: 88px; box-sizing: border-box; color: var(--rt-fg); }
+    .rt-hero h1 { margin: 0; font: 800 120px/1 var(--display, var(--sans)); letter-spacing: -.03em; }
+    .rt-hero .rt-sub { margin: 20px 0 0; font-size: 36px; color: var(--rt-muted); }
+    .rt-hero .rt-town { height: 100%; }
+    .rt-hero-copy { display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+    @media (prefers-reduced-motion: reduce) { .rt * { transition: none !important; animation: none !important; } }
+  `;
+
+  // GitHub dark canvases with one Primer accent per band.
+  const theme = (accent, glow) => ({
+    base: [13, 17, 23],
+    pal: [glow, "#0d1117", "#161b22", glow],
+    grid: [125, 133, 144, 0.025, 0.06],
+    accent: [accent, accent, "#f0f6fc", accent],
+    cell: 40, ang: 0, prog: [0], glow: 0.55, drift: 0.4,
+  });
+  const ACCENT = {
+    intro: ["#3fb950", "#0f3d1f"], play: ["#3fb950", "#0f3d1f"], world: ["#4493f8", "#0c2d6b"],
+    economy: ["#d29922", "#3d2c00"], extend: ["#ab7df8", "#2e1a5c"], developers: ["#f778ba", "#4c1430"],
+    communities: ["#39c5cf", "#0b3b40"], automation: ["#f0883e", "#4b2003"], learn: ["#3fb950", "#0f3d1f"],
+    clover: ["#56d364", "#12361f"], finale: ["#3fb950", "#0f3d1f"],
+  };
+  const themes = Object.fromEntries(Object.entries(ACCENT).map(([k, [a, g]]) => [k, theme(a, g)]));
+
+  const BANDS = {
+    play: ["A game to play GitHub", "Repositories become towns you can explore, staff and steer", "band-play"],
+    world: ["The world of RepoTown", "A field guide to every tile, building and inhabitant", "band-world"],
+    economy: ["Metrics, currencies and the economy", "What the town measures, and what your choices cost", "band-economy"],
+    extend: ["Extending RepoTown", "Add counters, layers, panels and actions with one JSON manifest", "band-extend"],
+    developers: ["Programming the developers", "Playbooks turn residents into programmable teammates", "band-developers"],
+    communities: ["Modeling developer communities", "Populations of playbooks, and the patterns they produce", "band-communities"],
+    automation: ["Programming automation", "Factories you craft, trigger, chain and pay for", "band-automation"],
+    learn: ["Learning to play", "Levels that unlock the town one idea at a time", "band-learn"],
+    clover: ["Meet Clover", "The conversational way into your town", "band-clover"],
+  };
+
+  const ICON = {
+    play: "M4 2.5v11l9-5.5z",
+    reset: "M8 2.5a5.5 5.5 0 1 1-5.2 3.7l1.4.5A4 4 0 1 0 8 4v2L4.5 3.2 8 .5z",
+    open: "M9 2h5v5h-1.5V4.6L7.6 9.5 6.5 8.4l4.9-4.9H9zM3 4h4v1.5H3.5v7h7V9H12v4.5H2V4z",
+    code: "M5.2 4.2 1.4 8l3.8 3.8 1-1L3.5 8l2.7-2.8zm5.6 0-1 1L12.5 8l-2.7 2.8 1 1L14.6 8z",
+  };
+
+  const tagText = { implemented: "Implemented", simulated: "Simulated", experimental: "Experimental", proposed: "Proposed",
+    gap: "Product gap", live: "Needs live mode" };
+
+  // Highlight a JSON value without markup injection: every token becomes a text node in a span.
+  function jsonNodes(h, value) {
+    const text = JSON.stringify(value, null, 2), out = [];
+    const re = /("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)|\b(true|false|null)\b|([{}[\],])/gi;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      if (m[1]) out.push(h("span", { class: m[2] ? "k" : "s" }, m[1]), m[2] ?? "");
+      else if (m[3]) out.push(h("span", { class: "n" }, m[3]));
+      else if (m[4]) out.push(h("span", { class: "b" }, m[4]));
+      else out.push(h("span", { class: "p" }, m[5]));
+      last = re.lastIndex;
+    }
+    out.push(text.slice(last));
+    return out;
+  }
+
+  function kit({ h: element, s, head }) {
+    // Keep the visible action as its voice-control name, with longer instructions as a description.
+    function h(name, attrs, ...children) {
+      const node = element(name, attrs, ...children);
+      if (name === "button" && attrs?.["aria-label"] && node.textContent.trim() &&
+          !attrs["aria-label"].toLowerCase().includes(node.textContent.trim().toLowerCase())) {
+        node.setAttribute("aria-description", attrs["aria-label"]);
+        node.removeAttribute("aria-label");
+      }
+      if (name === "pre" && attrs?.["aria-label"]) node.setAttribute("role", "region");
+      return node;
+    }
+    const svg = d => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("path", { d }));
+    const button = (label, icon, attrs = {}) => h("button", { type: "button", class: "rt-btn", ...attrs }, icon && svg(ICON[icon]), label);
+    const tag = kind => h("span", { class: `rt-tag ${kind}` }, tagText[kind] ?? kind);
+    const tags = (...kinds) => h("div", { class: "rt-tags" }, kinds.map(tag));
+    const json = (value, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, jsonNodes(h, value));
+    const code = (text, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, text);
+
+    /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params. */
+    function url({ config, level, flags = [], theme } = {}) {
+      const q = ["practice"];
+      if (theme) q.push(`theme=${theme}`);
+      for (const f of flags) q.push(f);
+      if (level) q.push(`level=${encodeURIComponent(level)}`);
+      if (config) {
+        const view = { sound: false, ...config.view };
+        if (window.CracktroDeck.reducedMotion()) view.motion = false;
+        q.push(`config=${encodeURIComponent(JSON.stringify(config.world ? config : { ...config, view }))}`);
+      }
+      return `${GAME}${q.length ? "?" + q.join("&") : ""}`;
+    }
+
+    /** Like url(), but switches large scenarios to RepoTown's compressed ?configz= so they fit in a link. */
+    async function link(variant) {
+      const plain = url(variant);
+      if (plain.length < 4000 || !variant.config) return plain;
+      const [head] = plain.split(/[?&]config=/);
+      const json = decodeURIComponent(plain.slice(head.length).replace(/^[?&]config=/, ""));
+      const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const z = btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      return `${head}${head.includes("?") ? "&" : "?"}configz=${z}`;
+    }
+
+    /**
+     * A real, lazily loaded RepoTown in an iframe.
+     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], hint, delay }
+     * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
+     */
+    function town(opts) {
+      const variants = opts.variants ?? [opts];
+      let index = opts.initial ?? 0, frame = null, timer = 0, active = false, waiters = [], invited = false;
+      const name = h("span", { class: "rt-name" }, opts.title);
+      const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
+        button("Load town", "play", { onclick: () => load() }));
+      const box = h("div", { class: "rt-frame" }, idle);
+      const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
+        title: "Focus the town (Shift+Esc returns here)", onclick: () => { if (!frame) load(); invited = true; focusTown(); } });
+      const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => load() });
+      const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
+      const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
+        variants.map((v, i) => button(v.label, null, { "aria-pressed": String(i === index), onclick: () => show(i) }))) : null;
+      const bar = h("div", { class: "rt-bar" }, name, seg, play, reset, open);
+      const hint = h("div", { class: "rt-hint" }, opts.hint ?? "Play focuses the town. Shift+Esc or Tab returns to the slides.");
+      const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
+
+      const src = () => url(variants[index]);
+      const syncOpen = () => {
+        if (!active) return;
+        open.href = src();
+        const variant = variants[index];
+        link(variant).then(u => { if (active && variants[index] === variant) open.href = u; });
+      };
+      function focusTown() {
+        const w = frame?.contentWindow;
+        frame?.focus();
+        try { w?.document.querySelector(".ccity-gl")?.focus({ preventScroll: true }); } catch { /* not ready */ }
+      }
+      // The game focuses its canvas when it mounts or selects; keep keyboard focus on the slides unless the
+      // viewer entered the town (Play or a click inside it), so arrow keys keep driving the deck.
+      function guard(before = document.activeElement) {
+        if (invited || !frame || document.activeElement !== frame) return;
+        if (before && before !== frame && before !== document.body && before.isConnected) before.focus({ preventScroll: true });
+        else frame.blur();
+      }
+      function unload() {
+        clearTimeout(timer); timer = 0;
+        if (frame) { frame.src = "about:blank"; frame.remove(); frame = null; }
+        idle.hidden = false;
+      }
+      function load() {
+        if (!active) return;
+        unload();
+        invited = false;
+        idle.hidden = true;
+        const before = document.activeElement;
+        frame = h("iframe", { title: `${opts.title}: interactive RepoTown`, loading: "eager",
+          allow: "fullscreen", referrerpolicy: "no-referrer" });
+        frame.addEventListener("load", () => {
+          let w;
+          try { w = frame?.contentWindow; w.document; } catch { return; }
+          if (!w || w.location.href === "about:blank") return;
+          w.addEventListener("pointerdown", () => { invited = true; }, true);
+          for (const ms of [0, 200, 600, 1500, 3000]) setTimeout(() => { if (frame === f) guard(before); }, ms);
+          w.addEventListener("keydown", e => {
+            if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); e.stopPropagation(); invited = false; play.focus(); }
+          }, true);
+          const settle = () => {
+            if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
+            const v = w.town?.viewer;
+            if (!v) return void setTimeout(settle, 120);
+            Promise.resolve(v.ui?.ready).then(() => {
+              if (frame !== f) return;
+              guard(before);
+              const ws = waiters; waiters = [];
+              for (const resolve of ws) resolve(v);
+            });
+          };
+          settle();
+        });
+        box.append(frame);
+        const f = frame;
+        link(variants[index]).then(u => { if (frame === f) f.src = u; });
+      }
+      function show(i) {
+        index = i;
+        if (seg) for (const [j, b] of [...seg.children].entries()) b.setAttribute("aria-pressed", String(i === j));
+        syncOpen();
+        opts.onVariant?.(i);
+        if (active) load();
+      }
+      return {
+        el,
+        get index() { return index; },
+        enter() { active = true; syncOpen(); clearTimeout(timer); timer = setTimeout(() => { if (active && !frame) load(); }, opts.delay ?? 350); },
+        leave() { active = false; waiters = []; unload(); },
+        reset: load, show,
+        win: () => frame?.contentWindow ?? null,
+        /** Resolves with the live viewer once the town is mounted (waits for the slide to load it). */
+        viewer() {
+          const v = frame?.contentWindow?.town?.viewer;
+          return v && !waiters.length ? Promise.resolve(v.ui?.ready).then(() => v) : new Promise(r => waiters.push(r));
+        },
+        /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control. */
+        async run(fn) {
+          const v = await this.viewer(), before = document.activeElement;
+          try { return await fn(v, frame.contentWindow); } finally { setTimeout(() => guard(before)); }
+        },
+        setVariant(config) { variants[index] = { ...variants[index], ...config }; syncOpen(); if (active) load(); },
+      };
+    }
+
+    /**
+     * A standard slide: kicker, takeaway title, lede, a side column and a stage of live towns.
+     * opts: { group, kicker, title, lede, side: [...], towns: [town], stage: el (instead of towns), layout: "wide"|"narrow",
+     *         notes, enter(dir), leave(dir), onKey, extra }
+     */
+    function slide(opts) {
+      const towns = opts.towns ?? [];
+      const stage = opts.stage ?? h("div", { class: `rt-stage${towns.length === 2 ? " rt-two" : ""}` }, towns.map(t => t.el));
+      const el = h("section", { class: `slide rt${opts.layout ? " rt-" + opts.layout : ""}` },
+        head(opts.kicker, opts.title, opts.lede),
+        h("div", { class: "rt-body" }, opts.side ? h("div", { class: "rt-side" }, opts.side) : null, stage));
+      return {
+        group: opts.group, notes: opts.notes, el, reading: opts.reading, experimental: opts.experimental,
+        enter(dir) { for (const t of towns) t.enter(); opts.enter?.(dir); },
+        leave(dir) { for (const t of towns) t.leave(); opts.leave?.(dir); },
+        ...(opts.extra ?? {}),
+      };
+    }
+
+    /** Clickable inventory cards; each item { name, glyph, text, id } selects id in the live town. */
+    function inventory(t, items, { cols = 2, action = (v, id) => { v.select(id); v.focus(id); } } = {}) {
+      const cards = items.map(item => {
+        const body = [h("span", { class: "rt-glyph", "aria-hidden": "true" }, item.glyph ?? "■"), h("b", {}, item.name),
+          item.text && h("small", {}, item.text)];
+        if (!item.id) return h("div", { class: "rt-card" }, body);
+        const b = h("button", { type: "button", class: "rt-card", "aria-pressed": "false",
+          "aria-label": `${item.name}: show it in the town`, onclick: async () => {
+            for (const c of wrap.querySelectorAll("button.rt-card")) c.setAttribute("aria-pressed", String(c === b));
+            await t.run(v => action(v, item.id, item));
+          } }, body);
+        return b;
+      });
+      const wrap = h("div", { class: "rt-cards", style: `--cols:${cols}` }, cards);
+      return wrap;
+    }
+
+    const facts = pairs => h("dl", { class: "rt-facts" }, pairs.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+    const table = (heads, rows) => h("table", { class: "rt-table" },
+      h("thead", {}, h("tr", {}, heads.map(x => h("th", { scope: "col" }, x)))),
+      h("tbody", {}, rows.map(r => h("tr", {}, r.map((c, i) => i ? h("td", {}, c) : h("th", { scope: "row" }, c))))));
+
+    // Synthetic data builders. Ids are stable so a scenario reproduces exactly from its URL.
+    const AVATARS = ["mona", "ducky"];
+    const data = {
+      issues: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `i${i + 1}`, number: i + 1, title: `Issue ${i + 1}`, ...f(i) })),
+      pulls: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, number: 100 + i + 1, title: `Pull request ${i + 1}`, ...f(i) })),
+      people: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `dev${String(i + 1).padStart(2, "0")}`, avatar: AVATARS[i % 2], ...f(i) })),
+    };
+
+    return { h, tag, tags, json, code, url, link, town, slide, inventory, facts, table, button, data, GAME };
+  }
+
+  window.CracktroDeck.create({
+    scheme: "dark",
+    width: 1920,
+    height: 1080,
+    css,
+    themes,
+    bands: BANDS,
+    last: "finale",
+    kit,
+    type: {
+      sans: '"Mona Sans", -apple-system, "Segoe UI", sans-serif',
+      mono: '"Monaspace Neon", ui-monospace, Menlo, monospace',
+      faces: [
+        { family: "Mona Sans", src: 'url("fonts/MonaSansVF.woff2") format("woff2")', weight: "200 900", stretch: "100% 125%", display: "block" },
+        { family: "Monaspace Neon", src: 'url("fonts/MonaspaceNeonVF.woff") format("woff")', weight: "200 800", display: "block" },
+      ],
+    },
+    captions: window.CracktroCaptions,
+    voice: window.CracktroVoice,
+  });
+})();

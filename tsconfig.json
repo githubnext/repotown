@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*", "scripts/**/*.mjs", "public/**/*.js", ".github/scripts/**/*.mjs", "skills/**/*.mjs", "test/**/*", "eslint.config.mjs"],
-  "exclude": ["public/engine/city.js", "public/engine/modules"]
+  "exclude": ["public/engine/city.js", "public/engine/modules", "public/cracktro"]
 }

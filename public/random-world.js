@@ -67,7 +67,11 @@ export function enableStarters(world, profile = undefined) {
   }
 }
 
-export async function openWorld(town) {
+export async function openWorld(town, practice = false) {
+  if (practice) return {
+    start(world) { if (world.playbooks) enableStarters(world, town.config.profile); },
+    flush() {}, stop() {},
+  };
   const store = await openSaved(JSON.stringify(town.config), storage);
   const towns = [town, ...town.neighbors];
   const byName = new Map(towns.map(repo => [repo.data.name, repo]));
@@ -98,12 +102,13 @@ export async function openWorld(town) {
   } };
 }
 
-export function worldDialog(theme, current) {
+export function worldDialog(theme, current, practice = false) {
   const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#world"));
   const form = /** @type {HTMLFormElement} */ (dialog.querySelector("#world-form"));
   const previous = dialog.querySelector("#previous");
   const url = (world, repo = 1) => {
     const query = new URLSearchParams({ config: JSON.stringify({ world }) });
+    if (practice) query.set("practice", "");
     if (repo !== 1) query.set("repo", String(repo));
     if (theme() !== "night") query.set("theme", theme());
     return `?${query}`;
@@ -168,6 +173,10 @@ export function worldDialog(theme, current) {
   };
   document.getElementById("generate").onclick = async () => {
     dialog.showModal();
+    if (practice) {
+      previous.textContent = "Practice starts fresh without loading or saving towns.";
+      return;
+    }
     previous.textContent = "Loading towns…";
     listing = listSaved(storage);
     const keys = await listing;
