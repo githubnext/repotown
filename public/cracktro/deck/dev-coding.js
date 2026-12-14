@@ -71,7 +71,7 @@ window.CracktroDeck.slide({
       step.disabled = true;
       t.run(v => { fit(v); step.disabled = false; });
     }
-    return slide({
+    const sl = slide({
       group: "developers",
       kicker: "Programming the developers · local actions",
       title: "Ducky gets one retry before submission",
@@ -87,5 +87,7 @@ window.CracktroDeck.slide({
       towns: [t], enter: start,
       notes: "Step until Test fails. Ducky debugs one file, edits it and rebuilds before testing again. After manual use, point out the new PR. Submission is not a merge.",
     });
+    sl.el.classList.add("s-dev-coding");
+    return sl;
   },
 });
