@@ -836,6 +836,10 @@ Simulator, then review the new head. See [merging TownByte text](townbyte-spec.m
 for the saved history and review API. Omit `pulls[].files` on unrelated PRs;
 an explicit empty array represents a head without `main.tb`.
 
+The Code tab, repo-memory files and Simulator show `.tb` keywords and operators
+in red, built-ins in purple, constants in blue and comments in muted text.
+Highlighting works on incomplete programs and conflict snippets without running them.
+
 Otherwise, click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 its details. Town Hall opens on **Team** when people are enabled. Select
 **Code** for repository details, CI, stars and source files.

@@ -282,6 +282,14 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-source [aria-live]{max-height:32dvh;overflow:auto;padding:6px 10px;font-size:13px}
 .ccity-source [aria-live] button{padding:4px;font-weight:500}
 .ccity-source pre{margin:0;font:12px/1.6 var(--mono,ui-monospace,monospace)}
+.ccity-tb-comment{color:var(--_cc-muted)}
+.ccity-tb-keyword{color:var(--city-fail,#ff7b72)}
+.ccity-tb-function{color:var(--city-done,#d2a8ff)}
+.ccity-tb-constant{color:var(--city-info,#79c0ff)}
+.ccity-light .ccity-tb-keyword{color:color-mix(in srgb,var(--city-fail,#d1242f) 65%,var(--_cc-fg))}
+.ccity-light .ccity-tb-function{color:color-mix(in srgb,var(--city-done,#8250df) 65%,var(--_cc-fg))}
+.ccity-light .ccity-tb-constant{color:color-mix(in srgb,var(--city-info,#0969da) 65%,var(--_cc-fg))}
+.ccity-memory-files pre:has([class^=ccity-tb-]){background:var(--_cc-bg)}
 .ccity-details button.ccity-session{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
 .ccity-details button.ccity-session:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-inspector{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.ccity-inspector:empty{display:none}
