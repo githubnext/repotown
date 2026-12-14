@@ -5,7 +5,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels, playLevel } from "./levels.js";
-import { enterprise, enterpriseDialog, openEnterprise } from "./enterprise.js";
+import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
 window.RepoTown = RepoTown;
@@ -115,9 +115,9 @@ window.citySim = citySim;
     const configured = params.has("config");
     const config = configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
-    const generated = Object.hasOwn(config, "enterprise") ? enterprise(config.enterprise, Number(params.get("repo") ?? 1)) : null;
+    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
     for (const key of Object.keys(config)) {
-      if (!(generated ? ["enterprise"] : ["data", "game", "extensions", "locale"]).includes(key)) throw new Error(`Unknown option: ${key}`);
+      if (!(generated ? ["world"] : ["data", "game", "extensions", "locale"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks");
@@ -137,7 +137,7 @@ window.citySim = citySim;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
-    else enterpriseDialog(() => theme, generated?.config);
+    else worldDialog(() => theme, generated?.config);
     let campaign = live || shared ? [] : createLevels(levels);
     /** @type {typeof campaign[number]} */
     let active;
@@ -326,9 +326,9 @@ window.citySim = citySim;
       dialog.showModal();
       return true;
     }
-    const enterpriseSession = generated ? await openEnterprise(generated) : null;
+    const worldSession = generated ? await openWorld(generated) : null;
     function controls(viewer) {
-      enterpriseSession?.start(viewer.world);
+      worldSession?.start(viewer.world);
       if (admission) {
         document.querySelector("main").inert = true;
         menu.classList.add("admission");
@@ -406,7 +406,7 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
-        onIsland(viewer) { enterpriseSession?.flush(); showTrace(viewer); },
+        onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
         savedPlanetariums: session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town"),
         extensionFiles: clover && (async body => {
           const response = await fetch("/.repotown/clover", {
@@ -419,7 +419,7 @@ window.citySim = citySim;
           return result;
         }),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); enterpriseSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
+        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);

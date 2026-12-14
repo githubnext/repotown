@@ -3,11 +3,11 @@ import { random } from "./engine/modules/util.js";
 import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
-const storage = { database: `${dbName()}:enterprises` };
+const storage = { database: `${dbName()}:worlds` };
 const PER_REPO = 16, MAP_SIZE = 8;
 
 function recipe(input) {
-  fields(input, ["seed", "size", "repos", "affinity", "experience", "workload"], "enterprise");
+  fields(input, ["seed", "size", "repos", "affinity", "experience", "workload"], "world");
   const size = whole(input.size, 1, Number.MAX_SAFE_INTEGER, "size");
   const minimum = Math.ceil(size / PER_REPO);
   return {
@@ -19,7 +19,7 @@ function recipe(input) {
   };
 }
 
-export function enterprise(input, first = 1) {
+export function randomWorld(input, first = 1) {
   const config = recipe(input);
   whole(first, 1, config.repos, "repo");
   const length = Math.min(MAP_SIZE, config.repos - first + 1);
@@ -34,7 +34,7 @@ function repository({ seed: root, size, repos, affinity, experience, workload },
   const count = base + Number(number <= extra);
   const offset = (number - 1) * base + Math.min(number - 1, extra);
   const developers = {};
-  // Round cumulative totals so small repositories don't skew the enterprise-wide mix.
+  // Round cumulative totals so small repositories don't skew the overall mix.
   const share = (n, percent) => Math.floor(n / 100) * percent + Math.round(n % 100 * percent / 100);
   const before = share(offset, affinity), after = share(offset + count, affinity);
   let delegates = after - before, experts = share(after, experience) - share(before, experience);
@@ -60,7 +60,7 @@ function repository({ seed: root, size, repos, affinity, experience, workload },
   return { data, game };
 }
 
-export async function openEnterprise(town) {
+export async function openWorld(town) {
   const store = await openSaved(JSON.stringify(town.config), storage);
   const towns = [town, ...town.neighbors];
   const byName = new Map(towns.map(repo => [repo.data.name, repo]));
@@ -87,10 +87,10 @@ export async function openEnterprise(town) {
       }
     }
     if (!store) return;
-    if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save enterprise:", error));
+    if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save world:", error));
     savers.push(autosave(world, { repo: name, put: (_, value) => store.put(name, value) }));
   }
-  if (!store) console.warn("Enterprise storage unavailable. Bookmark the address to keep the starting town.");
+  if (!store) console.warn("World storage unavailable. Bookmark the address to keep the starting world.");
   const flush = () => Promise.all(savers.map(saver => saver.flush()));
   window.addEventListener("pagehide", flush);
   return { start, flush, stop() {
@@ -100,12 +100,12 @@ export async function openEnterprise(town) {
   } };
 }
 
-export function enterpriseDialog(theme, current) {
-  const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#enterprise"));
-  const form = /** @type {HTMLFormElement} */ (dialog.querySelector("#enterprise-form"));
+export function worldDialog(theme, current) {
+  const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#world"));
+  const form = /** @type {HTMLFormElement} */ (dialog.querySelector("#world-form"));
   const previous = dialog.querySelector("#previous");
-  const url = (enterprise, repo = 1) => {
-    const query = new URLSearchParams({ config: JSON.stringify({ enterprise }) });
+  const url = (world, repo = 1) => {
+    const query = new URLSearchParams({ config: JSON.stringify({ world }) });
     if (repo !== 1) query.set("repo", String(repo));
     if (theme() !== "night") query.set("theme", theme());
     return `?${query}`;
@@ -147,17 +147,17 @@ export function enterpriseDialog(theme, current) {
   };
   document.getElementById("generate").onclick = async () => {
     dialog.showModal();
-    previous.textContent = "Loading towns…";
+    previous.textContent = "Loading worlds…";
     listing = listSaved(storage);
     const keys = await listing;
-    previous.textContent = keys.length ? "" : "No towns saved in this browser.";
+    previous.textContent = keys.length ? "" : "No worlds saved in this browser.";
     for (const key of keys) {
       let config;
       try {
         config = recipe(JSON.parse(key));
       } catch (error) {
-        console.warn("Invalid saved enterprise:", error);
-        previous.append("A saved town could not be read.");
+        console.warn("Invalid saved world:", error);
+        previous.append("A saved world could not be read.");
         continue;
       }
       const link = document.createElement("a"), detail = document.createElement("small");

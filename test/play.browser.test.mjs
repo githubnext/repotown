@@ -12,12 +12,12 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
-cityTest("Random enterprise shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
+cityTest("Random world shares a recipe and resumes local work from Previous worlds", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const loaded = waitForNavigation();
   await evaluate(`(() => {
     document.querySelector("#generate").click();
-    const form = document.querySelector("#enterprise-form");
+    const form = document.querySelector("#world-form");
     form.elements.namedItem("size").value = "8";
     form.elements.namedItem("repos").value = "2";
     form.elements.namedItem("affinity").value = "100";
@@ -30,9 +30,9 @@ cityTest("Random enterprise shares a recipe and resumes local work from Previous
   })()`;
   await evaluate(ready);
   const search = await evaluate("location.search");
-  const { enterprise } = JSON.parse(new URLSearchParams(search).get("config"));
-  assert.equal(enterprise.size, 8);
-  assert.equal(enterprise.repos, 2);
+  const { world } = JSON.parse(new URLSearchParams(search).get("config"));
+  assert.equal(world.size, 8);
+  assert.equal(world.repos, 2);
   await navigate(`${search}&cityTime`);
   await evaluate(ready);
   const [count, delegates, calls, now] = await evaluate(`(() => {
@@ -52,7 +52,7 @@ cityTest("Random enterprise shares a recipe and resumes local work from Previous
     w.playbooks.disable("town.delegate");
     return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
       w.model.name, w.model.people.length, w.playbooks.save().now < ${now}];
-  })()`), [0, `synthetic-${enterprise.seed}/repo-2`, 4, true]);
+  })()`), [0, `synthetic-${world.seed}/repo-2`, 4, true]);
   await navigate();
   const previous = await evaluate(`(async () => {
     document.querySelector("#generate").click();
