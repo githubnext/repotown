@@ -164,9 +164,17 @@
   #settings .close svg { width:16px; height:16px; fill:currentColor }
   #settings .setting-list { border:1px solid var(--ui-line,#3d444d); border-radius:8px; overflow:hidden }
   #settings .setting:not([hidden]) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 12px; padding:12px 16px }
-  #settings .setting:not(.volume) { flex-wrap:nowrap }
+  #settings .setting:not(.volume,[data-setting=lighting]) { flex-wrap:nowrap }
   #settings .setting > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere }
   #settings select { max-width:60% }
+  #lighting { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:100% }
+  #lighting label { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 4px;
+    border:1px solid var(--ui-line); border-radius:8px; cursor:pointer; font:600 13px var(--sans); text-align:center; overflow-wrap:anywhere }
+  #lighting svg { width:22px; height:22px }
+  #lighting input { position:absolute; top:6px; left:6px; margin:0; accent-color:var(--ui-accent); cursor:pointer }
+  #lighting label:hover { border-color:var(--ui-accent) }
+  #lighting label:has(:checked) { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-bg)) }
+  #lighting label:has(:focus-visible) { outline:2px solid currentColor; outline-offset:1px }
   #settings small[hidden] { display:none }
   #settings > form.actions { margin:0 20px 20px }
   #settings .switch { flex:none }

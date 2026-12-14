@@ -16,13 +16,14 @@ import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
+import { DAY } from "./economy.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
+import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -384,7 +385,8 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
-  const foot = h("div", { class: "ccity-foot" });
+  const daylight = h("span", { class: "ccity-chip ccity-daylight" });
+  const foot = h("div", { class: "ccity-foot" }, daylight);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, grids.map(t => t.el), permit?.el, playbookTable?.el, live ? realBox : null);
@@ -495,6 +497,7 @@ function view(container, input, options = {}) {
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
+  let lighting = "solar";
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
@@ -581,7 +584,7 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uTime"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -821,9 +824,23 @@ function view(container, input, options = {}) {
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
+    const ground = { water: c(mix(T.road, T.info, 0.18), 1, WATER), plaza: c(mix(T.road, T.fg, 0.065)) };
+    const post = c(T.roof), bulb = c(T.building, 1, -1), pool = c(T.road, 1, -0.32), edge = c(T.road);
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
+      if (block ? !block.slots.some(id => plan.lots.get(id)?.airport) : (bx + bz) % 2 === 0) {
+        const x = roadAt(bx) + 0.32, z = roadAt(bz) + 0.32;
+        box(staticSolid, x - 0.025, 0, z - 0.025, x + 0.025, 0.38, z + 0.025, post, ALWAYS);
+        box(staticSolid, x - 0.07, 0.38, z - 0.07, x + 0.07, 0.52, z + 0.07, bulb, ALWAYS);
+        // Fade the light to the road color at the edge of each intersection.
+        for (let i = 0; i < 12; i++) {
+          staticSolid.v(x, 0.002, z, 0, 1, 0, pool, ALWAYS);
+          for (const a of [i, i + 1]) {
+            const angle = a * Math.PI / 6;
+            staticSolid.v(x - 0.2 + 0.52 * Math.cos(angle), 0.002, z - 0.2 + 0.52 * Math.sin(angle), 0, 1, 0, edge, ALWAYS);
+          }
+        }
+      }
       if (block?.kind === "hall") {
         flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS);
         if (islands && local) {
@@ -1077,6 +1094,15 @@ function view(container, input, options = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
+  function updateLighting() {
+    const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
+    const period = lighting === "solar" ? (phase >= 0.25 && phase < 0.75 ? "day" : "night") : lighting;
+    if (daylight.dataset.period !== period) {
+      daylight.dataset.period = period;
+      daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"), message(`settings.lighting.${period}`));
+    }
+    return lighting === "solar" ? (1 + Math.cos(2 * Math.PI * phase)) / 2 : Number(period === "night");
+  }
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     if (!theme) theme = readTheme();
@@ -1088,15 +1114,20 @@ function view(container, input, options = {}) {
     }
     if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
     buildDynamic(simTime, still);
+    const night = updateLighting();
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const background = islands ? seaColor(theme) : theme.bg;
+      const waterLight = 1 - 0.3 * night;
+      const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
       gl.clearColor(background[0], background[1], background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
+      gl.uniform1f(prog.u.uNight, night);
+      gl.uniform1f(prog.u.uWaterLight, waterLight);
+      gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, staticSolid.count);
@@ -2828,6 +2859,8 @@ function view(container, input, options = {}) {
     message = translate;
     numbers = new Intl.NumberFormat(language);
     host.lang = language;
+    delete daylight.dataset.period;
+    updateLighting();
     stats.setAttribute("aria-label", message("navigation.stats"));
     bar.setAttribute("aria-label", message("navigation.camera"));
     list.setAttribute("aria-label", message("navigation.buildings"));
@@ -3039,6 +3072,12 @@ function view(container, input, options = {}) {
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
+    setLighting(mode) {
+      if (!["solar", "day", "night"].includes(mode)) fail("invalid town lighting");
+      lighting = mode;
+      updateLighting();
+      schedule();
+    },
     /** The sound player (see sound.js), or null with options.sound false. */
     get sound() { return sound; },
     /** Toggle sound from a user gesture so browsers allow audio. */
