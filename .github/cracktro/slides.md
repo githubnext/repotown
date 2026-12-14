@@ -2226,6 +2226,49 @@ code: public/play.js
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
 
+### Split 250 residents across 20 repositories {#com-recipes}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Explore a seeded community on three maps of eight, eight and four islands. Only the active repository runs. Its live playbook census sits beside the starting totals for the whole recipe. Switch to Review rush to see a separate synthetic profile with ten open pull requests and three reviewers per repository. Neither demo reads GitHub.
+
+#### Keywords
+
+town recipes, random town, seed 42, repository islands, playbook census, Copilot delegation, affinity, experience, workload, Review rush, reviewers, scan-town, synthetic communities
+
+#### Captions
+
+- We had 64 residents in one town. Where do 250 fit?
+- Across 20 repositories. The first island has 13 residents. The 250 on the right counts everyone at the start, not everyone working now.
+- Ten delegate to Copilot, three code manually and all 13 review. Are we counting people twice?
+- Yes. One person can hold several playbooks. Try the last map, then switch to Review rush.
+- Now I see just three reviewers for ten pull requests. Did that come from a real team?
+- No, both recipes are synthetic. A separate tool can estimate a recipe from GitHub activity, but posting more pull requests doesn’t prove someone’s skill.
+
+#### Reading
+
+[
+  {"type":"text","text":"Seed 42 splits 250 residents across 20 repositories. The first ten get 13 residents each and the rest get 12. Each resident starts with two issues’ worth of backlog. Choose Repos 1–8, 9–16 or 17–20. Play moves focus into the town. Q and E switch islands, G opens the map and Shift+Esc returns to Play. Reset reopens the selected map in practice mode."},
+  {"type":"table","caption":"Starting assignments in the first repository and across the full recipe","columns":["Residents","Repo 1","All 20 repos"],"rows":[["All residents","13","250"],["Delegate to Copilot","10","188"],["Experienced delegates","5","94"],["Code manually","3","62"],["Review","13","250"],["Triage","13","250"],["Repair","13","250"]]},
+  {"type":"text","text":"The generator rounds 75% of the population to 188 delegates and marks half of them experienced. The active column reads current assignments, not current tasks. Review, Triage and Repair overlap with both Delegate and Code."},
+  {"type":"text","text":"Review rush starts two repositories with eight residents each. Each gets four issues, ten open pull requests and three reviewers. Population and workload change too, so this is not a controlled test of reviewer count."},
+  {"type":"text","text":"Outside the demo, an authenticated, read-only scan pools recent GitHub activity and exports numbers, not identities. Copilot’s share of pull requests estimates delegation. The share of human pull request authors who submitted more than once estimates experience. Neither proxy validates the simulation."}
+]
+
+#### Evidence
+
+verified: 167c09fd6e8259a504797fc1dcc42a10e0cf7faa 2026-12-13
+code: public/random-world.js
+code: public/play.js
+code: src/engine/random-recipe.js
+code: recipes/Review rush.json
+code: scripts/scan-town.mjs
+docs: skills/repotown/references/city.md
+
 ### Turn a community question into a seeded, repeatable experiment {#com-experiment}
 
 #### Notes

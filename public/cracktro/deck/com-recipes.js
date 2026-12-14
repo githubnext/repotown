@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "com-recipes",
   css: `
-    .s-com-recipes .rt-side { gap: 14px; font-size: 22px; }
+    .s-com-recipes .rt-side { gap: 12px; font-size: 22px; }
     .s-com-recipes .rt-side .rt-note { font-size: 20px; }
     .s-com-recipes .rt-table { margin: 10px 0; }
     .s-com-recipes .rt-table :is(th, td) { padding: 5px 8px; }
@@ -61,17 +61,17 @@ window.CracktroDeck.slide({
           ["Triage", assigned("triage").length, size],
           ["Repair", assigned("repair").length, size],
         ]),
-        h("p", { class: "rt-note" }, "Active repo: current playbook assignments, which can overlap. Recipe start: totals across all islands."),
+        h("p", { class: "rt-note" }, "Compare current assignments with starting totals across all islands. Playbooks can overlap."),
       );
     }
     const result = slide({
       group: "communities", kicker: "Town recipes",
       title: "Split 250 residents across 20 repositories",
-      lede: "Only the active repository runs. Visit up to eight islands per map, then try Review rush with fewer reviewers.",
+      lede: "Only the active island runs. Explore up to eight per map, then try Review rush.",
       side: [
         tags("implemented", "simulated"), census,
-        h("p", {}, h("b", {}, "Outside this demo"), " · An authenticated, read-only GitHub scan pools recent issues, PRs and authors to estimate a numeric recipe."),
-        h("p", { class: "rt-note" }, "Copilot’s share of PRs suggests delegation. Repeat PR authors suggest experience. These are guesses, not empirical validation. Both demos are synthetic."),
+        h("p", {}, h("b", {}, "Both recipes are synthetic."), " Outside this demo, a read-only GitHub scan can estimate a recipe."),
+        h("p", { class: "rt-note" }, "Copilot’s share of PRs suggests delegation. Repeat PR authors suggest experience, not proven skill."),
       ],
       towns: [maps],
       enter() { census.textContent = "Opening the map…"; },
