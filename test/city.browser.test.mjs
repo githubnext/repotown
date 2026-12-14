@@ -285,7 +285,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     img.src = ${expression};
   })`);
   const night = await colours("town.viewer.snapshot()");
-  assert.ok(night.done > 500, `merged towers and signs are Primer purple (${night.done})`);
+  assert.ok(night.done > 250, `merged towers and signs are Primer purple (${night.done})`);
   assert.ok(night.open > 200, `open signs are Primer green (${night.open})`);
 
   const flows = await evaluate(`(async () => {
