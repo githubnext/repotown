@@ -1417,7 +1417,7 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
     try { ext.reload(manifest({ field: "bad" })); } catch (err) { out.invalid = ui.diagnostics.at(-1).id; }
     out.reloaded = hint();
     d.close(); inspect("branch");
-    out.hidden = d.open && !hint() && !d.textContent.includes("lib");
+    out.hidden = d.open && !d.textContent.includes("Next step") && !d.textContent.includes("lib");
     d.close(); inspect("pkg");
     ext.dispose(); await ui.ready;
     out.removed = !hint() && start === d.querySelector(".ccity-session");
@@ -1510,7 +1510,7 @@ cityTest("session context stays with the source across selection changes and rel
       { id: "hint", point: "session.context", widget: { type: "section", value: { template }, visible: { field: "itemKind", equals: "pull" } } }
     ] });
     v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Repair clock", labels: ["bug", " ", "clock"], assignee: "mona" },
-      { id: "empty", labels: ["", " "] }],
+      { id: "empty", labels: ["", " "] }], people: [{ id: "helper", avatar: "ducky" }],
       pulls: [{ id: "p", number: 9, title: "<a>source</a>", branch: "fix/clock", closes: "i", checks: "failure", review: "pending" }] });
     const ext = v.ui.install(manifest("Display only: {itemLabel}"));
     const open = id => {
@@ -1522,7 +1522,7 @@ cityTest("session context stays with the source across selection changes and rel
     const issue = [rows(), prompt.value];
     chat.close(); open("empty");
     const empty = context.hidden;
-    chat.close(); open("branch");
+    chat.close(); open("helper");
     const hidden = context.hidden;
     chat.close(); open("p");
     v.select("branch"); await frames2();
@@ -1543,19 +1543,23 @@ cityTest("session context stays with the source across selection changes and rel
     sent: "Work on pull request octo/test#9. Investigate." });
 });
 
-cityTest("every item inspector can draft a session without submitting or confusing the current selection", async ({ evaluate }) => {
+cityTest("item inspectors offer session drafts outside Town Hall without confusing the current selection", async ({ evaluate }) => {
   const result = await evaluate(`(() => {
     const v = town.viewer, el = v.el, chat = el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     const drafts = {};
     v.select("branch");
     for (const button of el.querySelectorAll(".ccity-sr [data-id]")) {
       const item = v.model.byId.get(button.dataset.id);
-      if (drafts[item.kind] || item.kind === "dependency") continue;
+      if (drafts[item.kind] || item.kind === "dependency" || item.kind === "hall") continue;
       button.dispatchEvent(new MouseEvent("click", { altKey: true }));
       el.querySelector("dialog[open] .ccity-session").click();
       drafts[item.kind] = chat.open && document.activeElement === prompt && prompt.value;
       chat.close();
     }
+    v.inspect("branch");
+    const hall = el.querySelector(".ccity-details[open]");
+    const hallSession = !!hall.querySelector(".ccity-session");
+    hall.close();
     el.querySelector(".ccity-sr [data-id=dep-axios]").click();
     const start = el.querySelector("dialog[open] .ccity-session");
     const custom = { version: 1, id: "session", contributes: [
@@ -1567,22 +1571,22 @@ cityTest("every item inspector can draft a session without submitting or confusi
     prompt.value += " Include regression coverage.";
     chat.querySelector("form").requestSubmit();
     const box = document.body.appendChild(document.createElement("div"));
-    const locked = RepoTown.view(box, { name: "octo/test" }, { renderer: "none", sessions: false, sound: false });
+    const locked = RepoTown.view(box, { name: "octo/test", issues: [{ id: "task" }] }, { renderer: "none", sessions: false, sound: false });
     try {
       locked.ui.install(custom);
-      box.querySelector(".ccity-sr [data-id=branch]").click();
-      return { drafts, draft, before, guidance, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
+      locked.inspect("task");
+      return { drafts, draft, hallSession, before, guidance, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
         disabled: !box.querySelector("dialog[open] .ccity-session") };
     } finally { locked.destroy(); box.remove(); }
   })()`);
   assert.equal(result.label, "Create agent session");
   assert.equal(result.disabled, true);
   assert.equal(result.before, false);
+  assert.equal(result.hallSession, false);
   for (const prompt of Object.values(result.drafts)) {
     assert.match(prompt, /octo-org\/hello-city/);
     assert.doesNotMatch(prompt, /undefined|#0\b/);
   }
-  assert.match(result.drafts.hall, /default branch.*main/);
   assert.match(result.drafts.run, /Actions run/);
   assert.match(result.drafts.issue, /issue octo-org\/hello-city#101/);
   assert.match(result.draft, /Fix the Dependabot security alert for axios in octo-org\/hello-city\.\nDependabot alert: #3/);

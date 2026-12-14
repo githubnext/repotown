@@ -1892,7 +1892,7 @@ function view(container, input, options = {}) {
       details.append(hall.tabs, ...hall.panels);
     }
     refreshDetails();
-    if (chat || simChat) hud.command("session.create", {
+    if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
         const item = model.byId.get(e.id);
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);

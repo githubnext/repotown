@@ -1112,7 +1112,8 @@ Press Escape to return. Use GitHub attachment, raw file
 or repository blob URLs, or bundled images under `/engine/assets/`.
 Live descriptions
 are previewed locally (up to 4,000 characters), not added to shared snapshots.
-When sessions are available, choose **Create agent session** to draft a task
+When sessions are available, choose **Create agent session** in an item
+inspector other than Town Hall to draft a task
 about the inspected item, even if a different item is selected. For example,
 click a centred sinking boat to draft a Dependabot fix with the alert number or link,
 package, ecosystem, reported versions and severity. Edit the prompt before
