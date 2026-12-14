@@ -263,7 +263,8 @@ const STRUCTURES = {
     floor(ctx, e, lot, t0);
   },
   deployment({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
-    const wall = c(mix(T.building, T.fg, 0.3)), roof = c(T.roof), glass = c(T.info), lights = c(stateColor(e), 1, 0.7);
+    const wall = c(mix(T.building, T.fg, 0.3)), roof = c(T.roof), glass = c(T.info, 1, -0.85);
+    const lights = c(stateColor(e), 1, 0.7), runwayLight = c(T.roof, 1, -1);
     const left = x - AIRPORT.width / 2, right = x + AIRPORT.width / 2, ink = c(T.fg);
     const tx = x + AIRPORT.towerX, tz = z + AIRPORT.towerZ;
     box(g, left, 0, z - 1, right, 0.025, z + 1, c(mix(T.road, T.fg, 0.17)), t0);
@@ -287,7 +288,7 @@ const STRUCTURES = {
       flat(g, left + 0.12, z + dz - 0.012, right - 0.12, z + dz + 0.012, 0.035, ink, t0);
       for (let i = -7; i <= 7; i++) {
         const dx = x + i * 0.4;
-        flat(g, dx - 0.045, z + dz - 0.03, dx + 0.045, z + dz + 0.03, 0.04, lights, t0);
+        flat(g, dx - 0.06, z + dz - 0.055, dx + 0.06, z + dz + 0.055, 0.04, runwayLight, t0);
       }
     }
     for (let i = -5; i <= 5; i++) {
@@ -549,9 +550,11 @@ function drawBoat({ T, solid, alpha, c, stateColor }, e, { x, z, wake, opacity }
     }
   }
   box(g, x - 0.56, 0.2, z - 0.23, x - 0.26, 0.47, z + 0.23, white, t0);
-  box(g, x - 0.57, 0.47, z - 0.24, x - 0.25, 0.57, z + 0.24, hull, t0);
+  const lamp = c(hull, opacity, -1);
+  box(g, x - 0.57, 0.47, z - 0.24, x - 0.25, 0.57, z + 0.24, lamp, t0);
   box(g, x - 0.6, 0.57, z - 0.26, x - 0.22, 0.62, z + 0.26, white, t0);
-  box(g, x - 0.52, 0.62, z - 0.08, x - 0.38, 0.8, z + 0.08, paint, t0, hull);
+  box(g, x - 0.52, 0.62, z - 0.08, x - 0.38, 0.8, z + 0.08, paint, t0, lamp);
+  box(g, x + 0.43, 0.2, z - 0.055, x + 0.54, 0.29, z + 0.055, lamp, t0);
   const crates = e.kind === "dependency" ? 2 : Math.min(e.assets, 4);
   for (let i = 0; i < crates; i++) {
     const left = x - 0.2 + (i % 2) * 0.31, y = 0.2 + Math.floor(i / 2) * 0.19;

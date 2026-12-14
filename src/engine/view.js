@@ -1079,7 +1079,7 @@ function view(container, input, options = {}) {
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const waterLight = 1 - 0.1 * night;
+      const waterLight = 1 - 0.3 * night;
       const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
       gl.clearColor(background[0], background[1], background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);

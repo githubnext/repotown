@@ -1105,7 +1105,7 @@ cityTest("open sea dims with the town clock and fixed night lighting", async ({ 
     return [midnight, noon, sea()];
   })()`);
   assert.deepEqual(midnight, night);
-  assert.ok(night.every((value, i) => value < noon[i] && value > noon[i] * 0.85));
+  assert.ok(night.every((value, i) => value < noon[i] * 0.75 && value > noon[i] * 0.65));
 });
 
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
