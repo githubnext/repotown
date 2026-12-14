@@ -26,10 +26,11 @@ function mount(container, options = {}) {
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
     const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
-      islands = createIslands(h, viewer, (slot, state, live) => {
+      islands = createIslands(h, viewer, (slot, state, live, neighborOptions = null) => {
         const neighbor = view(el, state, {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
-          game: { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
+          game: neighborOptions?.game ?? { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
+          lots: neighborOptions?.lots, playbookState: neighborOptions?.playbookState, room: options.room,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
@@ -38,7 +39,7 @@ function mount(container, options = {}) {
         });
         options.onReady?.(neighbor);
         return neighbor;
-      }, picker || {}, { maxRepos, startOnMap: options.islands === "map", onIsland: options.onIsland });
+      }, picker || {}, { maxRepos, startOnMap: options.islands === "map", onIsland: options.onIsland, neighbors: options.neighbors });
     }
     options.onReady?.(viewer);
   };

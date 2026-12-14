@@ -12,6 +12,62 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Random enterprise shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  const loaded = waitForNavigation();
+  await evaluate(`(() => {
+    document.querySelector("#generate").click();
+    const form = document.querySelector("#enterprise-form");
+    form.elements.namedItem("size").value = "8";
+    form.elements.namedItem("repos").value = "2";
+    form.elements.namedItem("affinity").value = "100";
+    form.requestSubmit();
+  })()`);
+  await loaded;
+  const ready = `(async () => {
+    for (let n = 0; n < 200 && !window.town; n++) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!window.town) throw Error(JSON.stringify([location.search, window.errors, document.body.innerText.slice(0, 300)]));
+  })()`;
+  await evaluate(ready);
+  const search = await evaluate("location.search");
+  const { enterprise } = JSON.parse(new URLSearchParams(search).get("config"));
+  assert.equal(enterprise.size, 8);
+  assert.equal(enterprise.repos, 2);
+  await navigate(`${search}&cityTime`);
+  await evaluate(ready);
+  const [count, delegates, calls, now] = await evaluate(`(() => {
+    const w = town.viewer.world;
+    RepoTown.advanceTime("town", { game: 5 });
+    const board = w.playbooks.save();
+    return [w.model.people.length, board.books.find(b => b.manifest.id === "town.delegate").developers.length,
+      board.stats.calls, board.now];
+  })()`);
+  assert.equal(count, 4);
+  assert.equal(delegates, 4);
+  assert.ok(calls > 0);
+  assert.deepEqual(await evaluate(`(() => {
+    const island = document.querySelector('[data-island="1"]');
+    island.click();
+    const w = town.viewer.world;
+    w.playbooks.disable("town.delegate");
+    return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
+      w.model.name, w.model.people.length, w.playbooks.save().now < ${now}];
+  })()`), [0, `synthetic-${enterprise.seed}/repo-2`, 4, true]);
+  await navigate();
+  const previous = await evaluate(`(async () => {
+    document.querySelector("#generate").click();
+    for (let n = 0; n < 120 && !document.querySelector("#previous a"); n++) await new Promise(requestAnimationFrame);
+    return document.querySelector("#previous a").search;
+  })()`);
+  assert.equal(previous, search);
+  await navigate(`${previous}&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate("town.viewer.world.playbooks.save().now"), now);
+  await navigate(`${previous}&repo=2&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
+});
+
 cityTest("Mona and Ducky announce trips and stay put for a second click", async ({ evaluate }) => {
   const results = await evaluate(`(async () => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
