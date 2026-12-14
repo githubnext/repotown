@@ -1005,6 +1005,36 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
   }
 });
 
+cityTest("Waypoint places an issue before a developer claims it without assignment", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#dev-planning" });
+  await loaded;
+  await evaluate(`window.planningReady = async () => {
+    for (let i = 0; i < 150; i++) {
+      const side = document.querySelector(".slide.active .rt-side");
+      if (side?.innerText.includes("Backlog only")) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Planning town did not reset");
+  }; planningReady()`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const side = document.querySelector(".slide.active .rt-side");
+    const { world } = document.querySelector(".rt-frame iframe").contentWindow.town.viewer;
+    const state = () => [world.plan.lots.has("search"), world.resolve("search").work.assigneeId ?? null,
+      world.playbooks.currentWork("dev")?.target ?? null];
+    const states = [state()];
+    for (let i = 0; i < 2; i++) {
+      side.querySelector(".rt-primary").click();
+      await new Promise(requestAnimationFrame);
+      states.push(state());
+    }
+    side.querySelector("button:last-of-type").click();
+    await planningReady();
+    return states;
+  })()`), [[false, null, null], [true, null, null], [true, null, "search"]]);
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
