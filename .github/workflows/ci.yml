@@ -1,6 +1,7 @@
 name: City CI
 on:
   workflow_call:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -62,6 +63,15 @@ jobs:
           node --test --test-shard="${{ matrix.shard }}/${{ strategy.job-total }}" "${files[@]}"
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          TILE_SNAPSHOT_ACTUAL: ${{ runner.temp }}/playbook-gallery-actual.png
+      - name: Upload gallery snapshot on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playbook-gallery-actual-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/playbook-gallery-actual.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   browser-test:
     runs-on: ubuntu-latest
