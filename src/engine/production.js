@@ -1,8 +1,16 @@
-import { fail, random, oneOf } from "./util.js";
+import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic } from "./telemetry.js";
 
 const dt = .25, week = 168;
+const flightStep = throughput => Math.min(.45, throughput / 4);
+
+// Play back the last measured batch over the next interval, never predicting future requests.
+export function flightAt({ flight, telemetry, startHours, at }, hours) {
+  const remaining = clamp(1 - (hours - startHours - at) / dt, 0, 1);
+  return flight - remaining * flightStep(telemetry.throughput);
+}
+
 const riskOf = size => Math.min(1, size / 500);
 function append(rows, row) {
   if (rows.length >= 128) rows.shift();
@@ -217,7 +225,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     deploy();
     runtime();
     ({ telemetry, observation } = measure(at, version.id, health));
-    flight += Math.min(.45, telemetry.throughput / 4);
+    flight += flightStep(telemetry.throughput);
     metrics.failed += telemetry.failed;
     metrics.requests += telemetry.requests;
     if (observation) {

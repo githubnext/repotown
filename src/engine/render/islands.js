@@ -1,6 +1,6 @@
 import { random } from "../util.js";
 import { sailingPosition } from "../islands.js";
-import { flat, WATER } from "./mesh.js";
+import { flat, placed, WATER } from "./mesh.js";
 import { drawBoat } from "./buildings.js";
 import { hex, mix } from "./style.js";
 
@@ -19,16 +19,6 @@ function visibleTowns(towns, camera, width, height) {
       Math.abs(cos * dx - sin * dz) <= halfWidth + c * t.w + s * t.h &&
       Math.abs(sin * dx + cos * dz) <= depth + s * t.w + c * t.h;
   });
-}
-
-function placed(g, x, z, angle = 0, scale = 1) {
-  const a = Math.cos(angle), b = Math.sin(angle);
-  return {
-    v(u, y, v, nx, ny, nz, color, born) {
-      g.v(x + scale * (a * u - b * v), y * scale, z + scale * (b * u + a * v),
-        a * nx - b * nz, ny, b * nx + a * nz, color, born);
-    },
-  };
 }
 
 const seaColor = T => mix(T.info, T.ground, T.light ? 0.55 : 0.7);
@@ -101,4 +91,4 @@ function drawShipping(fx, lanes, zoom) {
   });
 }
 
-export { placed, seaColor, drawSea, drawSlots, drawShipping, visibleTowns };
+export { seaColor, drawSea, drawSlots, drawShipping, visibleTowns };

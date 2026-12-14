@@ -5,7 +5,7 @@ import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } 
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
 import { architecture, dome, sphere } from "./architecture.js";
-import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam } from "./mesh.js";
+import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam, placed } from "./mesh.js";
 import { mix } from "./style.js";
 import { AIRPORT, BERTH } from "../layout.js";
 import { HALLS } from "../map.js";
@@ -522,6 +522,79 @@ function crane(ctx, x, z, full, top, seed, t0, mast = false) {
   box(solid, hx - 0.045, top + 0.18, hz - 0.045, hx + 0.045, top + 0.26, hz + 0.045, c(T.building), t0);
 }
 
+// Lot-local circuit. Taxi along the same curve in opposite directions on departure and arrival.
+export function airportFlight(phase) {
+  const t = phase % 1, pi = Math.PI, ground = 0.065;
+  const ease = u => u * u * (3 - 2 * u);
+  if (t >= 0.9) {
+    const turn = ease(Math.min(1, (t - 0.9) / 0.07));
+    return { x: 2.5, z: -0.5, y: ground, angle: pi * (turn - 0.5), pitch: 0, bank: 0 };
+  }
+  if (t < 0.15 || t >= 0.75) {
+    const inbound = t >= 0.75, taxi = inbound ? 0.9 - t : t;
+    const a = Math.max(0, taxi - 0.06) / 0.09 * pi / 2;
+    return { x: 2 + 0.5 * Math.cos(a), z: taxi < 0.06 ? 0.5 * (taxi / 0.06 - 1) : 0.5 * Math.sin(a),
+      y: ground, angle: a + (inbound ? -pi : pi) / 2, pitch: 0, bank: 0 };
+  }
+  // Clear the control tower before banking back towards the runway.
+  const height = AIRPORT.height + 0.3;
+  if (t >= 0.4 && t < 0.5) {
+    const a = (t - 0.4) * 10 * pi;
+    return { x: -2 - 0.5 * Math.sin(a), z: 0.5 * Math.cos(a), y: ground + height, angle: pi + a,
+      pitch: 0, bank: 0.36 * Math.sin(a) };
+  }
+  const inbound = t >= 0.5, u = (inbound ? 0.75 - t : t - 0.15) / 0.25;
+  const distance = 2 * u * (1 + u), lift = ease(Math.max(0, (distance - 1.5) / 2.5));
+  const approach = inbound ? Math.max(0, (distance - 2) / 2) : 0;
+  return { x: 2 - distance, z: 0.5 - ease(approach), y: ground + height * lift,
+    angle: inbound ? Math.atan(3 * approach * (1 - approach)) : pi,
+    pitch: (inbound ? -0.14 : 0.22) * Math.sin(pi * lift), bank: -0.14 * Math.sin(2 * pi * approach) };
+}
+
+// Bank about the fuselage, then pitch the nose before applying the runway heading.
+function planeMesh(mesh, lot, { x, y, z, angle, pitch, bank }) {
+  const g = placed(mesh, lot.x + x, lot.z + z, angle);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(bank), sb = Math.sin(bank);
+  return {
+    v(u, h, w, nx, ny, nz, color, born) {
+      const up = h * cb - w * sb, normal = ny * cb - nz * sb;
+      g.v(u * cp - up * sp, y + u * sp + up * cp, h * sb + w * cb,
+        nx * cp - normal * sp, nx * sp + normal * cp, ny * sb + nz * cb, color, born);
+    },
+  };
+}
+
+const engineOffset = 0.21;
+function drawPlane(g, paint, signal, engine, t0) {
+  box(g, -0.39, 0, -0.065, 0.32, 0.13, 0.065, paint, t0);
+  box(g, 0.28, 0.02, -0.06, 0.39, 0.1, 0.06, signal, t0);
+  box(g, -0.38, 0.13, -0.025, -0.27, 0.28, 0.025, signal, t0);
+  for (const side of [-1, 1]) {
+    const z = side * engineOffset;
+    box(g, -0.15, 0.005, z - 0.04, 0.04, 0.068, z + 0.04, engine, t0);
+    quad(g, [0.15, 0.07, 0], [-0.06, 0.07, 0],
+      [-0.22, 0.07, side * 0.41], [-0.13, 0.07, side * 0.41], paint, t0);
+    bar(g, -0.3, 0, -0.39, side * 0.16, 0.07, 0.09, 0.11, paint, t0);
+  }
+}
+
+// Sample past engine positions so the trails follow the turn without storing particles.
+function engineSmoke({ alpha, c, T }, lot, phase, t0) {
+  const t = phase % 1;
+  if (t < 0.15 || t >= 0.75) return;
+  const smoke = mix(T.fg, T.bg, 0.25), frame = t * 120;
+  for (let i = 0; i < 6; i++) {
+    const sample = Math.floor(frame) - i, age = (frame - sample) / 6, emitted = sample / 120;
+    if (emitted < 0.15 || emitted >= 0.7) continue;
+    const g = planeMesh(alpha, lot, airportFlight(emitted));
+    const x = -0.16 - age * 0.18, y = 0.04 + 0.1 * age, r = 0.03 + 0.055 * age;
+    const color = c(smoke, 0.38 * (1 - age), 0.3);
+    for (const z of [-engineOffset, engineOffset]) {
+      box(g, x - r, y - r, z - r, x + r, y + r, z + r, color, t0);
+    }
+  }
+}
+
 // One shared slipway: cast off, ease out into the channel, fade at the river's edge, then launch the next tag.
 function releaseBoat({ docks, launch, x1, z1 }, elapsed, first = 0) {
   if (!docks.length) return null;
@@ -635,32 +708,26 @@ const EFFECTS = {
       beam(solid, point(a, r, 0.08), point(a, r + 0.16 * burst, 0.08), 0.035 * burst, i % 3 ? rim : bright, t0);
     }
   },
-  deployment({ T, solid: g, c, production, airport, still }, e, lot, t0) {
+  deployment(ctx, e, lot, t0) {
+    const { T, solid: g, c, production, airport, flight, time, still } = ctx;
     const p = e.id === airport ? production : null;
     const { x, z } = lot, runway = z + 0.5;
     const closed = p?.health === "unavailable";
     const signal = c(closed ? T.fail : p?.health === "degraded" ? T.warn : T.info, 1, 0.6);
-    // Arrival, taxi and takeoff share the world's traffic clock. No independent flight timer.
-    const phase = p && !still && !closed && p.telemetry.throughput ? p.flight % 1 : 0.5;
-    const px = x + (phase - 0.5) * (AIRPORT.width - 0.9), y = 0.065 + 2 * Math.max(0, Math.abs(phase - 0.5) - 0.22);
+    const grounded = still || closed || (p && !p.telemetry.throughput);
+    const phase = grounded ? 0 : p ? flight / 10 : time / 8 + hash(e.id);
     const paint = c(T.fg);
-    box(g, px - 0.39, y, runway - 0.065, px + 0.32, y + 0.13, runway + 0.065, paint, t0);
-    box(g, px + 0.28, y + 0.02, runway - 0.06, px + 0.39, y + 0.1, runway + 0.06, signal, t0);
-    box(g, px - 0.38, y + 0.13, runway - 0.025, px - 0.27, y + 0.28, runway + 0.025, signal, t0);
-    for (const side of [-1, 1]) {
-      const wing = runway + side * 0.41;
-      quad(g, [px + 0.15, y + 0.07, runway], [px - 0.06, y + 0.07, runway],
-        [px - 0.22, y + 0.07, wing], [px - 0.13, y + 0.07, wing], paint, t0);
-      bar(g, px - 0.3, runway, px - 0.39, runway + side * 0.16, 0.07, y + 0.09, y + 0.11, paint, t0);
-      if (closed) bar(g, x + 1.2, runway + side * 0.25, x + 1.7, runway - side * 0.25, 0.09, 0.04, 0.055, signal, t0);
+    drawPlane(planeMesh(g, lot, airportFlight(phase)), paint, signal, c(T.muted), t0);
+    engineSmoke(ctx, lot, phase, t0);
+    if (closed) for (const side of [-1, 1]) {
+      bar(g, x + 1.2, runway + side * 0.25, x + 1.7, runway - side * 0.25, 0.09, 0.04, 0.055, signal, t0);
     }
     if (p?.freeze) for (const dx of [0.8, 1.06]) {
       box(g, x + dx, 0.43, z - 0.81, x + dx + 0.14, 0.46, z - 0.41, c(T.warn), t0);
     }
-    // One parked aircraft, plus the visible part of the retry queue.
     const waiting = Math.min(3, Math.ceil((p?.telemetry.backlog ?? 0) / 200));
-    for (let i = 0; i <= waiting; i++) {
-      const dx = x + (i ? 1.5 - i : 2.5), dz = z - (i ? 0.16 : 0.5), r = i ? 0.13 : 0.32;
+    for (let i = 1; i <= waiting; i++) {
+      const dx = x + 1.5 - i, dz = z - 0.16, r = 0.13;
       box(g, dx - r * 0.16, 0.045, dz - r, dx + r * 0.16, 0.045 + r * 0.32, dz + r, paint, t0);
       box(g, dx - r * 0.06, 0.045 + r * 0.32, dz - r, dx + r * 0.06, 0.045 + r * 0.75, dz - r * 0.7, c(T.run), t0);
       for (const side of [-1, 1]) {
