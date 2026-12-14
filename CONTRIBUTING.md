@@ -198,6 +198,9 @@ bounded retries and concurrent merges. [CityCheckTime](spec/CityCheckTime.tla)
 checks timing and CI debt accounting during concurrent changes. Run
 `lean spec/CityCoding.lean` with Lean 4 to check the file-update laws,
 build prerequisite and timing arithmetic.
+The [neural policy specification](spec/Policy.md) records the validation
+requirements, planned governance phases and
+[TLA+ and Lean checks](spec/Policy.md#formal-models).
 The [production models](spec/Production.md) check on-call handoff, fatigue,
 incident response, release freezes, deployment ordering and flight progress.
 These are bounded models, not proof of the implementation. Reproduce
