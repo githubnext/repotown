@@ -86,15 +86,17 @@ For the ten `2026-12-14-delegation-*-p12-confirm` experiments, fix priority
 examining results. Each workload uses a different prefix. Run every pair
 once, without outcome-dependent stopping. The primary outcome is weekly
 merges. Secondary outcomes, including escaped defects, are exploratory.
-The design target is 80% power **per comparison** for a two-merge difference,
-not an 80% probability of detecting all ten effects simultaneously.
+The design target is 80% power **per comparison** to reject zero when the
+true difference is two merges (about 11% of developer-only pilot volume).
+It is not 80% power to detect all ten effects simultaneously or to prove
+that a difference exceeds two.
 
 **Pilot.** The previous 21 records contained 1,656 simulated weeks but only
 360 distinct seed names, not independent replications of one intervention.
 Use `baseline` minus `noDelegation` in the [paired pilot](2026-12-14-paired.json):
 16 differences, mean 8.19 and sample SD 4.07 merges. This estimates noise
 under another policy, not the effect in this study. The one-sided normal
-model 95% upper bound for SD is $4.07\sqrt{15/7.261}=5.85$, using the
+model 95% upper bound for SD is $4.07\sqrt{15/7.261}\approx5.85$, using the
 lower 5% chi-square quantile with 15 degrees of freedom. Plan for SD 6.
 This allowance does not guarantee that every workload has SD below 6.
 
@@ -124,8 +126,22 @@ $n \approx (2.807+0.842)^2(\sigma_D/\delta)^2$.
 Integrating the two tails of the above noncentral t distribution beyond
 the corresponding critical values at SD 6 and $|\delta|=2$ gives 9.5%
 power at 24 pairs, 80.1% at 124 and 81.7% at 128. A one-merge difference
-would require about 484 pairs. These intervals do not cover arbitrary
-future searches over all 30 settings or repeated weekly looks.
+has only 17.1% power at 128 pairs and would require about 484 pairs for
+80%. The earlier 24-pair studies are exploratory. The ten-test adjustment
+does not cover future searches over all 30 settings or repeated weekly looks.
+
+Reproduce the calculation in base R:
+
+```r
+power <- function(n, delta = 2, sd = 6) {
+  df <- n - 1
+  critical <- qt(1 - 0.05 / (2 * 10), df)
+  lambda <- sqrt(n) * delta / sd
+  pt(-critical, df, ncp = lambda) + pt(critical, df, ncp = lambda, lower.tail = FALSE)
+}
+power(c(24, 123, 124, 128))
+power(c(128, 483, 484), delta = 1)
+```
 
 The generic `show` command reports unadjusted 95% bootstrap intervals.
 For the primary comparison use `mergeInterval` in the exploration script.
@@ -133,6 +149,42 @@ For secondary escape rates, resample matched seeds and recompute pooled
 ratios; inspect raw escapes, merges and pending defects together. Few
 events cannot establish equivalent quality. This sample covers simulated
 randomness in one town, not variation among human players or repositories.
+
+### Delegation results
+
+The ten runs used the plan frozen at `e6f168c`: 1,280 fresh pairs, or
+2,560 simulated five-day weeks. Each week starts with ten developers,
+20 PRs and 24 issues. Differences below are **mixed minus developers**
+per week. SD is for paired merge differences. The 99.5% intervals apply
+only to merges. The last two columns give total escaped defects / total
+merges over all 128 weeks in each arm.
+
+| Workload (raw record) | Extra merges | SD | 99.5% interval | Extra open PRs | Developers | Mixed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Standard](2026-12-14-delegation-standard-p12-confirm.json) | 6.17 | 2.73 | 5.48 to 6.86 | 2.66 | 52/2843 | 57/3633 |
+| [80 coins](2026-12-14-delegation-constrained-p12-confirm.json) | 7.07 | 2.94 | 6.33 to 7.81 | 6.95 | 36/2097 | 50/3002 |
+| [350 coins](2026-12-14-delegation-expanded-p12-confirm.json) | 6.52 | 2.81 | 5.81 to 7.23 | 2.20 | 44/2846 | 46/3681 |
+| [Delayed reviewers](2026-12-14-delegation-delayed-p12-confirm.json) | 5.38 | 3.35 | 4.54 to 6.23 | 2.92 | 39/2508 | 49/3197 |
+| [Slow, flaky CI](2026-12-14-delegation-slow-ci-p12-confirm.json) | 6.35 | 2.85 | 5.63 to 7.07 | 2.69 | 44/2797 | 54/3610 |
+| [Two approvals](2026-12-14-delegation-two-reviewers-p12-confirm.json) | 0.69 | 1.95 | 0.19 to 1.18 | 10.78 | 8/952 | 4/1040 |
+| [Fixed scope](2026-12-14-delegation-fixed-scope-p12-confirm.json) | 3.57 | 2.34 | 2.98 to 4.16 | 5.70 | 42/2619 | 53/3076 |
+| [No meetings](2026-12-14-delegation-no-meetings-p12-confirm.json) | 4.14 | 2.68 | 3.46 to 4.82 | 4.37 | 45/2624 | 55/3154 |
+| [60% conflict chance](2026-12-14-delegation-high-conflict-p12-confirm.json) | 5.29 | 2.77 | 4.59 to 5.99 | 4.10 | 33/2657 | 46/3334 |
+| [No agent briefing](2026-12-14-delegation-no-briefing-p12-confirm.json) | 3.84 | 2.64 | 3.17 to 4.50 | 5.19 | 50/2810 | 51/3301 |
+
+All paired SDs were below the planning value of 6. Nine intervals lie
+entirely above two extra merges. **Two approvals** is the exception:
+delegation produced 11.47 extra submissions but only 0.69 extra merges.
+The other 10.78 PRs were still open at the end of the week. Test whether
+limiting delegation when reviews back up helps before increasing agent use.
+
+Even in the standard workload, merges rose from 22.21 to 28.38 but capped
+time to first review for the original PRs grew by 4.47 hours. Pending
+defects rose from 610 to 625 across the 128 weeks. The escape rate fell
+from 1.83 to 1.57 per 100 merges despite more escapes in total. All ten
+nominal 95% intervals for escape-rate differences include zero. This is
+not evidence of equal quality; testing that would require a prespecified
+acceptable margin and a separate sample calculation.
 
 ## Format v1
 
@@ -164,8 +216,9 @@ randomness in one town, not variation among human players or repositories.
 | [Scheduled](2026-12-14-burst-scheduled.json) and [live](2026-12-14-burst-live.json) bursts | Six change-risk conditions after a seven-day warm-up | 192 |
 | Three `followup-*` records | Separate priority, budget and coverage effects on 32 seeds per workload | 384 |
 | `aging`, `briefing`, `conflicts`, `flakes`, `flow`, `meetings`, `priority`, `retention`, `setup`, `sharing` | Ten single-setting comparisons on 24 fresh seed pairs each | 480 |
+| [Ten delegation comparisons](#delegation-results) | Optional delegation versus developer-only coding on 128 fresh seed pairs per workload | 2,560 |
 
-These 1,656 simulation rows are **not** independent observations. Training
+The 31 records contain 4,216 simulation rows but only 1,640 distinct seeds. Training
 reuses the first eight paired seeds. Holdouts share eight other seeds
 across workloads. The paired and search reports initially ran with local
 changes on `67990d9`; their records point to `e537ff4`, the commit that

@@ -55,6 +55,7 @@ export function mergeInterval(developers, mixed) {
   assert.equal(developers.length, pairs);
   assert.deepEqual(developers.map(r => r.seed), mixed.map(r => r.seed));
   const { mean, sd } = summarize(mixed.map((row, i) => row.metrics.merges - developers[i].metrics.merges));
+  if (sd === 0) return { mean, sd, lower: null, upper: null };
   // Two-sided alpha .05 / 10, t(.9975, 127 df). See spec/experiments/README.md.
   const margin = 2.85690522 * sd / Math.sqrt(pairs);
   return { mean, sd, lower: mean - margin, upper: mean + margin };
@@ -66,12 +67,13 @@ export function summarizeDelegation(record) {
   const before = scorecard(developers), after = scorecard(mixed);
   const effects = contrast(developers, mixed);
   const { mean, sd, lower, upper } = mergeInterval(developers, mixed);
-  const finding = `Mixed minus developers: ${format(mean)} merges/week (99.5% CI ${format(lower)} to ${format(upper)}), ` +
+  const interval = sd === 0 ? "CI unavailable: no observed variation" : `99.5% CI ${format(lower)} to ${format(upper)}`;
+  const finding = `Mixed minus developers: ${format(mean)} merges/week (${interval}), ` +
     `${format(effects.unsubmitted.delta)} unsubmitted issues, ${format(effects.escapesPer100.delta)} escapes/100 merges.`;
   const lines = [`## ${record.question}`, "", `${pairs} paired synthetic weeks at \`${record.commit}\`. ` +
     "Both arms start with the same existing PRs. Only mixed teams may delegate new issues.", "",
-    `Primary: ${format(mean)} merges/week difference (paired SD ${format(sd)}, 99.5% t interval ${format(lower)} to ${format(upper)}).`,
-    "The intervals below are descriptive, not adjusted for multiple comparisons.", "",
+    `Mixed minus developers: ${format(mean)} merges/week (paired SD ${format(sd)}, ${interval}).`,
+    "The paired t interval does not adjust for repeated workflow runs. The 95% bootstrap intervals below are descriptive.", "",
     "| Weekly metric | Developers | Mixed | Mixed minus developers | 95% paired interval |",
     "| --- | ---: | ---: | ---: | ---: |"];
   for (const key of ["merges", "submissions", "unsubmitted", "open", "unreviewed", "cappedHours", "calls", "paid", "pending", "escaped", "escapesPer100"]) {

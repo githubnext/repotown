@@ -99,6 +99,7 @@ test("delegation intervals use matched differences and ten-comparison critical v
   assert.equal(mean, 2);
   assert(Math.abs(lower - (2 - 2.85690522 / Math.sqrt(127))) < 1e-8);
   assert.equal(lower + upper, 4);
+  assert.deepEqual(mergeInterval(rows, rows), { mean: 0, sd: 0, lower: null, upper: null });
   assert.throws(() => mergeInterval(rows, mixed.toReversed()), assert.AssertionError);
   assert.throws(() => mergeInterval(rows.slice(1), mixed.slice(1)), assert.AssertionError);
 });
