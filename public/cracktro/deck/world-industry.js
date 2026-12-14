@@ -8,9 +8,10 @@ window.CracktroDeck.slide({
     .s-world-industry .rt-card small { white-space: nowrap; }
     .s-world-industry .rt-card b { font-size: 19px; line-height: 1.2; }
     .s-world-industry .rt-card small { font-size: 18px; line-height: 1.2; }
-    .s-world-industry .s-wi-entry { display: grid; grid-template-columns: 7.2em 1fr; gap: 3px 10px; margin: 0; font-size: 18px; line-height: 1.28;
+    .s-world-industry .s-wi-entry { font-size: 18px; line-height: 1.28;
       padding: 8px 10px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); }
-    .s-world-industry .s-wi-entry h3 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-industry .s-wi-entry h3 { margin: 0 0 5px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-industry .s-wi-entry dl { display: grid; grid-template-columns: 7.2em 1fr; gap: 3px 10px; margin: 0; }
     .s-world-industry .s-wi-entry dt { color: var(--rt-accent, var(--rt-green)); font: 700 18px/1.28 var(--mono); }
     .s-world-industry .s-wi-entry dd { margin: 0; color: var(--rt-fg); }
     .s-world-industry .s-wi-label { margin: 0; color: var(--rt-muted); font: 600 18px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
@@ -124,10 +125,11 @@ window.CracktroDeck.slide({
     };
 
     const ROWS = [["is", "What"], ["use", "Purpose"], ["act", "Interact"], ["states", "States"], ["links", "Relations"]];
-    const entry = h("dl", { class: "s-wi-entry", "aria-live": "polite" });
+    const entry = h("div", { class: "s-wi-entry", "aria-live": "polite" });
     function showEntry(id) {
       const e = ENTRIES[id];
-      entry.replaceChildren(h("h3", {}, e.title), ...ROWS.flatMap(([key, label]) => [h("dt", {}, label), h("dd", {}, e[key])]));
+      entry.replaceChildren(h("h3", {}, e.title),
+        h("dl", {}, ROWS.flatMap(([key, label]) => [h("dt", {}, label), h("dd", {}, e[key])])));
     }
     showEntry("ag-triage");
 

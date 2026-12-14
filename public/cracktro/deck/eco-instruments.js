@@ -116,7 +116,8 @@ window.CracktroDeck.slide({
     const day = button("Next day", "play", { class: "rt-btn rt-primary", "aria-label": "Advance the paused clock one simulated day; the scheduled triage factory runs and spends AI Credits",
       onclick: () => t.run(async (v, w) => { for (let i = 0; i < 10; i++) w.RepoTown.advanceTime("town", { game: 2 }); refresh(); }) });
 
-    const W = 700, ROW = 27, chart = s("svg", { class: "s-ei-chart", viewBox: `0 0 ${W} 200`, role: "img" });
+    const W = 700, ROW = 27, chart = s("svg", { class: "s-ei-chart", viewBox: `0 0 ${W} 200`, role: "img",
+      "aria-label": "Attention tiles per town block: loading" });
 
     const instruments = h("div", { class: "s-ei-pane", style: "display:grid;gap:8px" },
       h("div", { class: "s-ei-row", role: "group", "aria-label": "Minimap layer" }, ...layerBtns, paint),

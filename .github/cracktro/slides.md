@@ -2152,11 +2152,11 @@ illustrative
 
 #### Summary
 
-An experiment builder for a synthetic town. Labelled sliders set the number of developers (4-64), four playbook share weights (coders on Code and Repair, reviewers on Review, generalists on Code, Review and Repair, delegators on Delegate and Review), the share of single-domain specialists, personal review and coding priorities, risk aversion, the starting backlog of issues and open pull requests, weekly coins, the AI Credit budget, the agent-session limit, required reviews, review and code coins, and the seed. Next to every control is the RepoTown config field it writes. Apply rebuilds the configuration, shows it with long arrays abbreviated and reloads the real town from it; Reset restores the defaults. Run 1 day or Run 3 days advances the paused clock in two-hour steps on shift and plots throughput (PRs merged per 2 hours), backlog (issues not yet started), WIP (open PRs) and idle residents as four labelled small multiples. Work arrival is only a fixed backlog: there is no arrival-rate generator (product gap). The AI Credit budget pays Actions factories; Delegate sessions are not charged to it (product gap). All outcomes are simulated.
+An experiment builder for a synthetic town. Labelled sliders set the number of developers (4-64), four playbook share weights (coders on Code and Repair, reviewers on Review, generalists on Code, Review and Repair, delegators on Delegate and Review), the share of single-domain specialists, personal review and coding priorities, risk aversion, the starting backlog of issues and open pull requests, weekly coins, the agent-session limit, required reviews, and review and code coins. The seed is a number field beside Apply and Reset. Next to every control is the RepoTown config field it writes. Apply rebuilds the configuration, shows it with long arrays abbreviated and reloads the real town from it; Reset restores the defaults. Run 1 day or Run 3 days advances the paused clock in two-hour steps on shift and plots throughput (PRs merged per 2 hours), backlog (issues not yet started), WIP (open PRs) and idle residents as four labelled small multiples. Work arrival is only a fixed backlog: there is no arrival-rate generator (product gap). AI Credits don’t pay for delegation. All outcomes are simulated.
 
 #### Keywords
 
-experiment builder, developer communities, research environment, seeded experiment, repeatable, config fields, data.people, playbooks, playbook mix, coders, reviewers, generalists, delegators, specialists, skills, personal priority, riskAversion, backlog, work arrival, arrival rate gap, weeklyCoins, AI Credits budget, game.economy.budget, sessionLimit, requiredReviewers, reviewCoins, codeCoins, incentives, review policy, game.seed, throughput, WIP, idle, small multiples, simulated
+experiment builder, developer communities, research environment, seeded experiment, repeatable, config fields, data.people, playbooks, playbook mix, coders, reviewers, generalists, delegators, specialists, skills, personal priority, riskAversion, backlog, work arrival, arrival rate gap, weeklyCoins, AI Credits, delegation, sessionLimit, requiredReviewers, reviewCoins, codeCoins, incentives, review policy, game.seed, throughput, WIP, idle, small multiples, simulated
 
 #### Captions
 
@@ -2173,8 +2173,8 @@ experiment builder, developer communities, research environment, seeded experime
 
 
 [
-  {"type":"text","text":"Synthetic town demo/experiment-<seed>, paused clock from Monday 09:00. Defaults: 16 developers with share weights coders 4, reviewers 3, generalists 2, delegators 1 (6, 5, 3 and 2 residents), 50% single-domain specialists, review priority 5 and coding priority 7 (the starter defaults), risk aversion 1, 60 backlog issues and 12 open PRs, weeklyCoins 400, AIC budget 2000, sessionLimit 2, one required reviewer, reviewCoins 2, codeCoins 5, seed 1. Outcomes are simulated by RepoTown's models."},
-  {"type":"table","caption":"Control to config field mapping (sim = game.simulation, dev = game.simulation.developers[id], pb[x] = playbooks entry for starter town.x)","columns":["Control","Range","Config field"],"rows":[["Developers","4-64","data.people[] and dev ids"],["Coders / Reviewers / Generalists / Delegators share","0-10 weights","pb[code,repair] / pb[review] / pb[code,review,repair] / pb[delegate,review] developers"],["Specialists","0-100%","dev.skills with a single domain (others omit skills)"],["Review priority","0-30","pb[review].developers[].priority"],["Coding priority","0-30","pb[code] and pb[delegate] developers[].priority"],["Risk aversion","0-10","dev.riskAversion"],["Backlog issues","0-150","data.issues[]"],["Open PRs","0-40","data.pulls[]"],["Weekly coins","0-2000","sim.weeklyCoins"],["AIC budget","100-4000","game.economy.budget"],["Session limit","0-8","dev.sessionLimit"],["Required reviews","1-3","sim.requiredReviewers"],["Review coins","0-20","sim.reviewCoins"],["Code coins","0-20","sim.codeCoins"],["Seed","1-9999","game.seed (also seeds the generator)"]]},
+  {"type":"text","text":"Synthetic town demo/experiment-<seed>, paused clock from Monday 09:00. Defaults: 16 developers with share weights coders 4, reviewers 3, generalists 2, delegators 1 (6, 5, 3 and 2 residents), 50% single-domain specialists, review priority 5 and coding priority 7 (the starter defaults), risk aversion 1, 60 backlog issues and 12 open PRs, weeklyCoins 400, sessionLimit 2, one required reviewer, reviewCoins 2, codeCoins 5, seed 1. AI Credits don’t pay for delegation. Outcomes are simulated by RepoTown's models."},
+  {"type":"table","caption":"Control to config field mapping (sim = game.simulation, dev = game.simulation.developers[id], pb[x] = playbooks entry for starter town.x)","columns":["Control","Range","Config field"],"rows":[["Developers","4-64","data.people[] and dev ids"],["Coders / Reviewers / Generalists / Delegators share","0-10 weights","pb[code,repair] / pb[review] / pb[code,review,repair] / pb[delegate,review] developers"],["Specialists","0-100%","dev.skills with a single domain (others omit skills)"],["Review priority","0-30","pb[review].developers[].priority"],["Coding priority","0-30","pb[code] and pb[delegate] developers[].priority"],["Risk aversion","0-10","dev.riskAversion"],["Backlog issues","0-150","data.issues[]"],["Open PRs","0-40","data.pulls[]"],["Weekly coins","0-2000","sim.weeklyCoins"],["Session limit","0-8","dev.sessionLimit"],["Required reviews","1-3","sim.requiredReviewers"],["Review coins","0-20","sim.reviewCoins"],["Code coins","0-20","sim.codeCoins"],["Seed","1-9999","game.seed (also seeds the generator)"]]},
   {"type":"table","caption":"Example simulated results","columns":["Experiment","Simulated time","PRs merged","Backlog not started","Open PRs","Idle"],"rows":[["Defaults, seed 1, Run 3 days","Wk 1 Wed 16:57","20","0","48","1 of 16"],["32 developers, reviewers weight 8, 2 required reviews, seed 7, Run 1 day","Wk 1 Mon 16:57","0","21","36","2 of 32"]]},
   {"type":"text","text":"Chart: four small multiples, each with its own title, 0 and maximum y labels and a direct end label: Throughput (PRs merged per 2 h, circles), Backlog (issues not started, hollow squares), WIP (open PRs, triangles), Idle residents (hollow diamonds). All lines are the same white; the panel titles and marker shapes carry the meaning. The x axis counts working days, one sample per 2 simulated hours on shift."}
 ]
@@ -2518,3 +2518,658 @@ code: src/engine/playbooks/settings.js
 code: src/engine/playbooks/simulation.js
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
+
+### Programming automation {#band-automation}
+
+#### Summary
+
+Craft a workflow, dispatch it and follow its outputs into the next job.
+
+#### Keywords
+
+Programming automation, RepoTown, chapter
+
+#### Captions
+
+- What can a factory do for the town?
+- Craft a workflow, dispatch it and follow its outputs into the next job.
+
+### Compare two factories on the same pull request {#auto-factory}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Players can inspect how GitHub Actions follows a job sequence while an agentic workflow pairs a prompt with tools and allowed outputs.
+
+#### Keywords
+
+automation, runner, Ubuntu, Copilot, dependencies, needs, repo memory, safe outputs, keyboard shortcut
+
+#### Captions
+
+- The tests passed. Why send this shortcut to another factory?
+- The tests check what we thought to cover. We can also ask Copilot to look for key combinations that clash and suggest a check for the reviewer.
+- Can it change the code?
+- Not with this setup. The only output we gave it is a comment.
+
+#### Reading
+
+
+[
+  {"type":"table","caption":"Two simulated factories for pull request #18, a new search shortcut","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[["Input","Pull request code","Pull request and a prompt to check for shortcut conflicts"],["Runner or engine","Ubuntu","Copilot"],["Tools","Node.js and npm","GitHub and repo memory"],["Output","Pass or fail","A permitted pull request comment"],["Settings","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],["Dependencies","Test requires Lint to pass","Repo memory uses the memory/shortcuts branch"]]}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+code: src/engine/actions.js
+code: src/engine/workflow.js
+
+### Turn a prompt and a tool into an agentic workflow {#auto-craft}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Players can build a factory on an empty lot and check how each crafting table edit changes the workflow’s Markdown before running it.
+
+#### Keywords
+
+automation, inventory, GitHub, gh-aw, Copilot, issue summary, agent tools, quick move
+
+#### Captions
+
+- The clock skips noon. Can I give someone a quick way to catch up on that bug?
+- Build a factory and ask for a summary of the issue. Pick the GitHub block from the inventory so the agent has the tool to look it up.
+- What if I only want one sentence?
+- Change the instructions in the same factory. Compare the two previews and you’ll see the tool stays put while the text changes.
+
+#### Reading
+
+[
+  {"type":"text","text":"This simulated town has one issue, #8 Clock skips noon. Choose Play, press B and select Agentic workflow to build a factory."},
+  {"type":"text","text":"On Craft, enter “Summarize issue #8 in a comment.” Under Inventory, shift-click GitHub in the tools group or focus the block and press Shift+Enter."},
+  {"type":"text","text":"Open gh-aw. The generated Markdown lists github under tools and puts the prompt below the workflow title. Return to Craft, ask for a one-sentence summary and open gh-aw again. The body changes without removing the tool or starting a run."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+code: src/engine/view.js
+code: src/engine/editor.js
+code: src/engine/workflow.js
+
+### Start a check by hand or let the clock do it {#auto-triggers}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A manual run and a daily schedule can each open an issue that starts the same event-driven workflow.
+
+#### Keywords
+
+agentic workflows, automation, triggers, workflow_dispatch, schedule, issues, triage, export
+
+#### Captions
+
+- I asked for one spot check. Why did two factories run?
+- Your check filed a report. Triage watches for new issues, so it picked up that report and added a comment.
+- What if I leave the next check to the clock?
+- Advance a day and watch the counts. The daily check takes its turn, and Triage handles that report too.
+
+#### Reading
+
+[
+  {"type":"text","text":"The simulated town starts with three idle factories. Run spot check advances half a game day. Advance one day moves the clock without a manual dispatch."},
+  {"type":"table","caption":"Completed runs after each turn, starting from Reset","columns":["Factory","Trigger","After Run spot check","Then Advance one day"],"rows":[["Spot check","workflow_dispatch","1","1"],["Daily check","schedule","0","1"],["Triage","issues","1","2"]]},
+  {"type":"text","text":"Other simulated events are pull_request (opened), issue_comment, push (merged pull request), pull_request_review and workflow_run (finished check). The slash_command, discussion, discussion_comment and release triggers export but do not fire in town. Those workflows can still run manually."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+code: src/engine/catalog.js
+code: src/engine/workflow.js
+code: src/engine/economy.js
+
+### Follow two couriers from one factory run {#auto-outputs}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A successful factory run can finish before its couriers deliver a label and a linked pull request.
+
+#### Keywords
+
+agentic workflow, automation, add-labels, create-pull-request, issue, parcel, dispatch, enqueue
+
+#### Captions
+
+- The factory says it succeeded. Why is the issue still missing its label?
+- Look at the road. One courier has the label, and another is carrying a proposed fix.
+- Can I check the issue while the fix is still on its way?
+- Yes. Let the first courier arrive and inspect the label. After the second arrives, open the pull request to see which issue it links to.
+
+#### Reading
+
+[
+  {"type":"text","text":"The simulated Clock repair factory targets open issue #7, Restore the station clock. Run factory pauses after the run finishes but before either delivery."},
+  {"type":"table","caption":"What the couriers change","columns":["Action","Issue #7","Pull request"],"rows":[["Run factory","Open, no label","Not created"],["Deliver label","Open with the agentic-workflow label","Not created"],["Deliver PR","Still open and labeled","Open and linked to #7"]]},
+  {"type":"text","text":"Town effects include opening and closing issues and pull requests, adding and removing the workflow label, emitting a comment event and queuing work. Enqueue is town-only. Issue edits, assignments, reviewer requests, review comments and branch pushes can travel without changing the target. Discussions, scanning alerts, asset uploads, missing-tool and noop export without couriers."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+code: src/engine/catalog.js
+code: src/engine/workflow.js
+code: src/engine/world.js
+
+### Dispatch a crate to start the worker {#auto-chains}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A factory arrow shows a possible handoff, but the worker only accepts a delivered crate when you dispatch it and there’s room in its queue.
+
+#### Keywords
+
+production chain, orchestrator, workflow_dispatch, enqueue, Work orders, capacity, backlog, pallet, pull request, Sign repair
+
+#### Captions
+
+- The factories are connected. Why is the repair crew still idle?
+- That line tells you who can take the job. Run Intake and look for a crate at Work orders.
+- There it is. How do I know the crew got the right job?
+- Send the crate, let the run finish, then check the pull request. It links back to the station signs.
+- What happens if I send seven orders at once?
+- One starts and three line up at the factory. The other three stay on the pallet until a spot opens and you dispatch them again.
+
+#### Reading
+
+[
+  {"type":"text","text":"The synthetic town starts with two idle factories. An arrow from the Intake orchestrator to the Sign repair worker shows a configured capability, not a run. Intake uses the town-only enqueue output to deliver a crate targeting issue #8, Fix the station signs."},
+  {"type":"table","caption":"Work orders and worker capacity in the simulation","columns":["Action","Waiting on pallet","Running","Queued at worker"],"rows":[["Run Intake once","1","0","0"],["Dispatch crate","0","1","0"],["Finish one run","0","0","0"],["Reset and run Intake seven times","7 (only six crates visible)","0","0"],["Dispatch crates","3","1","3"],["Finish one run","3","1","2"]]},
+  {"type":"text","text":"Inspect PR opens the latest pull request linked to issue #8. When the worker queue fills, finish a run and dispatch again to move another order off the pallet."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+code: src/engine/view.js
+code: src/engine/render/buildings.js
+code: src/engine/workflow.js
+code: src/engine/world.js
+
+### A tighter limit delays work, not just spending {#auto-economics}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+In two simulated towns, lowering the daily spending limit leaves patch requests queued and delays adoption without cutting the final bill.
+
+#### Keywords
+
+AI Credits, AIC, maxDailyAic, automation, Copilot, factory, backpressure, throughput, PR reviews, Value, same seed
+
+#### Captions
+
+- The cheaper town has spent about a third as much. Is that a win?
+- Look at the queue. Half the jobs are still waiting, and neither town has earned anything yet.
+- What happens if we give the reviewers a few days?
+- The faster factory pulls ahead on the third day. By the fifth, the other town catches up on Value and the bills are almost identical.
+
+#### Reading
+
+[
+  {"type":"text","text":"Four issue reports reach the same Copilot patch factory in two synthetic towns with the same seed and two reviewers each. Only the daily limit changes. A run can take spending above the limit because the factory checks before starting another run. Each adopted pull request earns 10 Value."},
+  {"type":"table","caption":"Simulated snapshots. Charges, Value, completed runs and delivered pull requests are cumulative. Open pull requests and queued runs are counts at that moment.","columns":["Day","AIC/day","AIC spent","Value","Runs finished","PRs delivered","PRs open","Runs queued"],"rows":[[1,6,8.79,0,2,2,2,2],[1,60,25.07,0,4,3,3,0],[2,6,20.53,10,3,3,2,1],[2,60,25.07,10,4,4,2,0],[3,6,25.23,20,4,4,2,0],[3,60,25.07,30,4,4,0,0],[4,6,25.23,20,4,4,2,0],[4,60,25.07,30,4,4,0,0],[5,6,25.23,30,4,4,1,0],[5,60,25.07,30,4,4,0,0]]},
+  {"type":"text","text":"In this run, the lower limit defers spending rather than saving credits. Both towns earn 30 Value by day five, but the town with the lower limit still has one open pull request."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/playbooks.md
+code: src/engine/workflow.js
+code: src/engine/economy.js
+
+### Give the factory’s fix a second reviewer {#auto-mixed}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A factory can open a pull request, but this town needs two residents to approve it before it can merge.
+
+#### Keywords
+
+agentic workflow, issue event, safe outputs, review playbook, staffing, quorum, adoption, Value, issue closure
+
+#### Captions
+
+- Platform three is missing from the map. Who picks up my report?
+- Map repair sends over a proposed fix. Open the pull request and check what happened after Jo reviewed it.
+- The checks passed and Jo approved. Would another day help?
+- Try it. Jo only gets one vote, so give Sam a turn with the same playbook.
+- Now that it merged, what happened to my report?
+- It’s still open. You can wait for someone to check the map before you close it.
+
+#### Reading
+
+[
+  {"type":"text","text":"In this simulated town, filing “Station map hides platform 3” starts Map repair. Its courier delivers a linked pull request. The checks pass. Only Jo starts with the review playbook."},
+  {"type":"table","caption":"Review decisions in this scenario","columns":["Action","Approvals","Pull request","Value"],"rows":[["Deliver pull request","0 of 2","Open",0],["Advance one day","Jo: 1 of 2","Open",0],["Wait another day","Jo: 1 of 2","Open",0],["Assign Sam and advance one day","Jo and Sam: 2 of 2","Merged",10]]},
+  {"type":"text","text":"The merge does not close the original issue in this town. Inspect the report and leave it open for verification or close it as completed."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/playbooks.md
+code: src/engine/workflow.js
+code: src/engine/playbooks/simulation.js
+code: src/engine/economy.js
+
+### Learning to play {#band-learn}
+
+#### Summary
+
+Complete the guided missions, then take the controls in Creative.
+
+#### Keywords
+
+Learning to play, RepoTown, chapter
+
+#### Captions
+
+- Where should a new player begin?
+- Complete the guided missions, then take the controls in Creative.
+
+### Hand off your first task to Copilot {#learn-first}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The first practice mission teaches you to assign a task and follow its pull request through review and merge.
+
+#### Keywords
+
+poem generator, goal card, nearest tile, agent task, tutorial, issue, keyboard shortcut
+
+#### Captions
+
+- I want a page that writes poems. Where do I put that request?
+- Pick an outlined lot. The town has a brief ready for you, so check it before you send the work to Copilot.
+- The counter stopped at two. Am I supposed to approve the change?
+- Your guide handles the review this time. When the pull request merges, the card offers the next lesson.
+
+#### Reading
+
+[
+  {"type":"text","text":"In this simulated town, select Play and wait for the guide. Press B or choose an outlined tile to open the task. The goal card counts one of three steps."},
+  {"type":"text","text":"The task asks for a page that generates a four-line poem from a theme. Select Assign to Copilot to create the issue and reach two steps. If you dismiss the brief, select Create agent task to reopen it."},
+  {"type":"text","text":"Copilot opens a pull request and the guide reviews and merges it. The card shows three steps complete and offers the Pages lesson. Reset repeats the exercise without changing saved campaign progress or writing to GitHub."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: public/levels.js
+code: public/play.js
+docs: skills/repotown/references/city.md
+
+### Unlock the next lesson with one merge {#learn-levels}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Each guided task opens the next lesson when its pull request merges, and practice lets you try a lesson without changing your saved campaign.
+
+#### Keywords
+
+level menu, prerequisites, locked, replay, poem generator, Pages, Action, Agentic Workflow, tutorial
+
+#### Captions
+
+- I see the poetry project, but why can’t I publish it yet?
+- First you need a page to publish. Finish the generator and the campaign offers a task to put it on Pages.
+- Can I try that task without starting my campaign over?
+- Yes. Practice gives you credit for the first task just for this run. After the Pages change merges, check the menu again. You can now add a workflow that spots repetitive lines.
+
+#### Reading
+
+[
+  {"type":"table","caption":"Campaign lessons in order","columns":["Level","Available","Task"],"rows":[["1. Build a poem generator","From the start","Generate a four-line poem from a theme."],["2. Add an Action for Pages","After Level 1","Publish the site on push or on demand."],["3. Add an Agentic Workflow","After Level 2","Sample poems and propose a pull request to replace repeated lines."]]},
+  {"type":"text","text":"Each lesson uses one simulated repository, with no economy, editor or GitHub writes. Choose an outlined tile and select Assign to Copilot. Only the guide’s merge of the resulting pull request completes the level. In the regular campaign, the browser saves completed levels for replay."},
+  {"type":"text","text":"Fresh menu shows the last two lessons locked. Try Level 2 starts a separate practice run with the first lesson complete. Select Play and press B when the guide arrives. After the merge, open RepoTown at bottom right to see Level 3 available. Reset restarts the selected practice scenario without changing campaign progress."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: public/levels.js
+code: public/play.js
+docs: skills/repotown/references/city.md
+
+### Inspect the workflow after the merge {#learn-advanced}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The final lesson adds an idle agentic workflow that can propose edits in a separate pull request, while Creative mode offers a different town for editing workflows and playbooks.
+
+#### Keywords
+
+poem generator, repeated lines, Copilot, manual run, trigger, safe output, workflow inspector, Level 3, practice
+
+#### Captions
+
+- The change landed. Should I expect a new verse now?
+- Look at the title of the merged request. You asked for a way to spot repetition, not a new verse.
+- So what would get the poet started?
+- Check the trigger on the new building. Someone has to start it by hand, and then the suggested lines would come back for review.
+- Could I change the instructions to keep the rhyme, too?
+- This lesson lets you read the instructions. To write your own, take the link to Creative and build a workflow in that town.
+
+#### Reading
+
+[
+  {"type":"text","text":"In Level 3 practice, choose Play, wait for the guide, press B and select Assign to Copilot. The guide merges the resulting pull request and closes the issue. Press Shift+Esc to return to the slide."},
+  {"type":"text","text":"Compare Inspect merged PR with Inspect workflow. The merge adds Improve the poem generator. Its manual trigger leaves it idle. Its prompt asks Copilot to compare sample poems and replace repeated lines without changing the theme. Its output would be a separate pull request. The lesson does not run it."},
+  {"type":"text","text":"Explore Creative mode opens a separate town with workflow and resident playbook editors. Reset restarts the simulated lesson without changing campaign progress."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: public/levels.js
+code: public/play.js
+code: src/engine/view.js
+code: src/engine/catalog.js
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/design.md
+
+### Give Kit a job when Poet files an issue {#learn-creative}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Creative mode lets you unlock both editors and test whether a resident acts on a factory’s report with and without a coding playbook.
+
+#### Keywords
+
+practice, feature switches, Edit NPC behavior, Workflow editor, crafting grid, safe outputs, manual run, Last outcome, reset
+
+#### Captions
+
+- The lesson ended with a workflow. What if I want someone to pick up its reports?
+- Try it in this separate practice town. Turn on both editors before you start, because changing those settings restarts the town.
+- Who goes first?
+- Give the resident a rule for open issues. Then let the factory publish one. Watch for delivery, even after the run succeeds.
+- Does that guarantee a pull request?
+- No. The issue might close before the resident finishes. Check the outcome, then repeat the run with no rule assigned. What changed?
+
+#### Reading
+
+[
+  {"type":"text","text":"This simulated Creative town starts with one idle resident and a manual factory with no outputs. Unlike the guided missions, Creative lets you change the feature switches. In Settings enable Work → Edit NPC behavior and Delivery → Workflow editor. Apply features restarts the town."},
+  {"type":"text","text":"Choose Edit Kit. Shift-click Code an open issue and choose Apply changes. Choose Edit Poet, then Shift-click Create issue under safe-outputs. Shift+Enter also adds a focused block. Activate the result slot to run the factory. Shift+Esc returns to the slide."},
+  {"type":"text","text":"Wait for the issue count to rise after delivery. Inspect Kit to compare Doing and Last outcome with the pull request count. A closed issue can interrupt work. Reset restores the starting switches. Enable both editors again and repeat the factory step without assigning Kit’s playbook."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: public/play.js
+code: src/engine/ui/settings.js
+code: src/engine/workflow.js
+code: src/engine/playbooks/simulation.js
+code: src/engine/playbooks/table.js
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/playbooks.md
+
+### Meet Clover {#band-clover}
+
+#### Summary
+
+Ask Clover for help, inspect the evidence and decide which changes to accept.
+
+#### Keywords
+
+Meet Clover, RepoTown, chapter
+
+#### Captions
+
+- How do you find your way around an unfamiliar town?
+- Ask Clover for help, inspect the evidence and decide which changes to accept.
+
+### Find your way around a new town with Clover {#clover-meet}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Clover’s built-in commands and Browse help players learn the controls and find work without signing in, downloading a model or using Copilot credits.
+
+#### Keywords
+
+console, slash commands, /help, /controls, keyboard shortcuts, minimap, saved searches, open issues, local, on-device AI
+
+#### Captions
+
+- I just arrived. Do I have to know what to ask before I can get help?
+- Press slash to see the menu. The help command explains how to send a message, and the controls list tells you which key brings up the minimap.
+- What if I just want to see which issues are open?
+- Choose Browse. The saved searches show a count beside each entry. The browser can do that without asking a model.
+
+#### Reading
+
+[
+  {"type":"text","text":"In the synthetic Night Train town, choose Play. T opens chat and / opens the command menu. Send /help by itself for examples, then /controls for shortcuts. Press Enter to send each command. N toggles the minimap while playing."},
+  {"type":"text","text":"In chat, choose Browse or press Alt+K. Filter saved searches by “open” to see two open issues and one open pull request. Browse and these exact commands work without AI, unlike free-form /clover searches that use an optional on-device model. Shift+Esc returns to the slides."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: public/play.js
+code: src/engine/clover.js
+code: src/engine/ui/shortcuts.json
+code: src/engine/ui/action-browser.js
+code: src/engine/ui/hud.json
+docs: skills/repotown/references/city.md
+
+### Trace a failing check to the fix it delays {#clover-understand}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Clover’s saved searches let you find a failing pull request and follow its link to the affected issue without downloading a model.
+
+#### Keywords
+
+/skills, /clover, Tab completion, checks, Related work, Back to PR, approval, double booking, on-device navigation
+
+#### Captions
+
+- Both fixes got a thumbs-up from reviewers. Are they ready to ship?
+- Only one has passing checks. Pick the suggested search and you’ll see the other one, the change to seat reservations.
+- What happens to customers while that fix waits?
+- Follow the issue link. Two people can book the same seat. Now we know which check failure to investigate.
+
+#### Reading
+
+
+[
+  {"type":"text","text":"Run /skills to discover the local skill. In Clover, type checks, then use Tab to select Pull requests with failing checks. Press Enter without editing the suggestion to open that saved search without a model."},
+  {"type":"text","text":"In this synthetic town, both fixes passed review. Only PR #12, Lock seats at checkout, fails checks. PR #13, the time zone fix for issue #8, passes. Press Enter to select the result, then Enter to inspect it. Follow Related work to issue #7: two buyers can reserve the same seat. Back to PR retraces the link."},
+  {"type":"text","text":"Free-form /clover requests use an optional on-device model that downloads only after confirmation. It can choose a search, item or island, but cannot rerun checks or merge a pull request."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: src/engine/clover.js
+code: src/engine/ui/hud.json
+code: src/engine/view.js
+code: src/engine/related.js
+code: src/engine/model.js
+docs: skills/repotown/references/city.md
+
+### Trace a blocked pull request to a missing briefing {#clover-webmcp}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Read-only town diagnostics connect a blocked pull request to the briefing a reviewer needs before reviewing another team’s work.
+
+#### Keywords
+
+WebMCP, repotown_city_state, repotown_city_query, RepoTown.query, NPC, playbook, rejected offers, bottleneck
+
+#### Captions
+
+- If the checks passed, what’s holding up this train map?
+- Look at the reviewer’s rejected work. The route change is there, but she needs a briefing from the other team.
+- What if the author and reviewer are teammates?
+- Now she can take the review. The counter still reads one because nobody has approved the change yet.
+
+#### Reading
+
+[
+  {"type":"text","text":"On supported browsers, repotown_city_state lists viewer IDs and available queries. Pass the city ID and a query to repotown_city_query. The inspector uses the equivalent read-only JavaScript diagnostics in a paused synthetic town."},
+  {"type":"code","text":"RepoTown.query(\"town\", { what: \"state\" })\nRepoTown.query(\"town\", { what: \"entity\", ref: \"routes\" })\nRepoTown.query(\"town\", { what: \"npc\", ref: \"bea\" })"},
+  {"type":"table","caption":"Kai’s pull request for express routes, with no meetings scheduled","columns":["Evidence","Different teams","Same team"],"rows":[["Open / blocked pull requests","1 / 1","1 / 1"],["Checks / review","success / pending","success / pending"],["Pull request reason","Waiting for a team briefing","Waiting for review"],["Bea’s review of routes","Rejected: Waiting for a team briefing","On the to-do list, not yet approved"]]}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: src/engine/debug.js
+code: src/engine/model.js
+code: src/engine/playbooks/board.js
+code: src/engine/playbooks/simulation.js
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/playbooks.md
+
+### Clover can propose a search. You decide what stays. {#clover-sdk}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The Copilot SDK lets Clover propose a saved search, while a hand-written example lets you test the filter locally before deciding whether to keep it.
+
+#### Keywords
+
+review inbox, picker.views, extension, JSON, validation, preview, approval, undo, GitHub questions, /review, /plan, /research
+
+#### Captions
+
+- Three pull requests are open. Which one could I review while the checks are passing?
+- Try the filter. The weekend schedule failed a check, and the station labels already have approval. That leaves the express routes.
+- Did an assistant write that filter just now?
+- No, we wrote it by hand. In a connected session you can ask for a draft, but you still get to inspect it and say no.
+
+#### Reading
+
+[
+  {"type":"text","text":"Local /clover can search the current town, not author extensions. With the Copilot SDK, Clover can answer questions about town items and read issues, pull requests, checks and reviews in one real GitHub repository. GitHub access is read-only. /review examines changes, /plan proposes work for approval and the bundled /research skill traces repository evidence. The SDK’s built-in research command is opt-in."},
+  {"type":"text","text":"With the SDK, Clover can inspect UI diagnostics and the approved manifest, then propose a validated extension. Compare the summary with Review JSON before installing locally or dismissing it. The demo below uses hand-written JSON and runs no model."},
+  {"type":"code","text":"{\n  \"version\": 1, \"id\": \"demo.review\",\n  \"contributes\": [{\n    \"id\": \"inbox\", \"point\": \"picker.views\",\n    \"view\": { \"heading\": \"Review inbox\",\n      \"filter\": { \"kind\": \"pull\", \"state\": \"open\",\n                  \"checks\": \"success\", \"review\": \"pending\" }\n    }\n  }]\n}"},
+  {"type":"text","text":"Validate and preview temporarily installs the search in a synthetic town. Only Show express routes matches. Add weekend departures has failing checks and Label station exits is already approved. Approve search adds this extension to the demo’s Open link and Reset configuration. Undo restores the original town."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+code: src/engine/clover.js
+code: src/server/clover-plan.mjs
+code: src/engine/ui/registry.js
+docs: skills/repotown/references/city.md
+docs: skills/repotown/references/copilot-sdk-commands.md
+docs: skills/repotown/references/contributes.md
+
+### Play GitHub. Program the world. Study communities. {#finale}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Switch one developer’s playbook in the same seeded town to see which pull request gets attention and which waits.
+
+#### Keywords
+
+finale, replay, triage, investigation, failing checks, review, simulation, Clover, Copilot SDK
+
+#### Captions
+
+- The timetable is broken, but the platform update is ready. Where would you send our only developer?
+- I’d investigate the timetable first. That still leaves someone waiting for a review.
+- What if we tried the other way around?
+- We can replay the same morning with a different rule. That gives us a question to ask real teams, not an answer about them.
+
+#### Reading
+
+[
+  {"type":"text","text":"Ada has two open pull requests to choose from. Investigate sends her to the failing timetable checks on #101. It reports the failure without fixing it. Review sends her to the platform update on #102, whose checks passed. Switching playbooks restarts the same synthetic town."},
+  {"type":"text","text":"The simulation is not empirical evidence about real teams. Live Clover chat requires the Copilot SDK."}
+]
+
+#### Evidence
+
+verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+docs: skills/repotown/references/playbooks.md
+docs: skills/repotown/references/city.md
+code: public/play.js

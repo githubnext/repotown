@@ -2,13 +2,13 @@ window.CracktroDeck.slide({
   id: "dev-editing",
   css: `
     .rt.s-dev-editing .rt-body { grid-template-columns: 760px 1fr; gap: 28px; }
-    .s-dev-editing .rt-side { gap: 10px; }
-    .s-dev-editing .s-de-steps { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; padding: 0; list-style: none; align-items: center; }
+    .s-dev-editing .rt-side { gap: 6px; }
+    .s-dev-editing .s-de-steps { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; padding: 0; list-style: none; align-items: center; }
     .s-dev-editing .s-de-steps li { display: contents; }
-    .s-dev-editing .s-de-steps .rt-btn { font-size: 18px; padding-block: 3px; justify-content: flex-start; white-space: nowrap; }
+    .s-dev-editing .s-de-steps .rt-btn { font-size: 18px; min-height: 38px; padding-block: 3px; justify-content: flex-start; white-space: nowrap; }
     .s-dev-editing .s-de-steps span { color: var(--rt-muted); font: 400 18px/1.25 var(--sans); }
     .s-dev-editing .s-de-steps b { color: var(--rt-fg); font-weight: 600; }
-    .s-dev-editing .s-de-box { display: grid; gap: 6px; margin: 0; padding: 8px 12px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); }
+    .s-dev-editing .s-de-box { display: grid; gap: 6px; margin: 0; padding: 4px 12px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); }
     .s-dev-editing .s-de-box h3 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; font: 600 18px/1.25 var(--mono); color: var(--rt-fg); }
     .s-dev-editing .s-de-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
     .s-dev-editing .s-de-row .rt-btn { font-size: 18px; }

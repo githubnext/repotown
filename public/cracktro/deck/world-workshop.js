@@ -7,9 +7,10 @@ window.CracktroDeck.slide({
     .s-world-workshop .s-ww-cards .rt-glyph { font: 700 18px/1.3 var(--mono); color: var(--rt-muted); }
     .s-world-workshop .s-ww-cards b { font-size: 19px; line-height: 1.2; }
     .s-world-workshop .s-ww-cards small { grid-column: 2; font-size: 18px; line-height: 1.2; white-space: nowrap; }
-    .s-world-workshop .s-ww-entry { display: grid; grid-template-columns: 6.4em 1fr; gap: 3px 10px; margin: 0; font-size: 18px; line-height: 1.28;
+    .s-world-workshop .s-ww-entry { font-size: 18px; line-height: 1.28;
       padding: 8px 10px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); }
-    .s-world-workshop .s-ww-entry h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; grid-column: 1 / -1; margin: 0 0 2px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-workshop .s-ww-entry h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 5px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-workshop .s-ww-entry dl { display: grid; grid-template-columns: 6.4em 1fr; gap: 3px 10px; margin: 0; }
     .s-world-workshop .s-ww-entry dt { color: var(--rt-accent, var(--rt-green)); font: 700 18px/1.28 var(--mono); }
     .s-world-workshop .s-ww-entry dd { margin: 0; color: var(--rt-fg); }
     .s-world-workshop .s-ww-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -130,7 +131,7 @@ window.CracktroDeck.slide({
     ];
     const ROWS = [["is", "What"], ["use", "Purpose"], ["act", "Interact"], ["states", "States"], ["links", "Relations"]];
 
-    const entry = h("dl", { class: "s-ww-entry", "aria-live": "polite" });
+    const entry = h("div", { class: "s-ww-entry", "aria-live": "polite" });
     const live = h("p", { class: "s-ww-live", "aria-live": "polite" });
     const say = text => live.replaceChildren(h("span", {}, "Town: "), text);
     const openBtn = button("Open", "open", { class: "rt-btn rt-primary", onclick: () => openCurrent() });
@@ -139,7 +140,10 @@ window.CracktroDeck.slide({
 
     function show(e) {
       current = e;
-      entry.replaceChildren(h("h3", {}, e.name, ...e.tags.map(tag)), ...ROWS.flatMap(([key, label]) => [h("dt", {}, label), h("dd", {}, e[key])]));
+      entry.replaceChildren(
+        h("h3", {}, e.name, ...e.tags.map(tag)),
+        h("dl", {}, ...ROWS.flatMap(([key, label]) => [h("dt", {}, label), h("dd", {}, e[key])])),
+      );
       openBtn.lastChild.textContent = e.open;
       openBtn.setAttribute("aria-label", `${e.open}: ${e.name}`);
       toggleBtn.style.display = e.toggle ? "" : "none";

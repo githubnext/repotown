@@ -188,7 +188,7 @@ window.CracktroDeck.slide({
         say(`Map layer: ${name}.${legend ? ` Legend: ${legend}` : ""}`, "ok");
       }) }));
     const paint = button("Apply layer to town", null, { "aria-pressed": "false",
-      "aria-label": "Apply the Map layer to the town's buildings (the Map's Apply layer to town checkbox)",
+      "aria-description": "Apply the Map layer to the town's buildings (the Map's Apply layer to town checkbox)",
       onclick: () => t.run((v, w) => {
         v.minimap(true);
         const box = w.document.querySelector(".ccity-town-layer input");

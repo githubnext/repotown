@@ -1,21 +1,21 @@
 window.CracktroDeck.slide({
   id: "com-experiment",
   css: `
-    .rt.s-com-experiment .rt-head p { margin-top: 8px; }
+    .rt.s-com-experiment, .s-com-experiment .cr-head { gap: 14px; }
+    .s-com-experiment .cr-lede { max-width: none; }
     .rt.s-com-experiment .rt-body { grid-template-columns: 720px 1fr; gap: 24px; }
-    .s-com-experiment .rt-side { gap: 8px; }
     .s-com-experiment .s-cx-form { display: grid; grid-template-columns: 178px 128px 62px 1fr; gap: 0 10px; align-items: center; margin: 0; padding: 0; border: 0; }
     .s-com-experiment .s-cx-form label { font: 500 18px/1.2 var(--sans); color: var(--rt-fg); }
     .s-com-experiment .s-cx-form output { font: 700 18px/1.2 var(--mono); color: var(--rt-fg); font-variant-numeric: tabular-nums; text-align: right; }
     .s-com-experiment .s-cx-form code { font: 400 18px/1.2 var(--mono); color: var(--rt-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .s-com-experiment .s-cx-form input[type=range] { width: 100%; accent-color: #4493f8; height: 26px; margin: 0; }
+    .s-com-experiment .s-cx-form input[type=range] { width: 100%; accent-color: #4493f8; height: 38px; margin: 0; }
     .s-com-experiment .s-cx-form input[type=range]:focus-visible, .s-com-experiment .s-cx-form input[type=number]:focus-visible { outline: 3px solid var(--rt-fg); outline-offset: 2px; }
     .s-com-experiment .s-cx-form input[type=number] { width: 100%; box-sizing: border-box; padding: 0 6px; border: 2px solid var(--rt-line); border-radius: 8px;
       background: var(--rt-panel-2); color: var(--rt-fg); font: 600 18px/1.3 var(--mono); }
     .s-com-experiment .s-cx-group { grid-column: 1 / -1; margin-top: 3px; color: var(--rt-muted); font: 600 18px/1.25 var(--mono); letter-spacing: .06em; text-transform: uppercase;
       display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--rt-line); }
     .s-com-experiment .s-cx-group .rt-tag { font-size: 18px; padding: 0 8px; letter-spacing: 0; text-transform: none; border-width: 1.5px; }
-    .s-com-experiment .s-cx-legend { margin: 0; color: var(--rt-muted); font: 400 18px/1.3 var(--mono); }
+    .s-com-experiment .s-cx-legend { margin-left: auto; color: var(--rt-muted); font: 400 18px/1.3 var(--mono); letter-spacing: normal; text-transform: none; }
     .s-com-experiment .s-cx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .s-com-experiment .rt-btn { font-size: 18px; padding: 6px 12px; }
     .s-com-experiment .s-cx-dirty { color: var(--rt-fg); font: 600 18px/1.2 var(--mono); }
@@ -23,8 +23,8 @@ window.CracktroDeck.slide({
     .s-com-experiment .s-cx-out { display: grid; grid-template-columns: 1fr 400px; gap: 14px; min-height: 0; }
     .s-com-experiment .s-cx-runrow { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
         .s-com-experiment .s-cx-say { margin: 0; color: var(--rt-fg); font: 400 18px/1.3 var(--mono); min-height: 2.6em; }
-    .s-com-experiment .s-cx-seed { display: inline-flex; gap: 8px; align-items: center; font: 500 18px/1.2 var(--sans); }
-    .s-com-experiment .s-cx-seed input { width: 90px; padding: 2px 6px; border: 2px solid var(--rt-line); border-radius: 8px; background: var(--rt-panel-2); color: var(--rt-fg); font: 600 18px/1.3 var(--mono); }
+    .s-com-experiment .s-cx-seed { display: inline-flex; gap: 8px; align-items: center; color: var(--rt-fg); font: 500 18px/1.2 var(--sans); }
+    .s-com-experiment .s-cx-seed input { width: 90px; height: 38px; padding: 2px 6px; border: 2px solid var(--rt-line); border-radius: 8px; background: var(--rt-panel-2); color: var(--rt-fg); font: 600 18px/1.3 var(--mono); }
     .s-com-experiment .s-cx-seed input:focus-visible { outline: 3px solid var(--rt-fg); outline-offset: 2px; }
     .s-com-experiment .s-cx-seed code { color: var(--rt-muted); font: 400 18px/1.2 var(--mono); }
     .s-com-experiment .s-cx-cfg { display: grid; grid-template-rows: auto 1fr; gap: 4px; min-height: 0; }
@@ -55,9 +55,8 @@ window.CracktroDeck.slide({
       { group: "Work arrival", gap: true },
       { key: "issues", label: "Backlog issues", min: 0, max: 150, step: 10, value: 60, field: "data.issues[]" },
       { key: "pulls", label: "Open PRs", min: 0, max: 40, step: 2, value: 12, field: "data.pulls[]" },
-      { group: "Resources · review policy · incentives" },
+      { group: "Resources · review policy", note: "AIC doesn’t pay for delegation." },
       { key: "weeklyCoins", label: "Weekly coins", min: 0, max: 2000, step: 50, value: 400, field: "sim.weeklyCoins" },
-      { key: "aic", label: "AIC budget", min: 100, max: 4000, step: 100, value: 2000, field: "game.economy.budget" },
       { key: "sessionLimit", label: "Session limit", min: 0, max: 8, step: 1, value: 2, field: "dev.sessionLimit" },
       { key: "requiredReviewers", label: "Required reviews", min: 1, max: 3, step: 1, value: 1, field: "sim.requiredReviewers" },
       { key: "reviewCoins", label: "Review coins", min: 0, max: 20, step: 1, value: 2, field: "sim.reviewCoins" },
@@ -138,7 +137,7 @@ window.CracktroDeck.slide({
         counts, ids: people.map(p => p.id),
         config: {
           data: { name: `demo/experiment-${v.seed}`, branch: { name: "main", status: "success" }, issues, pulls, people },
-          game: { game: "town", seed: `experiment-${v.seed}`, economy: { budget: v.aic },
+          game: { game: "town", seed: `experiment-${v.seed}`,
             simulation: { weeklyCoins: v.weeklyCoins, reviewCoins: v.reviewCoins, codeCoins: v.codeCoins, requiredReviewers: v.requiredReviewers, developers } },
           playbooks,
           view: { sound: false, minimap: false },
@@ -190,7 +189,8 @@ window.CracktroDeck.slide({
     const form = h("form", { class: "s-cx-form", "aria-label": "Experiment settings; each maps to a RepoTown config field", onsubmit: e => { e.preventDefault(); apply(); } },
       C.flatMap(c => {
         if (c.group) return [h("div", { class: "s-cx-group", role: "heading", "aria-level": "3" }, c.group, c.gap && tag("gap"),
-          c.gap && h("span", { class: "s-cx-gapnote" }, "fixed backlog, no arrival rate"))];
+          c.gap && h("span", { class: "s-cx-gapnote" }, "fixed backlog, no arrival rate"),
+          c.note && h("span", { class: "s-cx-legend" }, c.note))];
         const id = `s-cx-${c.key}`;
         if (c.number) {
           inputs[c.key] = h("input", { id, type: "number", min: c.min, max: c.max, step: c.step, value: c.value, "aria-describedby": `${id}-f`, oninput: changed });
@@ -203,7 +203,7 @@ window.CracktroDeck.slide({
         outs[c.key] = h("output", { for: id }, c.mix ? "" : `${c.value}${c.unit ?? ""}`);
         return [h("label", { for: id }, c.label), inputs[c.key], outs[c.key], h("code", { id: `${id}-f`, title: c.field }, c.field)];
       }));
-    const legend = h("p", { class: "s-cx-legend" }, "sim=game.simulation · dev=sim.developers[id] · pb[x]=playbooks[town.x].developers");
+    const legend = h("span", { class: "s-cx-legend" }, "sim=game.simulation · dev=sim.developers[id] · pb[x]=playbooks[town.x].developers");
 
     // ----- Sampling every 2 simulated hours on shift -----
     const STEP = 7200 / 4320; // two simulated hours in game seconds (1 day = 20 game seconds)
@@ -358,13 +358,12 @@ window.CracktroDeck.slide({
       group: "communities",
       kicker: "Modeling developer communities · experiment builder",
       title: "Turn a community question into a seeded, repeatable experiment",
-      lede: "Set population, behavior, work, resources and policy; every knob is a real config field.",
-      side: [h("div", { class: "s-cx-row" }, seedBox, applyB, resetB, tags("implemented")), form, legend,
-        h("p", { class: "s-cx-legend" }, tag("gap"), " The AIC budget pays Actions factories; Delegate sessions are not charged to it.")],
+      lede: h("span", { class: "s-cx-row" }, seedBox, applyB, resetB, tag("implemented"), legend),
+      side: [form],
       stage,
       enter: () => { t.enter(); start(); },
       leave: () => { gen++; t.leave(); },
-      notes: "An experiment builder for a synthetic town. On the left, every setting writes one real RepoTown configuration field, shown next to it: the number of developers becomes the resident list; four share weights split them into coders with the Code and Repair playbooks, reviewers with Review, generalists with Code, Review and Repair, and delegators with Delegate and Review; the specialist share gives that fraction a single-domain skill map; personal priorities for review and coding go on each playbook binding; risk aversion and the agent-session limit go on each developer profile; backlog issues and open pull requests set the starting work; weekly coins, required reviewers, and review and code coins are simulation settings; the AI Credit budget is the town economy's monthly budget, which pays for Actions factories; the seed drives both the generator and the engine. Apply rebuilds the configuration, shows it abbreviated, and reloads the town from it. Run advances the paused clock in two-hour steps on shift and plots throughput, backlog, open pull requests and idle residents. Work arrival is the one missing piece: the backlog is fixed, so there is no arrival-rate generator yet. All outcomes are simulated by RepoTown's models.",
+      notes: "An experiment builder for a synthetic town. Every setting writes one real RepoTown configuration field, shown next to it: the number of developers becomes the resident list; four share weights split them into coders with the Code and Repair playbooks, reviewers with Review, generalists with Code, Review and Repair, and delegators with Delegate and Review; the specialist share gives that fraction a single-domain skill map; personal priorities for review and coding go on each playbook binding; risk aversion and the agent-session limit go on each developer profile; backlog issues and open pull requests set the starting work; weekly coins, required reviewers, and review and code coins are simulation settings; the seed drives both the generator and the engine. AI Credits don’t pay for delegation. Apply rebuilds the configuration, shows it abbreviated, and reloads the town from it. Run advances the paused clock in two-hour steps on shift and plots throughput, backlog, open pull requests and idle residents. The backlog is fixed, so there is no arrival-rate generator yet. All outcomes are simulated by RepoTown's models.",
     });
     out.el.classList.add("s-com-experiment");
     return out;

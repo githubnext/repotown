@@ -4,10 +4,10 @@ window.CracktroDeck.slide({
     .s-play-big .rt-side { gap: 14px; }
     .s-play-big .s-pb-gen { margin: 0; color: var(--rt-muted); font-size: 18px; line-height: 1.35; }
     .s-play-big .s-pb-gen b { color: var(--rt-fg); font-weight: 600; }
-    .s-play-big .s-pb-read { margin: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 16px; row-gap: 6px;
-      padding: 12px 16px; border: 2px solid var(--rt-line); border-radius: 12px; }
-    .s-play-big .s-pb-read h3 { grid-column: 1 / -1; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    .s-play-big .s-pb-read { padding: 12px 16px; border: 2px solid var(--rt-line); border-radius: 12px; }
+    .s-play-big .s-pb-read h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       color: var(--rt-fg); font: 700 18px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+    .s-play-big .s-pb-read dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
     .s-play-big .s-pb-read dt { color: var(--rt-muted); font: 400 18px/1.3 var(--sans); }
     .s-play-big .s-pb-read dd { margin: 0; color: var(--rt-fg); font: 600 18px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
     .s-play-big .s-pb-note { margin: 0; color: var(--rt-muted); font-size: 18px; line-height: 1.35; }
@@ -70,9 +70,10 @@ window.CracktroDeck.slide({
     const ROWS = [["clock", "Simulated time"], ["people", "People · walking now"], ["issues", "Issues open · closed"],
       ["pulls", "PRs open · merged"], ["work", "Submitted · reviewed · merged"], ["credits", "Workflow runs · AI Credits"]];
     const out = {};
-    const readout = h("dl", { class: "s-pb-read", "aria-label": "Live town totals, simulated" },
+    const readout = h("div", { class: "s-pb-read" },
       h("h3", {}, "Live totals", tag("simulated")),
-      ROWS.map(([key, label]) => [h("dt", {}, label), out[key] = h("dd", {}, "–")]));
+      h("dl", { "aria-label": "Live town totals, simulated" },
+        ROWS.map(([key, label]) => [h("dt", {}, label), out[key] = h("dd", {}, "–")])));
     const reset = () => Object.values(out).forEach(d => { d.textContent = "–"; });
     const read = () => t.win()?.town?.viewer && t.run((v, w) => {
       const q = what => w.RepoTown.query("town", what);

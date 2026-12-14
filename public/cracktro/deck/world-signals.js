@@ -7,9 +7,10 @@ window.CracktroDeck.slide({
     .s-world-signals .s-ws-cards .rt-glyph { font: 700 19px/1.3 var(--mono); color: var(--rt-muted); text-align: center; }
     .s-world-signals .s-ws-cards b { font-size: 19px; line-height: 1.2; }
     .s-world-signals .s-ws-cards small { grid-column: 2; font-size: 18px; line-height: 1.2; color: var(--rt-muted); }
-    .s-world-signals .s-ws-entry { display: grid; grid-template-columns: 6.2em 1fr; gap: 3px 10px; margin: 0; font-size: 18px; line-height: 1.28;
-      padding: 8px 10px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); min-height: 6.6em; align-content: start; }
-    .s-world-signals .s-ws-entry h3 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-signals .s-ws-entry { font-size: 18px; line-height: 1.28;
+      padding: 8px 10px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); min-height: 6.6em; }
+    .s-world-signals .s-ws-entry h3 { margin: 0 0 5px; font-size: 21px; color: var(--rt-fg); }
+    .s-world-signals .s-ws-entry dl { display: grid; grid-template-columns: 6.2em 1fr; gap: 3px 10px; margin: 0; }
     .s-world-signals .s-ws-entry dt { color: var(--rt-accent, var(--rt-green)); font: 700 18px/1.28 var(--mono); }
     .s-world-signals .s-ws-entry dd { margin: 0; color: var(--rt-fg); }
     .s-world-signals .s-ws-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -88,7 +89,7 @@ window.CracktroDeck.slide({
         "The latest town events, in words, at the top of the town.", "Motion off: it holds the newest event."),
     ];
 
-    const entry = h("dl", { class: "s-ws-entry", "aria-live": "polite" });
+    const entry = h("div", { class: "s-ws-entry", "aria-live": "polite" });
     const live = h("p", { class: "s-ws-live", "aria-live": "polite" });
     const say = text => live.replaceChildren(h("span", {}, "Town: "), text);
     const cards = h("div", { class: "s-ws-cards" }, SIGNALS.map(e => h("button", { type: "button", class: "rt-card", "data-key": e.key,
@@ -98,8 +99,10 @@ window.CracktroDeck.slide({
     let current = SIGNALS[4];
     function show(e) {
       current = e;
-      entry.replaceChildren(h("h3", {}, e.name),
-        h("dt", {}, "Badge"), h("dd", {}, e.badge), h("dt", {}, "In town"), h("dd", {}, e.shape), h("dt", {}, "No colour"), h("dd", {}, e.without));
+      entry.replaceChildren(h("h3", {}, e.name), h("dl", {},
+        h("dt", {}, "Badge"), h("dd", {}, e.badge),
+        h("dt", {}, "In town"), h("dd", {}, e.shape),
+        h("dt", {}, "No colour"), h("dd", {}, e.without)));
       for (const c of cards.children) c.setAttribute("aria-pressed", String(c.dataset.key === e.key));
     }
     async function pick(e, quiet) {
