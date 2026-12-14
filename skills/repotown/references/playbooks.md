@@ -251,8 +251,8 @@ it closes, even if you don't save them.
 | --- | --- | --- |
 | `town.triage` | `investigate` a failing PR | One claim per unresolved failure episode across all books |
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
-| `town.repair` | `repair` a finding, requested change or blocking conflict | Same PR seat; a submitted repair creates a new head |
-| `town.code` | `code` an open issue | One personal or delegated implementation per issue |
+| `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
+| `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
 | `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
 
 These are **not** UI `extensions` or workflow `craft.recipes`. To change
@@ -424,6 +424,54 @@ an impossible one.
   completion. At 299 elapsed seconds the second is warm; at 300 it is cold.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
   Keep these separate from human coins, factory AI Credits and adoption Value.
+
+### Developer coding loop
+
+`code` and `repair` each reserve one developer for the whole loop, not
+one claim per phase. Inspect the developer or read `board.currentWork(id)`
+to see the current phase. A meeting, recovery or steering can pause the
+loop; it cannot run a second coding action in parallel.
+
+| Phase | Work | Next |
+| --- | --- | --- |
+| `edit` | Spend the rule's sampled work on the planned files | `build` |
+| `build` | Build locally for one minute | On success, `test` |
+| `test` | Run automated tests for one minute | On success, `use` or submit if `manualMinutes` is zero |
+| `use` | Try the change manually for `manualMinutes` | On success, submit |
+| `debug` | Diagnose the first failing file for one minute | Spend one minute editing that flag, then rebuild |
+
+The first failure goes to `debug` instead of the next check. During debug,
+`board.status(id).doing.failure` names the check and path. A second failure
+ends local work and submits the branch **with the break**. There is only
+one retry, one payment and one remote CI run (plus any CI flake retries).
+The offer estimate includes the two local check minutes, not speculative
+retries. Delegated work edits a branch too, but uses the agent's existing
+autonomous and verification phases, not the supervisor's coding loop.
+
+Each issue branches directly from the default branch (`main` by default)
+at planning time. Its ordered write set is the chosen `domain:region`
+paths. Unseen files start with all three flags true. The first edit draws
+one seeded ticket per file: 5% each to break build, automated test or manual
+use, otherwise leave its flags alone. A repair starts from the PR's files.
+To supply an existing PR with a passing build but failing tests, set its
+`work` to:
+
+```json
+{
+  "domain": "ui",
+  "regions": ["form"],
+  "files": [{ "path": "ui:form", "build": true, "test": false, "use": true }]
+}
+```
+
+`work.files` must match `regions` in order. `board.inspect(id).files` shows
+the active write set; `board.snapshot().main` lists merged files. A merge
+replaces only the touched files, keeping existing positions and appending
+new paths. The last merge wins for a shared path. Closing or cancelling work
+does not change main. Later branches touching a broken file inherit the
+break. Local flags are separate from remote checks and the behavioral
+defect ledger below: a green CI result does not rewrite file state. There
+is no source text, commit graph, three-way merge or real build.
 
 ### Communication and overlapping PRs
 
@@ -630,7 +678,12 @@ In a source checkout, use `spec/CityPlaybooks.tla` for two residents, two
 alerts, competing rules, tickets, cooldown, recovery and cancellation
 (`Ownership`, `ClaimOnce`). `spec/CityReview.tla` abstracts two humans, two
 session slots, two possible heads, two required votes and three coins
-(`Ledger`, `Policy`, `Payment`, `OffDuty`). Represent random branches as
+(`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityCoding.tla` interleaves
+two developers on shared or separate files, checking phase order, merge
+isolation and termination under fair progress with submission and merge
+enabled. `lean spec/CityCoding.lean` checks the build prerequisite and
+proves untouched-file preservation, last-writer wins and commutation of
+disjoint updates for arbitrary file indexes. Represent random branches as
 finite choices. Add the smallest interleaving that could break your rule,
 run TLC, then reproduce a counterexample as a seeded engine test. These
 models check bounded safety, not the JavaScript implementation, probability
@@ -692,7 +745,7 @@ node scripts/playbook-study.mjs
 (
   set -e
   cd spec
-  for model in CityPlaybooks CityReview; do
+  for model in CityPlaybooks CityCoding CityReview; do
     java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

@@ -3,6 +3,7 @@ import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./s
 import { quoteDebt } from "../debt.js";
 import { draw, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended } from "./board.js";
+import { advanceCoding, coding, editFiles, startCoding } from "./coding.js";
 
 const WINDOW = 30 * 60, TTL = 5 * 60;
 export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
@@ -83,6 +84,7 @@ function plan(ctx, job) {
   job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
   job.effort += (job.debtPlan?.extra ?? 0) * 60;
   job.units = job.effort * 100;
+  startCoding(ctx, job, ctx.items.get(job.target));
 }
 
 export function assignment(ctx, offer) {
@@ -109,6 +111,7 @@ export function assignment(ctx, offer) {
     interrupt(ctx, assigned(ctx, owner), true);
     job.clarify = draw(100, ...samples, "clarify") < steering.clarify;
   } else if (action === "code") plan(ctx, job);
+  else if (action === "repair") startCoding(ctx, job, item);
   return job;
 }
 
@@ -149,6 +152,7 @@ function agentPhase(ctx, job) {
     job.phase = "redirect";
     job.left = profile.redirect * 60;
   } else if (job.phase === "autonomous") {
+    editFiles(job);
     job.phase = "ci";
     job.ci = startBuild(ctx);
     charge(ctx, Infinity);
@@ -178,9 +182,9 @@ export function transition(ctx, job, host) {
   }
   if (job.phase === "traveling") {
     if (!host.arrived(job.owner, job.target)) return "route unavailable";
-    job.phase = "working";
+    job.phase = coding(job.action) ? "edit" : "working";
   }
-  if (job.phase === "working") {
+  if (job.phase === "working" || job.phase === "edit") {
     if (job.units > 0) {
       if (job.action !== "investigate" && !job.flow && job.streak && job.streak % WINDOW === 0) {
         job.flow = draw(100, ...job.key, "flow", job.opportunity++) < job.entry;
@@ -189,11 +193,13 @@ export function transition(ctx, job, host) {
     }
     job.flow = false;
     job.streak = 0;
-    job.phase = "validating";
-    job.left = job.after;
-    if (job.left) return;
+    if (job.phase === "working") {
+      job.phase = "validating";
+      job.left = job.after;
+      if (job.left) return;
+    }
   }
-  return "complete";
+  return coding(job.action) ? advanceCoding(job) : "complete";
 }
 
 const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));

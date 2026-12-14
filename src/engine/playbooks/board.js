@@ -2,6 +2,7 @@ import { compare, draw, expected, minutes, quantile } from "./manifest.js";
 import { HOUR, STEERING, URGENCY, competency, developer, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
+import { coding } from "./coding.js";
 
 export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -78,7 +79,7 @@ function price(ctx, d, binding, rule, p) {
   const model = rule.model;
   const delay = expected(minutes(model, "startDelay")), work = expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
-  const overhead = triage ? 0 : config.setupMinutes + config.manualMinutes;
+  const overhead = triage ? 0 : config.setupMinutes + config.manualMinutes + (coding(action) ? 2 : 0);
   const e = ctx.model.byId.get(p.id);
   const strategy = (agent || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;

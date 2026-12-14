@@ -1,6 +1,7 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
 import { fields, freeze, whole, DOMAINS, STRATEGIES, draw } from "./manifest.js";
+import { pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
@@ -28,7 +29,7 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives"])], at);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
@@ -37,6 +38,10 @@ export function workOf(input, at, pull = false) {
   if ("regions" in input) {
     list(input.regions, 8, `${at}.regions`);
     if (!input.regions.length) fail(`${at}.regions cannot be empty`);
+  }
+  if ("files" in input) {
+    if (!input.regions) fail(`${at}.files needs regions`);
+    validateFiles(input.files, pathsOf(input.domain ?? "ui", input.regions), at);
   }
   if ("alternatives" in input) {
     if (!input.regions || !Array.isArray(input.alternatives) || input.alternatives.length > 4) fail(`${at} needs regions and up to four alternatives`);

@@ -3712,7 +3712,7 @@ fails when a required output is missing or stale.
 | `layout.js` | Lots, blocks, roads and routing |
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
-| `playbooks/simulation.js`, `playbooks/attention.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, time, supervision, payroll, PR revisions, defects and replay |
+| `playbooks/simulation.js`, `playbooks/attention.js`, `playbooks/coding.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, time, supervision, payroll, [developer actions and branch files](playbooks.md#developer-coding-loop), PR revisions, defects and replay |
 | `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |

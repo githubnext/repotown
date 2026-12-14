@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Developer coding loop.** `code` and `repair` now report `edit`, `build`,
+`test`, `debug` and `use` phases instead of `working` and `validating`.
+Active playbook saves use version 2 to retain branch files and retries.
+Start a new simulation and reassign exported playbooks instead of loading
+an older active board. Playbook definitions are unchanged.
+
 **Server playbooks and performance probes.** Synthetic servers can opt in
 with `createServer(data, game, { playbooks: true })` and explicitly assign
 playbooks on `server.world.playbooks`. Existing servers need no changes.

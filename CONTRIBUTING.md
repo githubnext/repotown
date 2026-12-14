@@ -186,6 +186,9 @@ checks private GitHub and Copilot access, key rotation and anonymous phone
 lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
 episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
+[CityCoding](spec/CityCoding.tla) checks local build and test ordering,
+bounded retries and concurrent merges. Run `lean spec/CityCoding.lean`
+with Lean 4 to check the corresponding file-update laws and build prerequisite.
 The [production models](spec/Production.md) check on-call handoff, fatigue,
 incident response, release freezes, deployment ordering and flight progress.
 These are bounded models, not proof of the implementation. Reproduce
@@ -199,7 +202,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityReview Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityReview Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

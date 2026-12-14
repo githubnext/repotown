@@ -8,9 +8,10 @@ import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, regionsOf, se
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, green, interval, meeting, onDuty, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
+import { coding, codingPhases, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 
 const SCALE = 1000000, TRACE = 100;
-const phases = ["preparing", "traveling", "working", "validating", "brief", "autonomous", "redirect", "ci", "verify"];
+const agentPhases = ["brief", "autonomous", "redirect", "ci", "verify"];
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
 const linked = model => new Set(model.entities.filter(e => e.kind === "pull" && e.state !== "closed" && e.closes).map(e => e.closes));
@@ -38,9 +39,11 @@ function item(ctx, e) {
   const author = e.work?.authorId ?? (AVATARS.includes(e.author) ?
     ctx.model.people.find(person => person.id === e.author)?.id ?? ctx.model.people.filter(person => person.avatar === e.author).map(p => p.id).sort()[0] : null);
   const sponsor = e.work?.sponsor ?? null;
+  const domain = domainOf(e), regions = regionsOf(ctx.seed, e);
   return {
     id: e.id, kind: e.kind, key: JSON.stringify([e.repo || ctx.model.name, e.id, episode, head]), episode, head, opened: ctx.now,
-    domain: domainOf(e), priority: e.work?.priority ?? "maintenance", regions: regionsOf(ctx.seed, e),
+    domain, priority: e.work?.priority ?? "maintenance", regions,
+    files: e.kind === "pull" ? e.work?.files ?? fork(ctx.main, domain, regions) : undefined,
     author, sponsor, contributors: [author, sponsor].filter(Boolean), required: e.work?.requiredReviewers ?? ctx.config.requiredReviewers,
     votes: [], reviewers: [], bugs: [], revision: 0, conflicts: 0, extra: 0,
   };
@@ -55,7 +58,7 @@ function fresh(host, step) {
   const ctx = {
     model, config, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
-    books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(),
+    books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     stats: { calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
@@ -63,6 +66,7 @@ function fresh(host, step) {
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
   };
+  for (const e of model.entities) if (e.kind === "pull" && e.state === "merged" && e.work?.files) mergeFiles(ctx.main, e.work.files);
   for (const e of model.entities) if (isWork(e) && e.state === "open") {
     const p = item(ctx, e);
     ctx.items.set(e.id, p);
@@ -162,6 +166,10 @@ function collide(ctx, p) {
     const job = ctx.jobs.get(seat("review", q.id));
     if (job) {
       if (job.phase === "validating") { job.phase = "working"; job.left = 0; }
+      if (job.action === "repair" && codingPhases.includes(job.phase)) {
+        job.phase = "edit";
+        job.left = 0;
+      }
       job.units += seconds * 100;
     }
   }
@@ -177,13 +185,16 @@ function validRoom(room, end) {
 
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step);
-  if (saved.version !== 1 || saved.repo !== ctx.model.name || saved.step !== step ||
+  if (saved.version !== 2 || saved.repo !== ctx.model.name || saved.step !== step ||
       !Array.isArray(saved.books) || !saved.books.length || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
   ctx.quality = defineQuality(saved.quality);
   ctx.suites = suites(ctx.config);
   ctx.seed = saved.seed;
+  validateFiles(saved.main, null, "saved main");
+  ctx.main.clear();
+  mergeFiles(ctx.main, saved.main);
   ctx.now = whole(saved.now, 0, Number.MAX_SAFE_INTEGER - WEEK, "saved clock");
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
   for (const entry of saved.books) {
@@ -228,20 +239,27 @@ function restore(host, step, input) {
         !Array.isArray(p.contributors) || !Array.isArray(p.reviewers) || !Array.isArray(p.votes) ||
         new Set(p.votes).size !== p.votes.length || p.votes.some(id => !p.reviewers.includes(id) || p.contributors.includes(id)) ||
         p.ci && (!p.managed || p.tested || !validBuild(p.ci))) fail("Stale saved playbook item");
+    if (p.kind === "pull") {
+      validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e)), "saved pull");
+      if (e.work?.files && JSON.stringify(e.work.files) !== JSON.stringify(p.files)) fail("Stale saved branch");
+    }
   }
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
   let held = 0;
   for (const [key, job] of ctx.jobs) {
     if (job.debtPlan) readQuote(job.debtPlan);
     const p = ctx.items.get(job.target);
+    const phases = job.action === "delegate" ? agentPhases :
+      ["preparing", "traveling", ...(coding(job.action) ? codingPhases : ["working", "validating"])];
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !phases.includes(job.phase) ||
-        (job.action === "delegate") !== (phases.indexOf(job.phase) >= 4) || !ctx.books.has(job.rule.split("/")[0]) ||
+        !ctx.books.has(job.rule.split("/")[0]) ||
         !Array.isArray(job.key) || job.phase === "ci" && !validBuild(job.ci) ||
         job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== job.target && !trip(job.owner))
       fail("Invalid saved playbook claim");
+    if (coding(job.action) || job.action === "delegate" && job.phase !== "brief") validateCoding(job, p);
     if (job.action !== "delegate") {
-      if (busy.has(job.owner) || (job.action === "code" || job.action === "repair") && awaitingCI(ctx, job.owner)) fail("Duplicate saved assignment");
+      if (busy.has(job.owner) || coding(job.action) && awaitingCI(ctx, job.owner)) fail("Duplicate saved assignment");
       busy.add(job.owner);
     }
     for (const name of ["units", "left", "recovery", "streak", "ready", "opportunity", "effort", "after"]) whole(job[name], 0, Number.MAX_SAFE_INTEGER, `saved ${name}`);
@@ -334,6 +352,7 @@ export function createPlaybooks(host, saved) {
       if (!isWork(e) || e.state !== "open") {
         if (p) retire(ctx, p, e?.state === "merged");
         if (p && e?.state === "merged") {
+          if (p.kind === "pull") mergeFiles(ctx.main, e.work?.files ?? p.files);
           collide(ctx, p);
           ctx.stats.merges++;
           record("merged", { target: id, head: p.head });
@@ -345,7 +364,8 @@ export function createPlaybooks(host, saved) {
       const same = p && p.kind === e.kind && before.name === model.name && old?.repo === e.repo;
       if (!same || p.head !== headOf(e) || p.domain !== domainOf(e) || old?.author !== e.author ||
           old?.work?.authorId !== e.work?.authorId || old?.work?.sponsor !== e.work?.sponsor ||
-          JSON.stringify(old?.work?.regions) !== JSON.stringify(e.work?.regions)) {
+          JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e)) ||
+          (e.work?.files ? JSON.stringify(p.files) !== JSON.stringify(e.work.files) : old?.work?.files)) {
         cancel(id, "Target replaced");
         const alert = same && p.alert;
         if (p) retire(ctx, p, false);
@@ -392,7 +412,7 @@ export function createPlaybooks(host, saved) {
     if (action === "investigate") return release(job, job.outcome, true);
     if (action === "code" || action === "delegate") {
       const agent = action === "delegate", e = ctx.model.byId.get(target);
-      const work = { domain: p.domain, priority: p.priority, regions: job.regions, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };
+      const work = { domain: p.domain, priority: p.priority, regions: job.regions, files: job.files, head: `submission:${p.episode}`, [agent ? "sponsor" : "authorId"]: owner };
       job.submitting = true;
       if (job.strategy) work.strategy = job.strategy;
       const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, agent, job.debtPlan);
@@ -408,11 +428,12 @@ export function createPlaybooks(host, saved) {
     p.conflicts = 0;
     if (action === "repair") {
       revise(ctx, p, d);
+      p.files = job.files;
       p.ci = startBuild(ctx, owner);
       p.tested = false;
       ctx.stats.repairs++;
       release(job, "Submitted repair", true);
-      publish(p, { checks: "pending", review: "pending", work: { ...ctx.model.byId.get(p.id).work, head: p.head } },
+      publish(p, { checks: "pending", review: "pending", work: { ...ctx.model.byId.get(p.id).work, regions: p.regions, files: p.files, head: p.head } },
         { type: "pull:repaired", by: owner });
       return;
     }
@@ -674,6 +695,7 @@ export function createPlaybooks(host, saved) {
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
     const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
+      ...(job.phase === "debug" && { failure: { check: job.fault.check, path: job.files[job.fault.index].path } }),
       score: job.score, flow: job.flow, uninterruptedSeconds: job.streak, pay: job.pay });
     return structuredClone({
       doing: !preempted && doing ? details(doing) : null,
@@ -692,7 +714,8 @@ export function createPlaybooks(host, saved) {
     if (!reason && owners.length) reason = `Claimed by ${owners.join(", ")}`;
     if (!reason && managed) reason = waiting(p);
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
-    return structuredClone({ managed, head: p.head, domain: p.domain, owners, reason, votes: p.votes, required: p.required,
+    const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
+    return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
       findings: known(p).map(b => ({ type: b.type, source: b.found })), conflicts: p.conflicts, alert: p.alert });
   }
   function waiting(p) {
@@ -721,13 +744,13 @@ export function createPlaybooks(host, saved) {
   function snapshot() {
     if (!ctx) return null;
     const { now, payroll, stats, trace, ledger, meeting: briefing } = ctx;
-    return structuredClone({ now, payroll, stats, trace, ledger, meeting: briefing?.end ?? null, onDuty: onDuty(now),
+    return structuredClone({ now, payroll, stats, trace, ledger, main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
       error: ctx.error, build: buildBand(ctx.config.buildMinutes) });
   }
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
-    return structuredClone({ version: 1, repo: ctx.model.name, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+    return structuredClone({ version: 2, repo: ctx.model.name, main: [...ctx.main.values()], seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       quality: ctx.quality, nextChoice: ctx.nextChoice, work: host.saveWork(),
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
       jobs: [...ctx.jobs], cooldowns: [...ctx.cooldowns], last: [...ctx.last] });

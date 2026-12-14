@@ -747,7 +747,7 @@ function createWorld(state, gameInput, options = {}) {
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       awaitsAdoption: economy.awaitsAdoption,
       submit: (id, producer, by, work, tested, debtPlan) => workflows.code(id, producer, by, {
-        debtPlan,
+        debtPlan, branch: `issue/${id}`, base: model.branch.label,
         work, checks: tested ? "success" : "pending", size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
       }),
       merge: id => workflows.merge(id, "Developers"),
