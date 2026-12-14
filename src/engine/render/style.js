@@ -151,6 +151,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 @container ccity (max-width:760px){.ccity-notifications{top:auto;bottom:10px;max-height:calc(100% - 110px)}.ccity-bell{order:-1}}
 .ccity-bar-icon svg:not(.ccity-oct){fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ccity-foot{position:absolute;inset:10px;display:flex;gap:8px;align-items:flex-end;justify-content:space-between;pointer-events:none}.ccity-foot>*{pointer-events:auto}
+.ccity-foot .ccity-daylight{justify-content:center;min-width:82px;color:var(--_cc-fg);pointer-events:none}.ccity-daylight .ccity-oct{margin:0}
 .ccity-legend{max-width:min(380px,60%);max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);font-size:12px}
 .ccity-legend summary{cursor:pointer;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-legend ul{margin:6px 0 2px;padding:0;list-style:none;display:grid;gap:4px}.ccity-legend li{display:flex;gap:7px;align-items:center}.ccity-legend li .ccity-dot{transform:translateY(1px)}

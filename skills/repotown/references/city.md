@@ -42,6 +42,9 @@ Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each 20-second game day. As evening falls, streets take
 on a cooler tint and the streetlamps and Town Hall windows light up.
 The **Day** and **Night** tiles hold the lighting steady.
+The lower-left HUD shows **Day** with a sun or **Night** with a moon.
+It follows the selected lighting, switching at 06:00 and 18:00 town time
+in Solar cycles.
 The browser remembers your choice. Lighting changes neither the interface
 theme nor the simulation clock. Embeds can call `viewer.setLighting("day")`,
 `viewer.setLighting("night")` or `viewer.setLighting("solar")`.

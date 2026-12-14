@@ -382,7 +382,8 @@ function view(container, input, options = {}) {
   const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
-  const foot = h("div", { class: "ccity-foot" });
+  const daylight = h("span", { class: "ccity-chip ccity-daylight" });
+  const foot = h("div", { class: "ccity-foot" }, daylight);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, grids.map(t => t.el), permit?.el, playbookTable?.el, live ? realBox : null);
@@ -1054,6 +1055,15 @@ function view(container, input, options = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
+  function updateLighting() {
+    const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
+    const period = lighting === "solar" ? (phase >= 0.25 && phase < 0.75 ? "day" : "night") : lighting;
+    if (daylight.dataset.period !== period) {
+      daylight.dataset.period = period;
+      daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"), message(`settings.lighting.${period}`));
+    }
+    return lighting === "solar" ? (1 + Math.cos(2 * Math.PI * phase)) / 2 : Number(period === "night");
+  }
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     if (!theme) theme = readTheme();
@@ -1065,6 +1075,7 @@ function view(container, input, options = {}) {
     }
     if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
     buildDynamic(simTime, still);
+    const night = updateLighting();
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -1074,8 +1085,6 @@ function view(container, input, options = {}) {
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
-      const time = world.time + world.alpha * world.game.step;
-      const night = lighting === "day" ? 0 : lighting === "night" ? 1 : (1 + Math.cos(2 * Math.PI * time / DAY)) / 2;
       gl.uniform1f(prog.u.uNight, night);
       gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
@@ -2796,6 +2805,8 @@ function view(container, input, options = {}) {
     message = translate;
     numbers = new Intl.NumberFormat(language);
     host.lang = language;
+    delete daylight.dataset.period;
+    updateLighting();
     stats.setAttribute("aria-label", message("navigation.stats"));
     bar.setAttribute("aria-label", message("navigation.camera"));
     list.setAttribute("aria-label", message("navigation.buildings"));
@@ -3009,6 +3020,7 @@ function view(container, input, options = {}) {
     setLighting(mode) {
       if (!["solar", "day", "night"].includes(mode)) fail("invalid town lighting");
       lighting = mode;
+      updateLighting();
       schedule();
     },
     /** The sound player (see sound.js), or null with options.sound false. */

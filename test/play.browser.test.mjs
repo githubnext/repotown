@@ -1073,11 +1073,13 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
     for (let i = 0; i <= 4; i++) {
       if (i) RepoTown.advanceTime("town", { game: RepoTown.economy.dayLength / 4 });
       const solar = brightness(i ? "solar" : null);
-      samples.push([solar, brightness("night"), brightness("day")]);
+      const label = () => v.el.querySelector(".ccity-daylight").textContent;
+      samples.push([solar, label(), brightness("night"), label(), brightness("day"), label()]);
     }
     return samples;
   })()`);
-  for (const [i, [solar, night, day]] of samples.entries()) {
+  for (const [i, [solar, period, night, fixedNight, day, fixedDay]] of samples.entries()) {
+    assert.deepEqual([period, fixedNight, fixedDay], [["Night", "Day", "Day", "Night", "Night"][i], "Night", "Day"]);
     assert.ok(night < day && night > day * 0.96);
     if (i % 2) assert.ok(night < solar && solar < day);
     else assert.equal(solar, i === 2 ? day : night);
