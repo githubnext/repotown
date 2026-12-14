@@ -1002,10 +1002,11 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
 cityTest("lessons opt into NPC crafting independently of workflows and locked residents keep working in the inspector", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const { createLevels, levels } = await import("./levels.js");
-    const sample = levels[1], data = { ...${JSON.stringify(rows)}, runs:sample.adds.runs };
+    const sample = levels.find(level => level.id === "pages-action");
+    const data = { ...${JSON.stringify(rows)}, runs:sample.adds.runs };
     const config = { ...sample.config, data, game:{ ...sample.config.game, simulation:{ meetings:[] } } };
     const [author, lesson] = createLevels(["npcEditor", "editor"].map(id => ({
-      ...sample, id, requires:[], config, features:["task", "merge", id]
+      ...sample, id, requires:[], inherits:undefined, config, features:["task", "merge", id]
     })));
     const box = document.body.appendChild(document.createElement("div"));
     let app = RepoTown.mount(box, { ...author.config, renderer:"none" });
