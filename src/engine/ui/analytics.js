@@ -112,7 +112,7 @@ export function createAnalytics() {
     misses++;
     const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
     root.observations = args => table([...metrics].flatMap(([metric, data]) => data.samples.map(sample => ({
-      id: `${metric}:${sample.revision}`, metric, ...sample,
+      id: sample.missing ? `${metric}:missing:${sample.time}` : `${metric}:${sample.revision}`, metric, ...sample,
     }))), args);
     const start = performance.now();
     const result = rows(query.compiled, root);
@@ -376,6 +376,11 @@ export function createAnalytics() {
         let sampled = false;
         for (const [id, metric] of message.sample === false ? [] : metrics) {
           if (simulationTime < metric.next) continue;
+          if (metric.samples.length && simulationTime - metric.next >= metric.interval) {
+            metric.samples.push({ time: metric.next, revision: null, value: null,
+              error: "observation unavailable for missed sampling interval", missing: true });
+            if (metric.samples.length > metric.capacity) metric.samples.shift();
+          }
           let value = null, error = null;
           try {
             const result = execute(metric.key).rows;

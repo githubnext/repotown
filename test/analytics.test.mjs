@@ -124,6 +124,28 @@ test("inspection state transfers do not collect historical samples", () => {
   assert.deepEqual(after.samples.map(item => item.time), [0, 5]);
 });
 
+test("missed sampling intervals produce bounded missing observations", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls", interval: 5, capacity: 3 });
+  runtime.dispatch({ op: "subscribe", subscription: "series", sql: "SELECT time, value FROM observations WHERE metric = 'open' ORDER BY time" });
+  const state = (revision, time) => runtime.dispatch({ op: "state", simulation: "town", revision, time, tables: { pulls: [] } });
+  state(1, 0);
+  state(2, 20);
+  const history = runtime.dispatch({ op: "history", metric: "open", limit: 3 });
+  assert.ok("samples" in history);
+  assert.deepEqual(history.samples.map(({ time, value }) => ({ time, value })), [
+    { time: 0, value: 0 }, { time: 5, value: null }, { time: 20, value: 0 },
+  ]);
+  assert.match(history.samples[1].error, /missed sampling interval/);
+  assert.deepEqual(snapshot(runtime, ["series"]).results[0].rows.map(({ time, value }) => ({ time, value })), [
+    { time: 0, value: 0 }, { time: 5, value: null }, { time: 20, value: 0 },
+  ]);
+  state(3, 40);
+  const retained = runtime.dispatch({ op: "history", metric: "open", limit: 3 });
+  assert.ok("samples" in retained);
+  assert.deepEqual(retained.samples.map(sample => sample.time), [20, 25, 40]);
+});
+
 test("metric sampling exposes missing tables and rejects non-scalar definitions", () => {
   const runtime = createAnalytics();
   assert.throws(() => runtime.dispatch({ op: "registerMetric", metric: "invalid", sql: "SELECT id FROM pulls", interval: 1, capacity: 2 }), /one aggregate column/);

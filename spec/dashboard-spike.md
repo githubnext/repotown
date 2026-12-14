@@ -126,7 +126,11 @@ clone time. Clone time is not the browser's message serialization time.
 An explicitly registered scalar aggregate metric samples on supplied
 simulation-state updates, including when there are no query subscribers.
 Samples are taken at the first state at or after the next interval; missed
-intervals are not filled or interpolated. A paused clock does not advance
+intervals are not interpolated. When at least one full interval is missed
+between retained samples, a single null observation marks the gap at the
+first missed time; its revision is null and its error identifies the missing
+interval. Gap markers count toward the metric's retention capacity.
+A paused clock does not advance
 sampling. Missing or invalid data is recorded as null with an error; an empty
 numeric aggregate is null without an execution error. Reset clears state and
 samples, increments a generation and preserves definitions. Compatible metric
@@ -201,17 +205,17 @@ iterations after two warm-ups, milliseconds):
 
 | Condition | Median |
 | --- | ---: |
-| No dashboard, 0.2 s simulation advance and one animation frame | 152.9 |
-| Registered, closed, same advance | 142.4 |
-| Open, same advance | 146.0 |
-| Open, 5 s accelerated advance | 325.3 |
-| Open, advance plus four concurrent diagnostic snapshots | 196.7 |
-| Diagnostic snapshot retrieval | 5.5 |
-| Dashboard reload | 10.9 |
+| No dashboard, 0.2 s simulation advance and one animation frame | 162.5 |
+| Registered, closed, same advance | 146.6 |
+| Open, same advance | 152.0 |
+| Open, 5 s accelerated advance | 329.1 |
+| Open, advance plus four concurrent diagnostic snapshots | 193.3 |
+| Diagnostic snapshot retrieval | 3.9 |
+| Dashboard reload | 11.4 |
 
-Initial extension activation took 18.3 ms. The final snapshot serialized to
-11,632 bytes, with eight retained observations for the open-PR metric and
-cumulative worker cache statistics of 687 hits and 113 misses. These measurements include simulated
+Initial extension activation took 17.3 ms. The final snapshot serialized to
+12,198 bytes, with nine retained observations for the open-PR metric and
+cumulative worker cache statistics of 695 hits and 113 misses. These measurements include simulated
 work, browser scheduling and software rendering where indicated; the apparent
 variation between conditions is substantial. They do not
 isolate worker CPU, message serialization, memory, or responsiveness and
