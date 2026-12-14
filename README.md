@@ -5,7 +5,7 @@
 What if you could see your backlog from the top of town hall?
 In RepoTown, GitHub issues get plots of land, pull requests rise into
 buildings, and GitHub Actions keeps the factories humming. Merge a pull
-request and watch the windows light up. Select a deployment stadium to
+request and watch the windows light up. Select a deployment airport to
 visit the published site, or a Shipyard dock to read release notes and
 watch a cargo boat sail downriver. Along the same bank, docked boats carry
 dependencies. A sinking boat leaking oil marks a Dependabot alert.
@@ -38,12 +38,32 @@ run checks on the fix.
 - [Join Ducky's code review](https://githubnext.github.io/repotown/?review) · Step through Copilot's feedback and Mona's final review.
 - [Bring your own repository](https://githubnext.github.io/repotown/?picker) · Explore a public repo read-only, start an empty town, or reopen a save.
 - [Watch a workday](https://githubnext.github.io/repotown/?demo) or [replay repository history](https://githubnext.github.io/repotown/?history) · Sit back and watch the city change.
+- [Try the experimental airport](https://githubnext.github.io/repotown/?demo&production) · Inspect **Deployments** to follow traffic, incidents and the developer on call. [Research notes](spec/production-decision.md).
 
 Click the **RepoTown** version at the bottom right to switch levels or
 themes. Use the **Settings** gear in the toolbar to adjust music and sound effects.
 The town keeps running while menus are open.
 Press **B** to build, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
+
+## Generate a synthetic town from GitHub activity
+
+From a source checkout with Node.js 24+ and authenticated `gh`, run:
+
+```sh
+npm run scan -- --days 14 --seed 42 -o town.json owner/repo-a owner/repo-b
+```
+
+In **Random town**, select the JSON file under **Town recipe** and choose
+**Open town from file**. The read-only scan pools up to 30 days of activity
+to estimate staffing, open issues, pull requests and NPC playbook assignments.
+The file contains only numeric settings, not source names or content.
+See [sampling and role estimates](skills/repotown/references/city.md#scan-a-town-recipe).
+
+To offer a recipe under **Random town → Built-in recipes**, save it in
+[`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
+becomes the public menu label. Use a synthetic name, for example
+`-o "recipes/Busy harbor.json"`. Keep private recipes outside that folder.
 
 ## Build your own level
 

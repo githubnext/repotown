@@ -1,0 +1,126 @@
+import { DAY } from "./economy.js";
+import { createProduction } from "./production.js";
+import { freeze } from "./playbooks/manifest.js";
+import { fail, oneOf } from "./util.js";
+import { weatherTypes } from "./playbooks/on-call.js";
+
+const merged = model => model.entities.filter(e => e.kind === "pull" && e.state === "merged");
+
+// Repository adapter: a request contains only the delta since the previous
+// submission, but quality and debt describe the entire candidate.
+function capture(model, id, size) {
+  const pulls = merged(model).filter(p => p.health !== null);
+  const quality = pulls.length ? pulls.reduce((sum, p) => sum + p.health, 0) / pulls.length / 100 : .9;
+  return { id, quality, debt: Math.min(1, (model.debt?.principal ?? 0) / 600), size };
+}
+
+export function productionHost(host, game, browser) {
+  let worker, runtime, state = null, truth = null, waiting = false, elapsed = 0, size = 0, serial = 0;
+  let commands = [], airport = null, failed = false;
+  let submitted = 0;
+  const credit = new Map();
+  function receive(data) {
+    const before = state;
+    state = freeze(data.state);
+    truth = data.truth;
+    waiting = false;
+    if (before?.health !== state.health || before?.incident?.stage !== state.incident?.stage ||
+        before?.owner !== state.owner || !!before?.freeze !== !!state.freeze || before?.version.id !== state.version.id)
+      host.emit("production:changed", { health: state.health, owner: state.owner, incident: state.incident?.id ?? null });
+    const resolved = state.incidents.at(-1);
+    if (resolved?.resolved && resolved.resolved > (before?.at ?? 0)) host.followUp(resolved);
+  }
+  function dispose() {
+    worker?.terminate();
+    worker = runtime = state = truth = airport = null;
+    waiting = failed = false;
+    elapsed = size = serial = submitted = 0;
+    commands = [];
+    credit.clear();
+  }
+  function sync(before, model) {
+    if (!game.production || !game.features.deployments) return;
+    const site = model.entities.find(e => e.kind === "deployment");
+    if (airport && (site?.id !== airport || before?.name !== model.name || before?.host !== model.host)) dispose();
+    if (!site) return;
+    if (!airport) {
+      const roster = host.roster();
+      if (!roster.length) return;
+      if (game.production.order.some(id => !roster.includes(id))) fail("Ineligible on-call developer");
+      airport = site.id;
+      const init = { seed: game.seed ?? model.name, config: game.production, roster, startHours: host.time * 24 / DAY,
+        initial: capture(model, "initial", 0) };
+      if (browser) {
+        worker = new Worker(new URL("./production-worker.js", import.meta.url), { type: "module", name: "RepoTown production" });
+        worker.onmessage = event => {
+          receive(event.data);
+          host.resume();
+        };
+        worker.onerror = event => {
+          failed = true;
+          waiting = false;
+          host.report(event.message);
+          host.resume();
+        };
+        waiting = true;
+        worker.postMessage({ init, commands: [], steps: 0 });
+      } else {
+        runtime = createProduction(init);
+        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      }
+      return;
+    }
+    const changes = merged(model).filter(p => before.byId.get(p.id)?.state !== "merged");
+    if (changes.length) {
+      for (const p of changes) size += Math.round(p.size);
+      const pages = model.entities.some(e => e.kind === "run" && e.workflow?.jobs.some(j => j.steps.includes("deploy-pages")));
+      if (!pages) submit(model, true);
+    }
+  }
+  function build(model) {
+    return capture(model, `build-${++serial}`, size);
+  }
+  function submit(model, success, candidate = build(model)) {
+    if (!airport) return;
+    const artifact = { ...candidate, size: Math.max(0, candidate.size - submitted) };
+    if (success) submitted = Math.max(submitted, candidate.size);
+    if (worker) commands.push({ artifact, success });
+    else runtime.request(artifact, success);
+  }
+  function tick() {
+    if (!airport || failed) return;
+    elapsed += game.step * 96 / DAY;
+    const steps = Math.floor(elapsed + 1e-10);
+    if (!steps) return;
+    elapsed -= steps;
+    if (worker) {
+      waiting = true;
+      worker.postMessage({ commands, steps });
+      commands = [];
+    } else {
+      for (let i = 0; i < steps; i++) runtime.step();
+      receive({ state: runtime.snapshot(), truth: runtime.truth() });
+    }
+  }
+  const capacity = id => state?.engineers.find(e => e.id === id)?.efficiency ?? 1;
+  function available(id) {
+    const rate = capacity(id);
+    if (!rate || rate === 1) return !!rate;
+    const n = (credit.get(id) ?? 0) + rate;
+    credit.set(id, n >= 1 ? n - 1 : n);
+    return n >= 1;
+  }
+  return {
+    sync, build, submit, tick, dispose, capacity, available,
+    get waiting() { return waiting; },
+    get state() { return state; },
+    truth: () => structuredClone(truth),
+    setWeather(weather) {
+      if (!airport || failed) fail("No active production simulation");
+      if (weather !== null) oneOf(weather, weatherTypes, "weather");
+      if (worker) commands.push({ weather });
+      else runtime.setWeather(weather);
+      return true;
+    },
+  };
+}

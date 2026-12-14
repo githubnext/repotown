@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineFiles, engineRoot } from "../src/engine-files.mjs";
+import { readRecipe } from "../src/engine/random-recipe.js";
 import { isMain } from "../src/is-main.mjs";
 import { checkRuntimeJSON } from "./runtime-files.mjs";
 
@@ -33,6 +34,15 @@ export function build({ check = false } = {}) {
       writeFileSync(path, source);
     }
   }
+  const folder = join(ROOT, "recipes");
+  const recipes = readdirSync(folder).filter(file => file.endsWith(".json")).sort().map(file => {
+    try {
+      return { name: file.slice(0, -5), world: readRecipe(readFileSync(join(folder, file), "utf8")) };
+    } catch (error) {
+      throw new Error(`Invalid recipes/${file}: ${error.message}`, { cause: error });
+    }
+  });
+  emit("recipes.json", JSON.stringify(recipes) + "\n");
   for (const file of engineFiles) {
     let source = readFileSync(new URL(file, engineRoot), "utf8");
     if (file === "dictation/worker.js") {

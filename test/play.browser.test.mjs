@@ -12,6 +12,104 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
+  await evaluate(`document.querySelector("#generate").click()`);
+  const loaded = waitForNavigation();
+  await evaluate(`(() => {
+    const form = document.querySelector("#preset-world"), select = form.querySelector("select");
+    select.selectedIndex = [...select.options].findIndex(option => option.text.startsWith("Review rush"));
+    if (form.hidden || select.selectedIndex < 0) throw Error("Missing built-in recipe");
+    form.requestSubmit();
+  })()`);
+  await loaded;
+  assert.deepEqual(await evaluate(`JSON.parse(new URLSearchParams(location.search).get("config"))`), expected);
+});
+
+cityTest("Random town validates a local recipe and opens synthetic PRs with review assignments", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  await evaluate(`document.querySelector("#generate").click()`);
+  const load = world => evaluate(`(() => {
+    const form = document.querySelector("#load-world"), files = new DataTransfer();
+    files.items.add(new File([${JSON.stringify(JSON.stringify({ world }))}], "town.json"));
+    form.querySelector("input").files = files.files;
+    form.requestSubmit();
+  })()`);
+  const recipe = { size: 4, seed: 23, repos: 1, affinity: 50, experience: 50, profile: { issues: 2, pulls: 3, reviewers: 2 } };
+  await load({ ...recipe, host: "invalid" });
+  assert.match(await evaluate(`(async () => {
+    const alert = document.querySelector("#load-world [role=alert]");
+    while (!alert.textContent) await new Promise(requestAnimationFrame);
+    return alert.textContent;
+  })()`), /host/);
+  const loaded = waitForNavigation();
+  await load(recipe);
+  await loaded;
+  assert.deepEqual(await evaluate(`(async () => {
+    while (!window.town) await new Promise(requestAnimationFrame);
+    const w = town.viewer.world;
+    return [w.model.entities.filter(e => e.kind === "pull").length,
+      w.playbooks.save().books.find(b => b.manifest.id === "town.review").developers.length];
+  })()`), [3, 2]);
+});
+
+cityTest("Random town shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  const loaded = waitForNavigation();
+  await evaluate(`(() => {
+    document.querySelector("#generate").click();
+    const form = document.querySelector("#world-form");
+    form.elements.namedItem("size").value = "8";
+    form.elements.namedItem("repos").value = "2";
+    form.elements.namedItem("affinity").value = "100";
+    form.requestSubmit();
+  })()`);
+  await loaded;
+  const ready = `(async () => {
+    for (let n = 0; n < 200 && !window.town; n++) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!window.town) throw Error(JSON.stringify([location.search, window.errors, document.body.innerText.slice(0, 300)]));
+  })()`;
+  await evaluate(ready);
+  const search = await evaluate("location.search");
+  const { world } = JSON.parse(new URLSearchParams(search).get("config"));
+  assert.equal(world.size, 8);
+  assert.equal(world.repos, 2);
+  await navigate(`${search}&cityTime`);
+  await evaluate(ready);
+  const [count, delegates, calls, now] = await evaluate(`(() => {
+    const w = town.viewer.world;
+    RepoTown.advanceTime("town", { game: 5 });
+    const board = w.playbooks.save();
+    return [w.model.people.length, board.books.find(b => b.manifest.id === "town.delegate").developers.length,
+      board.stats.calls, board.now];
+  })()`);
+  assert.equal(count, 4);
+  assert.equal(delegates, 4);
+  assert.ok(calls > 0);
+  assert.deepEqual(await evaluate(`(() => {
+    const island = document.querySelector('[data-island="1"]');
+    island.click();
+    const w = town.viewer.world;
+    w.playbooks.disable("town.delegate");
+    return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
+      w.model.name, w.model.people.length, w.playbooks.save().now < ${now}];
+  })()`), [0, `synthetic-${world.seed}/repo-2`, 4, true]);
+  await navigate();
+  const previous = await evaluate(`(async () => {
+    document.querySelector("#generate").click();
+    for (let n = 0; n < 120 && !document.querySelector("#previous a"); n++) await new Promise(requestAnimationFrame);
+    return document.querySelector("#previous a").search;
+  })()`);
+  assert.equal(previous, search);
+  await navigate(`${previous}&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate("town.viewer.world.playbooks.save().now"), now);
+  await navigate(`${previous}&repo=2&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
+});
+
 cityTest("Mona and Ducky announce trips and stay put for a second click", async ({ evaluate }) => {
   const results = await evaluate(`(async () => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
@@ -235,6 +333,74 @@ cityTest("empty islands highlight across the tile and open on a direct click", a
   assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
 });
 
+cityTest("repository portals move one developer between simulated towns and restore local visits", async ({ evaluate, navigate }) => {
+  await navigate("?islands&theme=daylight");
+  assert.deepEqual(await evaluate(`(async () => {
+    const home = town.viewer, original = home.world.npc("mona");
+    const portal = v => v.model.entities.find(e => e.kind === "portal");
+    const single = !portal(home);
+    document.querySelector('.ccity-empty-island[data-island="1"]').click();
+    document.querySelector('.ccity-island-form > button').click();
+    const other = town.viewer;
+    document.querySelector('[data-island="1"]').click();
+    async function send(v, name) {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
+      const point = v.locate(portal(v).id);
+      canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true,
+        clientX: box.x + point.x, clientY: box.y + point.y }));
+      const dialog = v.el.querySelector(".ccity-details[open]");
+      if (dialog.querySelector("h2").textContent !== "Repository portal" || dialog.innerText.match(/portal/gi)?.length !== 1)
+        throw new Error("Expected a single repository portal title");
+      const select = dialog.querySelector("select");
+      select.selectedIndex = [...select.options].findIndex(o => o.text.includes("(mona)"));
+      select.dispatchEvent(new Event("change"));
+      dialog.querySelector('[aria-label="Teleport to ' + name + '"]').click();
+    }
+    await send(other, other.model.name);
+    const visitor = other.world.npc("mona");
+    const away = !home.world.npc("mona") && !home.model.byId.has("mona") && other.world.playbooks.roster().includes("mona");
+    const arrived = visitor.script === original.script && !visitor.person.visits.length && visitor.walking;
+    other.world.fileIssue({ title: "Local work" });
+    await send(other, home.model.name);
+    return [single, away, arrived, town.viewer === home, !other.world.npc("mona"),
+      JSON.stringify(home.world.npc("mona").person.visits) === JSON.stringify(original.person.visits),
+      other.model.entities.some(e => e.label === "Local work"), home.world.errors, other.world.errors];
+  })()`), [true, true, true, true, true, true, true, [], []]);
+});
+
+cityTest("portal arrivals animate the pickable developer without slowing the walk", async ({ evaluate, navigate, send }) => {
+  const walks = [];
+  for (const value of ["no-preference", "reduce"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+    await navigate("?islands&cityTime");
+    const { emerging, picked, walk } = await evaluate(`(() => {
+      document.querySelector('.ccity-empty-island[data-island="1"]').click();
+      document.querySelector('.ccity-island-form > button').click();
+      document.querySelector('[data-island="1"]').click();
+      const v = town.viewer, portal = v.world.portal.id;
+      const advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+      advance(2);
+      v.inspect(portal);
+      v.el.querySelector('.ccity-details[open] [aria-label^="Teleport to"]').click();
+      advance(0.8);
+      const [npc] = v.world.npcs, gate = v.locate(portal), dev = v.locate(npc.id);
+      const emerging = Math.hypot(dev.x - gate.x, dev.y - gate.y) < v.camera().zoom * 0.15;
+      const picked = v.pick(dev.x, dev.y) === npc.id;
+      const walk = [[npc.x, npc.z]];
+      advance(1.2);
+      walk.push([npc.x, npc.z]);
+      return { emerging, picked, walk };
+    })()`);
+    assert.equal(emerging, value === "no-preference");
+    assert.ok(picked);
+    assert.notDeepEqual(walk[0], walk[1]);
+    walks.push(walk);
+  }
+  assert.deepEqual(walks[0], walks[1]);
+});
+
 cityTest("simulated towns open shared neighboring slots and grow beyond the starting islands", async ({ evaluate, navigate }) => {
   await navigate("?islands");
   assert.deepEqual(await evaluate(`(() => {
@@ -443,7 +609,7 @@ const repo = "https://github.com/octo/demo";
 function cloverReply(answer) {
   return async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { answer }; }, async close() {} }) });
 }
-const issueTitle = "Show deployment status on the stadium and open details on click";
+const issueTitle = "Show deployment status on the airport and open details on click";
 const citations = `[A game to play GitHub](${repo}) ([PR #41](${repo}/pull/41), [#36](${repo}/pull/36)).\n` +
   `[${issueTitle}](${repo}/issues/112#issuecomment-1) and [<b>play</b>](https://octo.github.io/demo/). ` +
   `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`;
@@ -789,8 +955,8 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
-        v.model.entities.length, v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
-    })()`), ["light", n === 2 ? 12 : 9, 1, false, null, false, false]);
+        v.world.model.entities.map(e => e.kind), v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
+    })()`), ["light", n === 2 ? 12 : 9, ["hall"], false, null, false, false]);
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, card = v.el.querySelector(".ccity-goal");
       const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];

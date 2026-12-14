@@ -1,4 +1,5 @@
 import { roadAt } from "./layout.js";
+import { AVATARS } from "./catalog.js";
 import { shortcutHint } from "./ui/shortcuts.js";
 import { textBox } from "./dictation/control.js";
 import { parseRepo, publicRepo } from "./github.js";
@@ -100,11 +101,20 @@ function sailingPosition(path, progress) {
   return { x: a.x + dx * distance / lengths[i], z: a.z + dz * distance / lengths[i], angle: Math.atan2(dz, dx) };
 }
 
-function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland }) {
+function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, neighbors = [] }) {
+  if (neighbors.length + 1 > maxRepos) throw new Error("Starting islands exceed game.maxRepos");
   const viewers = [home], slots = [[0, 0]];
+  let team = !home.world.live && home.model.people.some(p => AVATARS.includes(p.avatar)) ? home : null;
   // Players can pick any free slot, so the viewer array can have gaps.
   const full = () => viewers.filter(Boolean).length >= maxRepos;
   expandSlots(slots, 0);
+  for (const neighbor of neighbors) {
+    const slot = viewers.length;
+    const viewer = createViewer(slot, neighbor.data, null, neighbor);
+    viewer.el.hidden = true;
+    viewers.push(viewer);
+    if (!full()) expandSlots(slots, slot);
+  }
   let current = 0, overview = false, destination = 0, request = 0;
   const button = (text, title, action) => {
     const b = h("button", { type: "button", title, "aria-label": title }, text);
@@ -149,6 +159,8 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
           issues: [{ id: "harbor", title: "Expand the harbor", number: 1 }],
           releases: [{ id: "first", tag: "v1.0.0", assets: 2 }],
           dependencies: linked ? [{ id: "home", name: home.model.repo, upstream: home.model.repo, version: release.tag }] : [] };
+        // Simulated islands share the project's developers rather than cloning Mona and Ducky.
+        if (team) data.people = [];
       } else {
         const name = parseRepo(text, github);
         if (duplicate(name)) throw new Error(`${name} is already on the map.`);
@@ -161,6 +173,14 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         if (duplicate(client.data.name)) throw new Error(`${client.data.name} is already on the map.`);
       }
       viewers[destination] = createViewer(destination, data, client);
+      if (!client) {
+        team ??= viewers[destination];
+        const towns = viewers.filter(v => v && !v.world.live);
+        if (towns.length > 1) for (const town of towns) {
+          town.world.enablePortal(town === team);
+          town.sync();
+        }
+      }
       if (!full()) expandSlots(slots, destination);
     } catch (error) {
       client?.stop();
@@ -171,6 +191,38 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     }
     dialog.close();
     visit(destination, null, true);
+  }
+  function portalLinks(close) {
+    const towns = viewers.filter(v => v?.world.portal), here = viewers[current];
+    const people = towns.flatMap(from => from.world.travelers().map(id => ({ from, id })));
+    if (!people.length) return [h("p", { role: "status" }, "No developers are available to teleport right now.")];
+    const developer = h("select", { class: "ccity-portal-developer", "aria-label": "Developer" }, people.map(({ from, id }) =>
+      h("option", {}, `${from.model.byId.get(id).label} (${id}) \u00b7 ${from.model.name}`)));
+    const targets = h("div"), notice = h("p", { role: "status" });
+    function destinations() {
+      const { from, id } = people[developer.selectedIndex];
+      notice.textContent = "";
+      targets.replaceChildren();
+      for (const to of towns) {
+        if (to === from || from !== here && to !== here) continue;
+        const label = `Teleport to ${to.model.name}`;
+        const send = button(label, label, () => {
+          const error = from.world.teleport(id, to.world);
+          if (error) { notice.textContent = error; return; }
+          close();
+          from.sync();
+          to.sync();
+          visit(viewers.indexOf(to));
+          to.portalArrival(id);
+        });
+        send.className = "ccity-session";
+        targets.append(send);
+      }
+    }
+    developer.selectedIndex = Math.max(0, people.findIndex(p => p.from === here));
+    developer.addEventListener("change", destinations);
+    destinations();
+    return [h("p", {}, "Choose a developer. Work and playbooks stay in their repository."), developer, targets, notice];
   }
   function visit(slot, entity = null, map = false) {
     const old = viewers[current], viewer = viewers[slot];
@@ -202,7 +254,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     const viewer = viewers[current];
     if (!viewer.el.contains(layer)) {
       viewer.el.querySelector(".ccity-hud").before(layer);
-      viewer.el.append(dialog);
+      if (!full()) viewer.el.append(dialog);
     }
     viewer.setCommand("islands.toggle", {
       label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 ${shortcutHint("islands.toggle")}`,
@@ -280,6 +332,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         return true;
       },
       links(e, close) {
+        if (e.kind === "portal") return portalLinks(close);
         return lanes.flatMap(({ from, to, release, dependency }) => {
           const target = dependency === e ? from : release === e ? to : null;
           if (!target) return [];

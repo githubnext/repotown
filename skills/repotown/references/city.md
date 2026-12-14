@@ -4,7 +4,7 @@
 WebGL "sim city": issues are zoned plots (planned work, nothing built yet: the
 issue Octicon laid out on the ground, with survey stakes while open and cones
 and a site trailer once assigned), pull requests are distinctive architectural
-constructions, Actions runs are factories, deployments are stadiums,
+constructions, Actions runs are factories, deployments are airports,
 releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
 Town Hall marks the central plaza. The icon above its clock tower shows
@@ -33,7 +33,7 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
-The landing page offers predefined levels or **Creative**, which starts with
+The landing page offers predefined levels, **Random town**, or **Creative**, which starts with
 every feature enabled. Creative adds four Settings tabs: **Town** for town hall
 size, maps, animation and sound; **Work** for issues, pull requests, people
 and [NPC behavior editing](playbooks.md#lock-npc-behavior);
@@ -51,11 +51,39 @@ The button shows the release version or short
 commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
+**Random town** generates one synthetic town per repository without connecting to GitHub.
+Choose a developer count, agentic affinity (the percentage who delegate issues to
+Copilot instead of coding manually), experience among delegators, and one or two
+issues per resident. The nearest whole number of residents gets each role.
+Each developer has one resident. Leave **Repositories** on Auto for the fewest
+repositories with at most 16 developers each, or specify a higher count up to
+the developer count. The workforce is divided evenly across repository islands.
+Generating starts simulated work, including reviews and repairs.
+
+Select an island or use **Q** and **E** to switch repositories. Only the active
+repository runs. The map loads up to eight consecutive repositories at once.
+Use **Random town → Visit repository** or append `&repo=9` to start the
+map at a particular repository. Each repository saves its own progress.
+
+Open **RepoTown → Random town → Previous towns** to resume local progress
+saved in IndexedDB. The address contains only the starting recipe, not local
+changes. Opening it in a new browser reproduces the starting towns; in the same
+browser it resumes the matching save. To construct a link:
+
+```js
+const world = { seed: 42, size: 250, repos: 20, affinity: 75, experience: 50, workload: 2 };
+const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
+```
+
+Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
+from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
+
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to
 design a new one from scratch or a template. Click a book to edit shared
 rules and assignees in the issue-style form, or a resident to assign
 playbooks and adjust personal priorities on their crafting grid.
+Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
 Append `?config=` followed by URL-encoded JSON. For example,
@@ -82,6 +110,47 @@ With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
+
+### Scan a town recipe
+
+In a source checkout with authenticated `gh`, run:
+
+```sh
+node scripts/scan-town.mjs --days 14 --seed 42 -o town.json owner/one owner/two
+```
+
+Omit `-o` for JSON on stdout or `--seed` for a random seed. Choose **Random
+town → Town recipe**, select the file, then **Open town from file**. Selecting
+a file alone does not start work. Change `world.seed` for a different town
+with the same profile. This is a starting recipe, not a saved game.
+
+For a preloaded option, place the same JSON file directly in `recipes/`
+in the source checkout and run `npm run build`. The build validates and
+publishes the recipes in filename order, using the filename without `.json`
+as the label. Choose **Random town → Built-in recipes → Open town**.
+Both **Backlog sprint** and **Review rush** are synthetic examples. Recipe
+names and settings ship with the game, so keep private files outside the folder.
+
+The scanner samples issues and PRs **created** in the last 1–30 days
+(default 30), including closed items when estimating participation. It reads
+the combined GitHub issues endpoint serially, newest first, up to five
+100-item pages per distinct repository. It warns on truncation, stops before
+another request when GitHub reports 50 or fewer remaining, and does not retry
+rate-limit errors or write a partial recipe.
+
+Only pooled numeric settings are exported. The generator creates as many
+islands as distinct inputs, with no association to individual sources.
+Each gets the mean number of distinct human authors per repo (2–16 NPCs).
+Instead of `workload`, `world.profile` sets the rounded mean open `issues`
+(0–32) and `pulls` (0–16) per island, keeping at least one of each observed
+open kind. A quiet sample can start empty. `reviewers` assigns the built-in
+review playbook using mean human PR author count, from two to the team size.
+
+Copilot-authored PR share estimates `affinity` (delegate vs. code playbooks).
+The share of human PR authors with multiple submissions estimates `experience`.
+Both round to five percentage points and default to zero without submissions.
+These are simulation proxies, not measurements of individual skill or usage.
+All NPCs retain the triage and repair playbooks.
 
 ### Repository islands
 
@@ -111,6 +180,19 @@ Switching keeps each town's work, lots and simulation state separate, even
 when two towns use the same issue numbers. The island arrangement and
 additional towns last until reload or a new picker selection. Only the
 starting town uses the picker's saved-city storage.
+
+**Repository portal.** Add a second simulated town to share one team
+across the project's repositories. Enter either town and open the green
+portal near the plaza. Choose a developer by ID and current repository,
+then **Teleport to** the destination. You can send a local developer or
+bring one here from another town. The camera zooms in as they spring out
+of the spinning portal in a burst of sparks. Reduced motion skips the
+effect without changing the walk to town hall. Their script travels with them;
+visits, work items and playbook assignments stay local. Developers with
+active playbook work, meetings or on-call duties must finish first.
+Switching towns with **Q** or **E** does not move anyone. Reloading
+returns the team to its home repository. Public GitHub towns and coding
+agents do not participate.
 
 When a dependency's `upstream` names another island, a boat sails from
 the upstream town to the consumer. It carries the release matching `latest`
@@ -682,14 +764,20 @@ newest run of each non-agentic workflow on that branch in the current poll.
 A newer pull request run can appear in the factory without changing the badge.
 If there are no matching runs or all were cancelled, CI shows pending.
 
-#### Deployment stadiums
+#### Deployment airports
 
-Each deployment environment gets a stadium. Choose **Deployments** to find
-one. Hover over a stadium with an HTTPS site URL to preview it in a read-only
+The [experimental on-call playbook](contributes.md#on-call-coverage)
+drives one synthetic airport. See the [decision record](https://github.com/githubnext/repotown/blob/main/spec/production-decision.md)
+for how deployment jobs differ from production traffic.
+
+Each deployment environment gets a 6×2 airport. The front row is one 6×1
+runway. Behind it are a one-tile control tower, two 2×1 gate buildings and
+one aircraft parking tile. Select any part to inspect the same deployment.
+Choose **Deployments** to find one. Hover over an airport with an HTTPS site URL to preview it in a read-only
 frame. Previews require a secure browser context with credentialless iframe
 support. The sandbox allows no exceptions. The browser contacts the site
 without reusing your existing cookies or sending a referrer. Sites and hosts
-can still block embedding. Click the centred stadium and follow **View site** to open
+can still block embedding. Click the centred airport and follow **View site** to open
 the full page; the toolbar link and **O** open the same destination even when
 a preview isn't available. For example:
 
@@ -706,6 +794,22 @@ appear as `running` and `failure`. An explicit HTTP(S) site URL wins. For
 `github-pages` on GitHub.com, the default is `https://owner.github.io/repo/`
 or `https://owner.github.io/` for the owner's `owner.github.io` repository.
 Without a known site, a linked repository opens its Deployments page instead.
+
+In a town with simulated production, inspect the first airport to see
+service health and version separately from the latest deployment status.
+The tower lights and floating icon show deployment status. Plane movement
+tracks successful requests; a cross on the runway means service is unavailable.
+Rain shows weather, waiting planes show retry backlog and a pause mark on a gate
+means ordinary deployments are frozen. Zoom in for the on-call developer’s
+avatar above the tower. With reduced motion, the plane stays
+on the runway and rain stands still.
+
+Use **Buildings** → **Deployments** → **Alt+Enter** for the same information
+without relying on animation or colour. Check the incident stage, error budget
+spent, freeze reason, pending deployments and remaining on-call hours.
+Inspect a developer to see their current activity, interrupted work, fatigue,
+remaining rest, night pages and efficiency. These readings are simulated,
+not reports from the linked website.
 
 Both the public picker and live mode show the newest deployment per
 environment from the last 30 deployments, up to three environments with
@@ -1378,8 +1482,8 @@ the `workflow_dispatch` trigger and the run is not queued or running: the run
 queues, then runs its jobs in `needs` order, step by step, and passes or fails
 (seeded); a failed job skips the jobs that need it. The status shows each
 job's state while it runs and the job that failed after. A job containing
-`deploy-pages` creates or updates the GitHub Pages stadium as it runs. A
-skipped job leaves the stadium unchanged. This simulation never publishes a site.
+`deploy-pages` creates or updates the GitHub Pages airport as it runs. A
+skipped job leaves the airport unchanged. This simulation never publishes a site.
 
 The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
 survives later `update(data)` calls), `dispatchRun(id)` (`false` without
@@ -2428,6 +2532,19 @@ analytics worker, not in minimap or city-bar queries.
 | `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone` |
+| `engineers` | Production developers: `people` rows with `onCall`, `activity`, `fatigue`, `restHours`, `efficiency`, `nightPages`, `contextSwitches` and time spent on operations, recovery and features |
+| `production` | Town service at the first deployment: `health`, `weather`, `version`, `quality`, `debt`, `owner`, `remainingHours`, `budget`, `frozen`, ordinary `pending` count and active `incident`, `severity`, `stage` |
+| `telemetry` | Current traffic at the same lot, including `requests`, `failed`, `throughput`, `availability`, `latency` and `backlog` |
+| `incidents`, `alerts` | Public history at that lot; `incident` identifies an incident, `name` identifies an alert; `resolved IS NULL` finds open records |
+
+The production tables are empty when the simulation is off. For example,
+`SELECT activity AS status, fatigue AS value FROM engineers WHERE onCall`
+locates the on-call developer. Use
+`SELECT severity AS status FROM alerts WHERE resolved IS NULL`
+for active alerts. These queries read the same public snapshot on a replica
+as on the server, not the simulator's fault journal. Direct ghql selections
+can also read nested `telemetry` and `metrics`, for example
+`{ production { owner telemetry { failed } metrics { rollbacks } } }`.
 
 Building rows hold the item's own fields (`id`, `kind`, `label`, `state`,
 `url`, `number`, `checks`, `stack` and so on) plus `title` (its label), `tone`
@@ -2455,7 +2572,7 @@ code.
 
   | `what` | Result |
   |---|---|
-  | `state` | The city summary and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
+  | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
@@ -2467,6 +2584,7 @@ code.
   | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
+  | `production` | `{ city, production }` with a copy of the full bounded public snapshot (service health, weather, deployed version, telemetry, alerts, incidents, release decisions, on-call rotation and engineer workload), or `production: null` when off. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
   maximum 500); lists report `total` and `more`. Use `offset` to skip matches
@@ -2697,7 +2815,7 @@ The default legend is:
 | `i` | Issues |
 | `p` | Pull requests |
 | `r` | Actions runs |
-| `s` | Deployment stadiums (an existing `s` pin takes precedence) |
+| `s` | Airport centre (an existing `s` pin takes precedence). Leave a free block on either side; if the strip is obstructed the airport moves to open land. |
 | `a` | Agentic workflows |
 | `d` | Legacy dependency zone (boats always dock on the river) |
 | `q` | Work queues (an existing `q` pin takes precedence) |
@@ -2739,6 +2857,7 @@ is either an id or an object of data options:
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
+| `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
 | `features` | Boolean feature switches (all default to `true`); see below |
@@ -2827,7 +2946,8 @@ five starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
-enabled, not live or replicated worlds. Pass `playbooks: false` in the
+enabled, not live worlds or client replicas. Authoritative servers must
+opt in with `playbooks: true`. Pass `playbooks: false` in the
 third argument of `createWorld` or when creating a local world through
 the viewer to opt out. The standalone game disables playbooks in hosted
 games, rooms, shared cities, stories and playlists.
@@ -2847,7 +2967,7 @@ Pinned rules take precedence for the same ID. `viewer.model` and
 or saved lot positions. If the town builds over a block, its tables move.
 
 **Create playbook** closes the form and selects the new, unassigned tile.
-On an existing tile, **Blocks** and **Code** share a draft. The timeline
+On an existing tile, **[Tiles](playbook-tiles.md)** and **JSON** share a draft. The timeline
 shows recent activity; the **Assignees** chips allow multiple residents.
 Use **Enable playbook** to start offering work, **Save playbook** to save
 edits or **Cancel** to discard them. The form shares issue controls, not
@@ -2966,9 +3086,14 @@ API:
   server's game id), `model`, `time`,
   `revision`, `pending`, `connected`, `npcs` and `errors`. Its events are
   `model:changed`, `tx:rejected`, `disconnected` and the world's events.
-- `RepoTown.createServer(data, game, { rate })` is the same server
+- `RepoTown.createServer(data, game, { rate, playbooks })` is the same server
   without a worker. An invalid `game` throws `INVALID_ARGUMENT`. It runs in Node: call `transact`, `step` and `flush`
   directly, or `start()` its loop and `serve(endpoint)` it.
+  Keep stepping unstaffed repositories too: the calendar advances, delivered
+  work can still be adopted, and newly added workflows run without a restart.
+  `playbooks: true` makes `server.world.playbooks` available for explicit
+  assignments. Clients receive the resulting model changes and events,
+  not a second running board.
   `watch({ clientId }, send)` delivers an isolated full snapshot followed by
   deltas. Use the returned handle's `ack(n)` to return credit and `close()`
   to disconnect. If `send` throws, the server disconnects that watcher.
@@ -2978,6 +3103,17 @@ API:
   rather than sending a burst.
   `RepoTown.connect(endpoint, options)` connects a client to any endpoint:
   a `MessagePort`, a `Worker` or `{ post, listen }`.
+
+In a source checkout, `npm run --silent perf` exercises these APIs over
+MessageChannels with ten seeded random repositories and two clients each.
+It advances fixed simulation ticks and client clocks without sleeping and
+prints one JSON report with real elapsed times and RPC traffic. This measures
+replication and interpolation, not browser rendering or network latency.
+Use `npm run --silent perf -- --month --repos 1000` for a 30-day run with
+daily writes and snapshots, retaining every server tick and client advance.
+Use `npm run --silent perf -- --playbooks mixed --repos 100` for a month
+with 500 NPCs, 1,000 issues, varying review and CI policies and one client
+connected to the first repository.
 
 ### Through the live room
 
@@ -3372,7 +3508,7 @@ everyone else Ducky, Copilot the `copilot` engine, and bots have no author.
 The REST API does not list checks, reviews or sizes, so merged pull requests
 show passing checks and an approved review. Anonymous calls share GitHub's
 limit of 60 requests an hour per address and one poll makes seven to eleven
-depending on the [deployment environments](#deployment-stadiums), plus one
+depending on the [deployment environments](#deployment-airports), plus one
 Markdown read per visible agentic workflow (cached for an hour per client).
 It polls every 12 minutes by default, or 20 minutes with more than five agentic
 workflows (minimum interval one minute). When the limit is

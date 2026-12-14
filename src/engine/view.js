@@ -1,7 +1,7 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
-import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
@@ -35,6 +35,7 @@ import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
+import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
@@ -197,6 +198,22 @@ function view(container, input, options = {}) {
   const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: world.live || typeof world.dispatchWork !== "function" }) : null;
   const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
+  // The board's meeting room is a local lot like the playbook tables; its state follows the current briefing.
+  const meetingState = () => board?.room().session ? "active" : "idle";
+  let meetingNow = null;
+  function furnish() {
+    const portal = world.portal;
+    if (portal) {
+      const byId = new Map(model.byId).set(portal.id, portal);
+      for (const p of model.people) if (world.isAway(p.id)) byId.delete(p.id);
+      model = { ...model, byId, people: model.people.filter(p => byId.has(p.id)), entities: model.entities.concat(portal) };
+    }
+    if (!plan.lots.has(MEETING_ROOM) || model.byId.has(MEETING_ROOM)) return;
+    meetingNow = meetingState();
+    const room = { id: MEETING_ROOM, kind: "meeting", label: "Meeting room", state: meetingNow };
+    model = { ...model, byId: new Map(model.byId).set(MEETING_ROOM, room), entities: model.entities.concat(room) };
+  }
+  furnish();
   const bookEnv = { ...tableEnv, catalog, face: avatar => face(avatar), entity: id => model.byId.get(id),
     selectTile(id) {
       select(id, true);
@@ -362,6 +379,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
   const cityData = {
+    production: () => world.production,
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
@@ -454,6 +472,7 @@ function view(container, input, options = {}) {
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
   const voyages = new Map();
+  let arrival = null;
   // A short glow over the item the view just centred on, so the eye finds it: { id, at } while it plays.
   let beacon = null;
   const BEACON = 1.8;
@@ -691,18 +710,19 @@ function view(container, input, options = {}) {
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   const hallName = () => plan.lots.get(HALL).hall.name;
+  const airportId = () => world.model.entities.find(e => e.kind === "deployment")?.id;
   let actionLots = [];
   function rebuildDistricts() {
     if (lotAction) actionLots = [...vacantLots()];
     const groups = {};
-    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind)) (groups[b.kind] ||= []).push(b);
+    for (const b of plan.blocks.values()) if (KINDS.includes(b.kind) && (b.kind !== "deployment" || b.airport)) (groups[b.kind] ||= []).push(b);
     districts = Object.entries(groups).map(([kind, bs]) => {
       // Label the district at its block nearest the zone's diagonal, on the road in front of it.
       const d = plan.map.zones[kind]; let best = bs[0];
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
-      return { kind, x: PITCH * best.bx, z: PITCH * best.bz };
+      return { kind, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
     });
-    const table = [...plan.blocks.values()].find(b => b.kind === "playbook");
+    const table = [...plan.blocks.values()].find(b => b.kind === "playbook" && b.slots.some(id => id && id !== world.portal?.id));
     if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
   }
   let townLayer = null;
@@ -753,6 +773,7 @@ function view(container, input, options = {}) {
       if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
       const style = lotStyles.get(block?.kind ?? "open");
       for (let slot = 0; slot < 4; slot++) {
+        if (plan.lots.get(block?.slots[slot])?.airport) continue;
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
@@ -779,7 +800,8 @@ function view(container, input, options = {}) {
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
       const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
-      const rx = lot.hall ? lot.hall.width * 0.41 : 0.4, rz = lot.hall ? lot.hall.depth * 0.41 : 0.4;
+      const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : 0.4;
+      const rz = lot.airport ? lot.airport.depth / 2 : lot.hall ? lot.hall.depth * 0.41 : 0.4;
       const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
@@ -791,7 +813,11 @@ function view(container, input, options = {}) {
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+    const production = world.production;
+    if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
+    const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(), arrival: progress,
+      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
@@ -799,7 +825,11 @@ function view(container, input, options = {}) {
     for (const e of model.entities) {
       const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
-      if (!islands?.overview && sign && e.kind !== "agent") {
+      if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
+        const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
+        if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
+      }
+      if (!islands?.overview && sign && e.kind !== "agent" && !(arrival && e.kind === "portal")) {
         const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
         if (img?.naturalWidth) {
@@ -835,9 +865,10 @@ function view(container, input, options = {}) {
     }
     for (const [id, strength] of [[hovered, 0.35], [selected, 1]]) {
       if (!id || !plan.lots.has(id)) continue;
-      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = 0.025;
+      const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
       const offset = id === selected && !still ? 0.03 * Math.sin(time * 5) : 0;
-      const rx = (lot.hall ? lot.hall.width / 2 : r) + offset, rz = (lot.hall ? lot.hall.depth / 2 : r) + offset;
+      const footprint = lot.hall ?? lot.airport;
+      const rx = (footprint ? footprint.width / 2 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x + rx, lot.z - rz + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - rx, lot.z + rz - w, lot.x + rx, lot.z + rz, y, col, ALWAYS);
@@ -862,26 +893,35 @@ function view(container, input, options = {}) {
     const t = still ? 1 : world.alpha, walkers = visibleNpcs();
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (board) for (const n of walkers) if (n.lot && !n.seated && model.byId.has(n.id)) {
+    if (board) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
     for (const n of walkers) {
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
-      const seed = hash(n.id), side = n.seated ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
+      const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
       const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
       const offset = index >= 0 && group.length > 1 ?
         (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
       const spot = n === greeting?.npc ? greeting.spot : null;
-      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
-      const z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
+      let x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
+      let z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
+      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, 11 / camera.k);
+      if (arrival?.id === n.id) {
+        // Catch up to the actual walker without ever holding back simulation time.
+        const gate = lotOf(world.portal.id), p = clamp((progress - 0.3) / 0.7, 0, 1);
+        const arc = Math.sin(Math.PI * p), weight = 1 - p * p * (3 - 2 * p);
+        x += (gate.x - b.forward[0] * 0.14 - x) * weight;
+        z += (gate.z - b.forward[2] * 0.14 - z) * weight;
+        y += (0.72 - b.forward[1] * 0.14 - y) * weight + 0.68 * arc;
+        size *= Math.min(1, progress * 4) * (1 + 0.32 * arc);
+      }
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
-      const y = (n.seated ? 0.24 : 0.3) + hop;
-      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, Math.max(0.26, 11 / camera.k), ALWAYS);
+      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
       if (n.carrying) {
         const { output } = n.carrying, h = y + Math.max(0.41, 17 / camera.k);
         const memory = MEMORY_TOOLS.includes(output);
@@ -944,6 +984,7 @@ function view(container, input, options = {}) {
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
+    else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
     if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
@@ -1150,7 +1191,7 @@ function view(container, input, options = {}) {
     let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
-      if (!at) continue;
+      if (!at || arrival?.id === n.id) continue;
       if (n.person.photo) {
         if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
         portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
@@ -1174,12 +1215,29 @@ function view(container, input, options = {}) {
       const e = entityOf(boat.id), top = project(b, boat.x, RELEASE_BOAT_HEIGHT, boat.z);
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
-    const tagged = chat ? new Set([...live.tasks.map(t => t.id), hovered, selected]) : [hovered, selected];
+    const production = world.production, airport = production && airportId();
+    const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
+    if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
       const e = id && model.byId.get(id);
-      if (!e || e.kind === "hall" || e.kind === "release") continue;
-      if (e.kind === "person") { const at = npcAt.get(e.id); if (at) { const p = project(b, at.x, 0.5, at.z); tag(e.label, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent)); } continue; }
+      if (!e || e.kind === "hall" || e.kind === "release" || arrival?.id === id) continue;
+      if (e.kind === "person") {
+        const at = npcAt.get(e.id);
+        if (at) {
+          const p = project(b, at.x, 0.5, at.z);
+          const name = production?.owner === id ? `${e.label} · ${message("airport.owner")}` : e.label;
+          tag(name, p.x, p.y - (values.has(id) ? 34 : 10), hex(T.accent));
+        }
+        continue;
+      }
       const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      if (id === airport) {
+        const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
+        const label = `${short(e.label, 18)} · ${production.health} · ${state}`;
+        const tone = production.health === "unavailable" ? T.fail : production.health === "degraded" || production.freeze ? T.warn : T.info;
+        tag(label, top.x, top.y - Math.max(9, camera.k * 0.2) - 16 - (values.has(id) ? 10 : 0), hex(tone), true);
+        continue;
+      }
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       const label = e.queuePosition ? `#${e.queuePosition} in queue: ${e.label}` : e.label;
       tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
@@ -1216,7 +1274,7 @@ function view(container, input, options = {}) {
     let person = null, closest = Math.max(11, camera.k * 0.28);
     for (const [id, at] of npcAt) {
       if (!model.byId.has(id)) continue;
-      const p = project(b, at.x, 0.3, at.z);
+      const p = project(b, at.x, arrival?.id === id ? at.y : 0.3, at.z);
       const distance = Math.hypot(p.x - x, p.y - y);
       if (distance < closest) { closest = distance; person = id; }
     }
@@ -1237,8 +1295,15 @@ function view(container, input, options = {}) {
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
       const lot = lotOf(e.id);
-      if (e.kind === "hall" || e.kind === "playbook") considerMarker(lot, signHeight(e, lot));
+      if (e.kind === "hall" || e.kind === "playbook" || e.kind === "portal") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
+      if (lot.airport) {
+        const { width, depth, towerX, towerZ, height } = lot.airport;
+        considerMarker(lot, signHeight(e, lot));
+        consider(lot, [[0, 0.43]], width / 2, depth / 2);
+        consider({ ...lot, x: lot.x + towerX, z: lot.z + towerZ }, [[0, height]], 0.32, 0.32);
+        continue;
+      }
       if (e.kind === "hall") {
         const { width, depth, eaves, height, tower } = lot.hall;
         consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
@@ -1270,6 +1335,8 @@ function view(container, input, options = {}) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
+    if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
+    if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
@@ -1285,7 +1352,7 @@ function view(container, input, options = {}) {
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
-    if (e.kind === "deployment") s += ", stadium";
+    if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
@@ -1559,7 +1626,7 @@ function view(container, input, options = {}) {
       if (previous && previous.label === label && previous.ref === ref && previous.url === gh?.url) return;
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
-      if (!e) { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
+      if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
       const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
       heading.setAttribute("aria-label", `${purpose}${label}${label === ref ? "" : ` ${ref}`}`);
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
@@ -1660,6 +1727,36 @@ function view(container, input, options = {}) {
     const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
     if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
+  function productionDetails(item) {
+    const p = world.production;
+    if (!p || item.kind !== "person" && item.id !== airportId()) return [];
+    const airport = item.kind === "deployment", engineer = p.engineers.find(row => row.id === (airport ? p.owner : item.id));
+    if (!airport && !engineer) return [];
+    const rows = [], add = (key, value) => rows.push([message(`airport.${key}`), value]);
+    const percent = n => `${numbers.format(Math.round(n * 100))}%`;
+    const hours = n => `${numbers.format(n)} h`;
+    if (airport) {
+      add("health", `${p.health} · ${p.version.id}`);
+      add("weather", p.weather);
+      add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
+      add("backlog", numbers.format(p.telemetry.backlog));
+      add("budget", p.budget == null ? "—" : percent(p.budget));
+      add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
+      add("freeze", p.freeze ? p.freeze.reasons.join(", ") : "—");
+      add("pending", `${p.pending.ordinary} · ${p.pending.emergency} ${message("airport.emergency")}`);
+    }
+    const owner = world.model.byId.get(p.owner)?.label;
+    add("owner", `${owner && owner !== p.owner ? `${owner} (${p.owner})` : p.owner} · ${hours(p.remainingHours)}`);
+    if (engineer) {
+      add("activity", engineer.activity);
+      if (engineer.interrupted) add("interrupted", engineer.interrupted);
+      add("fatigue", percent(engineer.fatigue));
+      add("rest", hours(engineer.restHours));
+      add("pages", numbers.format(engineer.nightPages));
+      add("efficiency", percent(engineer.efficiency));
+    }
+    return rows;
+  }
   function showDetails(e, origin = null) {
     hideTooltip();
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
@@ -1671,7 +1768,7 @@ function view(container, input, options = {}) {
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
-    const bar = h("div", { class: "ccity-details-bar" }, work ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
@@ -1717,10 +1814,12 @@ function view(container, input, options = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
-    const activity = board && ["person", "issue", "pull"].includes(e.kind) && h("dl", { class: "ccity-pb-activity" });
+    const hasPlaybook = board && ["person", "issue", "pull", "meeting"].includes(e.kind);
+    const activity = (hasPlaybook || e.kind === "deployment" || e.kind === "person") && h("dl", { class: "ccity-pb-activity" });
     refreshWork = !activity ? null : () => {
-      const item = world.model.byId.get(e.id);
-      const rows = item ? playbookDetails(world, item) : [];
+      const item = e.kind === "meeting" ? e : world.model.byId.get(e.id);
+      const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
+      if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
     };
@@ -1765,6 +1864,7 @@ function view(container, input, options = {}) {
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {
+      if (e.playbookId) details.append(renderPlaybook(h, catalog.entries.get(e.playbookId).manifest));
       const open = h("button", { type: "button", "data-control": "playbooks" }, octicon("book", "currentColor"),
         e.kind === "person" ? "Edit playbooks" : e.playbookId ? "Edit playbook" : "New playbook");
       open.addEventListener("click", () => editPlaybooks(e.id));
@@ -1823,7 +1923,7 @@ function view(container, input, options = {}) {
     // The tooltip ignores the pointer, so name the destination and the shortcut.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    const kind = e.kind === "hall" ? hallName() : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
+    const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const inspect = hud.interactions.ctrlClick === "inspect";
     const hint = inspect ? MOD : "Alt";
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
@@ -1852,7 +1952,7 @@ function view(container, input, options = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt || e.kind === "playbook") return null;
+    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal") return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -1871,7 +1971,7 @@ function view(container, input, options = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links || e?.kind === "playbook") return null;
+    if (!links || e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal") return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -1920,7 +2020,7 @@ function view(container, input, options = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -2311,7 +2411,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }
@@ -2441,7 +2541,7 @@ function view(container, input, options = {}) {
     }
     if (editor && editor.id && editor.el.contains(e.target)) {
       if (e.key === "Tab") {
-        const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
+        const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href],[tabindex]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
         const first = all[0], last = all[all.length - 1];
         if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -2722,6 +2822,7 @@ function view(container, input, options = {}) {
     source = world.model;
     if (catalog) ({ model, plan } = catalog.project(plan));
     else { model = source; plan = world.plan; }
+    furnish();
     planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
@@ -2789,6 +2890,17 @@ function view(container, input, options = {}) {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
     planetariums,
     get debugId() { return debugId; },
+    portalArrival(id) {
+      select(id);
+      greeting = null;
+      if (reducedMotion()) return focus(id);
+      const gate = lotOf(world.portal.id), walker = world.npc(id);
+      const zoom = Math.min(width / 4, height / 3.5, Math.max(camera.k, 135));
+      const lift = 0.55 / Math.tan(camera.pitch);
+      moveTo({ x: (gate.x + walker.x) / 2 - lift * Math.sin(camera.yaw), z: gate.z - lift * Math.cos(camera.yaw), k: zoom });
+      beacon = null;
+      arrival = { id, start: simTime };
+    },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
       host.classList.toggle("ccity-overview", !!scene?.overview);
@@ -2899,7 +3011,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? 0.3 : e.kind === "playbook" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? (arrival?.id === id ? at.y ?? 0.3 : 0.3) : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },
@@ -2923,6 +3035,7 @@ function view(container, input, options = {}) {
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
+      if (!options.world) world.disposeProduction?.();
       notifications?.destroy();
       planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();

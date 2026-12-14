@@ -1,5 +1,6 @@
 /node_modules/
 /public/engine/city.js
+/public/engine/recipes.json
 /public/engine/modules/
 /dist/
 /_site/

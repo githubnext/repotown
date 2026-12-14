@@ -15,7 +15,8 @@ export function calendarDeadline(ctx) {
   for (const offset of [9 * HOUR, 17 * HOUR, ...ctx.config.meetings.map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
-  return Math.min(next, ctx.meeting?.end ?? Infinity);
+  const leave = ctx.meeting?.room?.leave;
+  return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
 }
 
 function interrupt(ctx, job, resume) {
@@ -54,7 +55,7 @@ export function calendar(ctx) {
   const scheduled = config.meetings.find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;
   const attends = id => !scheduled.teams || scheduled.teams.includes(developer(config, id).team);
-  const people = ctx.roster().filter(attends);
+  const people = ctx.roster().filter(id => attends(id) && ctx.capacity(id));
   for (const id of people) interrupt(ctx, assigned(ctx, id), true);
   const reports = [];
   for (const p of ctx.items.values()) {
@@ -165,6 +166,7 @@ function agentPhase(ctx, job) {
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
   if (job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (!suspended(job) && !host.capacity(job.owner)) return;
   if (job.action === "delegate") return agentPhase(ctx, job);
   if (job.phase === "preparing") {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
@@ -194,30 +196,50 @@ export function transition(ctx, job, host) {
   return "complete";
 }
 
+const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));
+
 export function interval(ctx, end, host) {
-  let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
-  const active = [];
+  const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
+  let dt = Math.min(end, deadline) - ctx.now;
+  if (!ctx.jobs.size && !ctx.meeting && dt > 0) {
+    ctx.now += dt;
+    return deadline;
+  }
+  const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
+  for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
+    if (!suspended(job) && !host.capacity(job.owner)) {
+      interrupt(ctx, job, false);
+      continue;
+    }
     if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
     active.push(job);
     if (job.recovery || job.left) dt = Math.min(dt, job.recovery || job.left);
     else {
-      const speed = job.flow ? ctx.config.flowPercent : 100;
-      dt = Math.min(dt, Math.ceil(job.units / speed));
+      dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
       if (!job.flow && job.action !== "investigate") dt = Math.min(dt, WINDOW - job.streak % WINDOW);
     }
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
+  // Walks to and from the meeting room take place inside the meeting, so they never delay work.
+  for (const [id, left] of Object.entries(walkers)) {
+    if (ctx.held.has(id)) host.move(id, dt, left);
+    if (left > dt) walkers[id] = left - dt;
+    else delete walkers[id];
+  }
   for (const job of active) {
     if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
     if (job.recovery) job.recovery -= dt;
     else if (job.left) {
-      if (job.phase === "traveling") host.move(job.owner, dt);
+      if (job.phase === "traveling") {
+        ctx.stats.travelSeconds += dt;
+        host.move(job.owner, dt, job.left);
+      }
       job.left -= dt;
     } else {
-      job.units = Math.max(0, job.units - dt * (job.flow ? ctx.config.flowPercent : 100));
+      job.units = Math.max(0, job.units - dt * workRate(ctx, job));
       job.streak += dt;
       if (job.flow) ctx.stats.flowSeconds += dt;
     }

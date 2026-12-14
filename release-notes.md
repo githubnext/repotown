@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Server playbooks and performance probes.** Synthetic servers can opt in
+with `createServer(data, game, { playbooks: true })` and explicitly assign
+playbooks on `server.world.playbooks`. Existing servers need no changes.
+Saved boards now track `stats.travelSeconds` (zero on older saves).
+Run `npm run --silent perf -- --repos 100 --playbooks mixed` to measure a
+month of NPC work with one client.
+
 **Extension colors and map data.** Give logo foreground/background pairs
 at least 3:1 contrast, and replace blank chart, progress, icon or legend
 labels with meaningful text. The built-in Health map uses one of the 32

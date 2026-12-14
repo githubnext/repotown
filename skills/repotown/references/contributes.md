@@ -10,6 +10,40 @@ in `extensions` or `viewer.ui.install`. The empty **+** table offers a
 blank design and five templates. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
 
+### On-call coverage
+
+For a synthetic deployment town, put one `simulation.onCall` contribution
+in **`game.production`**, not a portable tile, UI extension or GitHub
+workflow. Opt in with `true` for defaults or a policy when the town has a
+deployment and eligible developers. Try `/?demo&production`. This
+experimental responsibility overrides personal work while responding.
+
+```js
+const production = {
+  version: 1,
+  contributes: [{
+    point: "simulation.onCall",
+    policy: {
+      order: ["mona", "ducky"], weather: "storm", delay: 2,
+      criticalFreeze: true, budgetFreeze: false, stableSteps: 4
+    }
+  }]
+};
+const world = RepoTown.createWorld({
+  ...RepoTown.emptyCity("sample/airport"),
+  deployments: [{ id: "airport", environment: "github-pages", status: "success" }]
+}, { seed: 3, production });
+```
+
+`RepoTown.defineProduction(production)` validates without starting work.
+The returned policy can also be passed directly. `order` is both an
+eligibility list and a weekly cycle; omit it for sorted resident IDs.
+See the [model and parameter bounds](https://github.com/githubnext/repotown/blob/main/spec/production-model.md),
+[executable checks](https://github.com/githubnext/repotown/blob/main/spec/Production.md) and
+[experiment scenarios](https://github.com/githubnext/repotown/blob/main/scripts/production-study.mjs) in the source repository.
+
+### UI extension authoring
+
 In a source checkout, start the [Clover console](city.md#clover-console)
 and try `/extension Show a clickable count of open issues labelled Inbox`.
 Check **Review JSON** for a saved search and a counter using its ID.
@@ -19,13 +53,14 @@ Planetarium to revise it. Dismiss a proposal to keep the installed version.
 
 ### Repeat the authoring experiment
 
-Run **Clover extension authoring** manually on the default branch after
-setting the Actions secret `CLOVER_COPILOT_TOKEN` to a GitHub.com token
-with Copilot access. The optional Actions variable `REPOTOWN_CLOVER_MODEL`
-selects the model. The workflow's own token is not a substitute. Each run
-can spend credits on three authoring turns and three independent summaries
-in addition to the workflow agent. Only the browser experiment step needs
-the Clover secret. It uses disposable checkouts and synthetic data.
+Run **Clover extension authoring** manually on the default branch. The
+organization must enable Actions-token inference and billing. Both the
+browser experiment and the workflow agent use the built-in `GITHUB_TOKEN`
+with `copilot-requests: write`; no separate Copilot secret is needed.
+The optional Actions variable `REPOTOWN_CLOVER_MODEL` selects Clover's model.
+Each run can spend credits on three authoring turns and three independent
+summaries in addition to the workflow agent. The experiment uses disposable
+checkouts and synthetic data.
 
 The first run tries Inbox, a merged PR trend and a closed issue search.
 Each run generates three candidates in `memory/clover`; the next run mixes

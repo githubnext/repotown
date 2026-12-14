@@ -5,12 +5,13 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { createLevels, levels, playLevel } from "./levels.js";
+import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
 window.RepoTown = RepoTown;
 window.citySim = citySim;
 
-(() => {
+(async () => {
   const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
@@ -111,8 +112,15 @@ window.citySim = citySim;
     const requested = params.get("theme");
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
-    const clover = localKey("clover"), modelsKey = localKey("models");
-    const libraryKey = localKey("playbooks");
+    const configured = params.has("config");
+    const config = configured ? JSON.parse(params.get("config")) : {};
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
+    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
+    for (const key of Object.keys(config)) {
+      if (!(generated ? ["world"] : ["data", "game", "extensions", "locale"]).includes(key)) throw new Error(`Unknown option: ${key}`);
+    }
+    const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
+    const libraryKey = !generated && localKey("playbooks");
     const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
       mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${libraryKey}` },
     }).then(async response => {
@@ -120,20 +128,16 @@ window.citySim = citySim;
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       return data;
     }).catch(error => ({ manifests: [], diagnostics: [`Could not load checkout playbooks: ${error.message}`] })) : null;
-    const configured = params.has("config");
-    const creative = params.has("creative");
+    const creative = !generated && params.has("creative");
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = params.has("demo") && !creative ? { ...citySim.game, features: { npcEditor: false } } : citySim.game;
-    const config = configured ? JSON.parse(params.get("config")) : {};
-    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
-    for (const key of Object.keys(config)) {
-      if (key !== "data" && key !== "game" && key !== "extensions" && key !== "locale") throw new Error(`Unknown option: ${key}`);
-    }
-    const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const sampleGame = { ...citySim.game, production: params.has("production"),
+      ...(params.has("demo") && !creative && { features: { npcEditor: false } }) };
+    const live = !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
+    const shared = !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
+    else worldDialog(() => theme, generated?.config);
     let campaign = live || shared ? [] : createLevels(levels);
     /** @type {typeof campaign[number]} */
     let active;
@@ -141,6 +145,7 @@ window.citySim = citySim;
     let mission;
     let admission = false, steps, timer, unfollow;
     function scenario() {
+      if (generated) return generated;
       if (live) return { live };
       if (shared) return null;
       if (configured) {
@@ -321,7 +326,9 @@ window.citySim = citySim;
       dialog.showModal();
       return true;
     }
+    const worldSession = generated ? await openWorld(generated) : null;
     function controls(viewer) {
+      worldSession?.start(viewer.world);
       if (admission) {
         document.querySelector("main").inert = true;
         menu.classList.add("admission");
@@ -392,14 +399,15 @@ window.citySim = citySim;
     }
     function showTrace(viewer) {
       bindSettings(viewer);
-      trace.hidden = !!viewer.world.live || !(configured || params.has("debug"));
+      trace.hidden = !!viewer.world.live || !(configured && !generated || params.has("debug"));
       output.textContent = "";
     }
     const start = () => {
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
-        id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
-        savedPlanetariums: session ? clover && "shared" : !options.playlist && (active?.id || "town"),
+        id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
+        savedPlanetariums: session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town"),
         extensionFiles: clover && (async body => {
           const response = await fetch("/.repotown/clover", {
             method: "POST", mode: "same-origin", redirect: "error",
@@ -410,8 +418,8 @@ window.citySim = citySim;
           if (!response.ok) throw new Error(result.error);
           return result;
         }),
-        playbooks: !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); unfollow?.(); session?.close(); button.disabled = true; },
+        playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
+        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
       });
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);

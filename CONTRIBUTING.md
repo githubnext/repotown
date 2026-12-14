@@ -65,6 +65,12 @@ engine edits. `node scripts/build.mjs --check` checks the local output.
 
 For a focused check use `node --test test/net.test.mjs`. Run the opt-in
 1/8/32-repository replication benchmark with `node --test test/bench.mjs`.
+For an accelerated random town with 10 repositories and two writing clients
+per repository, run `npm run --silent perf`. For a month of autonomous NPC
+work with one client, run `npm run --silent perf -- --repos 100 --playbooks mixed`.
+See the [performance skill](.github/skills/perf/SKILL.md)
+for workload controls and how to compare the JSON probes.
+
 City CI runs lint and type checking alongside four test shards. Reproduce
 one shard with `NODE_OPTIONS=--test-shard=1/4 npm test` (replace `1` with
 the shard number). Node splits by file; `npm test` alone runs all tests.
@@ -180,6 +186,8 @@ checks private GitHub and Copilot access, key rotation and anonymous phone
 lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
 episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
+The [production models](spec/Production.md) check on-call handoff, fatigue,
+incident response, release freezes, deployment ordering and flight progress.
 These are bounded models, not proof of the implementation. Reproduce
 counterexamples in the Node tests.
 
@@ -191,7 +199,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityReview; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityReview Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

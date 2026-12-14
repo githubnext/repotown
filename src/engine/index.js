@@ -6,7 +6,7 @@
 // run in Node; publicRepo() follows a public repository anonymously and read only, openSaved() and listSaved() keep
 // picked cities in IndexedDB. view() and mount() use browser APIs, and spawn() needs Web Workers.
 // Games and NPC scripts are selected by built-in id, never supplied as code.
-import { HALL, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } from "./catalog.js";
+import { HALL, MEETING_ROOM, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPUTS } from "./catalog.js";
 import { defineWorkflow, toMarkdown, toState } from "./workflow.js";
 import { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS } from "./actions.js";
 import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
@@ -19,6 +19,7 @@ import { defineMap, mapInput } from "./map.js";
 import { parseRef, resolveRef, linkOf } from "./refs.js";
 import { createWorld, defineGame, lotsOf } from "./world.js";
 import { definePlaybook, STARTERS } from "./playbooks/manifest.js";
+import { defineProduction } from "./playbooks/on-call.js";
 import { GAMES, SCRIPTS } from "./games.js";
 import { view } from "./view.js";
 import { defineSound, composeBar, cueEvents, createSound, SCALES, VOICES } from "./sound.js";
@@ -41,7 +42,7 @@ const api = {
   commit: /** @type {string | null} */ (null),
   release: /** @type {Readonly<{repo: string, tag: string}> | null} */ (null),
   normalize, layout, route, summarize, view, mount, hostPlayers,
-  definePlaybook, playbooks: STARTERS,
+  definePlaybook, playbooks: STARTERS, defineProduction,
   defineMap, mapInput, defineGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
   triggers: Object.keys(TRIGGERS), tools: Object.keys(TOOLS), outputs: Object.keys(OUTPUTS),
   defineActions, toYaml, actions: Object.freeze({ triggers: Object.keys(ACTION_TRIGGERS), jobs: Object.keys(ACTION_JOBS), steps: Object.keys(ACTION_STEPS),
@@ -55,7 +56,7 @@ const api = {
   quality: QUALITY, defineDebt,
   features: FEATURES,
   diagnostics, query, advanceTime, queries: QUERIES,
-  HALL, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
+  HALL, MEETING_ROOM, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };
 // spawn() starts this module as a named worker.

@@ -1,0 +1,39 @@
+// Gallery fixtures only. Neither the board nor the town catalog registers these.
+const query = (id, filters) => ({ id, point: "simulation.queries", query: filters });
+const ratio = (id, a, b) => ({ id, point: "simulation.metrics", metric: { ratioOfCounts: [a, b] } });
+const offer = (id, action, targets, priority, options = {}) => ({
+  id, point: "simulation.rules", rule: { action: { id: action, targets }, priority, cooldownMinutes: 0, ...options },
+});
+const strategy = (targets, strategy) => ({ action: { id: "code", targets, strategy } });
+const book = (id, title, ...contributes) => ({ title, manifest: { version: 1, id: `example.${id}`, contributes } });
+const open = kind => query("open", { kind, state: "open" });
+const failures = () => [open("pull"), query("red", { from: "open", checks: "failure" }), ratio("risk", "red", "open")];
+const above = abovePercent => ({ when: { metric: "risk", abovePercent } });
+
+export const EXAMPLES = [
+  book("security", "Security-first rapid implementation",
+    query("urgent", { kind: "issue", state: "open", priority: "security" }),
+    offer("expedite", "code", "urgent", 40, strategy("urgent", "rapid"))),
+  book("api", "API-specialist reviewer",
+    query("api", { kind: "pull", state: "open", domain: "api" }), offer("review", "review", "api", 12)),
+  book("debt", "Technical debt hunter",
+    query("costly", { kind: "issue", state: "open", minDebt: 10, minForecast: 1 }),
+    offer("repay", "code", "costly", 20, strategy("costly", "refactor"))),
+  book("crisis", "CI crisis response", ...failures(),
+    offer("respond", "investigate", "red", 50, { ...above(50), cooldownMinutes: 30 })),
+  book("release", "Release-specialist delegation",
+    query("release", { kind: "issue", domain: "release", state: "open" }), offer("ship", "delegate", "release", 14)),
+  book("maintain", "Combined review and repair", open("pull"),
+    offer("inspect", "review", "open", 5), offer("fix", "repair", "open", 9)),
+  book("balance", "Security versus UX prioritization", open("issue"),
+    query("urgent", { from: "open", priority: "security" }), query("polish", { from: "open", priority: "ux" }),
+    offer("secure", "code", "urgent", 20, strategy("urgent", "standard")), offer("improve", "code", "polish", 4)),
+  book("escalate", "Escalating CI failure thresholds", ...failures(),
+    offer("watch", "investigate", "red", 10, { ...above(20), cooldownMinutes: 100 }),
+    offer("escalate", "investigate", "red", 40, { ...above(60), cooldownMinutes: 10 })),
+  book("fast", "Fast agent delegation", open("issue"), offer("fast", "delegate", "open", 15, { model: {
+    version: 1, preferenceOffset: [[-2, 15], [5, 85]], startDelayMinutes: [[0, 95], [1, 5]], workMinutes: [[5, 70], [15, 30]],
+  } })),
+  book("reluctant", "Reluctant reviewer", offer("consider", "review", "ready", -15, { ...above(10), cooldownMinutes: 120 }),
+    ratio("risk", "ready", "open"), query("ready", { from: "open", checks: "success" }), open("pull")),
+];

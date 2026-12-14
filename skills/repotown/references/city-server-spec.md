@@ -53,7 +53,7 @@ protobuf or HTTP/2 implementation is required.
 
 ## 2. Authority and state
 
-The server MUST own the game, simulation clock, scripts, NPCs, economy,
+The server MUST own the game, simulation clock, scripts, NPCs, economy, production,
 layout and committed document. Neither a prediction, a roster change nor a
 transport acknowledgment changes that document. The initial repository
 data is a seed, not a continuing upstream authority. A commit is in memory;
@@ -263,7 +263,12 @@ Absent lists represent no entries. The following rules define one capture:
 | `removed` | Omitted | Keys with deletion revision greater than `sent` |
 | `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |
 | `economy` | Whole economy or `null` | Whole replacement only on change; `null` disables it |
+| `production` | Public production snapshot or `null` | Whole replacement only on change, even at the same document revision; `null` disables it |
 | `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
+
+The production snapshot MUST NOT include the simulator's private fault
+journal. A replica reads `client.production` and MUST NOT run a second
+production simulation or predict deployment outcomes.
 
 NPC samples include position rounded to thousandths, direction, activity,
 script and presentation state, including optional `carrying`. A person
@@ -317,7 +322,7 @@ rows. An unseen concurrent addition is therefore not an implied deletion.
    state, skipping any batch that no longer applies. A successful unary
    response alone MUST NOT retire a prediction. On RPC rejection remove
    that prediction if still pending, rebuild and report `tx:rejected`.
-4. Replace supplied economy and NPC state, remove `gone` NPCs and deliver
+4. Replace supplied economy, production and NPC state, remove `gone` NPCs and deliver
    live events. `ready` resolves only after the first image is installed.
    Renderers MAY interpolate between samples (default delay: two
    intervals); displayed positions are not committed rows.
@@ -384,11 +389,12 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Flush)
 
 Safety == [](StreamSafety /\ DeletionSafety)
 Convergence == \A c \in Clients : (<>[]Live(c)) =>
-    <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].credit = Window)
+    <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = production
+         /\ watch[c].credit = Window)
 ```
 
-This is the **row-only Watch projection**: changes are bounded, so the
-document eventually stops changing. `Live(c)` means a Watch is registered,
+This is the **row and production Watch projection**: changes are bounded, so
+both eventually stop changing. `Live(c)` means a Watch is registered,
 not that its first image has arrived. No fairness assumption forces a
 connection to open or stay open. `history` records snapshots for the
 checker only; neither the server nor the wire stores this history.
@@ -396,14 +402,14 @@ checker only; neither the server nor the wire stores this history.
 | TLC model and bounds | Implementation correspondence and obligations |
 | --- | --- |
 | `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
-| `spec/CityWatch.tla`: two clients, two keys, three single-key changes, two credits | `Open`, `Close`, `Change`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
+| `spec/CityWatch.tla`: two clients, two keys, three changes (at most one production observation), two credits | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, production sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
 | `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2 | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits and successful writes against `Authority`. |
 | `spec/CityClover.tla`: disabled, two launches, four key scopes, one chat, three listeners | `LocalAuthority` checks per-endpoint key scope, listener, peer, origin and anonymous phone lookup. `Launch` invalidates earlier keys. `Finish` can propose work but cannot accept it. |
 
 Each adjacent `.cfg` selects the finite domain and properties. The smaller
 Watch window exercises exhaustion and coalescing without four initial
 sends. Its abstract row value is the last write revision; zero means
-absence. It omits same-revision traffic, modeled decisions in the other
+absence. It omits other same-revision traffic, modeled decisions in the other
 modules, payload validation, timers, NPCs, economy and event retention.
 These checks do not prove JavaScript conformance. `test/net.test.mjs`
 exercises the real four-credit window, prediction, simulation changes,

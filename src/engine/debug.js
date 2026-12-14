@@ -5,7 +5,7 @@
 import { summarize } from "./model.js";
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "ui", "navigation", "actions", "screenshot",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "screenshot",
   "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -224,8 +224,10 @@ function read(entry, q) {
       return { city: entry.id, time: r3(world.time), frame: world.frame, ...clockInfo(entry), dataUrl };
     }
     case "state": {
-      const board = world.playbooks?.snapshot();
+      const board = world.playbooks?.snapshot(), production = world.production;
       return { ...summary(entry), flows: model?.flows.length ?? 0, recentEvents: entry.events.length, economy: plain(world.economy?.() ?? null),
+        ...(production && { production: plain({ health: production.health, weather: production.weather, version: production.version.id,
+          owner: production.owner, incident: production.incident, budget: production.budget, freeze: production.freeze }) }),
         ...(board && { playbooks: plain({ ...board, trace: board.trace.slice(-10) }) }) };
     }
     case "npcs":
@@ -255,6 +257,8 @@ function read(entry, q) {
       return { city: entry.id, ...page(world.errors.map(error => plain(error)).filter(e => matches(q.match, e.id, e.script, e.message, e.event))) };
     case "economy":
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
+    case "production":
+      return { city: entry.id, production: structuredClone(world.production ?? null) };
   }
 }
 
@@ -319,7 +323,7 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), NPCs, buildings, recent events (newest first), script errors, economy, ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Read state, navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." },

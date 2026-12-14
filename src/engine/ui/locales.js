@@ -3,6 +3,23 @@ import { shortcuts } from "./shortcuts.js";
 import { FEATURES } from "../features.js";
 
 const controls = {
+  "airport.name": "airport",
+  "airport.health": "Production",
+  "airport.weather": "Weather",
+  "airport.traffic": "Throughput",
+  "airport.backlog": "Request backlog",
+  "airport.budget": "Error budget spent",
+  "airport.incident": "Incident",
+  "airport.freeze": "Release freeze",
+  "airport.pending": "Pending deploys",
+  "airport.emergency": "emergency",
+  "airport.owner": "On call",
+  "airport.activity": "Activity",
+  "airport.interrupted": "Interrupted",
+  "airport.fatigue": "Fatigue",
+  "airport.rest": "Rest remaining",
+  "airport.pages": "Night pages",
+  "airport.efficiency": "Efficiency",
   "picker.filter": "Filter",
   "picker.filterLabel": "Filter the list",
   "picker.empty": "No matches",
