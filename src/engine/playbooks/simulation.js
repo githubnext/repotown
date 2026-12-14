@@ -60,7 +60,7 @@ function fresh(host, step) {
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     stats: { calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
       retries: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
-      flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
+      flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
   };
   for (const e of model.entities) if (isWork(e) && e.state === "open") {
@@ -197,6 +197,7 @@ function restore(host, step, input) {
     if (ctx[field].size !== saved[field].length) fail(`Duplicate saved ${field}`);
   }
   const counts = (row, template) => Object.keys(template).every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
+  saved.stats = { travelSeconds: 0, ...saved.stats };
   if (!counts(saved.stats, ctx.stats) || !counts(saved.payroll, ctx.payroll)) fail("Invalid saved playbook counters");
   for (const [type, fields] of Object.entries(ctx.ledger)) {
     const row = saved.ledger?.[type];
@@ -493,7 +494,7 @@ export function createPlaybooks(host, saved) {
       return;
     }
     if (!onDuty(ctx.now)) return;
-    const ids = activeIds(ctx).filter(id => ctx.held.has(id));
+    const ids = [...staff].filter(id => ctx.held.has(id));
     for (const { pick, reasons, todo } of decide(ctx, ids, person => unavailable(ctx, person, ready))) if (pick) {
       const job = assignment(ctx, pick);
       ctx.payroll.available -= job.pay;
@@ -513,20 +514,36 @@ export function createPlaybooks(host, saved) {
     }
   }
 
-  let blocked = new Set();
+  let staffVersion = -1, staff, idleUntil = 0;
+  const blocked = new Set();
   function tick() {
     if (!ctx) return;
-    const ids = new Set([...activeIds(ctx), ...[...ctx.jobs.values()].map(job => job.owner)]);
-    const unavailableNow = new Set([...ids].filter(id => !host.capacity(id)));
-    if ([...blocked].some(id => !unavailableNow.has(id))) ctx.dirty = true;
-    blocked = unavailableNow;
+    if (staffVersion !== catalogVersion) {
+      staff = new Set(activeIds(ctx));
+      staffVersion = catalogVersion;
+    }
+    // Disabling a rule stops new claims, but its owners still finish existing jobs.
+    let ids = staff;
+    for (const job of ctx.jobs.values()) if (!ids.has(job.owner)) {
+      if (ids === staff) ids = new Set(staff);
+      ids.add(job.owner);
+    }
+    for (const id of blocked) if (!ids.has(id) || host.capacity(id)) {
+      blocked.delete(id);
+      ctx.dirty = true;
+    }
     for (const id of ctx.held) if (!ids.has(id)) ctx.held.delete(id);
-    for (const id of ids) if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
+    for (const id of ids) {
+      if (!host.capacity(id)) blocked.add(id);
+      if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
+    }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
     ctx.fraction = ticks % SCALE;
+    // An empty board still advances every tick. Reconsider it on edits or the next calendar/CI deadline.
+    if (!ctx.dirty && ctx.now < idleUntil) ctx.now = Math.min(end, idleUntil);
     while (ctx.now < end) {
       stepBoard();
-      interval(ctx, end, host);
+      idleUntil = interval(ctx, end, host) ?? 0;
     }
     version++;
   }

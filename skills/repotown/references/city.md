@@ -2877,7 +2877,8 @@ five starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
-enabled, not live or replicated worlds. Pass `playbooks: false` in the
+enabled, not live worlds or client replicas. Authoritative servers must
+opt in with `playbooks: true`. Pass `playbooks: false` in the
 third argument of `createWorld` or when creating a local world through
 the viewer to opt out. The standalone game disables playbooks in hosted
 games, rooms, shared cities, stories and playlists.
@@ -3016,9 +3017,12 @@ API:
   server's game id), `model`, `time`,
   `revision`, `pending`, `connected`, `npcs` and `errors`. Its events are
   `model:changed`, `tx:rejected`, `disconnected` and the world's events.
-- `RepoTown.createServer(data, game, { rate })` is the same server
+- `RepoTown.createServer(data, game, { rate, playbooks })` is the same server
   without a worker. An invalid `game` throws `INVALID_ARGUMENT`. It runs in Node: call `transact`, `step` and `flush`
   directly, or `start()` its loop and `serve(endpoint)` it.
+  `playbooks: true` makes `server.world.playbooks` available for explicit
+  assignments. Clients receive the resulting model changes and events,
+  not a second running board.
   `watch({ clientId }, send)` delivers an isolated full snapshot followed by
   deltas. Use the returned handle's `ack(n)` to return credit and `close()`
   to disconnect. If `send` throws, the server disconnects that watcher.
@@ -3028,6 +3032,17 @@ API:
   rather than sending a burst.
   `RepoTown.connect(endpoint, options)` connects a client to any endpoint:
   a `MessagePort`, a `Worker` or `{ post, listen }`.
+
+In a source checkout, `npm run --silent perf` exercises these APIs over
+MessageChannels with ten seeded random repositories and two clients each.
+It advances fixed simulation ticks and client clocks without sleeping and
+prints one JSON report with real elapsed times and RPC traffic. This measures
+replication and interpolation, not browser rendering or network latency.
+Use `npm run --silent perf -- --month --repos 1000` for a 30-day run with
+daily writes and snapshots, retaining every server tick and client advance.
+Use `npm run --silent perf -- --playbooks mixed --repos 100` for a month
+with 500 NPCs, 1,000 issues, varying review and CI policies and one client
+connected to the first repository.
 
 ### Through the live room
 

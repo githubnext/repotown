@@ -13,6 +13,8 @@
     "start": "node src/runtime/serve.mjs",
     "serve": "node src/runtime/serve.mjs",
     "diagnose": "node src/runtime/diagnose.mjs",
+    "preperf": "node scripts/build.mjs 1>&2",
+    "perf": "node test/random-town.bench.mjs",
     "pretest": "npm run build",
     "test": "node --test test/*.test.mjs .github/scripts/*.test.mjs",
     "lint": "eslint . --max-warnings 0",

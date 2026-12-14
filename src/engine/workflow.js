@@ -206,7 +206,17 @@ function createRunner(host) {
   // with their latest raw state so a data update that does not mention them carries them over.
   const owned = new Map();
   let created = 0, serial = 0, editing = false, broken = false;
-  const agents = () => host.model.entities.filter(e => e.kind === "agent" && !e.lab);
+  // Repository edits replace the model. Reuse its work lists between edits instead of scanning every tick.
+  let agentLists;
+  function agents() {
+    const model = host.model;
+    if (model !== agentLists?.model) agentLists = {
+      model,
+      factories: model.entities.filter(e => e.kind === "agent" && !e.lab),
+      sessions: model.entities.filter(e => e.sessionPrompt),
+    };
+    return agentLists;
+  }
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
   const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
 
@@ -220,7 +230,7 @@ function createRunner(host) {
   const live = !!host.live;
   const fire = (on, target, detail = {}) => {
     if (live) return;
-    for (const a of agents()) {
+    for (const a of agents().factories) {
       if (a.workflow.on !== on || createdBy.get(target) === a.id || detail.agent === a.id) continue;
       trigger(a, target, detail.depth ?? 0);
     }
@@ -428,7 +438,7 @@ function createRunner(host) {
 
   // The month turned over: the budget is back, so broken factories are idle again.
   function refill() {
-    const idle = agents().filter(a => a.state === "failure" && !runs.get(a.id)?.run);
+    const idle = agents().factories.filter(a => a.state === "failure" && !runs.get(a.id)?.run);
     if (idle.length) edit(state => { for (const a of idle) { const o = state.agents.find(x => x.id === a.id); if (o) o.status = "idle"; } });
   }
   // The budget ran out: every factory not mid-run breaks and its queue is dropped.
@@ -503,6 +513,8 @@ function createRunner(host) {
     if (worker?.until != null) worker.until = host.time + SESSION_SECONDS;
   }
   function tickSessions(now) {
+    const { sessions } = agents();
+    if (!sessions.length && !taskAgents.size) return;
     const changes = new Map();
     for (const [id, worker] of taskAgents) {
       const e = host.model.byId.get(id);
@@ -520,8 +532,8 @@ function createRunner(host) {
     }
     // Resume saved work before dispatching new agents. Travel reserves a slot too.
     const waiting = [];
-    for (const e of host.model.entities) {
-      if (!e.sessionPrompt || taskAgents.has(e.id) || changes.has(e.id)) continue;
+    for (const e of sessions) {
+      if (taskAgents.has(e.id) || changes.has(e.id)) continue;
       if (e.state === "pending" && e.queuePosition <= host.maxTaskAgents) waiting.push(e);
       else if (e.state === "running") {
         if (taskAgents.size >= host.maxTaskAgents) changes.set(e.id, "pending");
@@ -552,7 +564,7 @@ function createRunner(host) {
     tickSessions(now);
     if (economy.clock() && broken) { broken = false; refill(); }
     adopt();
-    for (const a of agents()) {
+    for (const a of agents().factories) {
       const s = slot(a.id);
       if (a.workflow.on === "schedule") {
         if (s.next == null) s.next = now + SCHEDULE_EVERY * (0.25 + hash(a.id) * 0.75);
@@ -667,7 +679,7 @@ function createRunner(host) {
     return { running: !!s?.run, queued: s?.queue.length || 0, until: s?.run?.until ?? null, target: s?.run?.target ?? "",
       stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, lastAic: f?.lastAic ?? null, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
   };
-  const snapshot = () => economy.snapshot(agents());
+  const snapshot = () => economy.snapshot(agents().factories);
 
   // ----- developers -----
   const pullOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "pull") fail(`${where}: unknown pull request ${id}`); return e; };

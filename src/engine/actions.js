@@ -267,6 +267,7 @@ function createActions(host) {
     return true;
   }
   function tick() {
+    if (!runs.size && !overrides.size) return;
     const t = host.time;
     for (const [id, r] of [...runs]) {
       const e = host.model.byId.get(id);

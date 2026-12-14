@@ -199,7 +199,12 @@ export function transition(ctx, job, host) {
 const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));
 
 export function interval(ctx, end, host) {
-  let dt = Math.min(end, calendarDeadline(ctx), ctx.wake) - ctx.now;
+  const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
+  let dt = Math.min(end, deadline) - ctx.now;
+  if (!ctx.jobs.size && !ctx.meeting && dt > 0) {
+    ctx.now += dt;
+    return deadline;
+  }
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
@@ -228,7 +233,10 @@ export function interval(ctx, end, host) {
     if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
     if (job.recovery) job.recovery -= dt;
     else if (job.left) {
-      if (job.phase === "traveling") host.move(job.owner, dt, job.left);
+      if (job.phase === "traveling") {
+        ctx.stats.travelSeconds += dt;
+        host.move(job.owner, dt, job.left);
+      }
       job.left -= dt;
     } else {
       job.units = Math.max(0, job.units - dt * workRate(ctx, job));

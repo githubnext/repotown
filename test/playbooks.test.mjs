@@ -402,7 +402,23 @@ test("locking behavior rejects all edits but preserves a selected resident's tra
   assert.deepEqual(json(board.save()), saved.playbooks);
   ticks(locked, 190); ticks(original, 190);
   assert.equal(board.snapshot().trace.filter(e => e.type === "completed").length, 2);
+  assert.equal(board.snapshot().stats.travelSeconds, 2 * HOUR);
   assert.deepEqual(json(board.save()), json(original.playbooks.save()));
+});
+
+test("an idle board wakes on roster and work changes before its next scheduled meeting", () => {
+  const world = C.createWorld(data({ issues: [] }), game({ meetings: [{ start: 540 + 15, minutes: 10 }] }));
+  const board = world.playbooks, book = short(code);
+  board.enable(book, ["mona"]);
+  ticks(world, 5);
+  board.enable(book, ["ducky"]);
+  world.step();
+  world.update(data({ issues: [{ id: "new" }] }));
+  world.step();
+  assert.deepEqual(claims(board).map(c => [c.owner, c.target]), [["ducky", "new"]]);
+  ticks(world, 10);
+  assert.equal(board.snapshot().stats.meetingSeconds, 2 * 2 * 60);
+  assert.equal(board.snapshot().now, 9 * HOUR + 17 * 60);
 });
 
 test("playbook lots respect terrain, zoning, pins and repository lots without occupying the simulation", () => {

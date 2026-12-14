@@ -25,7 +25,8 @@ function clientIdOf(value) {
 
 /**
  * Creates the authoritative server for a repository state and a game: a predefined game id or data options (see
- * defineGame); an invalid game is INVALID_ARGUMENT. options.rate is the
+ * defineGame); an invalid game is INVALID_ARGUMENT. Set options.playbooks to true to expose the server's
+ * board for explicit assignments. options.rate is the
  * snapshot rate in Hz for start() (default 20). The server is pure and runs in Node: call transact(), step() and
  * flush() directly, or start() its fixed-timestep loop and serve(endpoint) it to clients (in a Web Worker).
  */
@@ -39,7 +40,7 @@ function createServer(data, gameInput, options = {}) {
   let revision = 1, ord = 0, evSeq = 0, timer = null, soon = null, paused = false;
   for (const [key, value] of rowsOf(data)) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
-  const world = createWorld(dataOf(entries()), game, { replicated: true });
+  const world = createWorld(dataOf(entries()), game, { replicated: true, playbooks: options.playbooks === true });
   let committed = world.model;
 
   // Lots are authoritative too: clients lay out confirmed buildings exactly where the server put them.
