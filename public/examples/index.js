@@ -1,4 +1,5 @@
 import { skins } from "../engine/modules/render/palette.js";
+import { issueName, pullName, safeSlug } from "../engine/modules/safe-names.js";
 
 export default (() => {
   // A seeded simulation of one repository's day. Every issue, pull request, run and agent below is SYNTHETIC.
@@ -8,10 +9,6 @@ export default (() => {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   })(7);
-  const pick = list => list[Math.floor(random() * list.length)];
-  const TITLES = ["Flaky login test", "Dark mode contrast", "Docs: install on Windows", "Cache misses on CI", "Crash on empty config",
-    "Add --json output", "Slow startup", "Typos in README", "Retry network calls", "Upgrade toolchain", "Bad error message", "Timezone bug",
-    "Missing alt text", "Lint warnings", "Memory leak in watcher", "Support ARM runners"];
   // What each agent factory is wired to: its intake shows the trigger and its docks the safe outputs. Click one to edit it.
   const WORKFLOWS = {
     "aw-triage": { on: "issues", outputs: ["add-labels", "add-comment"] },
@@ -60,7 +57,7 @@ export default (() => {
   const actions = [
     // Someone files an issue.
     () => open(sim.issues).length < 9 && (() => {
-      const issue = { id: id("issue-"), title: pick(TITLES), state: "open", assignee: null, by: random() < 0.6 ? "ducky" : "mona" };
+      const issue = { id: id("issue-"), title: issueName(random).title, state: "open", assignee: null, by: random() < 0.6 ? "ducky" : "mona" };
       sim.issues.push(issue);
       log(`${issue.by === "mona" ? "Maintainer" : "Contributor"} opened issue ${issue.id}: ${issue.title}`);
     })(),
@@ -92,7 +89,7 @@ export default (() => {
     },
     // A contributor opens a pull request by hand.
     () => open(sim.pulls).length < 7 && random() < 0.5 && (() => {
-      const pull = { id: id("pull-"), title: pick(["Improve docs", "Refactor parser", "Bump dependency", "Add example"]), state: "open", size: 5 + Math.floor(random() * 300), checks: "pending", review: "pending", author: "ducky", closes: null };
+      const pull = { id: id("pull-"), title: pullName(random), state: "open", size: 5 + Math.floor(random() * 300), checks: "pending", review: "pending", author: "ducky", closes: null };
       sim.pulls.push(pull);
       queueRun("CI", pull.id);
       log(`Contributor opened ${pull.id}; CI queued`);
@@ -176,7 +173,8 @@ export default (() => {
         { path: "src/hello.js", content: 'console.log("Hello, city!");\n' },
       ] },
       issues: sim.issues.map(i => ({ id: i.id, number: num(i.id), title: i.title, state: i.state, assignee: i.assignee || undefined, labels: ["synthetic"] })),
-      pulls: sim.pulls.map(p => ({ id: p.id, number: num(p.id), title: p.title, state: p.state, size: p.size, checks: p.checks || undefined, review: p.review || undefined, author: p.author, closes: has(p.closes) })),
+      pulls: sim.pulls.map(p => ({ id: p.id, number: num(p.id), title: p.title, branch: `review/${safeSlug(7, num(p.id))}`,
+        state: p.state, size: p.size, checks: p.checks || undefined, review: p.review || undefined, author: p.author, closes: has(p.closes) })),
       runs: sim.runs.map(r => ({ id: r.id, number: num(r.id), name: r.name, status: r.status, for: has(r.for) })),
       deployments: [{ id: "deployment-github-pages", environment: "github-pages", status: "success" }],
       releases: [

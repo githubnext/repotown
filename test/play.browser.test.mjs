@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { OCTICONS } from "../src/engine/octicons.js";
+import { safeSlug } from "../src/engine/safe-names.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
@@ -131,7 +132,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
     w.playbooks.disable("town.delegate");
     return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
       w.model.name, w.model.people.length, w.playbooks.save().now === ${now}];
-  })()`), [0, `synthetic-${world.seed}/repo-2`, 5, true]);
+  })()`), [0, `synthetic-${world.seed}/${safeSlug(world.seed, 2)}`, 5, true]);
   await navigate();
   const previous = await evaluate(`(async () => {
     document.querySelector("#generate").click();

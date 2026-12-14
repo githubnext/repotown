@@ -3,6 +3,31 @@ import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
 import { enableStarters, randomWorld } from "../public/random-world.js";
+import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
+
+test("synthetic names never echo seed text or accept arbitrary suffixes and topics", () => {
+  const seed = "example@example.org/東京";
+  const names = Array.from({ length: 100 }, (_, i) => safeSlug(seed, i + 1));
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(safeSlug(seed, 1), names[0]);
+  for (const name of names) assert.match(name, /^[a-z]+-[a-z]+-[1-9]\d*$/);
+  assert.throws(() => safeSlug(seed, "1/private"), /positive integer/);
+  for (const generate of [issueName, pullName]) assert.throws(() => generate(() => 0, seed), /domain/);
+});
+
+test("random repositories use readable names and keep work titles aligned with their regions", () => {
+  const { data } = randomWorld({ seed: 42, size: 8, affinity: 50, experience: 50,
+    profile: { issues: 12, pulls: 8, reviewers: 2 } });
+  assert.match(data.name, /^synthetic-42\/[a-z]+-[a-z]+-1$/);
+  for (const issue of data.issues) {
+    assert.ok(issue.title.endsWith(` for ${issue.work.regions[0]}`));
+    assert.match(issue.title, /^[A-Za-z ]+$/);
+  }
+  for (const pull of data.pulls) {
+    assert.match(pull.title, /^[A-Za-z ]+ \(\d+\)$/);
+    assert.match(pull.branch, /^review\/[a-z]+-[a-z]+-\d+$/);
+  }
+});
 
 test("random town recipes reproduce a bounded synthetic workforce with the requested delegation mix", () => {
   const recipe = { seed: 42, size: 63, affinity: 25, experience: 50, workload: 2 };

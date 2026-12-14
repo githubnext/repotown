@@ -789,7 +789,7 @@ function createWorld(state, gameInput, options = {}) {
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       awaitsAdoption: economy.awaitsAdoption,
       submit: (id, producer, by, work, checks, debtPlan) => workflows.code(id, producer, by, {
-        debtPlan, branch: `issue/${id}`, base: model.branch.label,
+        debtPlan, base: model.branch.label,
         work, checks, size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
       }),
       merge: id => workflows.merge(id, "Developers"),
