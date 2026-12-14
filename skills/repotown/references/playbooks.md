@@ -59,7 +59,8 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 ### Choose what to edit
 
 **New behavior:** click **+** and choose **Start from scratch** or one of
-the eight starters. Expand **Tile catalog and examples** to browse the
+the starters, including **Attend a meeting** and **Attend team standup**.
+Expand **Tile catalog and examples** to browse the
 vocabulary, starters and ten additional designs. **Use template** opens a
 draft; it never schedules work. The blank design starts with open issues.
 Hover over a crafting slot or focus it with **Tab** to see the Octicon's
@@ -544,14 +545,71 @@ four equal-size `alternatives`, e.g. `regions: ["form"], alternatives:
 [["sidebar"]]`. Do not make the alternative less work.
 
 `meetings` is a sorted list of up to 12 nonoverlapping briefings per workday,
-with minute-of-day `start`, duration `minutes` and optional `teams`. The
+with minute-of-day `start`, duration `minutes`, optional `teams`,
+`mandatory` (default `true`) and `sharingPercent` (default: the town's value). The
 default is 20 minutes at 10:00; use `[]` for none. Attendees spend attention
 and exchange reports about PR footprints. Default `sharingPercent` is 80,
 `retentionHours` 48 and `briefPercent` for passing knowledge to an agent 75.
 At planning time choose a different footprint only if the available reports
 predict fewer overlaps. Stale knowledge can mislead.
 
-When `meetings` is not empty, the Playbooks district has a **Meeting room**
+#### Meeting and standup playbooks
+
+Choose **Attend a meeting** to model mandatory overhead: its default is
+11:00 for 20 minutes with **0% knowledge sharing**. Attendance still
+interrupts work and flow, consumes attendee-minutes and can require recovery;
+it earns no coins, Value, skill or progress. Set **Attendance** to **optional**
+to admit only residents with no attention-consuming work when the meeting
+starts. Autonomous agent work and CI continue during either kind of meeting.
+
+Choose **Attend team standup** for a mandatory 09:00 meeting of at least
+30 minutes (the default).
+Its base knowledge-sharing chance is 100%, divided by the reporting resident's
+full team size, rounded down: one teammate gives 100%, two 50%, four 25%.
+Count all eligible town residents on that team, not just assigned attendees;
+other teams do not dilute the report. An unspecified team groups residents
+together. The chance is sampled once per PR report at the end of the meeting,
+not per listener. A standup costs the same time even when nobody learns anything.
+Standup attendance cannot be optional; use a regular meeting for that.
+Only PRs with a present resident author or sponsor produce standup reports.
+
+Both use a town-hall query and a `simulation.rules` action. For example:
+
+```json
+{
+  "version": 1, "id": "team.standup",
+  "contributes": [
+    { "id": "hall", "point": "simulation.queries", "query": { "kind": "hall" } },
+    { "id": "daily", "point": "simulation.rules", "rule": {
+      "action": { "id": "standup", "targets": "hall", "meeting": {
+        "start": 540, "minutes": 30, "mandatory": true, "sharingPercent": 100
+      } },
+      "priority": 0, "cooldownMinutes": 0
+    } }
+  ]
+}
+```
+
+Only explicitly assigned residents attend a playbook meeting. Import, pin
+and preview remain inert; enable or apply assignments to schedule it.
+A condition must pass and the hall query must be nonempty when the session
+starts. The calendar, not willingness scores, priority, cooldown or sampled
+work models, controls attendance. Accepted sessions keep their attendance,
+duration and knowledge chances across edits, disabling and saves.
+Disabling stops future sessions. Workday bounds are 09:00-17:00.
+Enabled meeting rules and town-wide meetings share one room and must not
+overlap; conflicting assignment or enable changes fail atomically.
+
+The transition is **scheduled -> attending -> knowledge draw -> resumed work**.
+Invariants: no personal work advances during attendance; zero sharing cannot
+create a report; adding same-team residents cannot raise a standup's knowledge
+chance; unrelated teams cannot lower it; a save/reload must reproduce the
+remaining attention cost and knowledge draws. Compare the same seed and PR
+with team sizes 1, 2 and 4, then compare mandatory and optional zero-value
+meetings while a developer is coding. A meeting advancing personal work or a
+zero-value meeting producing knowledge would contradict this model.
+
+When a town or enabled playbook schedules a meeting, the Playbooks district has a **Meeting room**
 lot (`RepoTown.MEETING_ROOM`, `"meeting:room"`) in a block's front corner.
 Board-held attendees walk there in the first quarter of each briefing, stand
 at the table and walk back to their previous lot in the last quarter, so the
@@ -559,7 +617,8 @@ walks never delay work or change outcomes. A resident interrupted mid-trip
 resumes that trip from the room after the briefing. The room is a viewer-only
 lot like the tables; its sign changes from a calendar to a discussion while a
 briefing runs, and its details list the schedule and attendees. `board.room()` returns
-`{ meetings, now, session: { end, people, present } | null }`.
+`{ meetings, now, session: { id, action, mandatory, end, people, present, knowledge } | null }`.
+`knowledge` lists the session's effective `sharingPercent` per report.
 
 At merge, compare **actual** regions with other open managed work in the
 domain. For `k` shared regions and `p = conflictPercent / 100` (default

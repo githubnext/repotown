@@ -101,7 +101,8 @@ function createWorld(state, gameInput, options = {}) {
   const simulated = !options.live && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
-  const meets = simulated && game.simulation.meetings.length > 0;
+  let meets = simulated && (game.simulation.meetings.length > 0 ||
+    options.playbookState?.books?.some(b => b.manifest?.contributes?.some(c => ["meeting", "standup"].includes(c.rule?.action?.id))));
   let portal = null, teamHome = false;
   let nextResident = 1;
   const away = new Set();
@@ -740,6 +741,12 @@ function createWorld(state, gameInput, options = {}) {
       game, emit, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => production?.capacity(id) ?? 1,
+      ensureMeetingRoom() {
+        if (meets) return;
+        meets = true;
+        plan = furnish(plan, model, plan);
+        version++;
+      },
       ready(id) {
         const r = runtime.get(id);
         return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));

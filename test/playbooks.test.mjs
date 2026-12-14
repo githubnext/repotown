@@ -63,7 +63,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 19);
+  assert.equal(new Set(corpus.map(book => book.id)).size, 21);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -1149,6 +1149,90 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.ok(retry.retries > 0);
   assert.equal(retry.calls, 2);
   assert.equal(retry.tokenCost, cold.tokenCost);
+});
+
+test("mandatory zero-value meeting playbooks interrupt work, stay inert until enabled and replay", () => {
+  const options = game({ recoveryMinutes: 0 }), input = data({ issues: [{ id: "i" }], pulls: [{ ...green("p"), work: { authorId: "mona" } }] });
+  const book = json(C.playbooks.find(b => b.id === "town.meeting"));
+  book.contributes.find(c => c.rule).rule.action.meeting = { start: 615, minutes: 10, mandatory: true, sharingPercent: 0 };
+  const w = C.createWorld(input, options), b = w.playbooks;
+  b.pin(book);
+  b.preview(book, both);
+  assert.equal(w.plan.lots.has(C.MEETING_ROOM), false);
+  b.enable(short(code, 180), ["ducky"]);
+  ticks(w, 76);
+  assert.equal(b.room().session, null);
+  b.enable(book, both);
+  assert.equal(w.plan.lots.has(C.MEETING_ROOM), true);
+  ticks(w, 1);
+  const before = b.save().jobs[0][1].units;
+  assert.equal(b.status("ducky").paused, "In a meeting");
+  assert.deepEqual(b.room().session.people, both.slice().sort());
+  assert.deepEqual(b.room().session.knowledge.map(r => r.sharingPercent), [0]);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 3);
+  ticks(copy, 3);
+  assert.equal(b.save().jobs[0][1].units, before);
+  assert.deepEqual(copy.playbooks.save(), b.save());
+  ticks(w, 8);
+  assert.equal(b.room().session, null);
+  assert.equal(b.save().reports.length, 0);
+  assert.equal(b.snapshot().stats.meetingSeconds, 2 * 9 * 60);
+  assert.ok(b.save().jobs[0][1].units < before);
+});
+
+test("optional meetings leave busy residents working and disabled meeting playbooks stop future sessions", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.meeting"));
+  book.contributes.find(c => c.rule).rule.action.meeting = { start: 545, minutes: 5, mandatory: false, sharingPercent: 100 };
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), game()), b = w.playbooks;
+  b.enable(short(code, 180), ["ducky"]);
+  b.enable(book, both);
+  ticks(w, 6);
+  assert.deepEqual(b.room().session.people, ["mona"]);
+  assert.equal(b.status("ducky").paused, null);
+  b.disable(book.id);
+  ticks(w, 5);
+  assert.equal(b.room().session, null);
+  assert.equal(b.room().meetings.length, 0);
+  assert.equal(b.snapshot().stats.meetingSeconds, 5 * 60);
+});
+
+test("standup knowledge falls with the full reporting team size, not just assigned attendees", () => {
+  const standup = C.playbooks.find(b => b.id === "town.standup");
+  for (const [size, percent] of [[1, 100], [2, 50], [4, 25]]) {
+    const people = Array.from({ length: size }, (_, i) => ({ id: `dev${i}`, avatar: "ducky", script: "idle" }));
+    const developers = Object.fromEntries(people.map(p => [p.id, { team: "app" }]));
+    people.push({ id: "other", avatar: "mona", script: "idle" });
+    developers.other = { team: "other" };
+    const options = game({ developers });
+    const w = C.createWorld(data({ people, pulls: [{ ...green("p"), work: { authorId: "dev0" } }] }), options), b = w.playbooks;
+    b.enable(standup, ["dev0", "other"]);
+    ticks(w, 1);
+    assert.equal(b.room().session.mandatory, true);
+    assert.deepEqual(b.room().session.knowledge.map(r => r.sharingPercent), [percent]);
+    assert.equal(claims(b).length, 0);
+    const copy = restore(json(saveOf(w)), options);
+    ticks(w, 30);
+    ticks(copy, 30);
+    assert.deepEqual(copy.playbooks.save(), b.save());
+    assert.equal(b.snapshot().stats.meetingSeconds, 2 * 30 * 60);
+    assert.equal(b.snapshot().payroll.paid, 0);
+    if (size === 1) assert.equal(b.save().reports.length, 1);
+  }
+});
+
+test("meeting schedules reject invalid fields and overlapping activations atomically", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.standup"));
+  for (const changes of [{ start: 539 }, { minutes: 29 }, { minutes: 481 }, { mandatory: "yes" }, { mandatory: false },
+    { sharingPercent: -1 }, { sharingPercent: 101 }]) {
+    const invalid = json(book);
+    Object.assign(invalid.contributes.find(c => c.rule).rule.action.meeting, changes);
+    assert.throws(() => C.definePlaybook(invalid), /meeting/);
+  }
+  const w = C.createWorld(data({}), game({ meetings: [{ start: 540, minutes: 20 }] }));
+  const before = w.playbooks.save();
+  assert.throws(() => w.playbooks.enable(book, both), /Meetings overlap/);
+  assert.deepEqual(w.playbooks.save(), before);
 });
 
 test("only a communicated, unexpired report changes planning; fixed-scope work cannot benefit", () => {
