@@ -105,6 +105,18 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
   await navigate(`${previous}&cityTime`);
   await evaluate(ready);
   assert.equal(await evaluate("town.viewer.world.playbooks.save().now"), now);
+  await navigate(`${previous}&repo=2&practice&cityTime`);
+  await evaluate(ready);
+  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), true);
+  const visit = waitForNavigation();
+  await evaluate(`(() => {
+    document.querySelector("#generate").click();
+    const form = document.querySelector("#visit-repo");
+    form.querySelector("input").value = "1";
+    form.requestSubmit();
+  })()`);
+  await visit;
+  assert.equal(await evaluate(`new URLSearchParams(location.search).has("practice")`), true);
   await navigate(`${previous}&repo=2&cityTime`);
   await evaluate(ready);
   assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);

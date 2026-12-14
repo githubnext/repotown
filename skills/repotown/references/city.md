@@ -95,7 +95,9 @@ Add `practice` to a scenario or lesson URL for a repeatable synthetic session.
 For example, `?practice&level=poem-workflow` starts the third lesson with its
 prerequisites complete, independently of the player's saved campaign. Practice
 does not connect to live repositories, shared sessions, local model or checkout
-services, or persist Planetariums. Reload the URL to start again.
+services, or persist Planetariums. For a `world` recipe, practice skips saved
+towns and starts with the recipe's playbooks. Visiting another repository from
+Random town keeps practice on. Reload the URL to start again.
 
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
