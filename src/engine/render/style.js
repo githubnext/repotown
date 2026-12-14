@@ -29,7 +29,10 @@ const CSS = `
 .ccity-stars .ccity-oct{color:var(--city-attention,var(--city-run,#e3b341))}.ccity-light .ccity-stars .ccity-oct{color:var(--city-attention,var(--city-run,#9a6700))}
 .ccity-stars b{text-transform:none}
 .ccity-stats{display:flex;flex-wrap:wrap;gap:5px}.ccity .ccity-chip{flex-shrink:0;min-height:0;min-width:0;padding:5px 9px;border:1px solid var(--_cc-line);border-radius:999px;background:var(--_cc-panel);backdrop-filter:blur(10px);color:var(--_cc-muted)}.ccity-chip b{color:var(--_cc-fg);font-size:12px}
-@container ccity (max-width:900px){.ccity-chip-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@container ccity (max-width:900px){
+.ccity-chip-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ccity-ui-spark{display:none}
+}
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
 .ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
