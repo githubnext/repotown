@@ -198,6 +198,9 @@ bounded retries and concurrent merges. [CityCheckTime](spec/CityCheckTime.tla)
 checks timing and CI debt accounting during concurrent changes. Run
 `lean spec/CityCoding.lean` with Lean 4 to check the file-update laws,
 build prerequisite and timing arithmetic.
+Run `lean spec/TownByte.lean` to check the [TownByte](skills/repotown/references/townbyte-spec.md)
+interpreter model, including short-circuit evaluation, input latching,
+statement budgets and frame publication.
 The [neural policy specification](spec/Policy.md) records the validation
 requirements, planned governance phases and
 [TLA+ and Lean checks](spec/Policy.md#formal-models).
