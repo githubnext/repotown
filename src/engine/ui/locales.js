@@ -44,6 +44,7 @@ const controls = {
   "economy.session": "{value} AIC spent",
   "economy.build": "{value} AIC",
   "economy.value": "{value} Value",
+  "economy.delivery": "{delivered} delivered · {adopted} adopted ({acceptedHuman} by people, {acceptedFallback} by rule) · {pending} pending · {rejected} rejected · {unknown} unknown",
   "economy.credits": "AI Credits",
   "economy.adopted": "Operational Value earned from adopted outputs",
   "settings.close": "Close settings",

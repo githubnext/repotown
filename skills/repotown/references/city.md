@@ -1445,8 +1445,8 @@ out of budget.
   stays broken until the next month: queued runs are dropped, triggers and
   dispatches are refused, and a run that outspends the budget fails. Building
   a factory with `addWorkflow` (or on an empty lot) costs 10 AIC.
-- **Value.** Following gh-aw operational value, only delivered effects that
-  people adopt count. Value acts as the game's coins and score:
+- **Value.** The game awards coins for adopted effects, including automatic
+  decisions. This score is not gh-aw's human-attributed operational value:
 
   | Safe output | Value | Adopted | Decided after |
   | --- | --- | --- | --- |
@@ -1474,13 +1474,24 @@ the same, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
-targetValue, factories }`, where `targetValue` maps output target ids to
+adoption, targetValue, factories }`, where `targetValue` maps output target ids to
 earned Value and `factories` maps each factory id to `{ today, maxAic,
-maxDailyAic, spent, lastAic, value, runs, stalled }`. Monthly `spent` includes
+maxDailyAic, spent, lastAic, value, runs, stalled, adoption }`. Monthly `spent` includes
 construction. `lastAic` is null until a run finishes and survives budget
 refills. The HUD shows the budget left,
 the day and the Value, and connected clients mirror the server's economy as
 `client.economy()`.
+
+Inspect Town Hall for town totals or a factory for its own simulated
+[delivery and adoption](https://github.github.com/gh-aw/reference/delivery-adoption/).
+Both `adoption` snapshots count `delivered` safe outputs applied at their
+destination, not runs, in-flight parcels or cancelled deliveries. `adopted`
+combines `acceptedHuman` (simulated issue completion or PR merge) and
+`acceptedFallback` (comments, labels and issue closures accepted by rule).
+`rate` is `adopted / (adopted + rejected)`, or `null` without decisions.
+`pending` waits for a decision; `unknown` has no simulated rule. Neither
+counts as rejection. Counts span budget refills; restored pending PRs
+start as deliveries in the new ledger.
 
 ### Crafting table
 
@@ -2514,6 +2525,11 @@ zooms, and the arrow keys pan while the minimap has focus. Viewers smaller
 than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
+
+In simulated towns with AI Credits, **Delivery** ranks factories by applied
+output count. **Adoption** ranks them by the percentage of decided outputs
+accepted, omitting factories without decisions. Open **Data** for the
+breakdown or select a factory from the list to inspect it.
 
 Focus the minimap and press **Enter** to list the matched names and statuses,
 attention reasons or exact numeric readings, even for layers without a

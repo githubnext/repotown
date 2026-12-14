@@ -95,6 +95,7 @@
           "economy.session": "{value} AIC dépensés",
           "economy.build": "{value} AIC",
           "economy.value": "{value} de valeur",
+          "economy.delivery": "Livrés : {delivered} · Adoptés : {adopted} ({acceptedHuman} par des personnes, {acceptedFallback} par règle) · En attente : {pending} · Rejetés : {rejected} · Inconnus : {unknown}",
           "economy.credits": "Crédits IA",
           "economy.adopted": "Valeur opérationnelle gagnée grâce aux résultats adoptés",
           "camera.right": "Tourner à droite",

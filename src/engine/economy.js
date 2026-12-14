@@ -112,11 +112,18 @@ function defineEconomy(input) {
  * off). The runner asks it before each run (check), charges each finished run (charge) and credits adoptions.
  */
 function createEconomy(host, settings, rng) {
+  const counts = () => ({ delivered: 0, acceptedHuman: 0, acceptedFallback: 0, rejected: 0, unknown: 0 });
+  const totals = counts();
+  function adoption(c) {
+    const adopted = c.acceptedHuman + c.acceptedFallback;
+    const decided = adopted + c.rejected;
+    return { ...c, adopted, pending: c.delivered - decided - c.unknown, rate: decided ? adopted / decided : null };
+  }
   const factories = new Map(), targetValue = new Map();
   let wallet = settings?.budget ?? 0, spent = 0, value = 0, runs = 0, failures = 0, month = 0, day = 0, broken = false;
   const pending = [];
   const factory = id => {
-    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false });
+    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false, counts: counts() });
     const f = factories.get(id);
     if (f.day !== day) { f.day = day; f.today = 0; f.stalled = false; }
     return f;
@@ -178,11 +185,20 @@ function createEconomy(host, settings, rng) {
     factory(id).spent = amount;
     host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
   }
-  /** Queues the adoption decision of a delivered output; settle(entry) runs when it is due. */
+  function recordDelivery(id, supported) {
+    const local = factory(id).counts;
+    for (const c of [totals, local]) {
+      c.delivered++;
+      if (!supported) c.unknown++;
+    }
+    return local;
+  }
+  /** Only applied effects reach here, not dispatched runs or parcels in transit. */
   function deliver(agent, output, target) {
     const a = sampleAdoption(output, rng);
+    const local = recordDelivery(agent.id, !!a);
     if (!a) return;
-    pending.push({ agent: agent.id, output, target, ...a, due: host.time + a.after });
+    pending.push({ agent: agent.id, output, target, ...a, local, due: host.time + a.after });
   }
   /** Returns the adoption decisions due now, crediting the Value of adopted ones. ready(entry) false keeps one waiting.
    * @param {(entry: object) => boolean} [ready]
@@ -193,6 +209,10 @@ function createEconomy(host, settings, rng) {
     for (let i = 0; i < pending.length;) {
       if (pending[i].due > now + 1e-9 || !ready(pending[i])) { i++; continue; }
       const p = pending.splice(i, 1)[0];
+      const proposal = p.output === "create-pull-request" || p.output === "create-issue";
+      const outcome = !p.adopted ? "rejected" : proposal ? "acceptedHuman" : "acceptedFallback";
+      totals[outcome]++;
+      p.local[outcome]++;
       if (p.adopted) {
         value += p.value;
         factory(p.agent).value += p.value;
@@ -209,14 +229,14 @@ function createEconomy(host, settings, rng) {
     if (!settings) return null;
     const f = factory(agent.id);
     return { today: round(f.today), maxDailyAic: capOf(agent, "maxDailyAic"), maxAic: capOf(agent, "maxAic"),
-      spent: round(f.spent), lastAic: f.lastAic, value: f.value, runs: f.runs, stalled: f.stalled };
+      spent: round(f.spent), lastAic: f.lastAic, value: f.value, runs: f.runs, stalled: f.stalled, adoption: adoption(f.counts) };
   }
   /** A plain snapshot for HUDs, tests and clients. */
   function snapshot(agents = []) {
     if (!settings) return null;
     return { day: (day % DAYS) + 1, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
       spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
-      factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
+      adoption: adoption(totals), factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
   const awaitsAdoption = id => pending.some(p => p.target === id && p.output === "create-pull-request");
   const saveAdoptions = () => pending.filter(p => p.output === "create-pull-request")
@@ -226,7 +246,7 @@ function createEconomy(host, settings, rng) {
       if (typeof target !== "string" || typeof agent !== "string" || typeof adopted !== "boolean" ||
           !Number.isFinite(remaining) || remaining < 0 || remaining > MAX_LAG || awaitsAdoption(target)) fail("Invalid saved adoption");
       const output = "create-pull-request";
-      pending.push({ agent, target, adopted, output, due: host.time + remaining, value: adopted ? VALUE[output].value : 0 });
+      pending.push({ agent, target, adopted, output, local: recordDelivery(agent, true), due: host.time + remaining, value: adopted ? VALUE[output].value : 0 });
     }
   }
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
