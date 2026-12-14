@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { checksAllowMerge, defineActions, failedStep, pullCI } from "./actions.js";
+import { checksAllowMerge, defineActions, failedStep, workflowCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -367,7 +367,7 @@ function normalize(input) {
 // Imported simulated heads may not have a board. Apply the active workflows
 // after editor overrides and feature filtering. Pending runs own their timers.
 export function withPullCI(model) {
-  const ci = pullCI(model);
+  const ci = workflowCI(model, "pull_request");
   if (!ci) return model;
   const updates = new Map();
   for (const e of model.entities) {

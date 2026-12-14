@@ -704,7 +704,7 @@ Rewriting a path does not grow the product. Refactoring reduces the debt
 cost even for checks in other regions. Manual use, debugging and editing
 do not pay this overhead.
 
-PR CI adds the same overhead to `buildMinutes * 60` once for build and
+PR and push CI add the same overhead to `buildMinutes * 60` once for build and
 once for automated tests, only for the checks present. With three files
 and 90 minutes owed, a four-minute build-and-test run takes 306 seconds.
 Repaying that debt brings the next run down to 246 seconds. Each local
@@ -740,6 +740,26 @@ changes, stack order and adoption still apply. Advisory failures stay visible.
 Without a blocking check, an otherwise approved change can carry a broken
 file onto main. A required failure on a modeled file can trigger a separate
 repair task; the inspector identifies the failed step.
+
+### Flaky tests on main
+
+`simulation.flakePercent` is the baseline chance that an automated test
+run fails transiently (default 25%). Each 15 minutes of outstanding debt
+adds one percentage point, up to 40 extra points and 99% total. A zero
+baseline still allows debt-induced flakes. Build-only and lint-only runs
+never flake. Coverage and deterministic file failures are separate.
+
+Timed PR checks retry flakes, paying for every attempt. An active board
+starts a separate `push` run on merge if the workflow subscribes to it.
+It checks all of main, using the post-merge debt and a fresh seeded draw.
+The first result is visible at Town Hall without automatic retries. A
+newer push supersedes an unfinished one. No push workflow means no new
+branch result. A flake changes neither the PR verdict nor the files.
+
+`board.snapshot().flakePercent` estimates the next PR's risk. `mainCI`
+shows the active push, including its fixed risk and deadline. Look for
+`main-checks` in `trace`: `flake: true` identifies a transient test failure;
+`stats.mainFlakes` counts them. Replaying a save does not reroll a check.
 
 ## Follow quality through a revision
 
@@ -848,7 +868,9 @@ session slots, two possible heads, two required votes and three coins
 two developers on shared or separate files. Coding ends at submission,
 independently of CI, review and merge. TLC checks phase order, progress to
 submission, isolation of optional external merges and the `RequiredCI` gate
-for a build-and-test workflow. `spec/CityCheckTime.tla` checks local phase
+for a build-and-test workflow. `PushResult` distinguishes a flaky red
+push from a deterministic failure; `PushSettles` requires a result after
+the last merge. `spec/CityCheckTime.tla` checks local phase
 and CI deadlines, retry accounting and progress across concurrent changes
 to file count and debt. `lean spec/CityCoding.lean` proves the effects of
 file growth, repayment and retries for arbitrary natural numbers.

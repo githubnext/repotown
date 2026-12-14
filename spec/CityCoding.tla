@@ -2,13 +2,14 @@
 EXTENDS Naturals
 \* Two independent developers, each writing one file directly off main.
 \* A file records the first failing check, or "ok".
-VARIABLES jobs, main, merged, required, passed
-vars == <<jobs, main, merged, required, passed>>
+VARIABLES jobs, main, merged, required, passed, push
+vars == <<jobs, main, merged, required, passed, push>>
 Devs == 1..2
 Files == 1..2
 Results == {"ok", "build", "test", "use"}
 Init ==
   /\ merged = {}
+  /\ push = "idle"
   /\ required \in SUBSET Devs /\ passed = {}
   /\ main = [i \in Files |-> "ok"]
   /\ jobs \in [Devs -> [phase : {"edit"}, file : Files, result : {"ok"}, retry : {FALSE},
@@ -28,7 +29,7 @@ Step(d) ==
   /\ \E r \in IF j.phase = "edit" THEN Results ELSE {j.result} :
        jobs' = [jobs EXCEPT ![d].phase = Advance(j), ![d].result = r,
                             ![d].retry = j.retry \/ j.phase = "debug"]
-  /\ UNCHANGED <<main, merged, required, passed>>
+  /\ UNCHANGED <<main, merged, required, passed, push>>
 Coding == \E d \in Devs : Step(d)
 
 \* An optional build-and-test run. Missing, pending and failed runs grant no pass.
@@ -36,7 +37,7 @@ PassCI(d) ==
   /\ jobs[d].phase = "submitted" /\ d \notin (passed \cup merged)
   /\ jobs[d].result \notin {"build", "test"}
   /\ passed' = passed \cup {d}
-  /\ UNCHANGED <<jobs, main, merged, required>>
+  /\ UNCHANGED <<jobs, main, merged, required, push>>
 
 ExternalMerge(d) ==
   LET j == jobs[d] IN
@@ -44,9 +45,22 @@ ExternalMerge(d) ==
   /\ d \notin required \/ d \in passed
   /\ main' = [main EXCEPT ![j.file] = j.result]
   /\ merged' = merged \cup {d}
+  /\ push' = "running"
   /\ UNCHANGED <<jobs, required, passed>>
-Next == Coding \/ (\E d \in Devs : PassCI(d) \/ ExternalMerge(d))
-Spec == Init /\ [][Next]_vars /\ WF_vars(Coding)
+
+\* The latest push checks the whole tree. A clean suite may still flake.
+Broken == \E i \in Files : main[i] \in {"build", "test"}
+FinishPush ==
+  /\ push = "running"
+  /\ push' \in IF Broken THEN {"failure"} ELSE {"success", "flake"}
+  /\ UNCHANGED <<jobs, main, merged, required, passed>>
+Next == Coding \/ FinishPush \/ (\E d \in Devs : PassCI(d) \/ ExternalMerge(d))
+Spec == Init /\ [][Next]_vars /\ WF_vars(Coding) /\ WF_vars(FinishPush)
+PushResult ==
+  /\ (push = "idle" <=> merged = {})
+  /\ (push \in {"success", "flake"} => ~Broken)
+  /\ (push = "failure" => Broken)
+PushSettles == (push = "running") ~> (push # "running")
 RequiredCI == \A d \in merged \cap required :
   d \in passed /\ jobs[d].result \notin {"build", "test"}
 Ordered == \A d \in Devs :

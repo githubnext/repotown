@@ -88,6 +88,24 @@ increases principal. For example, three files and 90 minutes owed add 33
 seconds per phase. A four-minute build-and-test run takes 306 seconds;
 one retry brings the total to 612 seconds and the CI debt to 372 seconds.
 
+## Stochastic test outcomes
+
+When automated tests run, freeze the per-attempt failure percentage at
+`min(99, flakePercent + min(40, floor(principal / 15)))`. Otherwise it
+is zero. This is a simulation assumption, not an empirical estimate.
+Each timed PR attempt draws a seeded integer from 0 through 99. A draw
+below the threshold costs a retry, not a new revision or a new coverage
+sample. A non-flaky attempt must still pass the actual configured checks.
+
+On an active board a merge with a `push` workflow starts a new timed run
+against the complete merged tree, superseding any previous push. Its
+draw uses a separate key (push, PR ID, merge count) and the post-merge
+rate. A deterministic failure takes precedence. Otherwise a flake reports
+a failed test without mutating files, debt or approval. Town Hall shows
+this first result until another run; the PR remains merged. For example,
+with a 15% baseline and 90 minutes owed, a PR ticket of 50 passes but
+a push ticket of 18 fails. At zero debt both tickets pass.
+
 ## Branch and merge semantics
 
 `main` denotes the town's default branch. It is an ordered sequence keyed
@@ -125,7 +143,12 @@ failures. A subsequent issue touching `menu` inherits its failing test.
 `CityCoding.tla` explores every combination of required and advisory PRs.
 `PassCI` models a build-and-test workflow, not manual use. Missing, pending
 and failed checks all lack a pass. `RequiredCI` checks that every merged
-required PR passed. Review and conflict handling remain outside this model.
+required PR passed. `FinishPush` explores both possible outcomes on clean
+files, not their probabilities. `PushResult` excludes false greens on
+broken trees; `PushSettles` assumes fair completion. Lean's `flakeRisk`
+proves the rate is nondecreasing and below 100%. The seeded engine tests
+cover replay and changing debt. Review and conflicts remain outside TLC's
+coding model.
 
 | Check | Scope |
 | --- | --- |

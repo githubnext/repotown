@@ -137,18 +137,27 @@ export function assignment(ctx, offer) {
 
 // Each automated phase scans main and pays for outstanding remediation work.
 const checkOverhead = ctx => ctx.main.size + Math.ceil((ctx.model.debt?.principal ?? 0) / 3);
-export function ciSeconds(ctx) {
-  const phases = Number(!!ctx.ci?.build) + Number(!!ctx.ci?.test);
+export function ciSeconds(ctx, checks = ctx.ci) {
+  const phases = Number(!!checks?.build) + Number(!!checks?.test);
   return ctx.config.buildMinutes * 60 + phases * checkOverhead(ctx);
 }
-export function startBuild(ctx, owner = null) {
-  const seconds = ciSeconds(ctx);
-  return { start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner };
+export function testFlakePercent(ctx, checks = ctx.ci) {
+  if (!checks?.test) return 0;
+  const debt = ctx.model.debt?.principal ?? 0;
+  return Math.min(99, ctx.config.flakePercent + Math.min(40, Math.floor(debt / 15)));
 }
-export function green(ctx, ci, key) {
+export function startBuild(ctx, owner = null, checks = ctx.ci) {
+  const seconds = ciSeconds(ctx, checks);
+  return { start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
+}
+export function flakyAttempt(ctx, ci, key) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
-  if (draw(100, ctx.seed, key, "flake", ci.attempt++) >= ctx.config.flakePercent) return true;
+  return draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent;
+}
+export function green(ctx, ci, key) {
+  if (!flakyAttempt(ctx, ci, key)) return true;
+  ci.attempt++;
   ci.due += ci.seconds;
   ctx.stats.retries++;
   return false;

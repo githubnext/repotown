@@ -713,6 +713,7 @@ function createWorld(state, gameInput, options = {}) {
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
+    pushStatus: () => playbooks?.pushStatus(),
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`), live: !!options?.live });
@@ -738,7 +739,7 @@ function createWorld(state, gameInput, options = {}) {
   production?.sync(null, model);
   if (simulated) {
     playbooks = createPlaybooks({
-      game, emit, get frame() { return frame; }, get model() { return model; },
+      game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => production?.capacity(id) ?? 1,
       ensureMeetingRoom() {

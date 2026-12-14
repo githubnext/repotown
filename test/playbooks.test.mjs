@@ -1141,7 +1141,58 @@ test("merged files and debt slow local checks and CI; repayment speeds up future
   ticks(copy, 6);
   const { trace, stats } = copy.playbooks.snapshot();
   assert.equal(trace.find(e => e.type === "checks").time, ci.due);
-  assert.equal(stats.ciDebtSeconds, 66);
+  assert.equal(stats.ciDebtSeconds, 66 + 6, "the original PR and the refactor's push both consumed CI time");
+});
+
+test("debt can turn a passing required PR into a flaky red main, reproducibly after reload", () => {
+  function merge(seed, debt) {
+    const options = { ...game({ flakePercent: 15 }, seed), debt };
+    const w = C.createWorld(data({ branch: { requireCI: true }, runs, pulls: [
+      { id: "old", state: "merged", work: { regions: ["a", "b", "c"], strategy: "rapid" } },
+      { id: "p", author: "copilot", health: 100, work: { regions: ["x"], strategy: "refactor" } },
+    ] }), options);
+    w.playbooks.enable(short(review, 2), ["ducky"]);
+    for (let i = 0; i < 150 && w.resolve("p").state === "open"; i++) w.step();
+    assert.equal(w.resolve("p").checks, "success");
+    assert.equal(w.resolve("p").state, "merged");
+    assert.equal(w.model.branch.state, "running");
+    const copy = restore(json(saveOf(w)), options);
+    for (const world of [w, copy]) ticks(world, 8);
+    assert.equal(copy.model.branch.state, w.model.branch.state);
+    assert.deepEqual(json(copy.playbooks.snapshot()), json(w.playbooks.snapshot()));
+    return w;
+  }
+  const clean = merge(4, false), indebted = merge(4, true);
+  assert.equal(clean.model.branch.state, "success");
+  assert.equal(indebted.model.branch.state, "failure");
+  const { trace, stats, main } = indebted.playbooks.snapshot();
+  assert.ok(main.every(f => f.test && f.build));
+  const result = trace.find(e => e.type === "main-checks");
+  assert.equal(result.flakePercent, 21);
+  assert.equal(result.flake, true);
+  assert.equal(stats.mainFlakes, 1);
+  assert.equal(merge(1, true).model.branch.state, "success");
+  assert.ok(merge(2, true).playbooks.snapshot().stats.retries > merge(2, false).playbooks.snapshot().stats.retries);
+});
+
+test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
+  const pull = (id, build) => ({ ...green(id), review: "approved", work: { regions: ["form"],
+    files: [{ path: "ui:form", build, test: true, use: true }] } });
+  const w = C.createWorld(data({ runs: [{ id: "ci", workflow: { on: "push", jobs: ["build"] } }],
+    pulls: [pull("bad", false), pull("fix", true), pull("again", false)] }), game({ flakePercent: 99 }));
+  w.playbooks.enable(triage, ["ducky"]);
+  assert.ok(w.merge("bad"));
+  ticks(w, 2);
+  assert.ok(w.merge("fix"));
+  ticks(w, 3);
+  assert.equal(w.model.branch.state, "running");
+  ticks(w, 2);
+  assert.equal(w.model.branch.state, "success");
+  assert.ok(w.merge("again"));
+  ticks(w, 5);
+  assert.equal(w.model.branch.state, "failure");
+  const results = w.playbooks.snapshot().trace.filter(e => e.type === "main-checks");
+  assert.deepEqual(results.map(e => [e.target, e.failedCheck, e.flakePercent]), [["fix", null, 0], ["again", "build", 0]]);
 });
 
 test("personal CI releases attention but not the coding slot until its actual completion", () => {

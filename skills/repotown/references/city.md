@@ -856,6 +856,9 @@ most 1,000 entries per folder. Simulations show local files directly; set
 
 The floating **CI** icon shows `branch.status`: a check for passing, a cross
 for failing, sync arrows for running or a clock for pending.
+On an active simulated playbook board, a merge starts the configured
+`push` checks. A [flaky test](playbooks.md#flaky-tests-on-main) can turn
+the icon red even though the PR passed its required checks.
 Hover over it for the default branch name. For public and live repositories, it uses the
 newest run of each non-agentic workflow on that branch in the current poll.
 A newer pull request run can appear in the factory without changing the badge.
