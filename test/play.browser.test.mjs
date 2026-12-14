@@ -953,6 +953,39 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
+cityTest("slide URLs focus the live HUD without disabling keyboard navigation", async ({ evaluate, send, waitForNavigation }) => {
+  const camera = `.ccity-bar [aria-keyshortcuts="R"]`;
+  assert.ok(await evaluate(`document.querySelector('${camera}') && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3`));
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-industry" });
+  await loaded;
+  for (const [id, expected] of Object.entries({ "world-industry": ["builds running", "! failing", "agents active"], "eco-aic": ["AIC", "month 1"] })) {
+    assert.deepEqual(await evaluate(`(async () => {
+      location.hash = "${id}";
+      for (let i = 0; i < 100; i++) {
+        const frame = document.querySelector(".s-${id} .rt-frame iframe"), w = frame?.contentWindow;
+        if (w?.town?.viewer) {
+          const v = w.town.viewer;
+          await v.ui.ready;
+          const canvas = w.document.querySelector(".ccity-gl"), yaw = v.camera().yaw;
+          frame.closest(".rt-town").querySelector(".rt-primary").click();
+          canvas.dispatchEvent(new w.KeyboardEvent("keydown", { key: "r", bubbles: true }));
+          if (location.hash === "#world-industry") {
+            v.el.querySelector('[data-pick="running"]').click();
+            if (v.el.querySelector(".ccity-pick").hidden) throw Error("Running builds picker stayed closed");
+          }
+          return [[...v.el.querySelectorAll(".ccity-stats .ccity-chip-label")].map(el => el.textContent),
+            !!v.el.querySelector('${camera}'), v.camera().yaw !== yaw,
+            frame.src === frame.closest(".rt-town").querySelector("a.rt-btn").href, w.errors];
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw Error("Town did not mount");
+    })()`), [expected, false, true, true, []], id);
+  }
+});
+
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
   await navigate("?practice&level=poem-workflow");
   assert.deepEqual(await evaluate(`(() => {

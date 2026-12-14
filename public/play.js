@@ -144,7 +144,7 @@ window.citySim = citySim;
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
-      if (key === "minimap") continue;
+      if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
       if (key === "motion" || key === "sound") {
         if (value !== false) throw new Error(`view.${key}: only false is accepted`);
         continue;
@@ -152,6 +152,12 @@ window.citySim = citySim;
       if (key !== "select" && key !== "focus") throw new Error(`Unknown view option: ${key}`);
       if (typeof value !== "string") throw new Error(`view.${key}: expected an item id`);
     }
+    const counters = params.get("counters");
+    const navigation = params.get("navigationButtons");
+    if (navigation !== null && navigation !== "0" && navigation !== "1") throw new Error("navigationButtons: expected 0 or 1");
+    const display = new URLSearchParams();
+    if (counters !== null) display.set("counters", counters);
+    if (navigation !== null) display.set("navigationButtons", navigation);
     const initialPlaybooks = config.playbooks ?? [];
     if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
@@ -159,7 +165,7 @@ window.citySim = citySim;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
-    else worldDialog(() => theme, generated?.config, practice);
+    else worldDialog(() => theme, generated?.config, practice, display);
     // A shared practice link starts at the named lesson without reading or writing campaign saves.
     const practiceProgress = new Map();
     if (practice) {
@@ -253,6 +259,7 @@ window.citySim = citySim;
     let celebrated = false;
     function levelUrl(level) {
       const query = new URLSearchParams({ level: level.id });
+      display.forEach((value, key) => query.set(key, value));
       if (practice) query.set("practice", "");
       if (theme !== "night") query.set("theme", theme);
       return `?${query}`;
@@ -295,7 +302,7 @@ window.citySim = citySim;
       }
     }
     function showLevels() {
-      document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}`);
+      document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}${display.size ? `&${display}` : ""}`);
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -450,6 +457,8 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        ...(counters !== null && { counters: counters ? counters.split(",") : [] }),
+        ...(navigation !== null && { navigationButtons: navigation === "1" }),
         onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
         savedPlanetariums: !practice && (session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town")),
         extensionFiles: clover && (async body => {

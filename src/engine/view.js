@@ -2819,6 +2819,7 @@ function view(container, input, options = {}) {
     return analyticsRunning;
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+    counters: options.counters, navigationButtons: options.navigationButtons,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));

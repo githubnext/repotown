@@ -3,6 +3,37 @@
 // iframe URL (`../index.html?config=...` or `?level=...`): synthetic data, no sign-in, no GitHub writes.
 (() => {
   const GAME = "../index.html";
+  const slideCounters = {
+    "play-loop": "issues,merged",
+    "play-residents": "people,agents",
+    "play-oversight": "pulls,blocked",
+    "world-industry": "running,failing,agents",
+    "world-airport": "deployments,releases",
+    "world-links": "dependencies,releases",
+    "world-signals": "blocked,failing",
+    "world-people": "people,agents",
+    "world-workshop": "people,agents",
+    "world-portal": "people",
+    "auto-economics": "credits,merged",
+    "auto-outputs": "agents,pulls",
+    "auto-mixed": "people,pulls",
+    "eco-aic": "credits,calendar",
+    "eco-congestion": "agents,queues",
+    "eco-debt": "debt,merged",
+    "eco-engines": "credits,agents",
+    "eco-instruments": "issues,pulls,alerts",
+    "eco-quality": "failing,merged",
+    "eco-strategies": "credits,merged",
+    "eco-value": "credits,value",
+    "com-specialization": "people,issues",
+    "com-population": "people,merged",
+    "com-recipes": "people,pulls",
+    "ext-combined": "alerts,scans",
+    "ext-map": "deployments,releases",
+    "ext-hud": "pulls,failing",
+    "ext-manifest": "pulls,blocked",
+  };
+  const sectionCounters = { dev: "people", auto: "issues,agents", com: "pulls,merged" };
 
   const css = `
     :root { --rt-fg: #f0f6fc; --rt-muted: #9198a1; --rt-line: #3d444d; --rt-panel: #151b23; --rt-panel-2: #0d1117;
@@ -169,7 +200,7 @@
     return out;
   }
 
-  function kit({ h: element, s, head }) {
+  function kit({ h: element, s, head, current }) {
     // Keep the visible action as its voice-control name, with longer instructions as a description.
     function h(name, attrs, ...children) {
       const node = element(name, attrs, ...children);
@@ -189,8 +220,11 @@
     const code = (text, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, text);
 
     /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params. */
-    function url({ config, level, flags = [], theme } = {}) {
+    function url({ config, level, flags = [], theme, navigationButtons = false } = {}) {
       const q = ["practice"];
+      const { id } = current();
+      q.push(`counters=${slideCounters[id] ?? sectionCounters[id.split("-")[0]] ?? "issues,pulls"}`);
+      if (!navigationButtons) q.push("navigationButtons=0");
       if (theme) q.push(`theme=${theme}`);
       for (const f of flags) q.push(f);
       if (level) q.push(`level=${encodeURIComponent(level)}`);

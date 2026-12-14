@@ -99,6 +99,18 @@ services, or persist Planetariums. For a `world` recipe, practice skips saved
 towns and starts with the recipe's playbooks. Visiting another repository from
 Random town keeps practice on. Reload the URL to start again.
 
+For a focused embed, use `?practice&counters=running,failing,agents&navigationButtons=0`.
+`counters=` hides all built-in counters; omit it for the normal HUD. The list
+filters the usual live counters, without changing their order, visibility
+conditions, pickers or extension widgets. `navigationButtons=0` removes only
+rotate, zoom and fit buttons; keyboard shortcuts, gestures and game actions
+still work. These URL settings override `config.view` and also work on lessons
+and random worlds. In `config.view` or options to `RepoTown.mount` and
+`RepoTown.view`, use `counters: ["running", "failing", "agents"]` and
+`navigationButtons: false`. Counter names are the built-in widget IDs without
+the `counter.` prefix, e.g. `issues`, `pulls`, `people`, `credits`, `calendar`,
+`value` or `debt`.
+
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
 station clock playtest repository. For a custom scenario, encode an object like:

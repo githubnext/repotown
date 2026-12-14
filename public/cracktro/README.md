@@ -7,6 +7,12 @@ layout (paths, preview, publishing and the pinned `release`) is in
 are replaced on every scaffold run; edit `deck.js`, `deck/<id>.js` and the slide
 list instead.
 
+The shared town helper in `deck.js` chooses up to three built-in counters
+by slide ID, then section, falling back to issues and PRs. Set `slideCounters`
+there for a new topic. Camera buttons are hidden unless a scenario variant
+sets `navigationButtons: true`. The iframe and **Open** link carry the same
+settings; **Play** still focuses the town and Shift+Esc returns to the slide.
+
 ## Update Cracktro
 
 The Cracktro skill is local tooling and is not committed. To update this deck,

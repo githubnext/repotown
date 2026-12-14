@@ -102,12 +102,13 @@ export async function openWorld(town, practice = false) {
   } };
 }
 
-export function worldDialog(theme, current, practice = false) {
+export function worldDialog(theme, current, practice = false, display = new URLSearchParams()) {
   const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#world"));
   const form = /** @type {HTMLFormElement} */ (dialog.querySelector("#world-form"));
   const previous = dialog.querySelector("#previous");
   const url = (world, repo = 1) => {
-    const query = new URLSearchParams({ config: JSON.stringify({ world }) });
+    const query = new URLSearchParams(display);
+    query.set("config", JSON.stringify({ world }));
     if (practice) query.set("practice", "");
     if (repo !== 1) query.set("repo", String(repo));
     if (theme() !== "night") query.set("theme", theme());
