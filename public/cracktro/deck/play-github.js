@@ -44,20 +44,34 @@ window.CracktroDeck.slide({
     const t = town({ title: "demo/lighthouse", config,
       hint: "Drag to pan, scroll to zoom, R to rotate. Click once to select and centre, click again to inspect." });
 
-    let picked = "branch";
-    const cards = inventory(t, [
+    const items = [
       { name: "Repository → Town Hall", glyph: "⌂", text: "its icon shows default-branch CI", id: "branch" },
       { name: "Issue → zoned plot", glyph: "◇", text: "planned work, nothing built yet", id: "i1" },
       { name: "Pull request → construction", glyph: "▲", text: "lines changed set its scale", id: "p1" },
       { name: "Person → resident", glyph: "●", text: "walks to the work they touch", id: "dev01" },
-    ], { cols: 2, action: (v, id) => { picked = id; v.select(id); v.focus(id); } });
+    ];
+    const cards = inventory(t, items);
+    const buttons = [...cards.children];
+    const step = () => buttons.findIndex(b => b.getAttribute("aria-pressed") === "true") + 1;
+    function show(n, entering = false) {
+      if (n < 0 || n > items.length) return false;
+      if (n) buttons[n - 1].click();
+      else {
+        for (const b of buttons) b.setAttribute("aria-pressed", "false");
+        if (!entering) t.run(v => { v.select(null); v.fit(); });
+      }
+      return true;
+    }
 
     const tryBar = h("div", { class: "s-pg-try", role: "group", "aria-label": "Try the camera and inspector" },
       button("Rotate", "reset", { "aria-label": "Rotate the town camera right", onclick: () => t.run(v => v.rotate(1)) }),
       button("Zoom in", null, { "aria-label": "Zoom the town camera in", onclick: () => t.run(v => v.zoom(1.4)) }),
       button("Fit", null, { "aria-label": "Fit the whole town in view", onclick: () => t.run(v => v.fit()) }),
       button("Inspect", null, { class: "rt-btn rt-primary", "aria-label": "Inspect the chosen card's item in the town",
-        onclick: () => t.run(v => { v.select(picked); v.focus(picked); v.inspect(picked); }) }));
+        onclick: () => t.run(v => {
+          const { id } = items[Math.max(0, step() - 1)];
+          v.select(id); v.focus(id); v.inspect(id);
+        }) }));
 
     const key = (...ks) => ks.flatMap((x, i) => (i ? [" ", kbd(x)] : [kbd(x)]));
     const keys = h("dl", { class: "s-pg-keys", "aria-label": "How to play" },
@@ -70,7 +84,7 @@ window.CracktroDeck.slide({
       group: "play",
       kicker: "A game to play GitHub",
       title: "A repository becomes a town you can explore, select and inspect",
-      lede: "Every GitHub object has a place on the map. Pick a card to find it in the town.",
+      lede: "Every GitHub object has a place on the map. Use ← and → to step through the cards, or pick one.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated"),
@@ -82,6 +96,14 @@ window.CracktroDeck.slide({
         tryBar,
       ],
       towns: [t],
+      enter: dir => show(dir < 0 ? items.length : 0, true),
+      extra: {
+        stepNav: true,
+        steps: () => [step(), items.length],
+        onNext: () => show(step() + 1),
+        onPrev: () => show(step() - 1),
+        describe: n => n ? `${items[n - 1].name}: ${items[n - 1].text}.` : "The whole town is in view.",
+      },
       notes: "A small synthetic town, demo/lighthouse, with three issues, two pull requests, one CI run and two residents and no playbooks, so the basic mechanics stay clear: explore the camera, select an item to centre it, then inspect it for details.",
     });
     out.el.classList.add("s-play-github");

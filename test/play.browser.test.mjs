@@ -1126,6 +1126,41 @@ cityTest("Cracktro owns one audible score and mounts silent towns regardless of 
   assert.deepEqual(await evaluate("[town.viewer.sound.muted, town.viewer.sound.volume.music]"), [false, 0.7]);
 });
 
+cityTest("Play GitHub card steps follow clicks and focus the matching town item", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-github" });
+  await loaded;
+  const arrow = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key });
+  };
+  await evaluate(`window.cards = [...document.querySelectorAll(".s-play-github button.rt-card")];
+    window.selection = () => document.querySelector(".rt-frame iframe")?.contentWindow.RepoTown?.query("town", "navigation")?.selected`);
+  await arrow("ArrowRight");
+  assert.ok(await evaluate(`(async () => {
+    for (let i = 0; i < 150; i++) {
+      if (selection() === "branch") return true;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return false;
+  })()`));
+  const state = () => evaluate(`[cards.map(b => b.ariaPressed).indexOf("true"), selection()]`);
+  assert.deepEqual(await state(), [0, "branch"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [-1, null]);
+  await evaluate("cards[2].click()");
+  assert.deepEqual(await state(), [2, "p1"]);
+  await arrow("ArrowLeft");
+  assert.deepEqual(await state(), [1, "i1"]);
+  await arrow("ArrowRight");
+  await arrow("ArrowRight");
+  assert.deepEqual(await state(), [3, "dev01"]);
+  await arrow("ArrowRight");
+  assert.equal(await evaluate("location.hash"), "#play-residents");
+  await arrow("ArrowLeft");
+  assert.equal(await evaluate("cards[3].ariaPressed"), "true");
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
