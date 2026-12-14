@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
-import { createProduction, intensities } from "../src/engine/production.js";
+import { createProduction, flightAt, intensities } from "../src/engine/production.js";
 import { defineProduction, decideResponse } from "../src/engine/playbooks/on-call.js";
 import { observeTraffic } from "../src/engine/telemetry.js";
 
@@ -12,6 +12,17 @@ function advance(sim, n = 1) {
   for (let i = 0; i < n; i++) sim.step();
   return sim.snapshot();
 }
+
+test("aircraft interpolate measured traffic without running ahead of production", () => {
+  const sample = traffic => advance(createProduction({ seed: 3, initial, roster: ["a"], startHours: 10, config: { baseline: 0, traffic } }));
+  const quiet = sample(450), busy = sample(900), capped = sample(9000);
+  for (const batch of [quiet, busy, capped]) {
+    assert.equal(flightAt(batch, 10.25), 0);
+    assert.equal(flightAt(batch, 10.375), batch.flight / 2);
+    assert.equal(flightAt(batch, 11), batch.flight);
+  }
+  assert.ok(flightAt(busy, 10.375) > flightAt(quiet, 10.375));
+});
 
 test("Production.tla: admission reads the previous freeze, recovery needs consecutive observations", () => {
   const sim = create({ baseline: .05, weather: "storm", delay: 0 });

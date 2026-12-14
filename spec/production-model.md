@@ -108,9 +108,12 @@ by health. Successful durations are 100 or 800 ms; failures time out at
 Successful throughput is successes / 900 seconds. Approximate concurrent
 requests by ceiling total duration in ms / 900,000. Retry pressure is
 `clamp(previous + failed - success/4, 0, 4N)`; it is not billed again as
-new failures. Each batch advances the aircraft phase by throughput / 4
-cycles, capped at .45 to avoid aliasing at high traffic. The renderer
-consumes this number, never the deployment status.
+new failures. Each batch advances the flight counter by throughput / 4,
+capped at .45. The renderer interpolates the last measured increment over
+the next batch interval. Ten counter units make one complete flight from
+parking to takeoff, landing and parking again. Zero throughput or unavailable
+service grounds the aircraft. Airports without simulated production use
+ambient traffic. Deployment status never controls aircraft movement.
 
 One Bernoulli draw per nonempty batch selects a representative successful
 request if present, otherwise a timeout. This is **not** an unbiased trace

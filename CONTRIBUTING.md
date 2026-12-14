@@ -188,8 +188,10 @@ episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
 The [developer task model](spec/CityCoding.md) specifies the task lifecycle
 and branch semantics. [CityCoding](spec/CityCoding.tla) checks local build and test ordering,
-bounded retries and concurrent merges. Run `lean spec/CityCoding.lean`
-with Lean 4 to check the corresponding file-update laws and build prerequisite.
+bounded retries and concurrent merges. [CityCheckTime](spec/CityCheckTime.tla)
+checks timing and CI debt accounting during concurrent changes. Run
+`lean spec/CityCoding.lean` with Lean 4 to check the file-update laws,
+build prerequisite and timing arithmetic.
 The [production models](spec/Production.md) check on-call handoff, fatigue,
 incident response, release freezes, deployment ordering and flight progress.
 These are bounded models, not proof of the implementation. Reproduce
@@ -203,7 +205,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityReview Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

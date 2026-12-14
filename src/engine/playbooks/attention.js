@@ -135,12 +135,30 @@ export function assignment(ctx, offer) {
   return job;
 }
 
-export function startBuild(ctx, owner = null) {
-  return { start: ctx.now, attempt: 0, due: ctx.now + ctx.config.buildMinutes * 60, owner };
+// Each automated phase scans main and pays for outstanding remediation work.
+const checkOverhead = ctx => ctx.main.size + Math.ceil((ctx.model.debt?.principal ?? 0) / 3);
+export function ciSeconds(ctx, checks = ctx.ci) {
+  const phases = Number(!!checks?.build) + Number(!!checks?.test);
+  return ctx.config.buildMinutes * 60 + phases * checkOverhead(ctx);
+}
+export function testFlakePercent(ctx, checks = ctx.ci) {
+  if (!checks?.test) return 0;
+  const debt = ctx.model.debt?.principal ?? 0;
+  return Math.min(99, ctx.config.flakePercent + Math.min(40, Math.floor(debt / 15)));
+}
+export function startBuild(ctx, owner = null, checks = ctx.ci) {
+  const seconds = ciSeconds(ctx, checks);
+  return { start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
+}
+export function flakyAttempt(ctx, ci, key) {
+  // Count time beyond one four-minute run, including the full cost of retries.
+  ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
+  return draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent;
 }
 export function green(ctx, ci, key) {
-  if (draw(100, ctx.seed, key, "flake", ci.attempt++) >= ctx.config.flakePercent) return true;
-  ci.due += ctx.config.buildMinutes * 60;
+  if (!flakyAttempt(ctx, ci, key)) return true;
+  ci.attempt++;
+  ci.due += ci.seconds;
   ctx.stats.retries++;
   return false;
 }
@@ -174,7 +192,7 @@ function agentPhase(ctx, job) {
   } else {
     if (job.phase === "verify") return "complete";
     if (job.phase !== "ci") {
-      if (advanceCoding(job) !== "complete") return;
+      if (advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
       charge(ctx, Infinity);
     }
     if (job.phase !== "ci" && ctx.ci) {
@@ -227,7 +245,7 @@ export function transition(ctx, job, host) {
       if (job.left) return;
     }
   }
-  return coding(job.action) ? advanceCoding(job) : "complete";
+  return coding(job.action) ? advanceCoding(job, checkOverhead(ctx)) : "complete";
 }
 
 const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));

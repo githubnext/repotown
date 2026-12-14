@@ -18,6 +18,16 @@ function buffer() {
     },
   };
 }
+export function placed(g, x, z, angle = 0, scale = 1) {
+  const a = Math.cos(angle), b = Math.sin(angle);
+  return {
+    v(u, y, v, nx, ny, nz, color, born) {
+      g.v(x + scale * (a * u - b * v), y * scale, z + scale * (b * u + a * v),
+        a * nx - b * nz, ny, b * nx + a * nz, color, born);
+    },
+  };
+}
+
 function tri(g, a, b, c, col, born, center) {
   const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
