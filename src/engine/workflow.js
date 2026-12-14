@@ -557,14 +557,23 @@ function createRunner(host) {
     });
   }
 
-  function tick() {
+  let clockOnly = null;
+  function tick(now, model) {
     if (live) return;
-    const now = host.time;
+    // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
+    if (clockOnly === model && !economy.pending) {
+      economy.clock(now);
+      return;
+    }
+    clockOnly = null;
     actions.tick();
     tickSessions(now);
-    if (economy.clock() && broken) { broken = false; refill(); }
-    adopt();
-    for (const a of agents().factories) {
+    if (economy.clock(now) && broken) { broken = false; refill(); }
+    if (economy.pending) adopt();
+    const { factories, sessions } = agents();
+    if (!factories.length && !sessions.length && !taskAgents.size && !broken && model === host.model &&
+        !model.entities.some(e => e.kind === "run")) clockOnly = model;
+    for (const a of factories) {
       const s = slot(a.id);
       if (a.workflow.on === "schedule") {
         if (s.next == null) s.next = now + SCHEDULE_EVERY * (0.25 + hash(a.id) * 0.75);

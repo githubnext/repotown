@@ -402,29 +402,32 @@ function createWorld(state, gameInput, options = {}) {
       if (r.delivery) finishDelivery(n, r);
     }
   }
+  const dt = game.step;
   let queuedSteps = 0;
   function step() {
-    if (production?.waiting) { queuedSteps++; return; }
-    const dt = game.step;
-    for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
+    if (production?.waiting) { queuedSteps++; return world; }
+    if (npcs.size) for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
     if (queue.length) {
       const events = queue; queue = [];
       for (const event of events) dispatch(event);
     }
-    try { workflows.tick(); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
+    try { workflows.tick(time, model); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
-    for (const r of runtime.values()) {
-      const n = r.api.self, scripted = !r.player && !playbooks?.holds(n.id);
-      r.preempted = scripted && production && !production.available(n.id);
-      if (scripted && !r.preempted) resume(n, r);
-    }
-    for (const r of runtime.values()) {
-      const n = r.api.self;
-      if (r.walk && !r.preempted && !playbooks?.holds(n.id)) move(n, r, dt);
+    if (runtime.size) {
+      for (const r of runtime.values()) {
+        const n = r.api.self, scripted = !r.player && !playbooks?.holds(n.id);
+        r.preempted = scripted && production && !production.available(n.id);
+        if (scripted && !r.preempted) resume(n, r);
+      }
+      for (const r of runtime.values()) {
+        const n = r.api.self;
+        if (r.walk && !r.preempted && !playbooks?.holds(n.id)) move(n, r, dt);
+      }
     }
     time += dt; frame++;
     production?.tick();
-    for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
+    if (npcs.size) for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
+    return world;
   }
   function advance(seconds) {
     if (typeof seconds !== "number" || !(seconds > 0)) return alpha;
@@ -611,7 +614,7 @@ function createWorld(state, gameInput, options = {}) {
     npc: id => npcs.get(String(id)) || null,
     resolve,
     random: () => rng(),
-    step() { step(); return world; },
+    step,
     advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
     dispatchWork: (id, item, agent) => workflows.dispatchWork(id, item, agent),

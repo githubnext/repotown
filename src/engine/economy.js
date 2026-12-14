@@ -124,10 +124,11 @@ function createEconomy(host, settings, rng) {
   const capOf = (agent, key) => agent.workflow?.[key] ?? settings[key];
 
   /** Rolls the calendar forward; returns true when a new month refilled the budget. */
-  function clock() {
+  function clock(now) {
     if (!settings) return false;
-    const d = Math.floor(host.time / DAY + 1e-9), m = Math.floor(d / DAYS);
-    if (d === day && m === month) return false;
+    const d = Math.floor(now / DAY + 1e-9);
+    if (d === day) return false;
+    const m = Math.floor(d / DAYS);
     const refill = m !== month;
     day = d;
     if (refill) {
@@ -228,7 +229,8 @@ function createEconomy(host, settings, rng) {
       pending.push({ agent, target, adopted, output, due: host.time + remaining, value: adopted ? VALUE[output].value : 0 });
     }
   }
-  return { get on() { return !!settings; }, get broken() { return broken; }, settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
+  return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
+    settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
     awaitsAdoption, saveAdoptions, restoreAdoptions };
 }
 
