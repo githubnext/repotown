@@ -99,6 +99,15 @@ new `*-behavior-*.json` file in a draft PR, including negative or inconclusive
 findings. Only the separate safe-output and repo-memory jobs publish changes.
 Recompile workflow edits with `gh aw compile npc-exploration`.
 
+**First offline run:** [Earlier review bonuses with two approvals](2026-12-14-behavior-two-reviewers-bonus4.json).
+Moving the bonus from 12 hours to 4 was expected to clear more of the mixed
+team's backlog. Instead, weekly merges changed by -0.02 for developers and
+-0.01 for mixed teams. The interaction was +0.01 merges (paired 95% interval
+-0.16 to +0.16). Mixed teams spent 4.33 more coins and waited 0.61 fewer
+hours for first review, but still ended the week with about 36 open PRs.
+The first scheduled run will skip this comparison based on the archive,
+even with empty repo-memory.
+
 ### Statistical review and fixed sample plan
 
 For the ten `2026-12-14-delegation-*-p12-confirm` experiments, fix priority
@@ -237,8 +246,9 @@ acceptable margin and a separate sample calculation.
 | Three `followup-*` records | Separate priority, budget and coverage effects on 32 seeds per workload | 384 |
 | `aging`, `briefing`, `conflicts`, `flakes`, `flow`, `meetings`, `priority`, `retention`, `setup`, `sharing` | Ten single-setting comparisons on 24 fresh seed pairs each | 480 |
 | [Ten delegation comparisons](#delegation-results) | Optional delegation versus developer-only coding on 128 fresh seed pairs per workload | 2,560 |
+| [Earlier review bonuses](2026-12-14-behavior-two-reviewers-bonus4.json) | Four-arm behavior interaction on 128 fresh seeds | 512 |
 
-The 31 records contain 4,216 simulation rows but only 1,640 distinct seeds. Training
+The 32 records contain 4,728 simulation rows but only 1,768 distinct seeds. Training
 reuses the first eight paired seeds. Holdouts share eight other seeds
 across workloads. The paired and search reports initially ran with local
 changes on `67990d9`; their records point to `e537ff4`, the commit that
