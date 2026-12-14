@@ -272,6 +272,37 @@ cityTest("repository portals move one developer between simulated towns and rest
   })()`), [true, true, true, true, true, true, true, [], []]);
 });
 
+cityTest("portal arrivals animate the pickable developer without slowing the walk", async ({ evaluate, navigate, send }) => {
+  const walks = [];
+  for (const value of ["no-preference", "reduce"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+    await navigate("?islands&cityTime");
+    const { emerging, picked, walk } = await evaluate(`(() => {
+      document.querySelector('.ccity-empty-island[data-island="1"]').click();
+      document.querySelector('.ccity-island-form > button').click();
+      document.querySelector('[data-island="1"]').click();
+      const v = town.viewer, portal = v.world.portal.id;
+      const advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+      advance(2);
+      v.inspect(portal);
+      v.el.querySelector('.ccity-details[open] [aria-label^="Teleport to"]').click();
+      advance(0.8);
+      const [npc] = v.world.npcs, gate = v.locate(portal), dev = v.locate(npc.id);
+      const emerging = Math.hypot(dev.x - gate.x, dev.y - gate.y) < v.camera().zoom * 0.15;
+      const picked = v.pick(dev.x, dev.y) === npc.id;
+      const walk = [[npc.x, npc.z]];
+      advance(1.2);
+      walk.push([npc.x, npc.z]);
+      return { emerging, picked, walk };
+    })()`);
+    assert.equal(emerging, value === "no-preference");
+    assert.ok(picked);
+    assert.notDeepEqual(walk[0], walk[1]);
+    walks.push(walk);
+  }
+  assert.deepEqual(walks[0], walks[1]);
+});
+
 cityTest("simulated towns open shared neighboring slots and grow beyond the starting islands", async ({ evaluate, navigate }) => {
   await navigate("?islands");
   assert.deepEqual(await evaluate(`(() => {

@@ -470,6 +470,7 @@ function view(container, input, options = {}) {
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
   const voyages = new Map();
+  let arrival = null;
   // A short glow over the item the view just centred on, so the eye finds it: { id, at } while it plays.
   let beacon = null;
   const BEACON = 1.8;
@@ -822,7 +823,9 @@ function view(container, input, options = {}) {
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     const production = world.production;
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(),
+    if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
+    const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) drawShipping(fx, islands.lanes, camera.k);
@@ -835,7 +838,7 @@ function view(container, input, options = {}) {
         const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
         if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
       }
-      if (!islands?.overview && sign && e.kind !== "agent") {
+      if (!islands?.overview && sign && e.kind !== "agent" && !(arrival && e.kind === "portal")) {
         const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
         if (img?.naturalWidth) {
@@ -912,13 +915,22 @@ function view(container, input, options = {}) {
         (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
       const spot = n === greeting?.npc ? greeting.spot : null;
-      const x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
-      const z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
+      let x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
+      let z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
+      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, 11 / camera.k);
+      if (arrival?.id === n.id) {
+        // Catch up to the actual walker without ever holding back simulation time.
+        const gate = lotOf(world.portal.id), p = clamp((progress - 0.3) / 0.7, 0, 1);
+        const arc = Math.sin(Math.PI * p), weight = 1 - p * p * (3 - 2 * p);
+        x += (gate.x - b.forward[0] * 0.14 - x) * weight;
+        z += (gate.z - b.forward[2] * 0.14 - z) * weight;
+        y += (0.72 - b.forward[1] * 0.14 - y) * weight + 0.68 * arc;
+        size *= Math.min(1, progress * 4) * (1 + 0.32 * arc);
+      }
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
-      const y = (n.seated ? 0.24 : 0.3) + hop;
-      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, Math.max(0.26, 11 / camera.k), ALWAYS);
+      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
       if (n.carrying) {
         const { output } = n.carrying, h = y + Math.max(0.41, 17 / camera.k);
         const memory = MEMORY_TOOLS.includes(output);
@@ -1187,7 +1199,7 @@ function view(container, input, options = {}) {
     let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
-      if (!at) continue;
+      if (!at || arrival?.id === n.id) continue;
       if (n.person.photo) {
         if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
         portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
@@ -1216,7 +1228,7 @@ function view(container, input, options = {}) {
     if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
       const e = id && model.byId.get(id);
-      if (!e || e.kind === "hall" || e.kind === "release") continue;
+      if (!e || e.kind === "hall" || e.kind === "release" || arrival?.id === id) continue;
       if (e.kind === "person") {
         const at = npcAt.get(e.id);
         if (at) {
@@ -1273,7 +1285,7 @@ function view(container, input, options = {}) {
     let person = null, closest = Math.max(11, camera.k * 0.28);
     for (const [id, at] of npcAt) {
       if (!model.byId.has(id)) continue;
-      const p = project(b, at.x, 0.3, at.z);
+      const p = project(b, at.x, arrival?.id === id ? at.y : 0.3, at.z);
       const distance = Math.hypot(p.x - x, p.y - y);
       if (distance < closest) { closest = distance; person = id; }
     }
@@ -2858,6 +2870,17 @@ function view(container, input, options = {}) {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
     planetariums,
     get debugId() { return debugId; },
+    portalArrival(id) {
+      select(id);
+      greeting = null;
+      if (reducedMotion()) return focus(id);
+      const gate = lotOf(world.portal.id), walker = world.npc(id);
+      const zoom = Math.min(width / 4, height / 3.5, Math.max(camera.k, 135));
+      const lift = 0.55 / Math.tan(camera.pitch);
+      moveTo({ x: (gate.x + walker.x) / 2 - lift * Math.sin(camera.yaw), z: gate.z - lift * Math.cos(camera.yaw), k: zoom });
+      beacon = null;
+      arrival = { id, start: simTime };
+    },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
       host.classList.toggle("ccity-overview", !!scene?.overview);
@@ -2968,7 +2991,7 @@ function view(container, input, options = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? 0.3 : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? (arrival?.id === id ? at.y ?? 0.3 : 0.3) : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },

@@ -117,8 +117,9 @@ starting town uses the picker's saved-city storage.
 across the project's repositories. Enter either town and open the green
 portal near the plaza. Choose a developer by ID and current repository,
 then **Teleport to** the destination. You can send a local developer or
-bring one here from another town. The camera follows them as they arrive
-at the portal and walk to town hall. Their script travels with them;
+bring one here from another town. The camera zooms in as they spring out
+of the spinning portal in a burst of sparks. Reduced motion skips the
+effect without changing the walk to town hall. Their script travels with them;
 visits, work items and playbook assignments stay local. Developers with
 active playbook work, meetings or on-call duties must finish first.
 Switching towns with **Q** or **E** does not move anyone. Reloading

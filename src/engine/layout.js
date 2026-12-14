@@ -239,7 +239,7 @@ function withPlaybookLots(plan, tiles, previous) {
   }
   // The low meeting room takes a block's front corner, where the taller tables cannot hide its attendees.
   for (const tile of tiles.filter(e => !lots.has(e.id))) {
-    const order = tile.kind === "meeting" ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    const order = tile.kind === "meeting" ? [3, 2, 1, 0] : tile.kind === "portal" ? [1, 2, 0, 3] : [0, 1, 2, 3];
     search: for (let bz = 1; ; bz++) for (const bx of [0, -1, 1]) {
       const key = keyOf(bx, bz);
       if (!available(key)) continue;
@@ -345,7 +345,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
   if (e.kind === "meeting") return 0.36;
-  if (e.kind === "portal") return 0.96;
+  if (e.kind === "portal") return 1.26;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
   if (e.stack) return e.stack.top;

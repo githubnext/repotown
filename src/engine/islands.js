@@ -204,7 +204,8 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
           close();
           from.sync();
           to.sync();
-          visit(viewers.indexOf(to), to.model.byId.get(id));
+          visit(viewers.indexOf(to));
+          to.portalArrival(id);
         });
         send.className = "ccity-session";
         targets.append(send);

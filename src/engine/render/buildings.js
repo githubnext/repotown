@@ -436,14 +436,13 @@ const STRUCTURES = {
     if (e.state !== "alert" && !ctx.sailing) drawDependency(ctx, e, lot);
   },
   portal({ T, solid: g, c }, _e, { x, z }, t0) {
-    const rim = c(T.accent), stone = c(T.roof);
-    box(g, x - 0.45, 0, z - 0.36, x + 0.45, 0.1, z + 0.36, stone, t0);
-    ring(g, x, z, 0.22, 0.3, 0.1, 0.12, rim, t0);
-    for (const dx of [-0.34, 0.34]) {
-      box(g, x + dx - 0.08, 0.1, z - 0.14, x + dx + 0.08, 0.84, z + 0.14, stone, t0);
-      box(g, x + dx - 0.04, 0.1, z - 0.15, x + dx + 0.04, 0.84, z + 0.15, rim, t0);
+    const rim = c(T.accent, 1, 1), stone = c(T.roof);
+    box(g, x - 0.46, 0, z - 0.46, x + 0.46, 0.08, z + 0.46, c(T.building), t0);
+    ring(g, x, z, 0, 0.44, 0.08, 0.14, stone, t0, 12);
+    ring(g, x, z, 0.28, 0.34, 0.14, 0.15, rim, t0);
+    for (const dx of [-0.37, 0.37]) for (const dz of [-0.37, 0.37]) {
+      box(g, x + dx - 0.06, 0.08, z + dz - 0.06, x + dx + 0.06, 0.2, z + dz + 0.06, stone, t0, rim);
     }
-    box(g, x - 0.42, 0.84, z - 0.15, x + 0.42, 0.96, z + 0.15, rim, t0);
   },
   playbook({ T, solid: g, c }, e, { x, z }, t0) {
     const wood = c(mix(T.road, T.warn, 0.46)), edge = c(mix(T.road, T.warn, 0.2));
@@ -603,6 +602,35 @@ function drawDependency(ctx, e, { x, z, berthZ = z, angle = -Math.PI / 2, wake =
 
 // (ctx, entity, lot, bornAt), every frame: ctx adds { alpha, sprite(cell, x, y, z, size, bornAt), basis, time, still, pulse }.
 const EFFECTS = {
+  portal({ T, solid, alpha, c, basis, time, still, arrival }, _e, { x, z }, t0) {
+    // The aperture faces the camera at every town rotation.
+    const { right, up, forward } = basis, tau = 2 * Math.PI;
+    const point = (a, r, depth = 0) => {
+      const u = Math.cos(a) * r, v = Math.sin(a) * r;
+      return [x + u * right[0] + v * up[0] - depth * forward[0], 0.72 + v * up[1] - depth * forward[1],
+        z + u * right[2] + v * up[2] - depth * forward[2]];
+    };
+    const dark = T.light ? T.fg : T.bg, mint = mix(T.accent, T.light ? T.bg : T.fg, 0.65);
+    const phase = still ? 0 : time * 0.9 + arrival * tau, burst = Math.sin(Math.PI * arrival);
+    const rim = c(T.accent, 1, 1), bright = c(mint, 1, 1), center = point(0, 0);
+    const well = c(mix(dark, T.accent, 0.12 + burst * 0.35), 1, 1), casing = c(T.roof);
+    const spiral = (i, edge) => point(i * tau * 2.5 / 48 - phase * 2, 0.02 + i * 0.0065 + edge * (0.005 + i * 0.0005), 0.03);
+    for (let i = 0; i < 48; i++) {
+      const a = tau * i / 48, b = a + tau / 48;
+      tri(solid, center, point(a, 0.39), point(b, 0.39), well, t0);
+      quad(solid, point(a, 0.39), point(b, 0.39), point(b, 0.48), point(a, 0.48), casing, t0);
+      quad(solid, point(a, 0.36, 0.01), point(b, 0.36, 0.01), point(b, 0.4, 0.01), point(a, 0.4, 0.01), rim, t0);
+      if (i % 6 < 4) quad(solid, point(a + phase, 0.44, 0.02), point(b + phase, 0.44, 0.02),
+        point(b + phase, 0.48, 0.02), point(a + phase, 0.48, 0.02), bright, t0);
+      quad(solid, spiral(i, 0), spiral(i + 1, 0), spiral(i + 1, 1), spiral(i, 1), c(mix(T.accent, mint, i / 48), 1, 1), t0);
+    }
+    if (!arrival) return;
+    ring(alpha, x, z, 0.4 + arrival, 0.46 + arrival, 0.16, 0.16, c(T.accent, 1 - arrival, 1), t0);
+    for (let i = 0; i < 24; i++) {
+      const a = i * tau / 24 + arrival * 0.6, r = 0.38 + arrival * (0.5 + hash(i * 379));
+      beam(solid, point(a, r, 0.08), point(a, r + 0.16 * burst, 0.08), 0.035 * burst, i % 3 ? rim : bright, t0);
+    }
+  },
   deployment({ T, solid: g, c, production, airport, still }, e, lot, t0) {
     const p = e.id === airport ? production : null;
     const { x, z } = lot, runway = z + 0.5;
