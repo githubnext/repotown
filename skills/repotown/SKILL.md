@@ -1,6 +1,6 @@
 ---
 name: repotown
-description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes designing campaign levels with playable TownByte pull requests, authoring JSON NPC playbooks and UI contributions, formalizing and validating behavior, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
+description: Use to run, embed, design, modify, or playtest RepoTown, the WebGL repository city game. Includes embedding RepoTown in Cracktro slides, designing campaign levels with playable TownByte pull requests, authoring JSON NPC playbooks and UI contributions, formalizing and validating behavior, the engine and room manuals, visual design rules, source build instructions, and how to send feedback upstream.
 license: MIT
 ---
 
@@ -8,6 +8,8 @@ license: MIT
 
 Use Node.js 24+. Choose the path that matches the work:
 
+- **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
+  Use the deck's runtime, not the downloader below.
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.
 - **Design a level or campaign:** follow the [level design recipe](references/design.md#design-a-campaign-level).
