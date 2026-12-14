@@ -747,8 +747,8 @@ function view(container, input, options = {}) {
       }
     }
     const inset = insets(), room = height - inset.top - inset.bottom;
-    const padding = Math.min(24, width / 10, room / 10);
-    const scale = Math.min((width - 2 * padding) / (right - left), (room - 2 * padding) / (bottom - top), 220 / camera.k);
+    // Leave room around the group for labels and nearby streets, even on large displays.
+    const scale = Math.min(0.8 * width / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
     const center = ground(b, (left + right) / 2, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
     moveTo({ ...center, k: camera.k * scale }, 0);
     return { city: debugId, ids: [...ids], camera: api.camera() };
@@ -2897,6 +2897,7 @@ function view(container, input, options = {}) {
     return analyticsRunning;
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+    counters: options.counters, navigationButtons: options.navigationButtons,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));

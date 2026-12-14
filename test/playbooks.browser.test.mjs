@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { OCTICONS } from "../src/engine/octicons.js";
 import { TILES } from "../src/engine/playbooks/language.js";
 import { cityTest } from "./city-browser.mjs";
+import { deflateRawSync } from "node:zlib";
 
 const rows = {
   name: "sample/playbooks", host: false,
@@ -927,6 +928,26 @@ cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fr
     } finally { app.destroy(); box.remove(); db.close(); }
   })()`);
   assert.deepEqual(result, { fresh: true, dormant:"playbook:my.triage", format: "repotown-city-save/2", book: "my.triage", owner: "ducky", claims: 1 });
+});
+
+cityTest("?config= seeds playbook assignments and the initial selection", async ({ navigate, evaluate }) => {
+  const config = { data: rows, game: { seed: "triage", step: 1 / 72, simulation: { meetings: [] } },
+    playbooks: [{ manifest: "town.review", developers: ["mona"] }], view: { select: "p3" } };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer; await v.ui.ready;
+    const save = v.world.playbooks.save();
+    return [save.books.map(b => [b.manifest.id, b.enabled, b.developers.map(d => d.id)]), RepoTown.query("town", "navigation").selected];
+  })()`), [[["town.review", true, ["mona"]]], "p3"]);
+});
+
+cityTest("?configz= loads the same scenario from compressed JSON", async ({ navigate, evaluate }) => {
+  const config = { data: rows, game: { seed: "triage", step: 1 / 72, simulation: { meetings: [] } }, view: { select: "p3" } };
+  const z = deflateRawSync(JSON.stringify(config)).toString("base64url");
+  await navigate(`?cityTime&configz=${z}`);
+  assert.equal(await evaluate(`(async () => {
+    while (!window.town?.viewer) await new Promise(r => setTimeout(r, 20));
+    await town.viewer.ui.ready; return RepoTown.query("town", "navigation").selected; })()`), "p3");
 });
 
 cityTest("briefed residents gather in the meeting room, which shows the schedule and who is at the table", async browser => {
