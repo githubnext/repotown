@@ -3,6 +3,11 @@
 Read and follow the [RepoTown skill](skills/repotown/SKILL.md) before
 working in this repository. No skill installation is required in this checkout.
 
+## Agent guidance
+
+`.github/instructions/` is **LEGACY**. Do not use it or add files there.
+Put RepoTown guidance in the [RepoTown skill](skills/repotown/SKILL.md) or its references.
+
 ## Core policy: Stay faithful to GitHub
 
 Model what GitHub actually does. The engine enforces repository rules and
