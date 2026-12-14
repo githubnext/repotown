@@ -42,8 +42,9 @@
   main:has(.clover-plan:not([hidden])) .ccity-foot { visibility:hidden }
   .clover-console:has(form[hidden]) .past { display:none }
   .clover-console form { pointer-events:auto }
-  .clover-suggestions:not(:empty) { display:flex; gap:4px; overflow:auto; width:fit-content; max-width:100%; margin:4px 0 }
+  .clover-suggestions:not(:empty) { display:flex; flex-wrap:wrap; gap:4px; overflow:auto; width:fit-content; max-width:100%; max-height:25dvh; margin:4px 0 }
   main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
+  main .clover-suggestions button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
   main .clover-log button.clover-ref { padding:0; border:0; background:transparent; color:inherit; text-decoration:underline; cursor:pointer }
   .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
   .clover-line .ccity-textbox,.clover-line input { flex:1; min-width:0 }
