@@ -37,7 +37,7 @@ function run(seed, options) {
     const work = scope(i + pulls.length);
     return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
   });
-  const world = RepoTown.createWorld({ name: "sample/review", host: false, people, pulls, issues }, {
+  const world = RepoTown.createWorld({ name: "sample/review", host: false, people, pulls, issues, runs: [{ id: "ci", status: "success" }] }, {
     seed, step: 0.25, simulation: { developers, weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy },
   });
   const board = world.playbooks;
@@ -58,7 +58,7 @@ function run(seed, options) {
   assert.equal(reserved, board.save().jobs.reduce((n, [, j]) => n + j.pay, 0));
   for (const row of Object.values(ledger)) {
     assert.equal(row.initial + row.regressions, row.removed + row.escaped + row.pending);
-    assert.equal(row.test + row.review, row.removed + row.knownPending);
+    assert.equal(row.test + row.review, row.removed + row.knownPending + row.knownEscaped);
   }
   const open = world.model.entities.filter(e => e.kind === "pull" && e.state === "open").length;
   const { reviews, repairs, submissions, merges, collisions, rerouted, calls } = stats;

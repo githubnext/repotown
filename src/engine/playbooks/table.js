@@ -573,11 +573,12 @@ export function workDetails(world, item) {
     const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last } = status;
     return [
       ["Doing", [paused, doing && `${task(doing)} (${doing.phase}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ...(doing?.failure ? [["Local failure", `${doing.failure.check}: ${doing.failure.path}`]] : []),
       ...(doing ? [["Playbook", `${doing.rule} \u00b7 ${doing.pay} coins \u00b7 score ${+doing.score.toFixed(2)}`]] : []),
       ["To do", todo.length ? todo.slice(0, 5).map(task).join(", ") : reason || "None"],
       ...(interrupted ? [["Paused work", task(interrupted)]] : []),
       ...(awaitingCI ? [["Waiting for CI", ref(world, awaitingCI)]] : []),
-      ...(doing?.phase === "working" ? [["Uninterrupted", `${Math.floor(doing.uninterruptedSeconds / 60)} min`]] : []),
+      ...(["working", "edit"].includes(doing?.phase) ? [["Uninterrupted", `${Math.floor(doing.uninterruptedSeconds / 60)} min`]] : []),
       ...sessions.map(job => ["Agent session", `${ref(world, job.target)}: ${job.phase}`]),
       ["Last outcome", last ? `${last.result} (${ref(world, last.target)}) \u00b7 ${last.earned} coins earned` : "None yet"],
     ];
@@ -585,6 +586,9 @@ export function workDetails(world, item) {
   const work = board.inspect(item.id);
   if (!work) return [];
   const rows = work.reason ? [["Playbook", work.reason]] : [];
+  if (work.files) rows.push(["Branch files", work.files.map(f => f.path).join(", ")]);
+  if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
+  if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
     rows.push(["Human approvals", `${work.votes.length} of ${work.required}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}`]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);

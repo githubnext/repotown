@@ -12,6 +12,7 @@ import defects from "../src/engine/playbooks/defects.json" with { type: "json" }
 
 const [triage, review, repair, code, delegate] = C.playbooks;
 const both = ["mona", "ducky"];
+const runs = [{ id: "ci", status: "success" }];
 /** @template T @param {T} rows */
 const data = rows => ({ ...C.emptyCity("sample/playbooks"), ...rows });
 const five = () => data({ pulls: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, number: i + 1, checks: i < 2 ? "failure" : "success" })) });
@@ -300,7 +301,7 @@ function conserved(board) {
   for (const [type, r] of Object.entries(ledger)) {
     const active = items.flatMap(([, p]) => p.bugs.filter(b => b.type === type));
     assert.equal(r.initial + r.regressions, r.removed + r.escaped + r.pending);
-    assert.equal(r.test + r.review, r.removed + r.knownPending);
+    assert.equal(r.test + r.review, r.removed + r.knownPending + r.knownEscaped);
     assert.equal(r.pending - r.withdrawn, active.length);
     assert.equal(r.knownPending - r.knownWithdrawn, active.filter(b => b.found).length);
   }
@@ -687,6 +688,7 @@ test("qualified distinct humans are paid once per verdict; new heads cancel stal
 
 test("playbook CI and reload retain requested reviewers and explicit links, not stale inferred edges", () => {
   const input = data({
+    runs,
     issues: [{ id: "task", number: 1, body: "See #2" }],
     pulls: [{ id: "p", number: 2, health: 100, reviewers: ["team"], related: [{ relation: "blocks", ref: "#1" }] }],
   });
@@ -784,12 +786,158 @@ test("two simultaneous adoptions recheck conflicts before the second earns Value
   assert.equal(copy.economy().value, 10);
 });
 
+test("personal edits debug one build break, replay the retry and carry the remaining break through review to main", () => {
+  const options = game({ manualMinutes: 2, coverage: coverage(0), developers: { mona: { skills: { ui: 0 } } } });
+  const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: ["7", "14"] } }] }), options);
+  const b = w.playbooks;
+  b.enable(short(code, 2), ["ducky"]);
+  ticks(w, 65);
+  assert.equal(b.currentWork("ducky").phase, "build");
+  assert.deepEqual(b.inspect("x").files.map(f => f.build), [false, false]);
+  w.step();
+  assert.equal(b.currentWork("ducky").phase, "debug");
+  assert.deepEqual(b.status("ducky").doing.failure, { check: "build", path: "ui:7" });
+  const saved = json(saveOf(w)), copy = restore(saved, options);
+  saved.playbooks.jobs[0][1].fault.index = 2;
+  assert.throws(() => restore(saved, options), /coding state/);
+  for (const world of [w, copy]) {
+    const board = world.playbooks;
+    for (const phase of ["edit", "build", undefined]) {
+      world.step();
+      assert.equal(board.currentWork("ducky")?.phase, phase);
+    }
+    assert.equal(board.status("ducky").awaitingCI, undefined);
+    const id = world.model.entities.find(e => e.closes === "x").id;
+    assert.equal(world.model.byId.get(id).checks, "");
+    assert.equal(world.model.byId.get(id).branch, "issue/x");
+    assert.equal(world.model.byId.get(id).base, "main");
+    assert.deepEqual(board.snapshot().main, []);
+    const files = board.inspect(id).files;
+    assert.deepEqual(files.map(f => f.build), [true, false]);
+    board.enable(short(review, 2), ["mona"]);
+    ticks(world, 100);
+    assert.equal(world.model.byId.get(id).state, "merged");
+    assert.deepEqual(board.snapshot().main, files);
+  }
+  assert.deepEqual(copy.playbooks.snapshot(), b.snapshot());
+});
+
+test("a failed automated test returns through edit and build before manual use", () => {
+  const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: [..."abcdefgh"] } }] }), game({ manualMinutes: 2 }));
+  w.playbooks.enable(short(code, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 80; i++) {
+    w.step();
+    const phase = w.playbooks.currentWork("ducky")?.phase;
+    if (phase && phase !== phases.at(-1)) phases.push(phase);
+  }
+  assert.deepEqual(phases, ["preparing", "traveling", "edit", "build", "test", "debug", "edit", "build", "test", "use"]);
+});
+
+test("manual-only developers skip automated failures across a retry and reload", () => {
+  const file = { path: "ui:form", build: true, test: false, use: false };
+  const input = data({ pulls: [{ ...green("p"), review: "changes", work: { regions: ["form"], files: [file] } }] });
+  const options = game({ manualMinutes: 2, developers: { ducky: { localChecks: "use" } } });
+  let w = C.createWorld(input, options);
+  w.playbooks.enable(short(repair, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 80 && !w.playbooks.snapshot().stats.repairs; i++) {
+    w.step();
+    const phase = w.playbooks.currentWork("ducky")?.phase;
+    if (!phase || phase === phases.at(-1)) continue;
+    phases.push(phase);
+    if (phase === "use") w = restore(json(saveOf(w)), options);
+  }
+  assert.deepEqual(phases.slice(phases.indexOf("edit")), ["edit", "build", "use", "debug", "edit", "build", "use"]);
+  assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);
+  assert.throws(() => C.createWorld(input, game({ developers: { ducky: { localChecks: "use" } } })), /manualMinutes/);
+});
+
+test("manual use can diagnose a repair without mutating the published head until submission", () => {
+  const file = { path: "ui:form", build: true, test: true, use: false };
+  const w = C.createWorld(data({ pulls: [{ ...green("p"), review: "changes",
+    work: { regions: ["form"], files: [file] } }] }), game({ manualMinutes: 2 }));
+  const board = w.playbooks;
+  board.enable(short(repair, 2), ["ducky"]);
+  for (let i = 0; i < 80 && board.currentWork("ducky")?.phase !== "debug"; i++) w.step();
+  assert.deepEqual(board.status("ducky").doing.failure, { check: "use", path: "ui:form" });
+  ticks(w, 2);
+  assert.equal(board.inspect("p").files[0].use, true);
+  assert.equal(w.model.byId.get("p").work.files[0].use, false);
+  ticks(w, 4);
+  assert.equal(w.model.byId.get("p").work.files[0].use, true);
+  assert.equal(board.snapshot().stats.repairs, 1);
+  assert.deepEqual(board.snapshot().main, []);
+});
+
+test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", () => {
+  const file = (name, build, test) => ({ path: `ui:${name}`, build, test, use: true });
+  const a = file("a", false, true), b = file("b", true, false), fixed = file("b", true, true);
+  const pull = (id, regions, files) => ({ ...green(id), review: "approved", work: { regions, files } });
+  const input = data({ pulls: [pull("first", ["a", "b"], [a, b]), pull("second", ["b"], [fixed])],
+    issues: [{ id: "later", work: { regions: ["a"] } }] });
+  const w = C.createWorld(input, game());
+  w.playbooks.enable(triage, ["mona"]);
+  assert.ok(w.merge("first"));
+  assert.deepEqual(w.playbooks.snapshot().main, [a, b]);
+  assert.deepEqual(w.playbooks.inspect("second").files, [fixed]);
+  const copy = restore(json(saveOf(w)), game());
+  assert.ok(copy.merge("second"));
+  assert.deepEqual(copy.playbooks.snapshot().main, [a, fixed]);
+  copy.playbooks.enable(short(code), ["ducky"]);
+  copy.step();
+  assert.deepEqual(copy.playbooks.inspect("later").files, [a]);
+  assert.throws(() => C.createWorld(data({ pulls: [pull("bad", ["a"], [b])] }), game()), /file/);
+});
+
+test("PR Actions catch the same submitted break independently of whether the merge rule requires CI", () => {
+  const run = (workflow, requireCI) => {
+    const work = { regions: ["7", "14"], ...(requireCI != null && { requireCI }) };
+    const options = game({ coverage: coverage(0), developers: { mona: { skills: { ui: 0 } } } });
+    const w = C.createWorld(data({ branch: { requireCI: true }, issues: [{ id: "x", work }],
+      runs: workflow ? [{ id: "ci", workflow }] : [] }), options);
+    w.playbooks.enable(short(code, 2), ["ducky"]);
+    w.playbooks.enable(short(review, 2), ["mona"]);
+    ticks(w, 69);
+    const copy = restore(json(saveOf(w)), options);
+    ticks(copy, 100);
+    const p = copy.model.entities.find(e => e.closes === "x");
+    assert.equal(p.work.files[1].build, false);
+    return [p.checks, p.state, copy.playbooks.snapshot().main[1]?.build, copy.playbooks.inspect(p.id)?.failedCheck];
+  };
+  const build = { on: "pull_request", jobs: ["build"] };
+  assert.deepEqual(run(build, undefined), ["failure", "open", undefined, "build"]);
+  assert.deepEqual(run(build, false), ["failure", "merged", false, undefined]);
+  assert.deepEqual(run(null, true), ["", "open", undefined, undefined]);
+  assert.deepEqual(run({ on: "push", jobs: ["build"] }, false), ["", "merged", false, undefined]);
+  assert.deepEqual(run({ on: "pull_request", jobs: ["lint"] }, true), ["success", "merged", false, undefined]);
+});
+
+test("manual merge respects required, advisory and absent checks without bypassing approval", () => {
+  const file = { path: "ui:form", build: false, test: true, use: true };
+  const work = { regions: ["form"], files: [file] };
+  const w = C.createWorld(data({ branch: { requireCI: true }, runs, pulls: [
+    { id: "required", review: "approved", work },
+    { id: "optional", review: "approved", work: { ...work, requireCI: false } },
+    { id: "missing", review: "approved" },
+    { id: "pending", checks: "pending", review: "approved" },
+    { id: "unapproved", checks: "failure", work: { requireCI: false } },
+  ] }), game());
+  assert.equal(w.resolve("required").checks, "failure");
+  for (const id of ["required", "missing", "pending", "unapproved"]) assert.equal(w.merge(id), false);
+  assert.ok(w.merge("optional"));
+  assert.equal(w.resolve("optional").checks, "failure");
+  assert.equal(w.model.branch.requireCI, true);
+  assert.throws(() => C.normalize(data({ branch: { requireCI: "false" } })), /requireCI/);
+  assert.throws(() => C.normalize(data({ pulls: [{ id: "p", work: { requireCI: 0 } }] })), /requireCI/);
+});
+
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
-  const input = data({ issues: [{ id: "x" }, { id: "y" }] });
+  const input = data({ runs, issues: [{ id: "x" }, { id: "y" }] });
   const options = game({ buildMinutes: 14 });
   const w = C.createWorld(input, options);
   w.playbooks.enable(short(code, 2), ["ducky"]);
-  ticks(w, 66);
+  ticks(w, 67);
   const status = w.playbooks.status("ducky");
   assert.ok(!status.doing && status.awaitingCI);
   assert.match(status.reason, /Waiting for CI/);
@@ -803,7 +951,7 @@ test("personal CI releases attention but not the coding slot until its actual co
 });
 
 test("one personal coding identity survives exclusive attention for parallel agent sessions and off-shift CI", () => {
-  const input = data({ issues: Array.from({ length: 5 }, (_, i) => ({ id: `i${i}` })) });
+  const input = data({ runs, issues: Array.from({ length: 5 }, (_, i) => ({ id: `i${i}` })) });
   const start = sessionLimit => {
     const w = C.createWorld(input, game({ developers: { ducky: { sessionLimit, proficiency: "experienced" } } }));
     w.playbooks.enable(short(code, 800), [{ id: "ducky", priority: 80 }]);
@@ -840,7 +988,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(agentCost(299).warm, true);
   assert.equal(agentCost(300).warm, false);
   const run = (buildMinutes, flakePercent = 0) => {
-    const w = C.createWorld(data({ issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
+    const w = C.createWorld(data({ runs, issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
     w.playbooks.enable(short(delegate, 3), ["ducky"]);
     ticks(w, 25);
     return w.playbooks.snapshot().stats;
@@ -921,8 +1069,9 @@ test("overlap adds one reconciliation per revision pair, not one per region or r
 });
 
 test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
-  function run(reach, assertion) {
-    const input = data({ pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] });
+  function run(reach, assertion, requireCI) {
+    const work = { regions: ["a", "b", "c", "d", "e", "f", "g", "h"], ...(requireCI != null && { requireCI }) };
+    const input = data({ pulls: [{ ...green("p"), health: 5, work }] });
     const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
       developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
     const b = w.playbooks;
@@ -935,6 +1084,10 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
     assert.equal(Object.hasOwn(b.inspect("p"), "bugs"), false);
     return w;
   }
+  const advisory = run(100, 100, false);
+  ticks(advisory, 100);
+  assert.equal(advisory.resolve("p").state, "merged");
+  assert.ok(Object.values(advisory.playbooks.snapshot().ledger).some(r => r.knownEscaped > 0));
   const full = run(100, 100), b = full.playbooks;
   assert.ok(b.inspect("p").findings.length);
   assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
@@ -1021,7 +1174,7 @@ test("briefed residents walk to the meeting room and back within the meeting, re
   const trip = run(560, 100, false);
   assert.equal(trip.lots[30], C.MEETING_ROOM);
   assert.equal(trip.lots.indexOf("i"), 79);
-  assert.equal(trip.save.jobs[0][1].phase, "working");
+  assert.equal(trip.save.jobs[0][1].phase, "edit");
   const cancelled = run(560, 60, false, true);
   assert.equal(cancelled.lots[30], C.MEETING_ROOM);
   assert.equal(cancelled.lots.at(-1), C.HALL);

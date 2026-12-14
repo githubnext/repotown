@@ -327,6 +327,9 @@ test("saved searches validate terms against the selected building kind, not curr
   check({ kind: "dependency", severity: "moderate" });
   check({ kind: "dependency", severity: ["high", "critical"] });
   check({ kind: "pull", ready: true, checks: ["pending", ""] });
+  check({ kind: "pull", ready: true, checks: "failure" });
+  check({ kind: "pull", ready: true, checks: ["running", "pending"] });
+  check({ kind: "pull", state: "open", blocked: false, ready: false, checks: "" });
   for (const value of [[], [1], [["high"]], ["high", "high"], ["high", "unknown"], ""]) {
     assert.throws(() => check({ kind: "dependency", severity: value }), /filter\.severity:/);
   }
@@ -360,13 +363,10 @@ test("saved searches validate terms against the selected building kind, not curr
     [{ ready: true, conflict: true }, "conflict", "false"],
     [{ ready: true, state: "draft" }, "state", '"open"'],
     [{ ready: true, review: "" }, "review", '"approved"'],
-    [{ ready: true, checks: "failure" }, "checks", '"success", ""'],
-    [{ ready: true, checks: ["running", "pending"] }, "checks", '"success", ""'],
     [{ blocked: true, state: ["merged", "draft"] }, "state", '"open"'],
     [{ conflict: true, state: ["merged", "closed"] }, "state", '"draft", "open"'],
     [{ conflict: true, blocked: false, state: "open" }, "state", '"draft"'],
     [{ blocked: true, conflict: false, review: "approved" }, "review", '"changes", "pending", ""'],
-    [{ state: "open", blocked: false, ready: false, checks: "" }, "checks", '"failure", "running", "pending"'],
   ];
   for (const [terms, field, allowed] of contradictions) assert.throws(() => check({ kind: "pull", ...terms }), {
     name: "TypeError", message: `extension.contributes[1].view.filter.${field}: incompatible with other PR filters; expected one of ${allowed}`,
