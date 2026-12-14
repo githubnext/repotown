@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,15 +8,17 @@ import { infer } from "../src/engine/playbooks/inference.js";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
 import { validate } from "../src/engine/ui/manifest.js";
 import { policyDashboards } from "../src/engine/ui/policy.js";
-import { template, validateDesign } from "../scripts/policy/design.mjs";
-import { acquire, counterfactual, scenario, simulate } from "../scripts/policy/simulator.mjs";
+import { currentCatalogDigest, policyCatalog } from "../scripts/policy/catalog.mjs";
+import { challengeDesign, template, validateDesign } from "../scripts/policy/design.mjs";
+import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
+import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
 import { bootstrap, describe, distance, holm, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
 import { calibration, evaluate, loggedValue, predict, rankingMetrics } from "../scripts/policy/metrics.mjs";
 import { baselinePolicies, crossValidate, firstFit, search } from "../scripts/policy/selection.mjs";
 import { train } from "../scripts/policy/train.mjs";
-import { distributions, drift, monitor, shadowStudy, targetConditions } from "../scripts/policy/monitor.mjs";
-import { replayLog, scoreTrajectories, trajectories } from "../scripts/policy/studies.mjs";
+import { distributions, drift, mine, monitor, shadowStudy, targetConditions } from "../scripts/policy/monitor.mjs";
+import { replayStudy, scoreTrajectories, trajectories } from "../scripts/policy/studies.mjs";
 import { equivalence } from "../scripts/policy/benchmark.mjs";
 import { registry, transition } from "../scripts/policy/registry.mjs";
 import { deploy, reproduce, run } from "../scripts/policy/lifecycle.mjs";
@@ -39,6 +41,67 @@ const design = validateDesign(pilot());
 const data = acquire(design, { engine: digest("test"), experiment: digest(design) });
 const split = splitDataset(data, design.split), sets = partition(data, split);
 const training = decisions(sets.training), validation = decisions(sets.validation);
+
+test("policy declarations resolve typed forward references and reproduce from the frozen V0 snapshot", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-catalog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = join(root, "study.json"), file = join(root, "catalog.json");
+  const extension = { version: 1, contributes: [
+    { id: "local", point: "policy.workloads", extends: "base", workload: { coins: 48 } },
+    { id: "base", point: "policy.workloads", extends: "manual", workload: { reviewers: 2 } },
+    { id: "crew", point: "policy.cohorts", extends: "developers", cohort: { owners: ["slot-0"] } },
+    { id: "narrow", point: "policy.architectures", architecture: { hidden: [3, 2] } },
+    { id: "earlier", point: "policy.objectives", extends: "first-review", objective: { minimum: 1 } },
+    { id: "gentle", point: "policy.ladders", ladder: { levels: [0, .05, .2] } },
+    { id: "patient", point: "policy.alerts", extends: "persistent", alert: { persistence: 3 } },
+  ] };
+  const input = pilot("local");
+  Object.assign(input, { workloads: ["local"], cohort: "crew", architectures: ["narrow"], primary: ["earlier"], authority: "gentle" });
+  input.thresholds.drift = "patient";
+  writeFileSync(manifest, JSON.stringify(input));
+  writeFileSync(file, JSON.stringify(extension));
+  const { experiment, catalog } = await cli(["experiment", "create", manifest, "--catalog", file, "--registry", root]);
+  const store = registry(root), study = store.open(experiment);
+  assert.equal(catalog, study.design.catalog.digest);
+  assert.ok(Object.isFrozen(study.design.catalog.contributes));
+  assert.deepEqual(study.design.conditions.local, { coins: 48, agents: false, reviewers: 2 });
+  assert.deepEqual(study.design.cohort, { roles: ["developer"], owners: ["slot-0"] });
+  assert.deepEqual(study.design.architectures, [[3, 2]]);
+  assert.equal(study.design.primary[0].minimum, 1);
+  assert.deepEqual(study.design.authority, [0, .05, .2]);
+  assert.equal(study.design.thresholds.drift.persistence, 3);
+  const dataset = await run(store, study, "acquire");
+  assert.ok(dataset.runs.every(r => r.family === "local"));
+  extension.contributes[0].workload.coins = 70;
+  writeFileSync(file, JSON.stringify(extension));
+  assert.notEqual(currentCatalogDigest(study.design, extension), catalog);
+  const replay = await cli(["experiment", "reproduce", experiment, "--registry", root]);
+  assert.equal(replay.matched[0].artifact, study.last("acquire").artifact);
+  assert.equal(store.open(experiment).entries.length, 2);
+  const audit = await cli(["audit", experiment, "--catalog", file, "--registry", root]);
+  assert.deepEqual(audit.changed, ["catalog"]);
+  assert.equal(audit.passed, false);
+  assert.equal(audit.expired[0].evidence, study.last("acquire").artifact);
+  const expired = store.open(experiment);
+  assert.equal(expired.state, "Requalify");
+  await assert.rejects(run(store, expired, "evaluate"), /fresh experiment/);
+  assert.deepEqual((await reproduce(store, expired)).matched, replay.matched);
+});
+
+test("policy contributions cannot replace engine gates or introduce unknown, cyclic or incompatible definitions", () => {
+  const workload = (id, parent) => ({ id, point: "policy.workloads", extends: parent, workload: {} });
+  const check = (...contributes) => policyCatalog({ version: 1, contributes });
+  assert.throws(() => policyCatalog({ version: 2, contributes: [] }), /version/);
+  assert.throws(() => check(workload("manual", "standard")), /duplicate/);
+  assert.throws(() => check(workload("a", "missing")), /reference/);
+  assert.throws(() => check(workload("a", "small")), /incompatible/);
+  assert.throws(() => check(workload("a", "b"), workload("b", "a")), /cycle/);
+  assert.throws(() => check({ id: "skip", point: "policy.invariants", invariants: [] }), /Unsupported/);
+  assert.throws(() => check({ id: "skip", point: "policy.objectives", extends: "first-review", objective: { required: false } }), /required/);
+  assert.throws(() => check({ id: "skip", point: "policy.ladders", ladder: { levels: [0, 2] } }), /ladder/);
+  assert.throws(() => validateDesign({ ...pilot(), architectures: ["developers"] }), /incompatible/);
+  assert.throws(() => validateDesign({ ...pilot(), comparisons: ["random"] }), /baseline/);
+});
 
 test("quality distinguishes censored observations from invalid, leaked or conflicting labels", () => {
   const initial = digest(data), quality = validateDataset(data, design);
@@ -66,6 +129,24 @@ test("quality distinguishes censored observations from invalid, leaked or confli
   corrupt((_d, _rows, copy) => copy.schema.features[1].name = "eventualResult", "schema");
   corrupt((_d, _rows, copy) => copy.runs[0].seed = "unknown", "undeclared-scenario");
   assert.throws(() => loggedValue(training, "utility", () => 1), /exploration support/);
+});
+
+test("validation checks each decision cut and rejects extra runs and forged gate metadata", () => {
+  const input = structuredClone(data);
+  input.runs.push(simulate(scenario("extra", "standard", 6, 6), { policy: design.logging, horizons: design.simulation.horizons }).run);
+  const [first, second, third] = input.runs[0].decisions;
+  first.offers[0].features[index.skill] = null;
+  first.cut = second.cut = "bad";
+  third.intervention = third.selected;
+  const { errors } = validateDataset(input, design);
+  assert.deepEqual(errors.filter(e => e.code === "changed-decision-cut").map(e => e.at), [first.id, second.id]);
+  assert.ok(errors.some(e => e.code === "logging-policy-mismatch" && e.at === third.id));
+  assert.ok(errors.some(e => e.code === "undeclared-scenario" && e.at === input.runs.at(-1).id));
+  for (const metadata of [{ required: false }, { kind: "guardrail" }, { baselinePolicy: "random" }, { adjustedP: 0 }]) {
+    const d = pilot();
+    Object.assign(d.primary[0], metadata);
+    assert.throws(() => validateDesign(d), /objective/);
+  }
 });
 
 test("grouping joins transitive branches, isolates OOD and oversampling, and freezes the independent set", () => {
@@ -165,6 +246,54 @@ test("selection uses only development groups, restores a reproducible checkpoint
   assert.equal(nested.scores.count, 2);
 });
 
+test("nested forward folds exclude future mining groups and cannot resuscitate eliminated trials", () => {
+  const d = pilot();
+  d.split.method = "chronological";
+  Object.assign(d.training, { search: "halving", configurations: 4, epochs: 2, grid: { learningRate: [.01, .4] } });
+  const runs = data.runs.map(r => ({ ...r, ordinal: 2 * r.ordinal }));
+  for (const ordinal of [5, 11]) {
+    const seed = `extra-${ordinal}`;
+    runs.push({ ...runs[0], id: seed, group: seed, seed, ordinal, stateHash: digest(seed), sampling: { source: "targeted", weight: .5 } });
+  }
+  const report = crossValidate(runs.toReversed(), d, true);
+  const order = ids => ids.map(id => runs.find(r => r.id === id).ordinal);
+  for (const outer of report.outer) {
+    assert.ok("inner" in outer);
+    for (const f of [outer, ...outer.inner]) {
+      assert.ok(Math.max(...order(f.training)) < Math.min(...order(f.heldOut)));
+      assert.ok(f.heldOut.every(id => !id.startsWith("extra-")));
+    }
+    assert.ok(outer.training.includes("extra-5"));
+    assert.deepEqual(outer.excluded, ["extra-11"]);
+    assert.ok(outer.inner.every(f => f.training.every(id => outer.training.includes(id))));
+  }
+  const first = report.outer[0];
+  assert.ok("inner" in first && "error" in first);
+  assert.ok(first.inner.every(f => f.excluded.includes("extra-5")));
+  assert.equal(new Set(first.inner.map(f => f.winner.i)).size, 2);
+  assert.equal(first.score, null);
+  assert.match(first.error, /final budget/);
+  const source = { runs }, split = splitDataset(source, d.split);
+  const parts = partition(source, split);
+  assert.ok(parts.training.some(r => r.id === "extra-5"));
+  assert.deepEqual(split.folds[0].excluded, ["extra-11"]);
+  const changed = structuredClone(split);
+  changed.folds[0].training.shift();
+  changed.folds[0].excluded.push("extra-11");
+  assert.throws(() => partition(source, changed), /Duplicate excluded/);
+});
+
+test("a forward fold with no decisions is inconclusive without discarding other scores", () => {
+  const d = pilot();
+  d.split.method = "chronological";
+  d.training.configurations = 1;
+  const empty = simulate(scenario("no-pay", "standard", 6, 4, { coins: 0, agents: false }), { horizons: d.simulation.horizons }).run;
+  const { outer } = crossValidate([...data.runs.slice(0, 4), empty], d, true);
+  assert.ok(Number.isFinite(outer[0].score));
+  assert.equal(outer[1].score, null);
+  assert.ok("error" in outer[1] && outer[1].error.includes("No decisions"));
+});
+
 test("an unusable first loss is recorded, not substituted for a successful fit or repeated in selection", () => {
   const d = pilot(), timings = [];
   d.training.search = "halving";
@@ -237,6 +366,26 @@ test("GPU outputs near a rounding boundary fall back to float64; raw disagreemen
   assert.deepEqual(busy.failures, ["CPU fallback frequency"]);
 });
 
+test("rollback counts only exposed decisions and switches to utility if both residuals fault", () => {
+  const model = train(training, validation, { epochs: 1 }, "rollback").model;
+  const invalid = structuredClone(model);
+  invalid.weights[0] = NaN;
+  const input = scenario("restricted", "standard", 6, 0);
+  const cohort = { owners: ["slot-3"] }, scoped = { ...design, cohort };
+  const trial = simulate(input, { horizons: design.simulation.horizons, policy: model, cohort, faultAt: 1, incumbent: invalid });
+  const exposed = trial.run.decisions.filter(d => d.slot === 3);
+  assert.equal(trial.violations[0].at, exposed[1].id);
+  assert.equal(trial.violations[1].fallback, true);
+  assert.ok(exposed.slice(1).every(d => d.applied.every(tick => tick === 0)));
+  const replay = replayFailure(input, trial, scoped);
+  assert.equal(replay.lastSafe.id, exposed[0].id);
+  assert.equal(replay.passed, true);
+  const report = monitor(scoped, invalid, .25, distributions(trial.run.decisions, null, 1, cohort), "utility");
+  assert.equal(report.quarantined, true);
+  assert.equal(report.replay.actual, report.replay.state);
+  assert.equal(report.seeds.length, 1);
+});
+
 test("drift needs repeated, sufficiently sampled, unexpected shifts; shadow cannot claim downstream effects", () => {
   const reference = { selected: ["code", "review", "review"] };
   const shifted = { series: { selected: ["delegate", "delegate", "delegate"] }, intervention: "none" };
@@ -250,7 +399,7 @@ test("drift needs repeated, sufficiently sampled, unexpected shifts; shadow cann
   assert.equal(shadow.authority, 0);
   assert.equal(Object.hasOwn(shadow, "merges"), false);
   assert.ok(!("settlement" in distributions(validation, candidate, .1)));
-  const scoped = { ...design, cohort: { owners: ["slot-0"] } };
+  const scoped = { ...design, cohort: { owners: ["slot-0"] }, simulation: { ...design.simulation, auditEvery: design.seeds.monitor.length } };
   const policies = baselinePolicies(training, validation, design, null);
   const { reference: ref } = trajectories(scoped, policies, candidate, .1);
   const observed = scoped.seeds.simulation.flatMap((seed, i) => simulate(scenario(seed, "standard", 6, i), {
@@ -265,6 +414,58 @@ test("drift needs repeated, sufficiently sampled, unexpected shifts; shadow cann
   assert.equal(continued.complete, true);
   assert.deepEqual(continued, monitor(scoped, candidate, .1, ref, "utility"));
   assert.throws(() => drift({ selected: [] }, [], design.thresholds.drift, first), /reference/);
+});
+
+test("a mining fork scopes the proposal without altering the recorded logging policy", () => {
+  const d = pilot();
+  d.workloads = ["mixed"];
+  d.cohort.repositories = ["home"];
+  d.seeds.mining = ["fork-0"];
+  d.simulation.miningPairs = 1;
+  const checkpoint = search(training, validation, design).winner.best.checkpoint;
+  const { targeted, fork } = mine(validateDesign(d), sets.training, sets.validation, checkpoint, { utility: "utility" });
+  const row = targeted[0].decisions.find(r => r.id === fork.decision);
+  assert.equal(fork.cut, row.cut);
+  assert.equal(fork.candidateSelected, predict(checkpoint.model, row, 1, d.cohort).selected);
+  assert.notEqual(fork.candidateSelected, predict(checkpoint.model, row).selected);
+});
+
+test("matched mining selects only on validation groups and retrains a child without inherited authority", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-mining-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const input = pilot("mining-check");
+  input.populations = [4];
+  input.seeds.data.push("group-6", "group-7");
+  input.training.configurations = 1;
+  const store = registry(root), study = store.create(input);
+  const report = await run(store, study, "mine");
+  const { targeted, uniform } = report.comparison;
+  const matched = runs => runs.map(({ seed, family, population }) => [seed, family, population]);
+  assert.deepEqual(matched(report.targeted), matched(report.uniform));
+  assert.equal(targeted.simulations, uniform.simulations);
+  assert.equal(targeted.simulations, input.simulation.miningPairs);
+  assert.ok(report.validation.unchosen > 0 && report.validation.byRole.developer.unresolved > 0);
+  const fold = study.load("split").folds[0];
+  for (const arm of [targeted, uniform]) {
+    assert.deepEqual(arm.scores.flatMap(r => r.runs).sort(), fold.validation.toSorted());
+    assert.equal(arm.exposure.decisions, arm.exposure.completed + arm.exposure.cancelled + arm.exposure.unresolved);
+  }
+  for (const baseline of [...input.baselines, "uniform"]) {
+    const row = report.comparisons.find(r => r.arm === "targeted" && r.baselinePolicy === baseline);
+    assert.equal(row.n, fold.validation.length);
+    assert.equal(row.interval.length, 2);
+    if (row.interval[0] <= 0) assert.ok(row.reason);
+  }
+  const before = study.state, result = await run(store, study, "retrain"), child = store.open(result.experiment);
+  assert.equal(study.state, before);
+  assert.equal(study.last("evaluate"), undefined);
+  assert.equal(child.design.parent.mining, study.last("mine").artifact);
+  assert.equal(child.design.parent.source, targeted.validationScore > uniform.validationScore ? "targeted" : "uniform");
+  const mined = child.load("acquire").runs.filter(r => r.sampling.source !== "natural");
+  assert.equal(mined.length, targeted.simulations);
+  assert.ok(mined.every(r => r.sampling.source === report.winner && child.load("split").folds[0].training.includes(r.id)));
+  assert.equal(child.last("evaluate"), undefined);
+  await assert.rejects(run(store, child, "activate", { authority: .1 }), /qualified/);
 });
 
 test("qualification needs practical paired benefits over simpler policies and complete guardrail exposure", () => {
@@ -296,6 +497,181 @@ test("qualification needs practical paired benefits over simpler policies and co
     const attempt = events.reduce((state, step) => transition(state, step, step !== op, "confirmatory"), "Draft");
     assert.ok(["Rejected", "Quarantined"].includes(attempt), op);
   }
+});
+
+test("retirement preserves exposed holdouts and synthesis pins failed and inconclusive evidence", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-history-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = registry(root), study = store.create(pilot("retiring")), other = store.create(pilot("draft"));
+  const command = (...words) => cli([...words, "--registry", root]);
+  await assert.rejects(command("challenge", other.id), /independently qualified/);
+  await assert.rejects(command("incident", other.id), /serving revision/);
+  await run(store, study, "simulate");
+  assert.equal(study.state, "Rejected");
+  const stopped = store.create(pilot("stopped"));
+  stopped.record("retrain", { version: 1, passed: false, failures: ["No eligible checkpoint"] });
+  await run(store, stopped, "quarantine", { reason: "Operator stop" });
+  const synthesis = await command("synthesize", other.id);
+  assert.equal(synthesis.kind, "exploratory");
+  const attempts = synthesis.studies.find(s => s.experiment === stopped.id).failures;
+  assert.deepEqual(attempts.map(f => f.reasons), [["No eligible checkpoint"], ["Operator stop"]]);
+  const failed = synthesis.studies.find(s => s.experiment === study.id);
+  assert.ok(failed.failures.some(f => f.artifact === study.last("simulate").artifact));
+  assert.ok(failed.comparisons.some(c => c.missing && c.delta === null));
+  assert.ok(synthesis.hypotheses.length && synthesis.targets.length);
+  assert.equal(synthesis.studies.find(s => s.experiment === other.id).test, null);
+  assert.equal(store.open(other.id).state, "Draft");
+  assert.equal((await command("serving")).authority, 0);
+  const retirement = await command("retire", study.id, "--reason", "Exposed results");
+  assert.equal(retirement.reason, "Exposed results");
+  assert.deepEqual(retirement.holdout.runs, study.load("split").test);
+  assert.equal(retirement.evaluated, study.last("evaluate").artifact);
+  assert.equal(store.open(study.id).state, "Retired");
+  const reused = pilot("fresh");
+  reused.seeds.data[0] = study.load("acquire").runs.find(r => retirement.holdout.runs.includes(r.id)).seed;
+  assert.throws(() => store.create(reused), /Reserved seed/);
+  reused.seeds.data[0] = study.design.challengeSeeds[0][0];
+  assert.throws(() => store.create(reused), /Reserved seed/);
+  store.create(pilot("later"));
+  const replay = await command("experiment", "reproduce", other.id);
+  assert.equal(replay.matched[0].artifact, store.open(other.id).last("synthesize").artifact);
+});
+
+// Treat upstream gate outcomes as fixture inputs to governance, not as scientific evidence:
+// the comparator pays one extra coin in each block and the numerical backend is a test double.
+function pairedFixture(study, plan) {
+  const model = study.load("tune").winner.best.checkpoint.model;
+  const result = trajectories({ ...plan, baselines: [], comparisons: [] }, {}, model, plan.authority.at(-1));
+  const controls = result.arms.candidate.map(row => ({ ...row, metrics: { ...row.metrics, paid: row.metrics.paid + 1 } }));
+  for (const name of plan.baselines) result.arms[name] = controls;
+  return { ...result, ...scoreTrajectories(result.arms, plan) };
+}
+
+async function qualifiedFixture(store, prior, name, settings = {}) {
+  const input = pilot(name);
+  input.kind = "confirmatory";
+  input.hypothesis = prior.design.hypothesis;
+  input.prior = prior.id;
+  input.populations = [4];
+  input.simulation.horizons = [4];
+  input.training.configurations = 1;
+  input.training.epochs = 2;
+  input.training.objective = "ndcg";
+  input.seeds.data.length = 5;
+  input.seeds.simulation = Array.from({ length: 8 }, (_, i) => `${name}-simulation-${i}`);
+  input.authority = [0, .25];
+  input.primary = [{ metric: "paid", direction: "min", minimum: 1, expectedSD: .5 }];
+  input.guardrails = [{ metric: "outstanding", direction: "min", margin: 0 }];
+  const study = store.create({ ...input, ...settings });
+  await run(store, study, "evaluate");
+  assert.equal(study.state, "Independent test passed");
+  const paired = pairedFixture(study, study.design);
+  study.record("simulate", { ...paired, branch: await run(store, study, "counterfactual") });
+  await run(store, study, "stress-test");
+  const replay = replayStudy(study.design, paired);
+  const records = [1, 16, 128].map(batch => ({ name: "candidate", precision: "f32", batch, mined: 1,
+    passed: true, maxAbsolute: 0, maxRelative: null, fallbackRate: 0, raw: {}, quantizationRate: 0, rankingRate: 0, arbitrationRate: 0 }));
+  study.record("benchmark", { version: 1, passed: true, adapter: { architecture: "test-double" }, softwareAdapter: true,
+    replay, records, fallbackFrequency: 0 });
+  await run(store, study, "qualify");
+  assert.equal(study.state, "Qualified");
+  return study;
+}
+
+test("champion replacement requires a current win, and a replayed fault only restores an approved fallback", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "policy-routing-")), root = join(dir, "registry");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function snapshot(name) {
+    const dest = join(dir, name);
+    cpSync(root, dest, { recursive: true });
+    return registry(dest);
+  }
+  const store = registry(root), prior = store.create({ ...pilot("governance"), hypothesis: "Lower payroll without increasing outstanding work." });
+  const a = await qualifiedFixture(store, prior, "champion", { authority: [0, .1, .25], cohort: "crew",
+    contributes: [{ point: "policy.cohorts", id: "crew", extends: "developers", cohort: {} }] });
+  const b = await qualifiedFixture(store, prior, "challenger");
+  await run(store, a, "shadow");
+  assert.equal(store.routing().serving, null);
+  await assert.rejects(run(store, a, "activate", { authority: .25 }), /next registered/);
+  await run(store, a, "activate", { authority: .1 });
+  const first = store.routing().serving;
+  assert.equal(first.experiment, a.id);
+  const restricted = await qualifiedFixture(store, prior, "restricted", { cohort: { repositories: ["home"] } });
+  await assert.rejects(run(store, restricted, "shadow"), /same cohort/);
+  assert.equal(store.open(restricted.id).state, "Qualified");
+  await run(store, b, "shadow");
+  assert.deepEqual(b.load("shadow").incumbent, first);
+  await assert.rejects(run(store, b, "activate", { authority: .25 }), /win/);
+
+  const loss = snapshot("measured-comparison");
+  const measured = await run(loss, loss.open(b.id), "challenge");
+  assert.equal(measured.passed, false);
+  assert.deepEqual(measured.arms.champion.map(r => r.seed), b.design.challengeSeeds[0]);
+  assert.deepEqual(loss.routing().serving, first);
+  assert.equal(loss.open(b.id).state, "Rejected");
+
+  const expired = snapshot("expired");
+  await assert.rejects(run(expired, expired.open(a.id), "audit", { catalog: { version: 1, contributes: [] }, replacement: prior.id }),
+    /independently qualified replacement/);
+  assert.equal(expired.routing().serving, null);
+  const audit = await run(expired, expired.open(a.id), "audit", { replacement: b.id });
+  assert.deepEqual(audit.changed, ["catalog"]);
+  assert.equal(audit.replacement.qualification, b.last("qualify").artifact);
+  assert.equal(expired.routing().serving, null);
+  assert.equal(expired.open(b.id).state, "Shadow");
+
+  function win() {
+    const { serving, latest } = store.routing();
+    const context = challengeContext(b, { incumbent: serving, incumbentHead: digest(latest) });
+    return { ...pairedFixture(b, challengeDesign(b.design, context.round)), ...context };
+  }
+  const evidence = win(), stale = store.open(b.id);
+  assert.throws(() => b.record("challenge", { ...evidence, incumbent: { ...first, authority: 1 } }), /current serving/);
+  assert.throws(() => b.record("challenge", { ...evidence, comparisons: [] }), /evidence/);
+  b.record("challenge", evidence);
+  assert.throws(() => stale.record("challenge", evidence), /Stale experiment/);
+  assert.equal(b.state, "Shadow");
+  assert.deepEqual(store.routing().serving, first);
+  await run(store, a, "activate", { authority: .25 });
+  const incumbent = store.routing().serving;
+  await assert.rejects(run(store, b, "activate", { authority: .25 }), /current serving/);
+  b.record("challenge", win());
+  assert.throws(win, /challenge budget exhausted/);
+  await run(store, b, "activate", { authority: .25 });
+  assert.equal(store.open(a.id).state, "Deprecated");
+  const route = store.routing();
+  assert.equal(route.serving.experiment, b.id);
+  assert.deepEqual(route.fallback, incumbent);
+  const { authority: _authority, ...extra } = b.load("activate");
+  assert.throws(() => b.record("activate", { ...extra, incumbent: route.serving, incumbentHead: digest(route.latest) }), /unauthorized/);
+  await deploy(store, b.id);
+  const active = store.open(b.id);
+  const withdrawn = snapshot("retired-fallback");
+  await assert.rejects(deploy(withdrawn, a.id), /active, qualified/);
+  await assert.rejects(run(withdrawn, withdrawn.open(b.id), "quarantine", { reason: " " }), /requires a reason/);
+  assert.equal(withdrawn.open(b.id).state, "Active");
+  await run(withdrawn, withdrawn.open(a.id), "retire");
+  await run(withdrawn, withdrawn.open(b.id), "quarantine", { reason: "Operator stop" });
+  assert.equal(withdrawn.routing().serving, null);
+  const stopped = withdrawn.open(b.id).load("incident");
+  assert.equal(stopped.trigger, "Operator stop");
+  assert.deepEqual(stopped.lastSafe, active.load("drift").lastSafe);
+  await run(store, active, "drift");
+  assert.deepEqual(active.entries.filter(e => e.operation === "audit").map(e => store.get(e.artifact).windows), [1, 2, 3]);
+  assert.throws(() => deploy(store, b.id), /budget exhausted/);
+  assert.deepEqual(auditReport(active, { ...active.engine, engine: digest("changed"), schema: digest("schema") }).changed, ["engine", "schema"]);
+  const fault = await run(store, active, "incident");
+  assert.equal(fault.replay.actual, fault.replay.state);
+  assert.ok(fault.lastSafe.cut);
+  assert.equal(fault.resultingAuthority, .25);
+  assert.equal(store.open(b.id).state, "Quarantined");
+  assert.deepEqual(store.routing().serving, incumbent);
+  assert.throws(() => deploy(store, b.id), /qualified/);
+  await assert.rejects(run(store, store.open(a.id), "retire"), /serving/);
+  await deploy(store, a.id);
+  const disabled = await run(store, store.open(a.id), "incident");
+  assert.equal(disabled.resultingAuthority, 0);
+  assert.equal(store.routing().serving, null);
 });
 
 test("the local registry seals selection before test, reproduces immutable evidence, and refuses checkpoint deployment", async t => {

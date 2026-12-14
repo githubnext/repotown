@@ -8,10 +8,10 @@ revision with all mandatory evidence can qualify. Qualification gives it **no
 authority** until shadow evaluation and explicit, bounded activation.
 
 Sections 1–29 are stable requirements (R1–R29), not a list of passed tests.
-The [lifecycle runner](../scripts/policy/lifecycle.mjs) covers V0–V15.
-See [remaining work](#remaining-work) for open validation questions, extensible
-policy definitions and V16–V20, and [formal models](#formal-models) for the
-properties checked separately from the implementation.
+The [lifecycle runner](../scripts/policy/lifecycle.mjs) covers V0–V20 in
+synthetic towns. See [implementation and evidence](#implementation-and-evidence),
+[remaining work](#remaining-work) and the [formal models](#formal-models)
+checked separately from the implementation.
 
 All validation, statistical analysis and reporting must be implemented without additional dependencies.
 
@@ -39,6 +39,11 @@ Implement the following explicit phases:
 | V13 — Controlled activation | Introduce bounded model authority | Deployment qualification |
 | V14 — Monitoring | Detect degradation and distribution drift | Monitoring scorecard |
 | V15 — Retraining | Produce and requalify improved revisions | New candidate model |
+| V16 — Challenge | Compare with the serving revision | Paired scorecard bound to the incumbent |
+| V17 — Incident | Quarantine and roll back safely | Incident and replay evidence |
+| V18 — Retirement | Withdraw a revision without releasing exposed data | Withdrawal and holdout record |
+| V19 — Revalidation | Expire incompatible evidence | Environment audit |
+| V20 — Synthesis | Generate exploratory hypotheses | Pinned study comparisons and mining targets |
 
 Each phase must produce machine-readable, versioned artifacts.
 
@@ -705,7 +710,19 @@ policy ablate
 policy stress-test
 policy benchmark
 policy shadow
+policy activate
+policy deploy
 policy drift
+policy mine
+policy retrain
+policy serving
+policy challenge
+policy incident
+policy quarantine
+policy deprecate
+policy retire
+policy audit
+policy synthesize
 policy qualify
 policy model-card
 policy dataset-card
@@ -722,7 +739,7 @@ Implement an explicit model qualification state machine:
 
 Draft → Data validated → Trained → Validation passed → Independent test passed → Simulation passed → Robustness passed → Numerical qualification passed → Qualified → Shadow → Active → Deprecated
 
-Support additional states: Rejected, Quarantined, Retired.
+Support additional states: Rejected, Quarantined, Retired, Requalify.
 
 Persist qualification evidence for every transition.
 
@@ -773,43 +790,51 @@ The system must distinguish between a model that trains successfully, a model th
 
 These are four different levels of evidence, and none may be substituted for another.
 
-## Remaining work
+## Implementation and evidence
 
-### Validation evidence
+The [regressions](../test/policy.test.mjs) exercise these requirements:
 
 | Requirements | Acceptance check |
 | --- | --- |
 | R2–R6, R10, R16 | Reject undeclared acquisition seeds and attempts to override mandatory comparison metadata. Report errors at each decision cut, even after an earlier invalid record. |
 | R5–R6, R10 | In chronological studies, use expanding prefixes for both levels of nested validation. Exclude future targeted runs. Report an inconclusive fold if no trial survives every inner halving round. |
-| R7–R18, R23 | On a fixed budget, compare uniform and targeted mining against simple baselines. Freeze the winner before independent testing. Publish paired uncertainty, failed comparisons and unobserved outcomes, including per-cohort exposure. |
-| R19 | Repeat boundary, near-tie and replay probes on physical adapters, including float16 where supported. Record the adapter and precision. A software adapter does not qualify hardware. |
-| R20–R29 | Demonstrate the full sequence on a fresh confirmatory study before claiming deployment readiness. Keep failed or inconclusive evidence. Exercise quarantine, fallback and retraining without granting the child authority. |
+| R7–R18, R23 | Compare equally budgeted mining arms with the original checkpoint and simple baselines. Freeze the validation winner before the child's independent test. Report paired uncertainty, failed comparisons and unobserved outcomes by cohort. |
+| R20–R29 | Exercise explicit replacement, stale wins, quarantine, fallback failure, retirement, expiry and retraining without inherited authority. Positive routing fixtures substitute upstream scorecards and numerical evidence; they are not qualification results. |
 
-### Policy contributions (planned)
+**Reproducible negative result.** Use `experiment template` with prefixes
+`review-exploration-202` and `review-confirmation-202`, `workloads: ["standard"]`
+and `populations: [6]`. Register the first as exploratory. For the second,
+set `kind: "confirmatory"`, cite the first as `prior`, set `simulation.budget`
+to 750 and use `review-confirmation-202-town-0` through
+`review-confirmation-202-town-44` as `seeds.simulation` (45 independent
+blocks from `samplePlan`). Leave the other defaults unchanged.
 
-Move policy data into versioned `contributes` declarations. The built-in
-catalog should use the same validation and resolution path as user entries.
-Allow authors to extend a single part without copying the whole experiment:
+The frozen candidate agreed on 84.9% of held-out choices with alternatives.
+It **failed V9**: versus utility, mean capped first-review time changed by
+−0.19 hours (95% paired interval −0.53 to +0.15), not a demonstrated
+0.5-hour improvement. None of the four required comparisons met the primary
+criterion. Stress tests and float32 checks on SwiftShader passed, and all
+45 adjustment logs replayed. Those results did not override the rejection.
 
-| Contribution area | Examples | Constraint |
-| --- | --- | --- |
-| Design and acquisition | Workload families, cohorts, sampling plans, feature groups, coverage targets | Inputs must exist at decision time. Keep targeted runs out of qualification. |
-| Fit and selection | Baseline definitions, candidate architectures, search spaces, training budgets | Resolve only supported operations. A declaration cannot remove required comparators or expose test data. |
-| Evaluation | Metrics, objectives, margins, stress scenarios, backend probes | Register before evaluation. A contribution cannot turn an invariant failure into a pass. |
-| Deployment and reporting | Authority ladders, monitoring windows, alerts, card sections, dashboard series | Enforce engine bounds and explicit activation. Importing or viewing a contribution grants no authority. |
+### Policy contributions
 
-Resolve stable IDs and references before V0. Reject duplicates, missing
-references, cycles and incompatible schema versions. Freeze the resolved data
-and its digest in the manifest. Reproduction must use that snapshot rather
-than today's catalog. A changed definition needs new evidence. Test an
-external contribution in each area, an invalid override and replay after a
-catalog change. The engine retains eligibility, arbitration and gate enforcement.
+The [version 1 catalog](../scripts/policy/catalog.contributes.json) and
+[external declarations](../skills/repotown/references/policy.md#contribute-policy-definitions)
+share typed validation and resolution. Supported points cover workloads
+and cohorts, candidate architectures, primary objectives and guardrails,
+authority ladders and drift alerts. Resolve stable IDs and same-point
+inheritance at V0. Reject duplicates, missing references, cycles, invalid
+overrides and incompatible versions. Freeze the selected definitions and
+their digest. Reproduce from the snapshot; audit changed definitions before
+using new evidence. The engine retains eligibility, arbitration and gates.
 
-### Governance after retraining (planned)
+### Governance after retraining
 
-V15 ends with a separate candidate, not a replacement. The following operations
-are proposals, not available CLI commands. Each must append versioned evidence
-linked to the affected revision, environment, cohort and prior decision.
+V15 ends with a separate candidate, not a replacement. These are explicit
+operations, not automatic steps after retraining. Each appends evidence
+linked to the revision, environment, cohort and prior decision. The registry
+has one serving chain. V0 reserves fresh comparison blocks and the audit
+cadence; monitoring audits each due window and the final window.
 
 | Phase | Decision rule | Evidence and failure case |
 | --- | --- | --- |
@@ -819,13 +844,26 @@ linked to the affected revision, environment, cohort and prior decision.
 | V19 — Revalidation | Register the audit schedule and invalidate stale evidence on engine, schema or contribution changes. Require fresh independent evidence before restoring authority. | Audit report with previous and current environment digests, expired gates and replacement evidence. Serve utility while no compatible revision is available. |
 | V20 — Exploratory synthesis | Compare studies, including failures and null results, to propose hypotheses and mining targets. | Synthesis report linking source experiments and limitations. It cannot qualify, promote or supply a new independent test. Start again at V0. |
 
+## Remaining work
+
+* **R19:** repeat the boundary, near-tie and replay probes on physical
+  adapters, including float16 where supported. Record adapter and precision.
+  Software results cannot qualify hardware.
+* **R20–R29:** demonstrate a successful end-to-end deployment on a fresh
+  confirmatory study before claiming readiness. Retain negative and
+  inconclusive evidence. Never relax a registered gate after seeing results.
+* Additional catalog points for sampling plans, feature groups, coverage
+  targets, baseline and search settings, stress scenarios, backend probes,
+  reporting and dashboard series remain proposals. They must not relax
+  required comparisons, enable leakage or grant authority.
+
 ## Formal models
 
 | Model | Scope and bounds | Safety properties |
 | --- | --- | --- |
 | [PolicyRegistry](PolicyRegistry.tla) · [config](PolicyRegistry.cfg) | Two writers, five designs and a four-operation history; abstracts [registry publication](../scripts/policy/registry.mjs). | Registration precedes results, confirmations cite the same hypothesis, seeds remain exclusive, stale writers cannot replace evidence and reproduction is read-only. |
 | [PolicyQualification](PolicyQualification.tla) · [config](PolicyQualification.cfg) | Two experiments, two revisions and four nonzero authority steps; abstracts `transition` and lifecycle prerequisites. | No checkpoint or exploratory qualification, no promotion after failure, no shadow authority, no skipped activation steps and no inherited child evidence. |
-| [PolicyGovernance](PolicyGovernance.tla) · [config](PolicyGovernance.cfg) | **Planned** V16–V20: three revisions, one synthesis, three holdouts and one environment upgrade. | A single active champion, fresh holdouts, explicit replacement, safe fallback, expiry and no serving synthesis. `Evaluate` abstracts the qualification gates; `Upgrade` models invalidation, not a scheduler. |
+| [PolicyGovernance](PolicyGovernance.tla) · [config](PolicyGovernance.cfg) | V16–V20: three revisions, one synthesis, three holdouts and one environment upgrade. | A single active champion, fresh holdouts, explicit replacement, safe fallback, expiry and no serving synthesis. `Evaluate` abstracts the qualification gates; `Upgrade` models invalidation, not a scheduler. |
 
 [Policy.lean](Policy.lean) checks integer residual bounds, ordering, eligible
 selection, transitive grouping, Holm adjustment, rounding and the distinction

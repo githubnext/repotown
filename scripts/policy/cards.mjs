@@ -1,16 +1,15 @@
-import { schema } from "../../src/engine/playbooks/decision.js";
 import { bound } from "../../src/engine/playbooks/inference.js";
 import { digest } from "./data.mjs";
 import { counts } from "./statistics.mjs";
 
 export function datasetCard(study) {
-  const raw = study.load("acquire"), report = study.load("validate"), split = study.last("split") && study.load("split");
+  const raw = study.load("acquire"), { schema } = raw, report = study.load("validate"), split = study.last("split") && study.load("split");
   const scenarios = counts(raw.runs.map(r => r.family));
   const size = { runs: raw.runs.length, decisions: report.decisions, candidates: report.candidates, unresolved: report.unresolved };
   const sampling = raw.runs.map(({ id, seed, family, sampling }) => ({ id, seed, family, ...sampling }));
   const biases = ["Synthetic assigned playbooks; only eligible offers are represented.",
     "Settlement is observed only for the selected action. Pending work is censored, not successful.",
-    ...(sampling.some(s => s.source !== "natural") ? ["Targeted scenarios are restricted to training. Weights are training weights, not propensities."] : [])];
+    ...(sampling.some(s => s.source !== "natural") ? ["Mined scenarios are restricted to training. Weights are training weights, not propensities."] : [])];
   const labels = "selected indexes offers. reference, when available, is the logging utility, not counterfactual reward. outcome records that claim's settlement.";
   const method = split ? `${split.method} by ${split.grouping.join(", ")}; test sealed before model selection` : "Not partitioned";
   const coverage = study.last("coverage") && study.load("coverage");
@@ -39,10 +38,11 @@ export function modelCard(study, checkpoint, status = "Trained", selected = fals
     ...selected ? study.entries.filter(e => e.model === revision && study.load(e.operation).passed === false)
       .map(e => study.load(e.operation).failure ?? study.load(e.operation).error ?? e.operation) : []])];
   const qualified = ["Qualified", "Shadow", "Active"].includes(status) && selected;
-  const supported = numerical?.passed ? ["cpu-f64", "webgpu-f32 with cpu-f64 fallback"] : ["cpu-f64 (research)"];
+  const supported = numerical?.passed ? ["cpu-f64", "webgpu-f32 with cpu-f64 fallback (tested adapter only)"] : ["cpu-f64 (research)"];
   const authorities = selected ? study.entries.filter(e => e.operation === "activate" && e.state === "Active").length : 0;
   const costs = selected ? study.entries.filter(e => e.timing).map(e => ({ phase: e.phase, timing: e.timing })) : [];
   const limitations = ["Simulator evidence only, not a productivity assessment.", "Residual preferences are not probabilities.",
+    ...(numerical && numerical.softwareAdapter !== false ? ["No hardware WebGPU qualification."] : []),
     ...(!qualified ? ["Not authorized for deployment."] : []), ...checkpoint.alerts];
   const selectedFor = selected ? `Best seeded validation ${design.training.objective} among eligible configurations.` : "Development checkpoint only.";
   const authority = qualified ? design.authority[authorities] ?? 0 : 0;
@@ -51,17 +51,18 @@ export function modelCard(study, checkpoint, status = "Trained", selected = fals
       `${r.kind === "primary" ? `minimum ${r.minimum}, Holm p ${r.adjustedP ?? "unavailable"}` : `margin ${r.margin}`}; ${r.pass ? "pass" : "fail"})`).join("\n");
   const training = study.last("acquire").artifact, overhead = evidence("shadow")?.bytes ?? null;
   return { version: 1, type: "model", experiment: study.id, revision, status, qualified, purpose: design.behavior, population: design.cohort,
-    schema: schema.version, hidden: model.hidden, parameters: model.weights.length, method: "mini-batch SGD, ReLU, bounded tanh residual",
+    schema: model.schema, hidden: model.hidden, parameters: model.weights.length, method: "mini-batch SGD, ReLU, bounded tanh residual",
     config, seed, transform: digest(model.transform), checkpoint: digest(checkpoint), training, provenance: study.load("acquire").provenance,
     split: study.last("split").artifact, validationLoss: checkpoint.bestLoss, bestEpoch: checkpoint.bestEpoch,
     methodology: "Grouped development runs, frozen selection, independent test, paired simulation seed blocks and separate stress suite.",
     baselines: design.baselines, statisticalResults: simulation?.comparisons ?? [], limitations, failures: failed, supported,
+    adapter: numerical?.adapter ?? null, softwareAdapter: numerical?.softwareAdapter ?? null,
     costs, overhead, maximum: bound(model), recommendedAuthority: authority, selectedFor,
     hypothesis: design.hypothesis, thresholds: design.thresholds, primary: design.primary, guardrails: design.guardrails,
     validationScore: tuning?.winner?.score ?? null, testScore: test?.score ?? null,
     independentTest: selected ? study.last("evaluate")?.artifact ?? null : null,
     markdown: `# Policy ${revision}\n\n**${status}** - ${design.behavior}\n\n${selectedFor} ${model.hidden.length ? `ReLU ${model.hidden.join(" x ")}` : "Linear"}, ` +
-      `${model.weights.length} parameters, schema v${schema.version}. SGD (${config.loss}), seed ${seed}, best epoch ${checkpoint.bestEpoch}.\n\n` +
+      `${model.weights.length} parameters, schema v${model.schema}. SGD (${config.loss}), seed ${seed}, best epoch ${checkpoint.bestEpoch}.\n\n` +
       `Population: ${JSON.stringify(design.cohort)}. Data: ${training}. Validation ${design.training.objective}: ${tuning?.winner?.score ?? "not selected"}; ` +
       `independent score: ${test?.score ?? "not measured"}.\n\n` +
       `Grouped comparison with ${design.baselines.join(", ")}. ${failed.length ? `Failed: ${failed.join(", ")}.` : ""}\n\n` +

@@ -21,8 +21,9 @@ Use Node.js 24+. Choose the path that matches the work:
   explain their choices, formalize constraints and compare scenarios on the same seeds.
   For delivery pressure versus maintenance, [model simulated technical debt](references/playbooks.md#manage-technical-debt)
   and compare early delivery, cumulative interest and outstanding remediation minutes.
-  In a source checkout, [validate a neural decision policy](references/policy.md)
-  with grouped traces, paired simulations and explicit deployment gates.
+  In a source checkout, [evolve neural NPC behavior](references/neural-npc-evolution.md)
+  using validators, grouped traces and paired simulations. See the
+  [policy command reference](references/policy.md) for deployment gates and details.
 - **Check a behavior spec:** write a [small JSON state machine](references/fsm.md)
   or inspect the [machines driving playbooks](references/fsm.md#playbook-machines)
   and get shortest examples or counterexamples before changing the engine.

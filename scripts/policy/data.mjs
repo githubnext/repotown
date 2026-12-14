@@ -13,6 +13,7 @@ export function canonical(value) {
   });
 }
 export const digest = value => createHash("sha256").update(canonical(value)).digest("hex");
+export const miningSample = (source = "targeted") => ({ source, weight: source === "targeted" ? .5 : 1 });
 const id = s => typeof s === "string" && s.trim().length > 0;
 const hash = s => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -35,8 +36,9 @@ export function validateDataset(data, manifest = null, reference = null, planned
   const report = { version: 1, valid: false, errors, warnings, decisions: 0, candidates: 0, unresolved: 0 };
   const bad = (code, at = "dataset") => errors.push({ code, at });
   if (data?.version !== 1 || !data.schema || !compatibleSchema(data.schema)) bad("schema");
-  if (!hash(data?.provenance?.experiment) || !hash(data?.provenance?.engine) || !["utility", "random", "contextual"].includes(data?.provenance?.collection) ||
-      manifest && data.provenance.collection !== manifest.logging) bad("provenance");
+  const logging = data?.provenance?.collection, knownLogger = ["utility", "random", "contextual"].includes(logging);
+  if (!hash(data?.provenance?.experiment) || !hash(data?.provenance?.engine) || !knownLogger ||
+      manifest && logging !== manifest.logging) bad("provenance");
   if (!array(data?.runs)) { bad("empty-dataset"); return report; }
   for (const run of data.runs) {
     if (!id(run?.id) || runs.has(run.id)) { bad("duplicate-or-missing-run", run?.id); continue; }
@@ -56,18 +58,19 @@ export function validateDataset(data, manifest = null, reference = null, planned
         bad("scenario-integrity", run.id);
     }
     if (manifest) {
-      const n = manifest.seeds.data.indexOf(run.seed), targeted = manifest.mining?.find(p => p.seed === run.seed);
-      const family = targeted?.family ?? manifest.workloads[n % manifest.workloads.length];
-      const population = targeted?.population ?? manifest.populations[Math.floor(n / manifest.workloads.length) % manifest.populations.length];
-      if (run.family !== family || run.population !== population || run.group !== run.seed ||
-          run.sampling?.source !== (targeted ? "targeted" : "natural") || run.end - run.start !==
+      const n = manifest.seeds.data.indexOf(run.seed), plan = manifest.mining?.find(p => p.seed === run.seed);
+      const family = plan?.family ?? manifest.workloads[n % manifest.workloads.length];
+      const population = plan?.population ?? manifest.populations[Math.floor(n / manifest.workloads.length) % manifest.populations.length];
+      const expected = plan ? miningSample(plan.source) : { source: "natural", weight: 1 };
+      if (n < 0 && !plan || run.family !== family || run.population !== population || run.group !== run.seed ||
+          run.sampling?.source !== expected.source || run.sampling?.weight !== expected.weight || run.end - run.start !==
             (manifest.simulation.warmup + manifest.simulation.horizons.at(-1)) * 3600) bad("undeclared-scenario", run.id);
     }
     if (!["natural", "targeted", "uniform", "ood"].includes(run.sampling?.source) ||
         !Number.isFinite(run.sampling.weight) || run.sampling.weight <= 0) bad("sampling", run.id);
     let last = run.start;
     for (const [n, d] of run.decisions.entries()) {
-      const at = `${run.id}:${n}`;
+      const at = `${run.id}:${n}`, before = errors.length;
       report.decisions++;
       if (!id(d?.id) || ids.has(d.id)) {
         bad(d && byId.has(d.id) && byId.get(d.id) !== d.selected ? "conflicting-label" : "duplicate-or-missing-decision", at);
@@ -80,7 +83,7 @@ export function validateDataset(data, manifest = null, reference = null, planned
           !integer(d.available) || !integer(d.occupied) || !integer(d.sessions) ||
           d.failureRate !== null && !(Number.isFinite(d.failureRate) && d.failureRate >= 0 && d.failureRate <= 1)) bad("decision-metadata", at);
       if (!integer(d.time) || d.time < last || d.time >= run.end) bad("timestamp-order", at);
-      last = d.time;
+      else last = d.time;
       if (!array(d.offers) || !integer(d.selected) || d.selected >= d.offers.length) { bad("candidate-group", at); continue; }
       const k = d.offers.length;
       if (!Array.isArray(d.probabilities) || d.probabilities.length !== k || d.probabilities.some(p => !Number.isFinite(p) || p < 0 || p > 1) ||
@@ -107,17 +110,19 @@ export function validateDataset(data, manifest = null, reference = null, planned
           d.action !== d.offers[d.selected]?.action || d.reference !== null && (!Array.isArray(d.reference) ||
           d.reference.length !== k || d.reference.some((x, i) => !Number.isFinite(x) ||
             x !== d.offers[i]?.numerator / d.offers[i]?.expectedMinutes100 + d.applied[i] / QUANTUM))) bad("label", at);
-      else if (!errors.length && d.reference && rank(d.offers, d.applied)[0] !== d.selected) bad("conflicting-label", at);
+      const validInputs = errors.length === before;
+      if (validInputs && d.reference && rank(d.offers, d.applied)[0] !== d.selected) bad("conflicting-label", at);
       const y = d.outcome;
       if (y === null) report.unresolved++;
       else if (!y || y.decision !== d.id || y.choice !== d.selected || y.owner !== d.owner || y.action !== d.action ||
           y.target !== d.offers[d.selected]?.target || !integer(y.time) || y.time < d.time || y.time > run.end ||
           !["completed", "cancelled"].includes(y.status)) bad("outcome-attribution", at);
-      if (!errors.length) {
+      if (validInputs) {
         const { applied: _applied, reference: _reference, action: _action, selected: _selected, probabilities: _probabilities,
           intervention: _intervention, cut, ...observation } = d;
         if (!hash(cut) || digest({ ...observation, outcome: null }) !== cut) bad("changed-decision-cut", at);
-        const logging = data.provenance.collection, random = logging === "random", logged = predict(logging, d);
+        if (!knownLogger) continue;
+        const random = logging === "random", logged = predict(logging, d);
         if (logged.selected !== d.selected || logged.applied.some((x, i) => x !== d.applied[i]) ||
             d.intervention !== (random ? d.selected : null) || random !== (d.reference === null) ||
             d.probabilities.some((p, i) => p !== (random ? 1 / k : Number(i === d.selected)))) bad("logging-policy-mismatch", at);
@@ -247,63 +252,85 @@ export function components(runs) {
   return Object.values(group(runs, (_, i) => root(i), rows => rows));
 }
 
-export function splitDataset(data, options = {}) {
-  const { seed = "split", method = "random", fractions = [.6, .2, .2], folds = 5, holdout } = options;
-  if (!id(seed) || !["random", "chronological", "kfold", "forward", "family", "personality", "population"].includes(method) ||
-      !Array.isArray(fractions) || fractions.length !== 3 || fractions.some(p => !(p > 0 && p < 1)) ||
-      Math.abs(sum(fractions) - 1) > 1e-8) throw new Error("Invalid grouped split");
-  const rows = data.runs;
-  if (!rows.length || new Set(rows.map(r => r.id)).size !== rows.length || rows.some(r => !id(r.id) || !id(r.seed) || !id(r.group)))
+const first = block => Math.min(...block.map(r => r.ordinal));
+const last = block => Math.max(...block.map(r => r.ordinal));
+const trainingOnly = block => block.some(r => r.sampling.source !== "natural" || r.sampling.weight !== 1);
+
+function grouped(rows, seed, chronological) {
+  if (!rows.length || new Set(rows.map(r => r.id)).size !== rows.length ||
+      rows.some(r => !id(r.id) || !id(r.seed) || !id(r.group) || chronological && !integer(r.ordinal)))
     throw new Error("Missing or duplicate grouping metadata");
   const groups = components(rows), ood = [], training = [], ordinary = [];
   for (const block of groups) {
     const sources = new Set(block.map(r => r.sampling.source));
     if (sources.has("ood") && sources.size > 1) throw new Error("OOD leakage into development");
     if (sources.has("ood")) ood.push(block);
-    else if ([...sources].some(x => x !== "natural") || block.some(r => r.sampling.weight !== 1)) training.push(block);
+    else if (trainingOnly(block)) training.push(block);
     else ordinary.push(block);
   }
+  const sequence = chronological ? ordinary.sort((a, b) => first(a) - first(b)) : shuffled(ordinary, seed);
+  return { groups, ood, training, sequence };
+}
+
+function fold(train, validation, extra, chronological, label) {
+  if (!train.length || !validation.length) throw new Error(`Empty partition for ${label}`);
+  const cutoff = chronological ? first(validation.flat()) : Infinity;
+  if (chronological && last(train.flat()) >= cutoff) throw new Error("Chronological leakage");
+  const eligible = block => !chronological || last(block) < cutoff;
+  return { label, training: [...train, ...extra.filter(eligible)].flat(), validation: validation.flat(),
+    excluded: extra.filter(block => !eligible(block)).flat() };
+}
+
+function groupedFolds(pool, extra, k, chronological, nested = false) {
+  if (!Number.isInteger(k) || k < 2 || k > pool.length - Number(chronological)) throw new Error("Invalid grouped fold count");
+  // Reserve room for the first inner prefix when possible, never borrow later runs for it.
+  const initial = Math.min(pool.length - k, nested ? k + 1 : 1);
+  const boundary = i => Math.max(initial + i, Math.floor((i + 1) * pool.length / (k + 1)));
+  return Array.from({ length: k }, (_, i) => chronological ?
+    fold(pool.slice(0, boundary(i)), pool.slice(boundary(i), boundary(i + 1)), extra, true, `forward-${i}`) :
+    fold(pool.filter((_, j) => j % k !== i), pool.filter((_, j) => j % k === i), extra, false, `fold-${i}`));
+}
+
+export function developmentFolds(runs, design, seed, nested = false) {
+  const chronological = design.split.method === "chronological", k = design.training.folds;
+  const { ood, training, sequence } = grouped(runs, seed, chronological);
+  if (ood.length) throw new Error("OOD leakage in development folds");
+  if (sequence.length < k + Number(chronological)) return [];
+  return groupedFolds(sequence, training, k, chronological, nested);
+}
+
+export function splitDataset(data, options = {}) {
+  const { seed = "split", method = "random", fractions = [.6, .2, .2], folds = 5, holdout } = options;
+  if (!id(seed) || !["random", "chronological", "kfold", "forward", "family", "personality", "population"].includes(method) ||
+      !Array.isArray(fractions) || fractions.length !== 3 || fractions.some(p => !(p > 0 && p < 1)) ||
+      Math.abs(sum(fractions) - 1) > 1e-8) throw new Error("Invalid grouped split");
   const chronological = method === "chronological" || method === "forward";
-  const sequence = chronological ? ordinary.sort((a, b) => Math.min(...a.map(r => r.ordinal)) - Math.min(...b.map(r => r.ordinal))) :
-    shuffled(ordinary, seed);
+  const { groups, ood, training, sequence } = grouped(data.runs, seed, chronological);
   if (sequence.length < 3) throw new Error("At least three independent natural groups required");
-  const members = blocks => blocks.flat().map(r => r.id);
+  const members = runs => runs.map(r => r.id);
   const testCount = Math.min(sequence.length - 2, Math.max(1, Math.round(sequence.length * fractions[2])));
   const test = sequence.slice(-testCount), pool = sequence.slice(0, -testCount);
   const valCount = Math.min(pool.length - 1, Math.max(1, Math.round(sequence.length * fractions[1])));
-  const definitions = [];
-  function add(train, validation, label) {
-    if (!train.length || !validation.length) throw new Error(`Empty partition for ${label}`);
-    if (chronological) {
-      const span = blocks => blocks.flat().map(r => r.ordinal);
-      if (Math.max(...span([...train, ...training])) >= Math.min(...span(validation)) ||
-          Math.max(...span(validation)) >= Math.min(...span(test))) throw new Error("Chronological leakage");
-    }
-    definitions.push({ label, training: members([...train, ...training]), validation: members(validation) });
-  }
+  if (chronological && last(pool.flat()) >= first(test.flat())) throw new Error("Chronological leakage");
+  let definitions;
   if (method === "kfold" || method === "forward") {
-    if (!Number.isInteger(folds) || folds < 2 || folds > pool.length - Number(chronological)) throw new Error("Invalid grouped fold count");
-    for (let i = 0; i < folds; i++) {
-      if (chronological) {
-        const start = Math.floor((i + 1) * pool.length / (folds + 1)), end = Math.floor((i + 2) * pool.length / (folds + 1));
-        add(pool.slice(0, start), pool.slice(start, end), `forward-${i}`);
-      } else add(pool.filter((_, j) => j % folds !== i), pool.filter((_, j) => j % folds === i), `fold-${i}`);
-    }
+    definitions = groupedFolds(pool, training, folds, chronological);
   } else if (["family", "personality", "population"].includes(method)) {
     if (method === "population" ? !Array.isArray(holdout) || holdout.length !== 2 || !holdout.every(integer) || holdout[0] > holdout[1] : !id(holdout))
       throw new Error("Specify the held-out family or population range");
     const held = block => block.some(r => method === "family" ? r.family === holdout : method === "personality" ?
       r.decisions.some(d => d.personality === holdout) : r.population >= holdout[0] && r.population <= holdout[1]);
     if (training.some(held)) throw new Error("Targeted examples overlap held-out family");
-    add(pool.filter(b => !held(b)), pool.filter(held), `${method}:${holdout}`);
-  } else add(pool.slice(0, -valCount), pool.slice(-valCount), method);
+    definitions = [fold(pool.filter(b => !held(b)), pool.filter(held), training, false, `${method}:${holdout}`)];
+  } else definitions = [fold(pool.slice(0, -valCount), pool.slice(-valCount), training, chronological, method)];
   return freeze({ version: 1, dataset: digest(data), seed, method, fractions, grouping: ["seed", "group", "parent", "stateHash"],
-    groups: groups.map(g => members([g])), test: members(test), ood: members(ood), folds: definitions });
+    groups: groups.map(members), test: members(test.flat()), ood: members(ood.flat()),
+    folds: definitions.map(f => ({ label: f.label, training: members(f.training), validation: members(f.validation), excluded: members(f.excluded) })) });
 }
 
 export function partition(data, split, fold = 0) {
   if (split.dataset !== digest(data)) throw new Error("Stale split manifest");
-  const { training, validation } = split.folds[fold];
+  const { training, validation, excluded } = split.folds[fold];
   const result = {}, seen = new Map();
   for (const [part, ids] of Object.entries({ training, validation, test: split.test, ood: split.ood })) {
     const set = new Set(ids), rows = data.runs.filter(r => set.has(r.id));
@@ -315,13 +342,17 @@ export function partition(data, split, fold = 0) {
     }
     result[part] = rows;
   }
-  for (const block of components(data.runs))
+  const chronological = ["chronological", "forward"].includes(split.method);
+  const delayed = new Set(excluded);
+  if (delayed.size !== excluded.length) throw new Error("Duplicate excluded membership");
+  for (const block of components(data.runs)) {
     if (new Set(block.map(r => seen.get(r.id))).size > 1) throw new Error("Trajectory leakage");
-  if (["chronological", "forward"].includes(split.method)) {
-    const ordered = part => result[part].map(r => r.ordinal);
-    if (Math.max(...ordered("training")) >= Math.min(...ordered("validation")) ||
-        Math.max(...ordered("validation")) >= Math.min(...ordered("test"))) throw new Error("Chronological leakage");
+    if (chronological && block[0].sampling.source !== "ood" && trainingOnly(block) && last(block) >= first(result.validation)) {
+      for (const r of block) if (seen.has(r.id) || !delayed.delete(r.id)) throw new Error("Invalid excluded membership");
+    }
   }
-  if (split.method !== "forward" && seen.size !== data.runs.length) throw new Error("Incomplete split membership");
+  if (chronological && (last(result.training) >= first(result.validation) || last(result.validation) >= first(result.test)))
+    throw new Error("Chronological leakage");
+  if (delayed.size || split.method !== "forward" && seen.size + excluded.length !== data.runs.length) throw new Error("Incomplete split membership");
   return result;
 }

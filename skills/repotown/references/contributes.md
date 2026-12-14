@@ -154,6 +154,12 @@ dashboards do not advance with the town. Replacing the report invalidates
 dependent queries and changes the snapshot context revision. Read
 `policyReport` to list the imported artifacts, not local registry files.
 
+To define synthetic workloads, cohorts, candidate architectures, objectives,
+guardrails, authority levels or drift alerts, use the runner's separate
+[versioned policy catalog](policy.md#contribute-policy-definitions).
+`policy.*` entries go to `experiment create --catalog FILE`, not a UI
+extension. Neither a catalog nor an imported report activates a model.
+
 Use the existing Clover extension proposal, player approval and Planetarium
 reload workflow; preserve other contribution IDs and entries when editing.
 Invalid schema or SQL returns diagnostics and leaves the previous dashboard

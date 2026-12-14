@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Neural policy CLI.** Generate a fresh `experiment template PREFIX` and use
+a new `--registry DIR`. Designs now reserve `seeds.challenge`, budget
+`simulation.challengeRounds` and register `simulation.auditEvery`. The
+registry records resolved policy contributions, schema identity and a
+shared activation history. Keep older studies with their original runner;
+do not reuse exposed seeds. See the [policy guide](skills/repotown/references/policy.md)
+for validation-only mining selection, explicit replacement and rollback.
+
 **PR checks and change bursts.** Active playbook saves now use version 4 to
 preserve recent merges, each pull's history at opening, timed test outcomes
 and rerun state. Start a fresh simulation for older active boards. Unassigned

@@ -1,0 +1,120 @@
+# Evolve neural NPC behavior
+
+Use this guide to investigate and improve a neural NPC **decision policy** in
+a source checkout. The [policy reference](policy.md) has the complete command,
+manifest and governance details; [Policy.md](../../../spec/Policy.md) separates
+implemented evidence from requirements and remaining research.
+
+## What evolves
+
+The policy ranks work offers that the engine has already found eligible. It
+adds a bounded, quantized preference to utility; the engine still enforces
+roles, skills, availability, payroll, repository rules and tie-breakers. It
+does not create new NPC capabilities or bypass GitHub rules. These experiments
+train and activate policies only in synthetic towns, not the viewer or a live
+game. A checkpoint, a successful prediction or a shadow observation is not
+permission to deploy.
+
+## How the validators work
+
+Each registered study fixes a hypothesis, cohort, objectives, guardrails,
+baselines, workloads, seed sets, budgets and gates **before** collecting data.
+The runner stores immutable, hash-linked artifacts in the local registry and
+associates evidence with the design, source, schema and Node version. Commands
+run missing prerequisites and reuse sealed results. Read failures; a later
+success does not erase a failed mandatory gate.
+
+| Evidence | What it checks | What it does not establish |
+|---|---|---|
+| Dataset validation and coverage | Decision-time features, schema, provenance, seed and outcome attribution, event counts and training-group coverage. Related trajectories stay together in the split. | A valid or representative dataset does not prove a policy is useful. Warnings are not grounds to discard legitimate extremes. |
+| Training, tuning and independent test | Fit and select on training and validation groups; score the frozen winner on a separate test, including unseen identities. | Agreement with recorded choices is prediction, not improved town outcomes. Do not tune against the test. |
+| Paired simulation and counterfactual | Compare the candidate and baselines on matching town seeds, with registered practical improvements, uncertainty, guardrails and invariants; fork one decision to explore simulator effects. | Unchosen offers have no observed reward. A fork or a higher merge count alone does not establish general benefit. |
+| Stress and numerical checks | Exercise unusual towns and recovery, compare CPU and WebGPU inference at boundaries, and replay recorded adjustments. | A missing adapter fails the gate; software GPU or float32 results do not prove physical GPU or float16 behavior. |
+| Qualification and governance | Require all mandatory evidence for a confirmatory revision, then separately shadow, activate and monitor it. A replacement must beat the current champion in a fresh paired challenge. | Qualification or a challenge win does not automatically activate a policy. |
+
+Experiments are exploratory or confirmatory. Exploratory results generate
+questions; only an adequately powered, preregistered confirmatory study can
+qualify. If test or other holdout results influence a new design, retire the
+exposed study and register fresh independent seeds. Never relax a gate or add
+seeds after seeing a comparison.
+
+## Improvement loop
+
+1. **Choose a behavior and comparison.** Start with a concrete NPC decision
+   and a town outcome, not just prediction accuracy. Check prior paired studies
+   with `node scripts/experiments.mjs list`. Use Node.js 24+ and the same
+   trusted local registry throughout; the default is `.policy/`.
+
+2. **Register and inspect an exploratory pilot.** From the checkout root:
+
+   ```sh
+   node scripts/policy.mjs experiment template npc-pilot > /tmp/npc-pilot.json
+   # Edit the hypothesis, behavior, cohort, objectives, workloads and budgets.
+   node scripts/policy.mjs experiment create /tmp/npc-pilot.json
+   ```
+
+   Copy the returned `experiment` hash into `ID`. The template's three
+   simulation seeds are for exploration, not confirmation. The returned
+   `samplePlan` describes the independent seed requirement for the registered
+   objectives. Use a fresh prefix for every new study.
+
+3. **Find a reason to change the policy.** Examine data and selection before
+   exposing the independent test:
+
+   ```sh
+   node scripts/policy.mjs dataset validate "$ID" --full
+   node scripts/policy.mjs dataset coverage "$ID" --full
+   node scripts/policy.mjs tune "$ID" --full
+   node scripts/policy.mjs cross-validate "$ID" --nested --full
+   node scripts/policy.mjs learning-curve "$ID" --full
+   node scripts/policy.mjs ablate "$ID" --full
+   ```
+
+   Inspect missing coverage, initialization variation, validation performance
+   against baselines and feature diagnostics. Use them to propose a targeted
+   change to training, architecture or study coverage, not to infer causation.
+   Commands returning failed or invalid results exit nonzero; inspect the JSON
+   and do not treat an inconclusive result as a pass.
+
+4. **Mine and retrain a separate candidate.** Once tuning has an eligible
+   checkpoint, run:
+
+   ```sh
+   node scripts/policy.mjs mine "$ID" --full
+   node scripts/policy.mjs retrain "$ID"
+   ```
+
+   Mining compares equally budgeted targeted and uniform runs on the same
+   validation groups, including the original checkpoint and baselines. Review
+   uncertainty, cohort exposure and unresolved outcomes, not only the
+   selected mean score. Retraining uses the frozen winning plan and fresh seeds
+   to create a child; copy its returned `child` ID. Mined runs are training-only.
+   The child is fitted and selected, but inherits no independent test,
+   qualification or authority. If its parent is exploratory, the child is
+   exploratory too.
+
+5. **Evaluate, then confirm independently.** Use `evaluate`, `simulate`,
+   `stress-test` and `benchmark` with the child ID and `--full` to inspect
+   held-out prediction, paired town outcomes, stress cases and numerical
+   evidence. `diagnostics ID --full` and `model-card ID --human` help inspect
+   the recorded study. Retain negative results. If the idea remains promising,
+   register a new confirmatory design with the same hypothesis, `prior` set to
+   the exploratory experiment ID, fresh seeds and a fixed adequate sample and
+   budget. Predeclare the proposed training and mining approach in that
+   design; do not assume the exploratory child's weights or evidence transfer.
+   Run its evaluation and `qualify ID --full`. Failure means no qualification,
+   even when prediction or other gates pass.
+
+6. **Make deployment a separate decision.** Only after qualification, use
+   `serving` to inspect the synthetic incumbent. If there is one, independently
+   qualify a same-cohort challenger and run `challenge CHALLENGER --full`.
+   A win is not activation. Run `shadow`, then explicitly `activate` at the
+   first nonzero registered authority level; monitor with `deploy`, `drift`
+   and `audit`. Repeat the challenge if the incumbent or its authority changes.
+   `incident` deliberately stops the serving revision; use it only as a
+   planned rollback drill. See [deployment and rollback](policy.md#control-deployment).
+
+The documented 45-seed study reached 84.9% held-out choice agreement but
+failed its required paired first-review improvement; no model was activated.
+That is a useful example of prediction succeeding while behavior validation
+rejects the proposed evolution, not a result to generalize to other studies.

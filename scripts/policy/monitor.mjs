@@ -1,11 +1,11 @@
 import { index, QUANTUM, rank, schema } from "../../src/engine/playbooks/decision.js";
 import { bound, forward, transform } from "../../src/engine/playbooks/inference.js";
-import { coverage, decisions, digest } from "./data.mjs";
-import { evaluate, inCohort, predict, utility } from "./metrics.mjs";
-import { counterfactual, scenario, simulate, uniformChoice } from "./simulator.mjs";
-import { selectionScore } from "./selection.mjs";
+import { components, coverage, decisions, digest, miningSample } from "./data.mjs";
+import { cohortExposure, evaluate, inCohort, predict, utility } from "./metrics.mjs";
+import { counterfactual, replayFailure, scenario, simulate, uniformChoice } from "./simulator.mjs";
+import { observedScore } from "./selection.mjs";
 import { train } from "./train.mjs";
-import { counts, describe, distance, group, mean, ratio } from "./statistics.mjs";
+import { counts, describe, distance, group, mean, paired, ratio } from "./statistics.mjs";
 
 export function distributions(rows, model = null, authority = 1, cohort = {}) {
   const columns = Object.fromEntries(schema.features.map(f => [`feature:${f.name}`, []]));
@@ -60,7 +60,7 @@ export function drift(reference, windows, settings, previous = null) {
     results: [...history, ...results], alerts, interpretation: "A distribution shift is a prompt to investigate, not evidence of degradation or of a causal player effect." };
 }
 
-export function shadowStudy(design, model, reference, incumbent = "utility", timings = []) {
+export function shadowStudy(design, model, reference, incumbent = "utility", timings = [], incumbentAuthority = 1) {
   const thresholds = design.thresholds, runs = [], violations = [], observations = [], latency = [];
   const rows = [];
   let peakBytes = 0;
@@ -68,9 +68,9 @@ export function shadowStudy(design, model, reference, incumbent = "utility", tim
     const family = design.workloads[i % design.workloads.length], pop = design.populations[i % design.populations.length];
     const input = scenario(seed, family, pop, i, design.conditions?.[family]);
     const options = { horizons: design.simulation.horizons, warmup: design.simulation.warmup, cohort: design.cohort };
-    const baseline = simulate(input, { ...options, policy: incumbent });
+    const baseline = simulate(input, { ...options, policy: incumbent, authority: incumbentAuthority });
     const before = process.memoryUsage();
-    const trial = simulate(input, { ...options, policy: model, shadow: true, incumbent });
+    const trial = simulate(input, { ...options, policy: model, shadow: true, incumbent, incumbentAuthority });
     timings.push({ seed, processBytes: { before, after: process.memoryUsage() } });
     latency.push(...trial.timings);
     if (baseline.state !== trial.state || digest(baseline.windows) !== digest(trial.windows))
@@ -106,29 +106,37 @@ export function shadowStudy(design, model, reference, incumbent = "utility", tim
     violations, failures, passed: !failures.length, interpretation: "Potential decision changes only; downstream effects are not observed in shadow." };
 }
 
-export function monitor(design, model, authority, reference, incumbent, timings = [], previous = null, single = false) {
+export function monitor(design, model, authority, reference, incumbent, timings = [], previous = null, single = false, incumbentAuthority = 1) {
   const windows = [], violations = [];
   const offset = previous?.results.length ?? 0;
+  let replay = null, lastSafe = previous?.lastSafe ?? null;
   for (let i = offset; i < design.seeds.monitor.length; i++) {
     const seed = design.seeds.monitor[i];
     const family = design.workloads[i % design.workloads.length], pop = design.populations[i % design.populations.length];
     const input = scenario(seed, family, pop, i, design.conditions?.[family]);
-    const trial = simulate(input, { policy: model, incumbent, authority, cohort: design.cohort,
+    const trial = simulate(input, { policy: model, incumbent, incumbentAuthority, authority, cohort: design.cohort,
       horizons: design.simulation.horizons, warmup: design.simulation.warmup });
     timings.push({ seed, latency: describe(trial.timings) });
     violations.push(...trial.violations);
     windows.push({ series: distributions(trial.run.decisions, null, 1, design.cohort), intervention: input.meta.intervention, metrics: trial.metrics });
-    if (violations.length || single) break;
+    if (violations.length) {
+      replay = replayFailure(input, trial, design);
+      lastSafe = replay.lastSafe ?? lastSafe;
+      break;
+    }
+    const last = trial.run.decisions.findLast(d => inCohort(d, design.cohort));
+    if (last) lastSafe = { id: last.id, cut: last.cut, selected: last.selected };
+    if (single || (i + 1) % design.simulation.auditEvery === 0) break;
   }
   const count = offset + windows.length;
   return { ...drift(reference, windows, design.thresholds.drift, previous),
     outcomes: [...previous?.outcomes ?? [], ...windows.map(w => w.metrics)], seeds: design.seeds.monitor.slice(0, count),
-    complete: count === design.seeds.monitor.length, single, violations, authority, quarantined: !!violations.length };
+    complete: count === design.seeds.monitor.length, single, violations, authority, quarantined: !!violations.length, replay, lastSafe };
 }
 
-function priorities(runs, model) {
-  const rows = decisions(runs), actionCount = counts(rows.map(d => d.action));
-  const disagreements = rows.map(d => predict(model, d).selected !== d.selected);
+function priorities(runs, model, cohort) {
+  const rows = decisions(runs).filter(d => inCohort(d, cohort)), actionCount = counts(rows.map(d => d.action));
+  const disagreements = rows.map(d => predict(model, d, 1, cohort).selected !== d.selected);
   const performance = group(rows.map((d, i) => ({ ...d, mismatch: disagreements[i] })), d => d.personality,
     ds => mean(ds.map(d => Number(d.mismatch))));
   const points = [];
@@ -166,11 +174,12 @@ export function targetConditions(gap, point) {
   return options;
 }
 
-export function mine(design, training, validation, checkpoint, timings = []) {
+export function mine(design, training, validationRuns, checkpoint, baselines, timings = []) {
   const { model, config, seed: initialization } = checkpoint;
+  const validation = decisions(validationRuns), { cohort, training: { objective } } = design;
   const targets = { action: ["review", "code", "delegate", "repair", "investigate"], personality: ["cautious", "balanced", "focused"],
     debt: ["low", "high"], payroll: ["low", "funded"], delegation: ["saturated", "available"], ci: ["high", "low"] };
-  const matrix = coverage(training, targets), points = priorities(training, model), arms = { targeted: [], uniform: [] };
+  const matrix = coverage(training, targets), points = priorities(training, model, cohort), arms = { targeted: [], uniform: [] };
   const gaps = matrix.gaps.sort((a, b) => Number(b.axis.includes("+")) - Number(a.axis.includes("+")));
   const plans = [], violations = [];
   let fork = null;
@@ -181,26 +190,50 @@ export function mine(design, training, validation, checkpoint, timings = []) {
     for (const source of ["uniform", "targeted"]) {
       const input = scenario(seed, family, pop, i, { ...design.conditions?.[family], ...source === "targeted" ? overrides : {} });
       input.meta.id = `${input.meta.id}/${source}`;
-      input.meta.sampling = { source, weight: source === "targeted" ? .5 : 1 };
+      input.meta.sampling = miningSample(source);
       const options = { policy: design.logging, horizons: design.simulation.horizons, warmup: design.simulation.warmup };
       const result = simulate(input, options);
       violations.push(...result.violations);
       arms[source].push(result.run);
       if (source === "targeted" && !fork) {
-        const top = priorities([result.run], model).find(p => p.branchable);
-        if (top) fork = counterfactual(input, { ...options, candidate: model, index: result.run.decisions.findIndex(d => d.id === top.id) });
+        const top = priorities([result.run], model, cohort).find(p => p.branchable);
+        if (top) fork = counterfactual(input, { ...options, candidate: model, candidateCohort: cohort,
+          index: result.run.decisions.findIndex(d => d.id === top.id) });
       }
     }
   }
+  const blocks = components(validationRuns).map(runs => ({ seed: runs[0].seed, family: runs[0].family,
+    runs: runs.map(r => r.id), rows: decisions(runs) }));
+  function scorecard(policy) {
+    const scores = blocks.map(({ seed, family, runs, rows }) => ({ seed, family, runs,
+      metrics: { [objective]: rows.length ? observedScore(evaluate(rows, policy, cohort), objective) : null } }));
+    const values = scores.map(row => row.metrics[objective]);
+    return { scores, validationScore: values.every(Number.isFinite) ? mean(values) : null };
+  }
+  const references = Object.fromEntries(Object.entries({ ...baselines, original: model }).map(([name, policy]) => [name, scorecard(policy)]));
   const comparison = Object.fromEntries(Object.entries(arms).map(([name, runs]) => {
     const augmented = [...training, ...runs], expanded = coverage(augmented, targets);
     const closed = matrix.gaps.filter(g => expanded.matrix[g.axis]?.[g.value]?.count >= matrix.minimum);
     const fit = train(decisions(augmented), validation, config, initialization, timings);
-    const score = selectionScore(evaluate(validation, fit.model, design.cohort), design.training.objective);
-    return [name, { simulations: runs.length, gapsClosed: closed.length, validationScore: score, steps: fit.steps,
-      valuableDecisionsPerRun: ratio(priorities(runs, model).length, runs.length) }];
+    return [name, { ...scorecard(fit.model), simulations: runs.length, gapsClosed: closed.length, model: digest(fit.model),
+      exposure: cohortExposure(decisions(runs), cohort), steps: fit.steps,
+      valuableDecisionsPerRun: ratio(priorities(runs, model, cohort).length, runs.length) }];
   }));
-  return { version: 1, plans, comparison, points, objective: design.training.objective,
-    before: selectionScore(evaluate(validation, model, design.cohort), design.training.objective), targeted: arms.targeted, fork,
-    violations: [...violations, ...fork?.violations ?? []] };
+  const comparisons = [];
+  for (const [arm, result] of Object.entries(comparison)) {
+    const against = arm === "targeted" ? { ...references, uniform: comparison.uniform } : references;
+    for (const [name, ref] of Object.entries(against)) {
+      const stats = paired(ref.scores, result.scores, objective, { seed: `${design.seeds.search}:${arm}:${name}`, alpha: design.thresholds.alpha });
+      const reason = stats.missing ? "Missing validation scores" : !stats.interval ? "Too few validation groups" :
+        stats.interval[0] <= 0 ? "Improvement not established" : null;
+      comparisons.push({ arm, baselinePolicy: name, ...stats, reason });
+    }
+  }
+  violations.push(...fork?.violations ?? []);
+  const { targeted, uniform } = comparison;
+  const winner = violations.length || targeted.validationScore === null || uniform.validationScore === null ? null :
+    targeted.validationScore > uniform.validationScore ? "targeted" : "uniform";
+  return { version: 1, plans, comparison, comparisons, references, points, objective, winner, cohort,
+    validation: cohortExposure(validation, cohort), before: references.original.validationScore, ...arms, fork, violations,
+    interpretation: "Development only. Mean validation group scores choose the mining plan; ties favor uniform. Intervals are exploratory, not qualification." };
 }
