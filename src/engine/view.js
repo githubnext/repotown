@@ -1975,6 +1975,15 @@ function view(container, input, options = {}, surface = {}) {
     const target = id && model.byId.get(id);
     return target?.kind === { closes: "issue", feature: "feature", blockingPR: "pull" }[relation] ? target : null;
   }
+  function inspectPull(ref, relatedIssue = false) {
+    const pull = resolveRef(model, ref);
+    if (pull?.kind !== "pull") return null;
+    const target = relatedIssue ? relatedItem(pull, "closes") : pull;
+    if (!target) return null;
+    closePick(false);
+    showDetails(target, relatedIssue ? { id: pull.id, edge: "closes" } : null);
+    return { inspected, navigationStep };
+  }
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
@@ -2042,7 +2051,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
-    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas));
+    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate);
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
@@ -3420,6 +3429,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions,
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
+    inspectPull,
     /** Inspect without opening an editor or following an external link. */
     inspect(ref) {
       const item = resolveRef(model, ref);
@@ -3507,7 +3517,7 @@ function view(container, input, options = {}, surface = {}) {
   function interaction(offset, limit) {
     const focus = doc.activeElement;
     const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.template ?? el.dataset.control ?? el.dataset.id ?? el.dataset.key ??
-      el.dataset.layer ?? el.dataset.pick ?? null;
+      el.dataset.layer ?? el.dataset.pick ?? el.dataset.search ?? null;
     const describeControl = el => {
       const row = el.querySelector(".ccity-pick-label");
       const label = row?.textContent || el.getAttribute("aria-label") || el.labels?.[0]?.firstChild?.textContent ||
@@ -3517,7 +3527,7 @@ function view(container, input, options = {}, surface = {}) {
     const focused = host.contains(focus) ? {
       role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
     } : null;
-    const panel = details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const panel = browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
     const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
@@ -3531,7 +3541,7 @@ function view(container, input, options = {}, surface = {}) {
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     viewer: catalog ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
-    guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
+    guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?

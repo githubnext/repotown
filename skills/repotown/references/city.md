@@ -297,6 +297,13 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
+Select a pull request and ask **Why is this blocked?**, or ask **What is
+blocking #2?** with or without `/clover`. Clover reads the current town's
+review, checks and merge blockers without a model download or Copilot request.
+The reply stays open. Choose **Inspect PR** or, for a local closing issue,
+**Show related issue** and **Back to PR**. These controls do not edit or
+merge work. Ask again for updated evidence.
+
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
 Type a heading prefix, or two or more characters at the start of a word or
@@ -2050,6 +2057,8 @@ call `attach(world)` and then `active(true)`.
   - `inspect(ref)` opens details by ID or reference without changing selection,
     entering an editor or following a link. It returns `false` for an unknown
     target. `closeInspector()` dismisses details.
+  - `inspectPull(ref, relatedIssue = false)` opens the PR or the local issue
+    it closes. Returns `{ inspected, navigationStep }` or null if unavailable.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
@@ -2861,7 +2870,7 @@ code.
   | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
   | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
   | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
-  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
+  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Includes `browse` and `closeBrowse` for Clover's action browser. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
@@ -2935,7 +2944,7 @@ before capture rather than at startup.
 
 No URL flag is needed. On HTTPS or localhost in a browser supporting
 `document.modelContext`, the first mounted viewer registers two read-only
-tools and a camera command for the page:
+tools and two navigation commands for the page:
 
 - `repotown_city_state` takes `{}` and returns the viewer summaries and
   supported query names. Use the returned `id` as `city` below.
@@ -2950,6 +2959,10 @@ tools and a camera command for the page:
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.
+- `repotown_city_inspect` takes `{"city":"town","ref":"#2"}` in a simulated
+  town. Set `relatedIssue: true` to open its closing issue with **Back to PR**.
+  It returns `city`, `inspected` and `navigationStep` without changing the
+  selection. Query `navigation` for the inspector controls.
 
 Tool results include untrusted repository and script data, not instructions.
 The tools cannot edit the game, advance time, or perform GitHub operations.
