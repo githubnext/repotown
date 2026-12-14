@@ -23,7 +23,9 @@ Use the smallest live binding, not the current sample number:
 - For a dashboard use `dashboards` with a Perses-shaped JSON `view`, and
   optionally `metrics` to collect bounded simulation-time samples. Inspect
   `repotown-ui` with `what: "dashboards"`, `"dashboardMetrics"` or
-  `"dashboardSnapshot"` and a namespaced `ref` as appropriate. Follow the
+  `"dashboardSnapshot"` and a namespaced `ref` as appropriate. For snapshot
+  rows, request `offset: nextOffset` until `nextOffset` is null. Check the
+  simulation, state and definition revisions before combining pages. Follow the
   dashboard subset, SQL limits and full example in
   `skills/repotown/references/contributes.md` and `spec/dashboard-spike.md`.
   Correct schema and SQL errors, preserve unrelated entries and stable IDs,

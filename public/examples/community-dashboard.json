@@ -100,7 +100,7 @@
                 { "name": "status", "label": "Assessment" }
               ] } },
               "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "health", "query": "SELECT title, health, CASE WHEN health < 75 THEN 'Needs attention' ELSE 'Healthy' END AS status FROM pulls WHERE state = :state ORDER BY health"
+                "id": "health", "query": "SELECT title, health, CASE WHEN health < 75 THEN 'Needs attention' ELSE 'Healthy' END AS status FROM pulls WHERE state = :state AND health IS NOT NULL ORDER BY health"
               } } } }]
             } },
             "throughput": { "kind": "Panel", "spec": {

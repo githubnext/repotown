@@ -256,15 +256,21 @@ export async function cloverConsole(viewer, key, footer) {
   }
   async function ask(body) {
     for (;;) {
+      let payload = JSON.stringify(body);
+      if (body.queryId && new TextEncoder().encode(payload).length > 2 * 1024 * 1024) {
+        payload = JSON.stringify({ chat: body.chat, queryId: body.queryId,
+          result: { error: "Inspection exceeds Clover's 2 MiB limit. Request fewer rows or inspect an individual panel." } });
+      }
       const response = await fetch("/.repotown/clover", {
         method: "POST", mode: "same-origin", redirect: "error", headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: payload,
       });
       const result = await response.json();
       if (!response.ok || !result.queryId) return { response, result };
       const { chat, queryId, ui: { what = "ui", ref, panel, match, customOnly, limit, offset } } = result;
       try {
-        const inspection = await query(viewer.debugId, what === "ui" ? { what, match, customOnly, limit, offset } : { what, ref, panel, limit });
+        const inspection = await query(viewer.debugId, what === "ui" ? { what, match, customOnly, limit, offset } :
+          { what, ref, panel, limit, ...(what === "dashboardSnapshot" && { offset: offset ?? 0 }) });
         body = { chat, queryId, result: what === "ui" ?
           { ...inspection, points: viewer.ui.points, approved: planetariums.manifest(tileId), projection: viewer.ui.cloverProjection } : inspection };
       } catch (error) {

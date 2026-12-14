@@ -161,7 +161,7 @@ function read(entry, q) {
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "navigation", "entities", "npcs", "events", "errors"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "navigation", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -184,7 +184,7 @@ function read(entry, q) {
         dashboards: { op: "listDashboards" },
         dashboard: { op: "getDashboard", dashboard: q.ref },
         dashboardPanel: { op: "getPanel", dashboard: q.ref, panel: q.panel },
-        dashboardSnapshot: { op: "dashboardSnapshot", dashboard: q.ref },
+        dashboardSnapshot: { op: "dashboardSnapshot", dashboard: q.ref, ...(q.offset !== undefined && { offset, limit }) },
         dashboardMetrics: { op: "listMetrics" },
         dashboardHistory: { op: "history", metric: q.ref, limit: Math.min(limit, 256) },
         dashboardPerformance: { op: "diagnostics" },

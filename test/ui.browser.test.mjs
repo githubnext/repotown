@@ -173,6 +173,39 @@ cityTest("dashboard contributions activate atomically after worker validation", 
   assert.equal(result.pendingRemoved, true);
 });
 
+cityTest("dashboard activation protects picker ownership, retained samples and cleanup under load", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, query = (what, ref) => RepoTown.query(v.debugId, { what, ref });
+    const manifest = (id, interval = 1) => ({ version: 1, id, contributes: [
+      { id: "sharedpicker", point: "picker.views", view: { heading: id, filter: { kind: "pull" } } },
+      { id: "count", point: "metrics", view: { query: "SELECT COUNT(*) AS value FROM pulls", interval, capacity: 8 } }
+    ] });
+    const first = v.ui.install(manifest("first")), other = v.ui.install(manifest("other"));
+    const conflict = await other.ready.then(() => null, error => error.message);
+    await first.ready;
+    await other.dispose();
+    const owner = v.ui.savedSearches.find(item => item.search.id === "sharedpicker").search.heading;
+    await frames2();
+    RepoTown.advanceTime(v.debugId, { wall: 2 });
+    await frames2();
+    const before = await query("dashboardHistory", "first:count");
+    const invalid = manifest("first", 4);
+    invalid.contributes.push({ id: "status", point: "minimap.layers", layer: { name: "Duplicate", picker: "sharedpicker" } });
+    const rejected = await first.reload(invalid).then(() => null, error => error.message);
+    const after = await query("dashboardHistory", "first:count");
+    const burst = Array.from({ length: 64 }, () => query("dashboardMetrics"));
+    const disposal = first.dispose();
+    await Promise.all([...burst, first.dispose(), disposal]);
+    return { conflict, owner, rejected, before, after, remaining: (await query("dashboardMetrics")).metrics };
+  })()`);
+  assert.match(result.conflict, /duplicate picker sharedpicker/);
+  assert.equal(result.owner, "first");
+  assert.match(result.rejected, /duplicate minimap layer status/);
+  assert.ok(result.before.samples.length);
+  assert.deepEqual(result.after, result.before);
+  assert.deepEqual(result.remaining, []);
+});
+
 cityTest("community dashboard supports filters and renders accessible, responsive Primer charts", async ({ evaluate, navigate, send }) => {
   const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   const search = `?cityTime&config=${encodeURIComponent(config)}`;
@@ -224,6 +257,18 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     viewer.el.style.setProperty("--_cc-info", "#79c0ff");
     visual.dark = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
     for (const token of ["--_cc-bg", "--_cc-fg", "--_cc-line", "--_cc-muted", "--_cc-info"]) viewer.el.style.removeProperty(token);
+    const details = chart.querySelector("details"), summary = details.querySelector("summary");
+    summary.click(); summary.focus();
+    const card = chart.closest("section"), table = dialog.querySelector(".ccity-dashboard-table");
+    card.style.height = "100px"; table.style.width = "60px";
+    card.scrollTop = 20; table.scrollLeft = 10;
+    const status = dialog.querySelector('[role="status"]'), previous = status.textContent;
+    RepoTown.advanceTime(viewer.debugId, { wall: 5 });
+    await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
+    for (let i = 0; i < 120 && status.textContent === previous; i++) await frames2();
+    visual.interaction = [status.textContent !== previous, details.open, summary === document.activeElement,
+      card.scrollTop, table.scrollLeft, table.isConnected];
+    card.style.height = ""; table.style.width = "";
     const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
     const metrics = await RepoTown.query(viewer.debugId, { what: "dashboardMetrics" });
     const initial = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
@@ -235,12 +280,13 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       filtered = await RepoTown.query(viewer.debugId, { what: "dashboard", ref: "community:overview" });
       if (filtered.variables.state === "draft") break;
     }
+    const drafts = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     const range = dialog.querySelector('[aria-label="Simulation time range"]');
     range.value = "300"; range.dispatchEvent(new Event("change"));
     for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
     return { open: dialog.open, chart: !!dialog.querySelector("svg"), visual, history: history.samples.length,
       metric: metrics.metrics.find(metric => metric.id === "community:open-pulls"),
-      count: initial.results[0].rows[0].value, attention: initial.results.find(result => result.panel === "attention"),
+      count: initial.results[0].rows[0].value, attention: drafts.results.find(result => result.panel === "attention"),
       throughput: initial.panelsById.throughput,
       state: filtered.variables.state,
       url: new URL(location.href).searchParams.get("dashboardVar.state"),
@@ -270,6 +316,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
   assert.equal(result.open, true);
   assert.equal(result.chart, true);
+  assert.deepEqual(result.visual.interaction, [true, true, true, 20, 10, true]);
   assert.equal(result.metric.type, "number");
   assert.equal(result.metric.extension, "community");
   assert.match(result.visual.label, /Dash and point-marker combinations distinguish up to 64 series/);
@@ -296,7 +343,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.ok(result.history >= 2);
   assert.equal(typeof result.count, "number");
   assert.equal(result.attention.error, null);
-  assert.ok(result.attention.rows.every(row => ["Needs attention", "Healthy"].includes(row.status)));
+  assert.deepEqual(result.attention.rows.map(row => [row.title, row.health, row.status]), [["Search guide", 65, "Needs attention"]]);
   assert.equal(result.throughput.error, null);
   assert.ok(result.throughput.series[0].points.some(point => typeof point.value === "number"));
   assert.equal(result.state, "draft");
@@ -351,6 +398,41 @@ cityTest("read-only embedded towns allow dashboard filters without protected wri
   })()`);
   assert.deepEqual(result, { readOnly: true, state: "draft", count: 2, unchanged: true, writes: 0,
     save: "Cannot save a Planetarium in this town." });
+});
+
+cityTest("dashboard Planetariums reconcile a pending revert and preserve history on failed saves", async ({ evaluate, navigate }) => {
+  const tile = { id: "north", name: "North", contributes: [
+    { id: "count", point: "metrics", view: { query: "SELECT COUNT(*) AS value FROM pulls", interval: 1, capacity: 16 } },
+  ] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums: [tile] } }))}`);
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, query = what => RepoTown.query(v.debugId, { what, ref: "north:count" });
+    await v.planetariums.ready;
+    await query("dashboardMetrics");
+    const state = RepoTown.toState(v.world.model), changed = structuredClone(state);
+    changed.planetariums[0].contributes[0].view.interval = 5;
+    v.update(changed);
+    v.update(state);
+    await v.planetariums.sync();
+    const interval = v.planetariums.manifest("north").contributes[0].view.interval;
+    let before;
+    for (let i = 0; i < 5 && !before?.samples.length; i++) {
+      RepoTown.advanceTime(v.debugId, { wall: 3 });
+      before = await query("dashboardHistory");
+    }
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new Error("Storage full"); };
+    let error;
+    try { await v.planetariums.save(changed.planetariums[0], "Change sampling"); }
+    catch (failure) { error = failure.message; }
+    finally { IDBObjectStore.prototype.put = put; }
+    return { interval, error, before, after: await query("dashboardHistory"), metrics: (await query("dashboardMetrics")).metrics };
+  })()`);
+  assert.equal(result.interval, 1);
+  assert.match(result.error, /Storage full/);
+  assert.ok(result.before.samples.length);
+  assert.deepEqual(result.after, result.before);
+  assert.equal(result.metrics[0].interval, 1);
 });
 
 cityTest("town load installs embedded Planetariums without Clover and follows tile changes", async ({ evaluate, navigate }) => {

@@ -643,6 +643,14 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
   assert.equal(opened, "4");
   await evaluate(`document.querySelector('[data-control="dashboards.close"]').click()`);
   const time = before.time;
+  const bytes = await evaluate(`(async () => {
+    const v = town.viewer, state = RepoTown.toState(v.world.model);
+    for (const pull of state.pulls) pull.commentMemory = "界".repeat(4000);
+    v.update(state);
+    const snapshot = await RepoTown.query("town", { what: "dashboardSnapshot", ref: "clover.planetarium:community" });
+    return new TextEncoder().encode(JSON.stringify(snapshot)).length;
+  })()`);
+  assert.ok(bytes > 2 * 1024 * 1024);
   await evaluate(`RepoTown.advanceTime("town", { wall: 1 })`);
   assert.equal(await propose("Edit dashboard"), "Reload extension");
   assert.equal(await accept(), "");
@@ -683,6 +691,13 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
         assert.ok(discovered.dashboards.some(item => item.id === "clover.planetarium:community"));
         const data = await queryUi({ what: "dashboardSnapshot", ref: "clover.planetarium:community" });
         assert.equal(data.results[0].rows[0].value, prompt === "Edit dashboard" ? 4 : 8);
+        if (prompt === "Edit dashboard") {
+          assert.ok(data.nextOffset > 1 && data.nextOffset < data.total);
+          const rest = await queryUi({ what: "dashboardSnapshot", ref: "clover.planetarium:community", offset: data.nextOffset });
+          assert.equal(rest.nextOffset, null);
+          assert.equal(data.results[1].rows.length + rest.results[1].rows.length, 8);
+          assert.equal(rest.results[1].rows[0].text0, "界".repeat(4000));
+        }
       }
       const query = prompt === "Invalid dashboard" ? "DELETE FROM pulls" :
         prompt === "Edit dashboard" ? "SELECT COUNT(*) AS value FROM pulls" :
@@ -694,6 +709,14 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
         } } }, layouts: [{ kind: "Grid", spec: { items: [
           { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } },
         ] } }] } };
+      if (prompt === "Create dashboard") {
+        const table = structuredClone(definition.spec.panels.pulls);
+        table.spec.plugin.kind = "Table";
+        const fields = Array.from({ length: 12 }, (_, i) => `commentMemory AS text${i}`);
+        table.spec.queries[0].spec.plugin.spec.query = `SELECT ${fields.join(", ")} FROM pulls`;
+        definition.spec.panels["notes"] = table;
+        definition.spec.layouts[0].spec.items.push({ x: 4, y: 0, width: 8, height: 2, content: { $ref: "#/spec/panels/notes" } });
+      }
       return { summary: "Shows pull requests.", contributes: [{ id: "community", point: "dashboards", view: definition }] };
     },
     async close() {},

@@ -1,6 +1,6 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES } from "../minimap.js";
+import { TABLES as CITY_TABLES, KIND_TABLES, cityRows } from "../minimap.js";
 import { compileDashboard, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 
@@ -8,6 +8,34 @@ const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
 const TABLES = [...CITY_TABLES, "observations"];
 const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+// Page across queries in declaration order. Leave room for metadata and the Clover envelope.
+function snapshotPage(snapshot, offset, limit) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500)
+    throw new RangeError("snapshot page requires a non-negative offset and limit between 1 and 500");
+  const encoder = new TextEncoder();
+  let total = 0, count = 0, remaining = 1024 * 1024, full = false;
+  const results = snapshot.results.map(result => {
+    if (!result.rows) return result;
+    const rows = [];
+    for (const row of result.rows) {
+      if (total++ < offset || full || count === limit) continue;
+      const bytes = encoder.encode(JSON.stringify(row)).length + 1;
+      if (bytes > remaining) {
+        if (!count) throw new RangeError("snapshot row exceeds 1 MiB; select fewer or shorter columns");
+        full = true;
+        continue;
+      }
+      rows.push(row);
+      remaining -= bytes;
+      count++;
+    }
+    return { ...result, rows, total: result.rows.length };
+  });
+  const { panels, panelsById: _index, ...metadata } = snapshot;
+  return { ...metadata, results, panelErrors: panels.filter(panel => panel.error).map(({ id, error }) => ({ id, error })),
+    offset, total, nextOffset: offset + count < total ? offset + count : null };
+}
 
 function validateState(value) {
   let nodes = 0, text = 0;
@@ -49,13 +77,14 @@ function sameState(left, right) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
- *   { op: "replaceExtension", extension: string, dashboards: { id: string, definition: object }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
+ *   { op: "replaceExtension", extension: string, stage?: boolean, dashboards: { id: string, definition: object }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
+ *   { op: "finishExtension", extension: string, commit: boolean } |
  *   { op: "removeDashboard", dashboard: string } |
- *   { op: "dashboardSnapshot", dashboard: string } |
+ *   { op: "dashboardSnapshot", dashboard: string, offset?: number, limit?: number } |
  *   { op: "listDashboards" } |
  *   { op: "getDashboard", dashboard: string } |
  *   { op: "getPanel", dashboard: string, panel: string } |
@@ -74,10 +103,12 @@ export function createAnalytics() {
   let revision = -1, simulationTime = 0, simulation = null, generation = 0, definitionSerial = 0, contextSerial = 0, hits = 0, misses = 0, invalidations = 0;
   let simulationStateRevision = null;
   let totalQueryMs = 0, lastSnapshot = null;
+  let staged = null;
 
   function release(key) {
     if (![...subscriptions.values()].includes(key) && ![...metrics.values()].some(metric => metric.key === key) &&
-        ![...dashboards.values()].some(dashboard => dashboard.keys.includes(key))) queries.delete(key);
+        ![...dashboards.values()].some(dashboard => dashboard.keys.includes(key)) &&
+        !staged?.next.some(([, dashboard]) => dashboard.keys.includes(key))) queries.delete(key);
   }
   function prepare(sql, parameters = {}) {
     if (typeof sql !== "string") throw new TypeError("sql must be a string");
@@ -97,6 +128,19 @@ export function createAnalytics() {
     const parameters = { ...candidate.variables, range_start: range.start, range_end: range.end };
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     return { ...candidate, keys, range, durationOverride, planTime: simulationTime };
+  }
+  function currentDashboard(id) {
+    const previous = dashboards.get(id);
+    if (!previous) throw new Error(`unknown dashboard ${id}`);
+    if (previous.planTime === simulationTime) return previous;
+    const dashboard = previous.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end")) ?
+      { ...prepareDashboard(previous.definition, previous.variables, previous.durationOverride),
+        definitionRevision: previous.definitionRevision, contextRevision: previous.contextRevision } :
+      { ...previous, planTime: simulationTime,
+        range: { ...previous.range, start: Math.max(0, simulationTime - previous.range.duration), end: simulationTime } };
+    dashboards.set(id, dashboard);
+    for (const key of previous.keys) release(key);
+    return dashboard;
   }
   function invalidate(names) {
     const changed = new Set(names);
@@ -140,17 +184,16 @@ export function createAnalytics() {
         }
         const scalarRow = row => Object.fromEntries(Object.entries(row).filter(([, value]) =>
           value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number"));
-        const entities = message.entities.map(entity => {
+        const model = { entities: message.entities, people: message.people, byId: new Map(message.entities.map(e => [e["id"], e])) };
+        const projected = cityRows(model, message.npcs.map(n => ({
+          id: n["id"], busy: !!n["carrying"] || !!n["seated"], error: !!n["error"],
+        })), message.attentionRules);
+        const entities = projected.entities.map(entity => {
           const row = scalarRow(entity);
           if (entity["stack"] && typeof entity["stack"] === "object") row.stack = scalarRow(entity["stack"]);
-          row.title = row.label;
           return row;
         });
-        const npcs = new Map(message.npcs.map(npc => [npc["id"], npc]));
-        const people = message.people.map(person => {
-          const row = scalarRow(person), npc = npcs.get(row.id);
-          return { ...row, title: row.label, busy: !!npc?.["carrying"] || !!npc?.["seated"], error: !!npc?.["error"] };
-        });
+        const people = projected.people.map((person, i) => scalarRow({ ...message.people[i], ...person }));
         const tables = { entities, people };
         for (const [name, kind] of Object.entries(KIND_TABLES)) tables[name] = entities.filter(entity => entity.kind === kind);
         return dispatch({ op: "state", simulation: message.simulation, revision: message.revision, time: message.time, tables,
@@ -158,7 +201,16 @@ export function createAnalytics() {
       }
       case "validateDashboard":
         return compileDashboard(message.definition);
+      case "finishExtension": {
+        if (!staged || staged.extension !== message.extension) throw new Error("no matching staged extension");
+        const candidate = staged;
+        staged = null;
+        if (message.commit) return candidate.commit();
+        for (const [, dashboard] of candidate.next) for (const key of dashboard.keys) release(key);
+        return { extension: message.extension, committed: false };
+      }
       case "replaceExtension": {
+        if (staged) throw new Error("extension activation already in progress");
         const { extension } = message;
         const identifier = /^[a-z][a-z0-9.-]{0,63}$/;
         if (typeof extension !== "string" || !identifier.test(extension)) throw new TypeError("invalid extension identifier");
@@ -199,18 +251,25 @@ export function createAnalytics() {
           for (const key of queries.keys()) if (!existingKeys.has(key)) queries.delete(key);
           throw error;
         }
-        for (const [id] of old) dashboards.delete(id);
-        const installed = [];
-        for (const [id, candidate] of next) {
-          const definitionRevision = ++definitionSerial, contextRevision = ++contextSerial;
-          dashboards.set(id, { ...candidate, definitionRevision, contextRevision });
-          installed.push({ dashboard: id, definitionRevision, contextRevision });
+        const commit = () => {
+          for (const [id] of old) dashboards.delete(id);
+          const installed = [];
+          for (const [id, candidate] of next) {
+            const definitionRevision = ++definitionSerial, contextRevision = ++contextSerial;
+            dashboards.set(id, { ...candidate, definitionRevision, contextRevision });
+            installed.push({ dashboard: id, definitionRevision, contextRevision });
+          }
+          for (const [, previous] of old) for (const key of previous.keys) release(key);
+          for (const id of oldMetrics) if (!metricIds.has(id.slice(extension.length + 1))) dispatch({ op: "removeMetric", metric: id });
+          for (const entry of metricEntries) dispatch({ op: "registerMetric", metric: `${extension}:${entry.id}`,
+            sql: entry.sql, interval: entry.interval, capacity: entry.capacity });
+          return { extension, dashboards: installed, metrics: metricEntries.map(entry => `${extension}:${entry.id}`) };
+        };
+        if (message.stage) {
+          staged = { extension, next, commit };
+          return { extension, staged: true };
         }
-        for (const [, previous] of old) for (const key of previous.keys) release(key);
-        for (const id of oldMetrics) if (!metricIds.has(id.slice(extension.length + 1))) dispatch({ op: "removeMetric", metric: id });
-        for (const entry of metricEntries) dispatch({ op: "registerMetric", metric: `${extension}:${entry.id}`,
-          sql: entry.sql, interval: entry.interval, capacity: entry.capacity });
-        return { extension, dashboards: installed, metrics: metricEntries.map(entry => `${extension}:${entry.id}`) };
+        return commit();
       }
       case "installDashboard": {
         const { dashboard } = message;
@@ -241,14 +300,12 @@ export function createAnalytics() {
             contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
             name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "" })) };
       case "getDashboard": {
-        const dashboard = dashboards.get(message.dashboard);
-        if (!dashboard) throw new Error(`unknown dashboard ${message.dashboard}`);
+        const dashboard = currentDashboard(message.dashboard);
         const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, ...publicDashboard } = dashboard;
         return structuredClone({ dashboard: message.dashboard, ...publicDashboard });
       }
       case "getPanel": {
-        const dashboard = dashboards.get(message.dashboard);
-        if (!dashboard) throw new Error(`unknown dashboard ${message.dashboard}`);
+        const dashboard = currentDashboard(message.dashboard);
         if (!Object.hasOwn(dashboard.definition.spec.panels, message.panel)) throw new Error(`unknown panel ${message.panel}`);
         return structuredClone({ dashboard: message.dashboard, panel: message.panel, definitionRevision: dashboard.definitionRevision,
           definition: dashboard.definition.spec.panels[message.panel], queries: dashboard.queries.filter(query => query.panel === message.panel) });
@@ -286,20 +343,7 @@ export function createAnalytics() {
       case "dashboardSnapshot": {
         const snapshotStart = performance.now();
         if (revision < 0) throw new Error("no simulation state has been supplied");
-        let dashboard = dashboards.get(message.dashboard);
-        if (!dashboard) throw new Error(`unknown dashboard ${message.dashboard}`);
-        if (dashboard.planTime !== simulationTime) {
-          const previous = dashboard;
-          if (previous.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"))) {
-            dashboard = { ...prepareDashboard(previous.definition, previous.variables, previous.durationOverride),
-              definitionRevision: previous.definitionRevision, contextRevision: previous.contextRevision };
-          } else {
-            dashboard = { ...previous, planTime: simulationTime,
-              range: { ...previous.range, start: Math.max(0, simulationTime - previous.range.duration), end: simulationTime } };
-          }
-          dashboards.set(message.dashboard, dashboard);
-          for (const key of previous.keys) release(key);
-        }
+        const dashboard = currentDashboard(message.dashboard);
         let size = 0;
         const results = dashboard.queries.map((query, index) => {
           try {
@@ -325,9 +369,10 @@ export function createAnalytics() {
           preparePanel(id, panel, results.filter(result => result.panel === id), dashboard.range));
         const panelsById = Object.fromEntries(panels.map(panel => [panel.id, panel]));
         const cloneStart = performance.now();
-        const result = structuredClone({ dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
+        const snapshot = { dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
           contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, simulationStateRevision,
-          time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById });
+          time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById };
+        const result = structuredClone(message.offset === undefined ? snapshot : snapshotPage(snapshot, message.offset, message.limit));
         const finished = performance.now();
         lastSnapshot = { durationMs: finished - snapshotStart, cloneMs: finished - cloneStart, resultRows: size, revision };
         return result;
@@ -394,7 +439,7 @@ export function createAnalytics() {
             error = failure.message;
             errors.push({ metric: id, error });
           }
-          metric.samples.push({ time: simulationTime, revision, value, error });
+          metric.samples.push({ time: simulationTime, revision: ++metric.sequence, value, error });
           sampled = true;
           if (metric.samples.length > metric.capacity) metric.samples.shift();
           metric.next = simulationTime + metric.interval;
@@ -409,7 +454,7 @@ export function createAnalytics() {
         const query = prepare(sql);
         const previous = metrics.get(metric);
         if (previous?.sql === sql && previous.interval === interval && previous.capacity === capacity) return { metric, retained: true };
-        metrics.set(metric, { sql, key: query.key, interval, capacity, column, next: 0, samples: [] });
+        metrics.set(metric, { sql, key: query.key, interval, capacity, column, next: 0, sequence: 0, samples: [] });
         if (previous?.samples.length) invalidate(["observations"]);
         if (previous && previous.key !== query.key) release(previous.key);
         return { metric, retained: false };
@@ -432,7 +477,7 @@ export function createAnalytics() {
       case "reset":
         for (const key of Object.keys(tables)) delete tables[key];
         for (const query of queries.values()) query.result = null;
-        for (const metric of metrics.values()) { metric.samples = []; metric.next = 0; }
+        for (const metric of metrics.values()) { metric.samples = []; metric.next = 0; metric.sequence = 0; }
         revision = -1;
         simulationTime = 0;
         simulation = null;

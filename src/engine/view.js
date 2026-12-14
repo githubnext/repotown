@@ -30,7 +30,7 @@ import { drawSignals } from "./render/layers.js";
 import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap } from "./minimap.js";
+import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
@@ -362,7 +362,7 @@ function view(container, input, options = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
   const cityData = {
-    model: () => model, tone: e => toneOf(e), failing: e => failing(e), health: e => healthOf(e),
+    model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
   const database = createCityDatabase(cityData);
@@ -509,18 +509,7 @@ function view(container, input, options = {}) {
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
   }
-  // The tone (a theme colour's name) a building's state is drawn in.
-  const toneOf = (e) => {
-    const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-    if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook") return SIGNS[signOf(e)][1];
-    if (s === "closed") return "fail";
-    if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
-    if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
-    if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
-    return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
-  };
   const stateColor = e => theme[toneOf(e)];
-  const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
 
   // ----- WebGL -----
   let gl = null, prog = null, sprite = null, atlasTexture = null, glBuffers = null;
@@ -1196,9 +1185,6 @@ function view(container, input, options = {}) {
       tag(short(label, 34), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(id === selected ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
   }
-  // A building's health: a feature's (the mean of its merged floors) or a standalone pull request's; floors of a feature
-  // show theirs through their walls.
-  const healthOf = e => e.kind === "feature" ? e.stack?.health ?? null : e.kind === "pull" && !e.stack?.feature ? e.health ?? null : null;
   const roundRect = (ctx, x, y, w, hh, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
   const short = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 
@@ -2654,7 +2640,8 @@ function view(container, input, options = {}) {
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
-      frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs, sample: !force };
+      frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs,
+      attentionRules: hud.attentionRules, sample: !force };
     const reset = previousTime >= 0 && time < previousTime;
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
@@ -2974,7 +2961,7 @@ function view(container, input, options = {}) {
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
-    analytics: message => message.op === "dashboardSnapshot" ?
+    analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
       feedAnalytics(true).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;
   function syncPlayers() {

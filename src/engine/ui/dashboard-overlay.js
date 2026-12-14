@@ -124,12 +124,30 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
         h("tbody", {}, table.rows.map(row => h("tr", {}, row.map(cell => h("td", {}, cell)))))))));
   }
   function render(snapshot) {
-    const layouts = definition.spec.layouts.map(layout => {
+    if (panels.childElementCount) {
+      for (const card of panels.querySelectorAll("[data-panel]")) {
+        const next = renderPanel(snapshot.panelsById[card.dataset.panel]);
+        const current = card.lastElementChild;
+        const details = current.querySelector("details"), updated = next.querySelector("details");
+        if (details && updated) {
+          // Keep the summary connected so live updates never interrupt keyboard focus.
+          details.querySelector("summary").textContent = updated.querySelector("summary").textContent;
+          for (const series of details.querySelectorAll(".ccity-dashboard-observation-series")) series.remove();
+          details.append(...updated.querySelectorAll(".ccity-dashboard-observation-series"));
+          for (const child of [...current.children]) if (child !== details) child.remove();
+          updated.remove();
+          current.prepend(...next.children);
+        } else if (current.querySelector("table") && next.querySelector("table")) {
+          const tables = next.querySelectorAll("table");
+          current.querySelectorAll("table").forEach((table, index) => table.replaceWith(tables[index]));
+        } else current.replaceWith(next);
+      }
+    } else panels.replaceChildren(...definition.spec.layouts.map(layout => {
       const grid = h("div", { class: "ccity-dashboard-grid" });
       for (const item of layout.spec.items) {
         const id = item.content.$ref.slice("#/spec/panels/".length);
         const panel = definition.spec.panels[id], data = snapshot.panelsById[id];
-        const card = h("section", { class: "ccity-dashboard-card", style: {
+        const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, style: {
           gridColumn: `${item.x + 1} / span ${item.width}`, gridRow: `${item.y + 1} / span ${item.height}`,
         } }, h("h3", {}, panel.spec.display.name),
         panel.spec.display.description ? h("p", {}, panel.spec.display.description) : null,
@@ -137,8 +155,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
         grid.append(card);
       }
       return h("section", {}, layout.spec.display?.title ? h("h3", {}, layout.spec.display.title) : null, grid);
-    });
-    panels.replaceChildren(...layouts);
+    }));
     status.textContent = `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
     writeURL(snapshot);
   }
@@ -166,6 +183,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     if (!selected || !dialog.open) return;
     const token = ++serial;
     refreshController?.abort();
+    definition = null;
     status.textContent = "Loading dashboard…";
     panels.replaceChildren();
     try {

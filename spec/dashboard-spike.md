@@ -26,6 +26,11 @@ minutes, hours or days (such as `5m`), interpreted against simulation time
 rather than wall time. The schema version is independent of Perses. YAML and
 arbitrary plugin execution are not supported.
 
+Every SELECT in a panel must return the configured fields: `value` for
+stats, `time` and `value` for charts (or their configured aliases), the
+optional series field, and any explicitly listed table columns. A binding
+error identifies the query and missing column before activation.
+
 `TimeSeriesChart` optionally accepts RepoTown's `transform: "rate"`: the
 worker divides each nonnegative counter increase by elapsed simulation
 seconds. The first point, a missing value, a duplicate timestamp or a
@@ -100,12 +105,17 @@ installation compiles every query before replacing an existing definition;
 failed reloads retain the prior one. Dashboard snapshots and ordinary
 subscriptions share that same query cache. Definition revisions are monotonic
 within a worker runtime, including after removal and reinstallation. The
-worker validates and replaces an extension's dashboard and metric set
-before the extension is activated.
+worker stages one extension replacement at a time. The registry rechecks
+shared resources after validation and commits the staged plans only after
+UI activation and any Clover save succeed. Discarding a staged replacement
+leaves the prior definitions, context and observations intact. The minimap
+and worker use the same city row projection, including attention rules,
+busy status, feature-level health and debt/interest levels.
 Dashboard discovery reports supported schema versions, visualization types
 and each contribution's extension identifier. Metric discovery reports its
 extension, numeric value type and aggregate column. Discovery and panel inspection return the stored definition, original SQL,
-compiled GHQL and table dependencies. Snapshots identify the simulation,
+compiled GHQL and table dependencies. Inspection and snapshots refresh the
+same simulation-time window before returning GHQL. Snapshots identify the simulation,
 generation, state revision and simulation time; results include worker-derived
 column types, units, missing/empty indicators, errors and evaluation freshness.
 `simulationStateRevision` identifies the captured world frame and model
@@ -125,13 +135,24 @@ query time, cache hits and misses, invalidations, retained sample capacity,
 and the latest snapshot's row count, worker preparation time and in-worker
 clone time. Clone time is not the browser's message serialization time.
 
+An explicit `offset` on `dashboardSnapshot` requests a page of evaluated
+query rows in declaration order rather than duplicate chart and table data.
+The worker returns per-query totals, panel errors and a `nextOffset` (null at
+the end). Pages are limited to 500 rows and 1 MiB of UTF-8 row JSON. Clover
+uses these pages and checks the entire continuation against its 2 MiB HTTP
+limit. Pages are live reads, not pinned snapshots; check simulation, generation,
+state, context and definition revisions before combining results.
+
 An explicitly registered scalar aggregate metric samples on supplied
 simulation-state updates, including when there are no query subscribers.
 Samples are taken at the first state at or after the next interval; missed
 intervals are not interpolated. When at least one full interval is missed
 between retained samples, a single null observation marks the gap at the
 first missed time; its revision is null and its error identifies the missing
-interval. Gap markers count toward the metric's retention capacity.
+interval. Gap markers count toward the metric's retention capacity. A real
+sample's `revision` is its per-metric observation number, not the transport
+sequence. Inspection transfers never increment it. Reset or a changed
+collector starts a fresh sequence.
 A paused clock does not advance
 sampling. Missing or invalid data is recorded as null with an error; an empty
 numeric aggregate is null without an execution error. Reset clears state and
@@ -157,8 +178,9 @@ limited to 500,000 JSON nodes, depth 12, 16,777,216 UTF-16 code units of text,
 and 65,536 code units per string. SQL itself bounds
 aggregate input at 10,000 matching rows and limits `LIKE` matching to one
 million comparison steps per table filter or computed projection. Each viewer sends at most one
-analytics request to the worker at a time and permits at most 64 waiting
-requests. Cancellation removes requests that have not been sent; it stops
+analytics request to the worker at a time and permits 64 ordinary outstanding
+requests plus one reserved lifecycle slot for activation or disposal.
+Cancellation removes requests that have not been sent; it stops
 waiting for an in-flight request but cannot interrupt a synchronous query
 already executing. These bounds do not yet constitute a complete CPU budget.
 

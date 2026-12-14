@@ -14,7 +14,7 @@ const plan = {
 };
 const ui = {
   name: "ui", title: "Inspect RepoTown UI",
-  description: "Read the player's current WebMCP ui diagnostics: extensions, contributions, visibility, picker counts, minimap and errors. Includes supported contribution points and the approved Clover manifest, if any.",
+  description: "Read the player's current WebMCP ui diagnostics: extensions, contributions, visibility, picker counts, minimap and errors. Includes supported contribution points and the approved Clover manifest, if any. For dashboardSnapshot pass nextOffset as offset until null; compare simulationStateRevision across pages.",
   inputSchema: { type: "object", additionalProperties: false, properties: {
     what: { type: "string", enum: ["ui", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"] },
     ref: { type: "string" }, panel: { type: "string" },

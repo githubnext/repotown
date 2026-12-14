@@ -15,17 +15,26 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
     try { return await action(db); }
     finally { db.close(); }
   }
-  function install(tile) {
+  function install(tile, persist = null) {
     const existing = world.model.byId.get(tile.id);
     if (existing && existing.kind !== "planetarium") throw new TypeError(`Occupied Planetarium id ${tile.id}`);
     const manifest = tileManifest(tile);
     const previous = installed.get(tile.id);
     const json = JSON.stringify(manifest);
-    if (previous?.json === json) return;
     const ongoing = pending.get(tile.id);
-    if (ongoing) return ongoing.json === json ? ongoing.promise : ongoing.promise.catch(() => {}).then(() => install(tile));
-    const handle = previous?.handle ?? ui.install(manifest);
-    const operation = previous ? handle.reload(manifest) :
+    if (ongoing) {
+      if (ongoing.json === json && !persist) return ongoing.promise;
+      const reconcile = () => {
+        if (destroyed) return;
+        if (persist) return install(tile, persist);
+        const latest = world.model.byId.get(tile.id);
+        if (latest?.kind === "planetarium") return install(latest);
+      };
+      return ongoing.promise.then(reconcile, reconcile);
+    }
+    if (previous?.json === json) return;
+    const handle = previous?.handle ?? ui.install(manifest, persist);
+    const operation = previous ? handle.reload(manifest, persist) :
       manifest.contributes.some(entry => entry.point === "dashboards" || entry.point === "metrics") ? handle.ready : null;
     if (!operation) {
       installed.set(tile.id, { handle, json, manifest });
@@ -41,13 +50,23 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
     pending.set(tile.id, { json, promise });
     return promise;
   }
+  function remove(id) {
+    const entry = installed.get(id);
+    if (!entry || pending.has(id)) return;
+    const operation = entry.handle.dispose();
+    installed.delete(id);
+    if (!operation) return;
+    const promise = operation.finally(() => pending.delete(id));
+    pending.set(id, { json: null, promise });
+    return promise;
+  }
   function sync() {
     if (destroyed) return;
     const tasks = [];
-    for (const [id, entry] of installed) {
+    for (const id of installed.keys()) {
       if (world.model.byId.get(id)?.kind === "planetarium") continue;
-      entry.handle.dispose();
-      installed.delete(id);
+      const operation = remove(id);
+      if (operation) tasks.push(operation);
     }
     for (const tile of world.model.entities) {
       if (tile.kind !== "planetarium") continue;
@@ -55,10 +74,10 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
         const operation = install(tile);
         if (operation) tasks.push(operation.then(() => {
           if (world.model.byId.get(tile.id)?.kind === "planetarium") return;
-          installed.get(tile.id)?.handle.dispose();
-          installed.delete(tile.id);
+          return remove(tile.id);
         }).catch(error => {
           console.warn("RepoTown Planetarium:", error.message);
+          if (world.model.byId.get(tile.id)?.kind !== "planetarium") return remove(tile.id);
         }));
       }
       catch (error) {
@@ -89,9 +108,9 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
     if (!scope || !active() || !world.setPlanetarium) throw new Error("Cannot save a Planetarium in this town.");
     const { id, contributes } = manifest;
     const tile = { id, contributes, summary, name: world.model.byId.get(id)?.label ?? "Clover’s Planetarium" };
-    await install(tile);
+    /** @type {(() => void) | undefined} */
     let undo;
-    try {
+    async function persist() {
       undo = world.setPlanetarium(tile);
       const { bx, bz, slot } = world.plan.lots.get(id);
       const record = { ...tile, lot: { bx, bz, slot } };
@@ -103,6 +122,10 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
         await storage(db => db.put(key, [...next.values()]));
       }
       saved.set(id, record);
+    }
+    try {
+      await install(tile, persist);
+      if (!undo) await persist();
     } catch (error) {
       undo?.();
       await sync();

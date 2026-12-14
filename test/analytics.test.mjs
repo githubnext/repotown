@@ -87,8 +87,8 @@ test("declared metrics collect bounded simulation-time samples while unsubscribe
   const history = runtime.dispatch({ op: "history", metric: "open", limit: 10 });
   assert.ok("samples" in history);
   assert.deepEqual(history.samples, [
-    { time: 5, revision: 3, value: 0, error: null },
-    { time: 10, revision: 4, value: 1, error: null },
+    { time: 5, revision: 2, value: 0, error: null },
+    { time: 10, revision: 3, value: 1, error: null },
   ]);
   const metrics = runtime.dispatch({ op: "listMetrics" });
   assert.ok("metrics" in metrics && Array.isArray(metrics.metrics));
@@ -124,6 +124,13 @@ test("inspection state transfers do not collect historical samples", () => {
   const after = runtime.dispatch({ op: "history", metric: "open", limit: 4 });
   assert.ok("samples" in after);
   assert.deepEqual(after.samples.map(item => item.time), [0, 5]);
+  runtime.dispatch({ op: "subscribe", subscription: "ids", sql: "SELECT id, revision FROM observations ORDER BY time" });
+  const observed = snapshot(runtime, ["ids"]).results[0].rows;
+  runtime.dispatch({ op: "reset" });
+  state(1, 0, true);
+  state(2, 5, true);
+  assert.deepEqual(snapshot(runtime, ["ids"]).results[0].rows, observed);
+  assert.deepEqual(runtime.dispatch({ op: "history", metric: "open", limit: 4 })["samples"], after.samples);
 });
 
 test("missed sampling intervals produce bounded missing observations", () => {
@@ -249,6 +256,25 @@ test("world state is projected and grouped into query tables inside the worker",
   assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
   assert.deepEqual(result.results[1].rows, [{ id: "mona", label: "Mona", busy: true }]);
   assert.equal(result.time, 4);
+});
+
+test("dashboard city rows include minimap status, feature health and attention rules", () => {
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "subscribe", subscription: "busy", sql: "SELECT COUNT(*) AS n FROM pulls WHERE busy" });
+  runtime.dispatch({ op: "subscribe", subscription: "rows",
+    sql: "SELECT tone, health, attention, debtLevel, interestLevel FROM entities ORDER BY id" });
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: 4, people: [], npcs: [],
+    attentionRules: [{ kind: "feature", when: "poorHealth", tone: "warn" }],
+    entities: [
+      { id: "p", kind: "pull", state: "open", checks: "running", health: 87, stack: { feature: "f" } },
+      { id: "f", kind: "feature", state: "planned", stack: { health: 42 }, debt: 31, interest: 5 },
+    ] });
+  const { results } = snapshot(runtime, ["busy", "rows"]);
+  assert.deepEqual(results[0].rows, [{ n: 1 }]);
+  assert.deepEqual(results[1].rows, [
+    { id: "f", tone: "idle", health: 42, attention: "warn", debtLevel: "High", interestLevel: "Low" },
+    { id: "p", tone: "run", health: null, attention: null, debtLevel: null, interestLevel: null },
+  ]);
 });
 
 test("extension metrics are shared, retained on compatible reload and atomically validated", () => {

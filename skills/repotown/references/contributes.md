@@ -102,7 +102,12 @@ active. Read-only diagnostics support `dashboards`, `dashboard`,
 and `dashboardPerformance` through the existing `RepoTown.query` interface.
 Use `ref` for the namespaced dashboard or metric ID and `panel` for a panel.
 Snapshots are asynchronous; `await RepoTown.query(...)`. Inspect panel SQL,
-dependencies and errors before changing a query. Use labels and units and
+dependencies and errors before changing a query. Give every SELECT aliases
+matching the panel's value, time, series or table fields. Clover pages
+evaluated rows: pass `nextOffset` back as `offset` until null. Only combine
+pages with matching simulation, generation, state, context and definition
+revisions. Omit `offset` in direct diagnostics for a complete snapshot.
+Use labels and units and
 the built-in visualizations rather than custom colors or executable plugins.
 Keep queries selective and within the documented row and history limits.
 Computed SQL projections support arithmetic and `CASE WHEN ... THEN ... ELSE

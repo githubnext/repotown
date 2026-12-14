@@ -61,6 +61,12 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     if (plugin.spec.columns && new Set(plugin.spec.columns.map(column => column.name)).size !== plugin.spec.columns.length) {
       throw new TypeError(`dashboard.spec.panels.${id}.spec.plugin.spec.columns: duplicate column`);
     }
+    const required = plugin.kind === "Table" ? (plugin.spec.columns ?? []).map(column => column.name) :
+      [plugin.spec.valueField ?? "value"];
+    if (plugin.kind === "TimeSeriesChart") {
+      required.push(plugin.spec.timeField ?? "time");
+      if (plugin.spec.seriesField) required.push(plugin.spec.seriesField);
+    }
     const ids = new Set();
     for (const [index, query] of panel.spec.queries.entries()) {
       const spec = query.spec.plugin.spec;
@@ -72,6 +78,9 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
         ...variables, range_start: range.start, range_end: range.end,
       } }); }
       catch (error) { throw new TypeError(`${path}.query: ${error.message}`); }
+      for (const name of required) if (compiled.selects.some(select => !select.columns.includes(name))) {
+        throw new TypeError(`${path}.query: ${plugin.kind} requires column ${name} in every SELECT; use AS ${name} or change the panel field`);
+      }
       queries.push({ panel: id, id: spec.id, sql: spec.query, ghql: compiled.ghql,
         dependencies: [...new Set(compiled.selects.map(select => select.table))],
         parameters: compiled.parameters ?? [],
