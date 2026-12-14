@@ -651,6 +651,25 @@ lines are 1, 2, 3, 4, 6, 7, 8, 9, 10. After step six, x is 77 but the
 display is still black. Step nine publishes the paddle at 77 and the next
 line is 3. One automatic tick with the same input gives the same frame.
 
+### Check the execution model
+
+From a source checkout, run `lean spec/TownByte.lean` with Lean 4 and
+`node --test test/townbyte-runtime.test.mjs` for the JavaScript cases.
+The [Lean model](https://github.com/githubnext/repotown/blob/main/spec/TownByte.lean)
+starts at the parsed statements. It represents the program counter as the
+statements still to execute and a screen as a function from in-bounds
+coordinates to palette indices.
+
+`splitBudget` proves that dividing a slice with the same input sample gives
+the same result when execution stops at the first flip or fault.
+`pendingWork` proves that a resumable slice with work still pending used
+its full budget and stayed below the no-flip limit. `publication` proves
+that a run either preserves the displayed picture and frame number or
+publishes the drawing buffer exactly once and resets the counter.
+Executable examples cover the paddle, overflow, clipped drawing and the
+2,048th step. These are checks of the model, not a proof of the JavaScript
+implementation, parser, diagnostic locations or worker transport.
+
 ### Diagnostics
 
 Return the revision, `main.tb`, phase, stable code, one-based line and
