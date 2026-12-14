@@ -1005,6 +1005,24 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
   }
 });
 
+cityTest("the deck's landing Play link opens the standalone game without the preview scenario", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#title" });
+  await loaded;
+  const play = await evaluate(`(() => {
+    const link = document.querySelector(".s-title .rt-hero-copy a");
+    const rect = link.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  })()`);
+  const opened = waitForNavigation();
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, ...play, button: "left", clickCount: 1 });
+  }
+  await opened;
+  assert.deepEqual(await evaluate(`[location.href, document.querySelector("#menu").open]`), [base + "/index.html", true]);
+});
+
 cityTest("Waypoint places an issue before a developer claims it without assignment", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
