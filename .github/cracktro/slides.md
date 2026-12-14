@@ -10,11 +10,11 @@ illustrative
 
 #### Summary
 
-RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities.
+RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities. A big Play button opens the full game; beside it, a slowed live preview shows residents at work.
 
 #### Keywords
 
-isometric town, repository visualization, playbooks, NPC developers, simulation, pull requests, issues, checks
+isometric town, repository visualization, playbooks, NPC developers, simulation, pull requests, issues, checks, play, full game
 
 #### Captions
 
@@ -22,11 +22,14 @@ isometric town, repository visualization, playbooks, NPC developers, simulation,
 - It's a real, playable town. Every issue, pull request and check in this made-up repository becomes a place, and the residents walk around doing the work.
 - And nobody is steering them right now?
 - Right, each resident runs a starter playbook, so they investigate failing changes, review, code and repair on their own while we talk.
+- And when I want to try it myself?
+- Hit the big green Play button. It opens the full game right here, no setup.
 
 #### Evidence
 
 verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
 code: src/engine/playbooks/manifest.js
+code: src/engine/debug.js
 docs: README.md
 docs: skills/repotown/references/city.md
 docs: skills/repotown/references/playbooks.md
