@@ -464,7 +464,8 @@ an impossible one.
   `snapshot().stats.travelSeconds` sums active job travel across residents.
   It excludes pauses and walks to and from meetings, which count as meeting time.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
-  10. `buildMinutes` defaults to 4 and `flakePercent` to 25. Automatic
+  10. `buildMinutes` sets the base duration (default 4) before
+  [product and debt costs](#slow-ci). `flakePercent` defaults to 25. Automatic
   retries take time but do not refresh a prefix or reroll test coverage.
   The simulated agent makes one cold call after editing and another only
   if CI runs. At 299 elapsed seconds the second is warm; at 300 it is cold.
@@ -494,8 +495,8 @@ untouched, even on retry.
 | Phase | Work | Next |
 | --- | --- | --- |
 | `edit` | Spend the rule's sampled work on the planned files | `build` |
-| `build` | Build locally for one minute | On success, `use` for manual-only developers, otherwise `test` |
-| `test` | Run automated tests for one minute | On success, `use` for `both`, otherwise submit |
+| `build` | One minute plus [check overhead](#slow-ci) | On success, `use` for manual-only developers, otherwise `test` |
+| `test` | One minute plus [check overhead](#slow-ci) | On success, `use` for `both`, otherwise submit |
 | `use` | Try the change manually for `manualMinutes` | On success, submit |
 | `debug` | Diagnose the first failing file for one minute | Spend one minute editing that flag, then rebuild |
 
@@ -694,6 +695,25 @@ region. Rapid wins the first deadline but incurs 300 interest minutes;
 continuous refactoring finishes the series first and incurs 6. Borrowing
 twice before switching to refactoring matches rapid's first two deadlines,
 repays all principal and incurs 54. These are scenario results, not universal rates.
+
+### Slow CI
+
+Each local build and automated test adds one second per distinct file on
+main plus one second per three outstanding remediation minutes (round up).
+Rewriting a path does not grow the product. Refactoring reduces the debt
+cost even for checks in other regions. Manual use, debugging and editing
+do not pay this overhead.
+
+PR CI adds the same overhead to `buildMinutes * 60` once for build and
+once for automated tests, only for the checks present. With three files
+and 90 minutes owed, a four-minute build-and-test run takes 306 seconds.
+Repaying that debt brings the next run down to 246 seconds. Each local
+phase and CI run locks its duration at start, including CI retries.
+
+`board.snapshot().ciSeconds` estimates the next run and `build` reports
+its speed band. `stats.ciDebtSeconds` totals completed CI time above a
+four-minute first attempt plus all retry time. This measures lost time,
+not additional principal: running CI never makes the next run slower.
 
 ## Repository checks and merge rules
 

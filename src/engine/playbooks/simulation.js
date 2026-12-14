@@ -7,7 +7,7 @@ import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
-import { assignment, buildBand, calendar, green, interval, meeting, onDuty, scheduledMeetings, startBuild, transition } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, green, interval, meeting, onDuty, scheduledMeetings, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { coding, codingPhases, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
@@ -66,11 +66,13 @@ function fresh(host, step) {
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     stats: { calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
-      retries: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
+      retries: 0, ciDebtSeconds: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
   };
-  for (const e of model.entities) if (e.kind === "pull" && e.state === "merged" && e.work?.files) mergeFiles(ctx.main, e.work.files);
+  for (const e of model.entities) if (e.kind === "pull" && e.state === "merged") {
+    mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e)));
+  }
   for (const e of model.entities) if (isTarget(e)) {
     const p = item(ctx, e);
     ctx.items.set(e.id, p);
@@ -237,7 +239,9 @@ function restore(host, step, input) {
     if (!Array.isArray(r.to) || !Array.isArray(r.regions)) fail("Invalid saved briefing");
   }
   const trip = id => !!ctx.meeting?.room?.seats[id]?.trip;
-  const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0;
+  const validBuild = ci => Number.isSafeInteger(ci?.due) && ci.due >= ctx.now && Number.isSafeInteger(ci.attempt) && ci.attempt >= 0 &&
+    Number.isSafeInteger(ci.seconds) && ci.seconds > 0 && Number.isSafeInteger(ci.start) && ci.start <= ctx.now &&
+    ci.due === ci.start + (ci.attempt + 1) * ci.seconds;
   for (const [id, p] of ctx.items) {
     const e = ctx.model.byId.get(id);
     if (!isTarget(e) || p.id !== id || p.kind !== e.kind || p.head !== headOf(e) ||
@@ -795,8 +799,9 @@ export function createPlaybooks(host, saved) {
   function snapshot() {
     if (!ctx) return null;
     const { now, payroll, stats, trace, ledger, meeting: briefing } = ctx;
+    const seconds = ciSeconds(ctx);
     return structuredClone({ now, payroll, stats, trace, ledger, main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
-      error: ctx.error, build: buildBand(ctx.config.buildMinutes) });
+      error: ctx.error, ciSeconds: seconds, build: buildBand(seconds / 60) });
   }
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;

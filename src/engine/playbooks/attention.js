@@ -135,12 +135,21 @@ export function assignment(ctx, offer) {
   return job;
 }
 
+// Each automated phase scans main and pays for outstanding remediation work.
+const checkOverhead = ctx => ctx.main.size + Math.ceil((ctx.model.debt?.principal ?? 0) / 3);
+export function ciSeconds(ctx) {
+  const phases = Number(!!ctx.ci?.build) + Number(!!ctx.ci?.test);
+  return ctx.config.buildMinutes * 60 + phases * checkOverhead(ctx);
+}
 export function startBuild(ctx, owner = null) {
-  return { start: ctx.now, attempt: 0, due: ctx.now + ctx.config.buildMinutes * 60, owner };
+  const seconds = ciSeconds(ctx);
+  return { start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner };
 }
 export function green(ctx, ci, key) {
+  // Count time beyond one four-minute run, including the full cost of retries.
+  ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
   if (draw(100, ctx.seed, key, "flake", ci.attempt++) >= ctx.config.flakePercent) return true;
-  ci.due += ctx.config.buildMinutes * 60;
+  ci.due += ci.seconds;
   ctx.stats.retries++;
   return false;
 }
@@ -226,7 +235,7 @@ export function transition(ctx, job, host) {
       if (job.left) return;
     }
   }
-  return coding(job.action) ? advanceCoding(job) : "complete";
+  return coding(job.action) ? advanceCoding(job, checkOverhead(ctx)) : "complete";
 }
 
 const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));

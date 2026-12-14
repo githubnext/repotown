@@ -1109,6 +1109,41 @@ test("manual merge respects required, advisory and absent checks without bypassi
   assert.throws(() => C.normalize(data({ pulls: [{ id: "p", work: { requireCI: 0 } }] })), /requireCI/);
 });
 
+test("merged files and debt slow local checks and CI; repayment speeds up future runs only", () => {
+  const regions = ["a", "b", "c"];
+  const input = data({ runs, issues: [{ id: "x", work: { regions: ["form"] } }], pulls: [
+    { id: "old", state: "merged", work: { regions, strategy: "rapid" } },
+  ] });
+  function submit(options) {
+    const w = C.createWorld(input, options);
+    w.playbooks.enable(short(code, 2), ["ducky"]);
+    for (let i = 0; i < 100 && !w.playbooks.status("ducky").awaitingCI; i++) w.step();
+    const id = w.playbooks.status("ducky").awaitingCI;
+    const { ci } = w.playbooks.save().items.find(([key]) => key === id)[1];
+    return { w, ci };
+  }
+  const options = game();
+  const { w, ci } = submit(options);
+  const clean = submit({ ...options, debt: false });
+  assert.equal(clean.ci.due - clean.ci.start, 246, "three files scanned by both checks");
+  assert.equal(ci.start - clean.ci.start, 60, "90 minutes owed add 30 seconds each to local build and test");
+  assert.equal(ci.due - ci.start, 306);
+  assert.equal(w.playbooks.snapshot().build, "standard");
+
+  const state = C.toState(w.model);
+  state.pulls.push({ ...green("pay"), size: 180, review: "approved", work: { regions, strategy: "refactor" } });
+  w.update(state);
+  assert.ok(w.merge("pay"));
+  assert.equal(w.model.debt.principal, 0);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.playbooks.snapshot().ciSeconds, 246);
+  assert.equal(copy.playbooks.snapshot().build, "fast");
+  ticks(copy, 6);
+  const { trace, stats } = copy.playbooks.snapshot();
+  assert.equal(trace.find(e => e.type === "checks").time, ci.due);
+  assert.equal(stats.ciDebtSeconds, 66);
+});
+
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
   const input = data({ runs, issues: [{ id: "x" }, { id: "y" }] });
   const options = game({ buildMinutes: 14 });
@@ -1177,6 +1212,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(cold.tokenCost, 27000);
   const retry = run(4, 80);
   assert.ok(retry.retries > 0);
+  assert.equal(retry.ciDebtSeconds, retry.retries * 240);
   assert.equal(retry.calls, 2);
   assert.equal(retry.tokenCost, cold.tokenCost);
 });

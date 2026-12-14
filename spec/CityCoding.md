@@ -42,8 +42,8 @@ Each row describes what happens **when the action finishes**.
 | Action | Cost | Transition |
 | --- | --- | --- |
 | `edit` | Planned effort initially; one minute after debug | Apply the edit, then `build`. |
-| `build` | One minute | If every file builds, enter `use` for manual-only developers or `test` for everyone else; otherwise fail. |
-| `test` | One minute | If all automated tests pass, enter `use` for `both` or submit for `test`; otherwise fail. |
+| `build` | One minute plus [check overhead](../skills/repotown/references/playbooks.md#slow-ci) | If every file builds, enter `use` for manual-only developers or `test` for everyone else; otherwise fail. |
+| `test` | One minute plus check overhead | If all automated tests pass, enter `use` for `both` or submit for `test`; otherwise fail. |
 | `use` | `manualMinutes` | If manual testing passes on every file, submit; otherwise fail. |
 | `debug` | One minute | Set the retry bit and return to `edit`. |
 
