@@ -24,7 +24,12 @@ redirecting or verifying an agent takes foreground attention away from
 personal work. Meetings, off-duty time and on-call unavailability also
 pause personal progress. Resume the same job, not a new claim.
 
-## Personal coding transitions
+## Local developer state machine
+
+All five actions run in the developer's simulated local checkout. Submission
+ends this state machine. The [playbook board](../src/engine/playbooks/simulation.js)
+simulates remote CI separately in `checkBatch`. CI, review and merge do not
+advance the local task or have to finish for it to end.
 
 After preparation and travel, `code` and `repair` enter `edit`. A job
 stores its ordered files, one phase, remaining work or time, a retry bit
@@ -45,12 +50,16 @@ that flag to true and starts a fresh build. On another failure submit the
 remaining state without running later checks. A build failure never leads
 directly to tests. The retry budget is per task, not per file or check.
 
-**Submit:** revalidate the claim, publish once and settle once. Personal CI
-frees attention but blocks another `code` or `repair` until it finishes.
+**Submit:** revalidate the claim, publish once and settle once. A replaced
+target or cancelled claim discards unpublished work without payment.
+Disabling a rule stops future claims, not a commitment already accepted.
+
+## Outside the local task
+
+The scheduler lets developers turn their attention elsewhere while remote
+CI runs, but blocks a new personal `code` or `repair` claim until it finishes.
 Remote checks and review use their own defect model; local failure is not
-a merge veto and remote success does not repair files. A replaced target
-or cancelled claim discards unpublished work without payment. Disabling a
-rule stops future claims, not a commitment already accepted.
+a merge veto and remote success does not repair files.
 
 ## Branch and merge semantics
 
@@ -84,7 +93,7 @@ failures. A subsequent issue touching `menu` inherits its failing test.
 | Check | Scope |
 | --- | --- |
 | [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` checks the incoming transition to `test`. `untouched`, `lastWriter` and `disjoint` prove file lookup laws for arbitrary indexes. Disjoint writes commute **by path**, not necessarily in the display order of newly appended paths. |
-| [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound; `Isolation` checks that only a matching merge changes main. `Done` assumes fair stepping and an always available merge after submission. It does not guarantee real PR approval. |
+| [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
 | [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |
 

@@ -430,6 +430,9 @@ an impossible one.
 See the [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md)
 for the transition contract, merge example and formal model boundaries.
 
+This loop models the developer's local checkout only. Submission ends it.
+The board simulates remote CI, review and merge separately.
+
 `code` and `repair` each reserve one developer for the whole loop, not
 one claim per phase. Inspect the developer or read `board.currentWork(id)`
 to see the current phase. A meeting, recovery or steering can pause the
@@ -446,7 +449,7 @@ loop; it cannot run a second coding action in parallel.
 The first failure goes to `debug` instead of the next check. During debug,
 `board.status(id).doing.failure` names the check and path. A second failure
 ends local work and submits the branch **with the break**. There is only
-one retry, one payment and one remote CI run (plus any CI flake retries).
+one local retry and one payment per completed task.
 The offer estimate includes the two local check minutes, not speculative
 retries. Delegated work edits a branch too, but uses the agent's existing
 autonomous and verification phases, not the supervisor's coding loop.
@@ -682,9 +685,10 @@ alerts, competing rules, tickets, cooldown, recovery and cancellation
 (`Ownership`, `ClaimOnce`). `spec/CityReview.tla` abstracts two humans, two
 session slots, two possible heads, two required votes and three coins
 (`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityCoding.tla` interleaves
-two developers on shared or separate files, checking phase order, merge
-isolation and termination under fair progress with submission and merge
-enabled. `lean spec/CityCoding.lean` checks the build prerequisite and
+two developers on shared or separate files. Coding ends at submission,
+independently of CI, review and merge. TLC checks phase order, progress to
+submission and isolation of optional external merges.
+`lean spec/CityCoding.lean` checks the build prerequisite and
 proves untouched-file preservation, last-writer wins and commutation of
 disjoint updates for arbitrary file indexes. Represent random branches as
 finite choices. Add the smallest interleaving that could break your rule,
