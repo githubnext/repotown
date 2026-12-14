@@ -16,6 +16,13 @@ preview on slide entry. **Play** hands the keyboard to the town; Shift+Esc
 returns it to **Play**. Reading view pauses the town without resetting it.
 Reset, switching variants and leaving the slide dispose of the old town.
 
+Set `minimal: true` on `town()` to give the frame the whole panel, as on
+`play-loop`. The **•••** disclosure holds variants, Play, Reset, Open and the
+keyboard hint. Shift+Esc returns to **•••**. The embedded practice page keeps the slide's counters and
+selection labels but hides its toolbar, bottom HUD, footer and automatic trace.
+**Open** restores the normal standalone page chrome. Omit `minimal` when
+teaching controls such as layers, settings or the map.
+
 ## Update Cracktro
 
 The Cracktro skill is local tooling and is not committed. To update this deck,

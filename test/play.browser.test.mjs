@@ -12,6 +12,23 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Minimal practice HUD is scoped to embeds and preserves selected counters", async ({ evaluate, navigate }) => {
+  const search = "?practice&minimal&counters=issues&config=%7B%7D";
+  const visible = `doc => [".ccity-stats", ".ccity-bar", ".ccity-foot", "main footer", "#trace"]
+    .map(selector => doc.querySelector(selector).getClientRects().length > 0)`;
+  await navigate(search);
+  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => (${visible})(document))`), [true, true, true, true, true]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const frame = document.createElement("iframe");
+    const loaded = new Promise(resolve => frame.onload = resolve);
+    frame.src = location.href;
+    document.body.append(frame);
+    await loaded;
+    await frame.contentWindow.town.viewer.ui.ready;
+    return (${visible})(frame.contentDocument);
+  })()`), [true, false, false, false, false]);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
@@ -1029,8 +1046,24 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   await evaluate(`deck.go("play-loop"); deck.setView("reading"); new Promise(resolve => setTimeout(resolve, 500))`);
   assert.equal(await evaluate(`framesOnSlide().length`), 0);
   await evaluate(`deck.setView("stage"); readyTowns(1)`);
-  await evaluate(`window.oldFrame = framesOnSlide()[0];
-    oldFrame.closest(".rt-town").querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
+  assert.ok(await evaluate(`window.oldFrame = framesOnSlide()[0];
+    window.panel = oldFrame.closest(".rt-town");
+    window.toggle = panel.querySelector(".rt-tools > button");
+    toggle.focus();
+    !panel.querySelector(".rt-bar").offsetHeight && oldFrame.offsetHeight === panel.clientHeight`));
+  const expand = async () => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    assert.ok(await evaluate(`panel.querySelector(".rt-bar").offsetHeight > 0`));
+  };
+  await expand();
+  await evaluate(`panel.querySelector(".rt-primary").click()`);
+  assert.ok(await evaluate(`document.activeElement === oldFrame && !oldFrame.inert`));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === toggle && oldFrame.inert`));
+  await expand();
+  await evaluate(`panel.querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
   assert.ok(await evaluate(`!oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
     framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href`));
 });

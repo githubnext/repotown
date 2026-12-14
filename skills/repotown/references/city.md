@@ -116,6 +116,9 @@ towns and starts with the recipe's playbooks. Visiting another repository from
 Random town keeps practice on. Reload the URL to start again.
 
 For a focused embed, use `?practice&counters=running,failing,agents&navigationButtons=0`.
+Add `&minimal` in a practice iframe to hide the toolbar, bottom HUD, page
+footer and automatic trace while keeping the chosen counters and in-town
+labels. Explicit `&debug` still shows the trace. Standalone tabs ignore `minimal`.
 `counters=` hides all built-in counters; omit it for the normal HUD. The list
 filters the usual live counters, without changing their order, visibility
 conditions, pickers or extension widgets. `navigationButtons=0` removes only
@@ -2708,7 +2711,8 @@ code.
 `RepoTown.fitEntities("town", ["bug", "#2"])` or `viewer.fitEntities(["bug", "#2"])`
 pans and zooms the visible town once, keeping the current angle, selection and
 simulation clock. It fits the projected buildings, signs and people between
-the host insets with up to 24 CSS pixels of padding and a maximum zoom of 220.
+the host insets with at least 10% of the available width and height on each
+side and a maximum zoom of 180.
 Pass 1–500 string IDs or GitHub references. The result is `{ city, ids, camera }`
 with duplicate targets removed. An invalid or unplaced target rejects the
 whole command without moving the camera. Use `viewer.fit()` or **0** to
