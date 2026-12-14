@@ -6,7 +6,7 @@
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
   const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // Release identity: the release bundle and the scaffold (from installer metadata) stamp this line; null is unversioned.
-  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.4.1"}); // cracktro-release
+  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.4.2"}); // cracktro-release
   // GitHub Pages serves every project site of an owner from one origin (owner.github.io/<repo>/), so saved viewer
   // preferences are keyed with the first path segment ("aw-skin@/repo/"); a deck at the site root keeps the bare name.
   // index.html's inline loader scripts (scaffold.mjs loaderBody, loaderAuto) apply the same rule.
@@ -957,6 +957,179 @@
   let activeSound = SILENT;
   const uiSound = (kind, opts) => {
     if (typeof activeSound.ui === "function") activeSound.ui(kind, opts);
+  };
+  /**
+   * Own one trusted same-origin frame for a slide visit. Entry is idempotent because peers and the lobby can replay it
+   * without a matching leave; an actual leave disposes the child while it is still connected.
+   * @param {HTMLElement} host
+   * @param {CracktroDeck.InteractiveFrameOptions} options
+   * @returns {CracktroDeck.InteractiveFrame}
+   */
+  const interactiveFrame = (host, options) => {
+    if (!(host instanceof HTMLElement)) throw new Error("CracktroDeck.interactiveFrame: host must be an HTMLElement");
+    if (!options || typeof options.src !== "string" || !options.src.trim() || typeof options.title !== "string" || !options.title.trim()) {
+      throw new Error("CracktroDeck.interactiveFrame: src and title are required");
+    }
+    if (options.label !== undefined && typeof options.label !== "string") throw new Error("CracktroDeck.interactiveFrame: label must be a string");
+    const src = new URL(options.src, location.href);
+    if (!["http:", "https:"].includes(src.protocol) || src.origin !== location.origin || src.username || src.password) {
+      throw new Error("CracktroDeck.interactiveFrame: src must be an HTTP(S) same-origin URL");
+    }
+    const label = options.label?.trim() || `Activate ${options.title.trim()}`;
+    let active = false, disposing = false, generation = 0;
+    /** @type {HTMLIFrameElement | null} */
+    let frame = null;
+    /** @type {HTMLButtonElement | null} */
+    let activateButton = null;
+    /** @type {Document | null} */
+    let childDocument = null;
+    /** @type {((event: Event) => void) | null} */
+    let onFrameLoad = null;
+    /** @type {((event: KeyboardEvent) => void) | null} */
+    let onChildKey = null;
+    let activated = false, stageVisible = !document.body.classList.contains("cracktro-reading");
+    /** @param {HTMLIFrameElement} target */
+    const childWindow = target => {
+      const child = target.contentWindow;
+      if (!child) return null;
+      try {
+        if (child.location.origin !== location.origin) {
+          console.error("CracktroDeck.interactiveFrame: the frame navigated cross-origin; same-origin content is required");
+          return null;
+        }
+      } catch (error) {
+        console.error("CracktroDeck.interactiveFrame: could not access the same-origin frame", error);
+        return null;
+      }
+      return child;
+    };
+    /** @param {boolean} visible */
+    const sendVisibility = visible => {
+      if (!frame) return;
+      const child = childWindow(frame);
+      if (child) child.dispatchEvent(new CustomEvent("cracktro:stage-visibility", { detail: { source: "cracktro", visible } }));
+    };
+    /** @param {HTMLIFrameElement} target @param {number} token */
+    const focusFrame = (target, token) => {
+      if (!active || generation !== token || frame !== target || !activated || !stageVisible) return;
+      target.inert = false;
+      target.tabIndex = 0;
+      target.focus({ preventScroll: true });
+    };
+    /** @param {CustomEvent<CracktroDeck.StageVisibility>} event */
+    const onStageVisibility = event => {
+      stageVisible = event.detail.visible;
+      if (!frame) return;
+      if (stageVisible) sendVisibility(true);
+      else {
+        const hadFocus = document.activeElement === frame;
+        activated = false;
+        frame.inert = true;
+        frame.tabIndex = -1;
+        if (hadFocus) frame.blur();
+        sendVisibility(false);
+      }
+    };
+    return Object.freeze({
+      /** @param {CracktroDeck.InteractiveFrameCommand} command */
+      send(command) {
+        if (command !== "next-step" && command !== "previous-step") {
+          throw new Error(`CracktroDeck.interactiveFrame: unknown command "${command}"`);
+        }
+        if (!frame || !stageVisible || !childDocument || frame.contentDocument !== childDocument) return false;
+        const child = childDocument.defaultView;
+        return !!child && !child.dispatchEvent(new CustomEvent("cracktro:frame-command", {
+          detail: { source: "cracktro", command }, cancelable: true,
+        }));
+      },
+      enter() {
+        if (active || disposing) return;
+        active = true;
+        stageVisible = !document.body.classList.contains("cracktro-reading");
+        const token = ++generation;
+        let requested = false;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "cr-interactive-frame-activate";
+        button.textContent = label;
+        const iframe = document.createElement("iframe");
+        iframe.className = "cr-interactive-frame-window";
+        iframe.title = options.title.trim();
+        iframe.loading = "eager";
+        iframe.tabIndex = -1;
+        iframe.inert = true;
+        iframe.style.width = "100%";
+        iframe.style.height = "100%";
+        iframe.style.border = "0";
+        frame = iframe;
+        activateButton = button;
+        button.addEventListener("click", () => {
+          if (!active || frame !== iframe || !stageVisible) return;
+          activated = true;
+          if (!requested) {
+            requested = true;
+            iframe.src = src.href;
+          }
+          focusFrame(iframe, token);
+        });
+        /** @param {KeyboardEvent} event */
+        const handleChildKey = event => {
+          if (event.key !== "Escape" || !event.shiftKey || !active || frame !== iframe) return;
+          event.preventDefault();
+          event.stopPropagation();
+          activated = false;
+          iframe.inert = true;
+          iframe.tabIndex = -1;
+          button.focus({ preventScroll: true });
+        };
+        onChildKey = handleChildKey;
+        onFrameLoad = () => {
+          if (!active || generation !== token || frame !== iframe || !requested) return;
+          const child = childWindow(iframe);
+          if (!child) {
+            iframe.inert = true;
+            iframe.tabIndex = -1;
+            activated = false;
+            return;
+          }
+          childDocument?.removeEventListener("keydown", onChildKey, true);
+          childDocument = child.document;
+          childDocument.addEventListener("keydown", handleChildKey, true);
+          sendVisibility(stageVisible);
+          focusFrame(iframe, token);
+        };
+        iframe.addEventListener("load", onFrameLoad);
+        window.addEventListener("cracktro:stage-visibility", onStageVisibility);
+        host.append(button, iframe);
+      },
+      leave() {
+        if (!active && !frame) return;
+        active = false;
+        disposing = true;
+        generation++;
+        window.removeEventListener("cracktro:stage-visibility", onStageVisibility);
+        const oldFrame = frame, oldButton = activateButton;
+        if (oldFrame && onFrameLoad) oldFrame.removeEventListener("load", onFrameLoad);
+        childDocument?.removeEventListener("keydown", onChildKey, true);
+        const child = oldFrame ? childWindow(oldFrame) : null;
+        const dispose = child?.cracktroDispose;
+        frame = null;
+        activateButton = null;
+        childDocument = null;
+        onFrameLoad = null;
+        onChildKey = null;
+        activated = false;
+        try {
+          if (typeof dispose === "function") dispose.call(child, "leave");
+        } catch (error) {
+          console.error("CracktroDeck.interactiveFrame: child disposer failed", error);
+        } finally {
+          oldFrame?.remove();
+          oldButton?.remove();
+          disposing = false;
+        }
+      },
+    });
   };
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
   // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
@@ -10849,6 +11022,7 @@
       }
       reader.hidden = !on;
       for (const element of [document.documentElement, document.body]) element.classList.toggle("cracktro-reading", on);
+      window.dispatchEvent(new CustomEvent("cracktro:stage-visibility", { detail: { source: "cracktro", visible: !on } }));
       settlement.invalidate();
       if (on) {
         readCurrent = -1;
@@ -11159,5 +11333,5 @@
     }
   }
 
-  window.CracktroDeck = { h: deckElement, s: svgElement, letters, resetIndex, kbd, keys, head, card, ansi, reveal, evidence, explain, math, phone, slide, create, synth, uiSound, deck: () => DECK, font, reducedMotion, now, animationLoops, embed: EMBED, presenter: PRESENTER, aw, fuzzy: Object.freeze({ bounds: fuzzyBounds, score: fuzzyScore }), release: RELEASE && Object.freeze({ ...RELEASE }) };
+  window.CracktroDeck = { h: deckElement, s: svgElement, letters, resetIndex, kbd, keys, head, card, ansi, reveal, evidence, explain, math, phone, slide, create, synth, uiSound, interactiveFrame, deck: () => DECK, font, reducedMotion, now, animationLoops, embed: EMBED, presenter: PRESENTER, aw, fuzzy: Object.freeze({ bounds: fuzzyBounds, score: fuzzyScore }), release: RELEASE && Object.freeze({ ...RELEASE }) };
 })();
