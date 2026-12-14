@@ -238,7 +238,8 @@ Closing an edit restores the original definition.
   from -100 to 100. Use one unit per field: `startDelayHours` or
   `startDelayMinutes`, `workHours` or `workMinutes`. Durations are whole
   units up to a week; delay may be zero, work may not. Only `investigate`
-  has an `outcome` distribution, using the names in the example.
+  has an `outcome` distribution, using the names in the example or
+  [`rerun`](#flaky-tests-on-main) to request a new test attempt.
 - Keep files and normalized declarations within 32 KiB. A town can pin
   32 books. If the sum of targets times bound residents across enabled
   rules exceeds 32,768, narrow the queries. The engine rejects an oversized
@@ -465,8 +466,8 @@ an impossible one.
   It excludes pauses and walks to and from meetings, which count as meeting time.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
   10. `buildMinutes` sets the base duration (default 4) before
-  [product and debt costs](#slow-ci). `flakePercent` defaults to 25. Automatic
-  retries take time but do not refresh a prefix or reroll test coverage.
+  [product and debt costs](#slow-ci). `flakePercent` defaults to 25. A failed
+  agent run submits a red PR; it does not silently retry until green.
   The simulated agent makes one cold call after local checks and another only
   if CI runs. At 299 elapsed seconds the second is warm; at 300 it is cold.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
@@ -757,7 +758,19 @@ adds one percentage point, up to 40 extra points and 99% total. A zero
 baseline still allows debt-induced flakes. Build-only and lint-only runs
 never flake. Coverage and deterministic file failures are separate.
 
-Timed PR checks retry flakes, paying for every attempt. An active board
+Timed PR and agent checks report a flake as a failed check. For a retry
+policy, copy **Investigate failing PRs**, set the outcome distribution
+to e.g. `[["rerun", 95], ["inconclusive", 5]]`, then assign a developer.
+The default triage rule only reports. An investigation that finishes with
+`rerun` can restart an unexplained timed failure on the current head if
+the repository still has a PR test workflow. No rerun for an imported
+status, diagnosed file break, test finding or a second failure in the
+same episode. A rerun costs a full attempt, keeps the original file
+checks, risk and duration, and does not resample coverage or change votes.
+`stats.retries` counts requests that actually started a rerun.
+
+A broken build skips tests. A deterministic test break fails on the first
+attempt, even at 99% flake risk. An active board
 starts a separate `push` run on merge if the workflow subscribes to it.
 It checks all of main, using the post-merge debt and a fresh seeded draw.
 The first result is visible at Town Hall without automatic retries. A
@@ -769,13 +782,31 @@ shows the active push, including its fixed risk and deadline. Look for
 `main-checks` in `trace`: `flake: true` identifies a transient test failure;
 `stats.mainFlakes` counts them. Replaying a save does not reroll a check.
 
+For observed rates use `board.snapshot().stats`, not the next-run estimate:
+
+| Question | Pooled numerator / denominator |
+| --- | --- |
+| How often do eligible timed PR and agent tests flake? | `prFlakes / (prTests - prTestBreaks)` |
+| How often do timed PR and agent tests fail? | `(prFlakes + prTestBreaks + prFindingRuns) / prTests` |
+| How often do completed push tests fail? | `(mainFlakes + mainTestBreaks) / mainTests` |
+| How often does a modeled merge introduce at least one behavioral defect? | `defectiveMerges / managedMerges` |
+
+Sum each count across runs before dividing. No exposure means **unknown**.
+`prTests` and `mainTests` count completed timed attempts reaching the test
+step, not builds, superseded attempts, local tests or supplied checks.
+`*TestBreaks` count deterministic file failures. `prFindingRuns` counts
+timed runs red from one or more behavioral findings. Behavioral findings in
+`ledger[type].test` count defects, not failed attempts. They can come from
+an already elapsed check. Neither a retry nor a red push creates a defect.
+
 ## Follow quality through a revision
 
 Bind both review and repair if the town should be able to respond to
 findings. Give each PR a stable `work.head` and identify its `authorId` or
 agent `sponsor`. A review or repair rule enrolls matching open heads when
 its gate holds; personal and delegated submissions are also managed. A
-supplied green run has already elapsed but can reveal a modeled finding.
+supplied green run has already elapsed but can reveal a modeled finding
+only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.
 
 1. **Produce.** Human quality `Q` is domain competency plus -12, 0 or +12
@@ -802,6 +833,7 @@ External red checks alone are not a diagnosed defect.
    the category factor, rounded to a whole percent. Unchanged defects retain
    their ID, category, test tickets and each reviewer's blind spots.
 4. **Repair.** Review findings and non-advisory test findings block approval.
+   A surviving review-only finding does not turn a passing test red.
    A paid fix can fail. Independently,
    with probability `competency / 100`, it increases Q by 3/7/12 points with
    weights 50/35/15, capped at 100. One edited behavior risks a regression

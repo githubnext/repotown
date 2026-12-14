@@ -53,7 +53,7 @@ test("the random-town month runs every calendar tick with daily replication and 
   assert.equal(report.transactions, report.replicas * C.economy.days);
 });
 
-test("one client observes a mixed playbook month with travel, reviews, retries and manual work", () => {
+test("one client observes a mixed playbook month with travel, reviews, flaky CI and manual work", () => {
   const report = benchmark("--playbooks", "mixed", "--repos", "4");
   assert.equal(report.replicas, 1);
   assert.equal(report.transactions, C.economy.days);
@@ -65,7 +65,8 @@ test("one client observes a mixed playbook month with travel, reviews, retries a
     assert.equal(group.stats.submissions, group.stats.merges + group.openPulls);
   }
   assert.ok(paired.stats.reviews >= 2 * paired.stats.merges);
-  assert.ok(slow.stats.retries > 0 && slow.stats.repairs > 0);
+  assert.ok(slow.stats.prFlakes > 0 && slow.stats.repairs > 0);
+  assert.equal(slow.stats.retries, 0);
   assert.ok(standard.stats.calls > 0);
   assert.equal(manual.stats.calls, 0);
   assert.ok(manual.stats.meetingSeconds > standard.stats.meetingSeconds);

@@ -1,4 +1,5 @@
 import { clamp } from "../util.js";
+import { failedStep } from "../actions.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { quoteDebt } from "../debt.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
@@ -148,19 +149,22 @@ export function testFlakePercent(ctx, checks = ctx.ci) {
 }
 export function startBuild(ctx, owner = null, checks = ctx.ci) {
   const seconds = ciSeconds(ctx, checks);
-  return { start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
+  return { ...checks, start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
 }
-export function flakyAttempt(ctx, ci, key) {
+export function finishAttempt(ctx, ci, key, files) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
-  return draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent;
-}
-export function green(ctx, ci, key) {
-  if (!flakyAttempt(ctx, ci, key)) return true;
-  ci.attempt++;
-  ci.due += ci.seconds;
-  ctx.stats.retries++;
-  return false;
+  const failure = failedStep(ci, files);
+  if (!ci.test || failure === "build") return failure;
+  const main = ci.target != null;
+  ctx.stats[main ? "mainTests" : "prTests"]++;
+  if (failure) {
+    ctx.stats[main ? "mainTestBreaks" : "prTestBreaks"]++;
+    return failure;
+  }
+  if (draw(100, ctx.seed, key, "flake", ci.attempt) >= ci.flakePercent) return null;
+  ctx.stats[main ? "mainFlakes" : "prFlakes"]++;
+  return "flake";
 }
 
 // Normalized input-token equivalents: 1k fresh + 500 output at 5x and one 8k prefix per call.
@@ -200,7 +204,7 @@ function agentPhase(ctx, job) {
       job.ci = startBuild(ctx);
     } else {
       if (job.phase === "ci") {
-        if (!green(ctx, job.ci, job.key)) return;
+        job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
         charge(ctx, ctx.now - job.ci.start);
       }
       job.phase = "verify";

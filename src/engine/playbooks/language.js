@@ -1,5 +1,5 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
-import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
+import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, INVESTIGATION_OUTCOMES, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
@@ -39,7 +39,7 @@ export const TILES = freeze([
   tile("startDelay", "Start delay", "clock", [], "Distribution<Delay>", duration(0), "Weighted waits before starting."),
   tile("work", "Work duration", "calendar", [], "Distribution<Work>", duration(1), "Weighted base effort."),
   tile("outcome", "Investigation outcome", "comment", [], "Distribution<Outcome>",
-    weighted({ values: ["investigated", "inconclusive", "blocked"] }), "Weighted reports for investigations only."),
+    weighted({ values: INVESTIGATION_OUTCOMES }), "Weighted investigation reports or a request to rerun failed tests."),
 ]);
 export const specs = new Map(TILES.map(t => [t.id, t]));
 const defaults = new Map(STARTERS.map(book => {

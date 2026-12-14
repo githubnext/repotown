@@ -16,7 +16,7 @@ enabled rules and reserves one seat and its payment at acceptance.
 | `delegate` | Issue, plus a supervisor session slot | An agent edits autonomously; human verification submits, not approves. |
 | `repair` | PR, shared with `review` | Hand off the revised files. |
 | `review` | PR, shared with `repair` | Approve the current head or request changes. Contributors cannot vote. |
-| `investigate` | Failure episode on a PR | Record one outcome without changing the checks. |
+| `investigate` | Failure episode on a PR | Record one outcome. Only an explicit `rerun` outcome can request another attempt on the same head. |
 
 A developer has at most one personal task and one foreground action at a
 time. Autonomous sessions and CI can progress independently. Briefing,
@@ -99,9 +99,53 @@ one retry brings the total to 612 seconds and the CI debt to 372 seconds.
 When automated tests run, freeze the per-attempt failure percentage at
 `min(99, flakePercent + min(40, floor(principal / 15)))`. Otherwise it
 is zero. This is a simulation assumption, not an empirical estimate.
-Each timed PR attempt draws a seeded integer from 0 through 99. A draw
-below the threshold costs a retry, not a new revision or a new coverage
-sample. A non-flaky attempt must still pass the actual configured checks.
+At the deadline charge the attempt once. For a timed PR, agent or push,
+apply the following **first matching** rule to its configured file checks.
+The run keeps its capabilities, duration and flake threshold across retries.
+
+| Guard | Test exposure | Outcome |
+| --- | --- | --- |
+| Configured build fails | None | Build failure |
+| No test step | None | File checks pass |
+| Test flag false | One break | Test failure |
+| Seeded ticket in 0..99 below threshold | One flake | Fail the check |
+| Otherwise | One clean attempt | File checks pass |
+
+Only the last two rows are eligible for randomness. A red PR stays red.
+For an unexplained timed test failure on an unchanged head, a developer
+with an assigned `investigate` rule can request one rerun. The workflow
+must still have a PR test step. The new deadline starts at the request,
+not at the first failure. No second claim during this failure episode.
+An imported red status supplies no simulated attempt to rerun.
+
+For a clean file suite at frozen probability `p`, let `r` be the conditional
+probability of a completed rerun given a first flake. With independent
+attempt tickets, expected attempts are `1 + p*r` and the probability of a
+remaining flaky red is `p*(1-r) + p*r*p`. This excludes cancellations,
+coverage findings and superseded heads. `r` emerges from rule assignments,
+their outcomes and available attention; it is not a simulation parameter.
+A broken suite takes one attempt even at 99%.
+For example, a manual-only repair can submit a still-broken automated
+test. Retrying it as a flake would charge time without a chance of passing.
+A completed attempt counts even if a later retry is cancelled. A superseded
+push which never finishes contributes no observation.
+
+For a test-capable push let `b` be the fraction of completed test runs
+with a broken test file. The red test fraction is `b + (1-b) * f`, where
+`f` is observed flakes per nonbroken run, not the configured baseline.
+If all runs break, the red fraction is one and `f` is unobserved. Build
+failures are not test runs. Pool counts, not percentages, across seeds.
+
+Behavioral detection is a separate, once-per-head observation after
+file checks, including already elapsed supplied checks. A suite may find
+multiple defects; a review-only finding still blocks approval, but is not
+a failed test. For region `i` with fault probability `p_i` from the
+[quality model](../skills/repotown/references/playbooks.md#follow-quality-through-a-revision),
+expected initial defects are `sum(p_i)` and the chance of a defective
+head is `1 - product(1 - p_i)` conditional on quality and history.
+Count surviving defects and affected merges separately. These are flows
+into main, not a stock of currently live bugs or production outages.
+Debt affects execution time and flake probability, not those fault tickets.
 
 On an active board a merge with a `push` workflow starts a new timed run
 against the complete merged tree, superseding any previous push. Its
@@ -159,7 +203,7 @@ coding model.
 | Check | Scope |
 | --- | --- |
 | [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` and `manualAfterBuild` check local ordering. `untouched`, `lastWriter` and `disjoint` prove file lookup laws, not display order. `fileGrowth`, `repayment` and `retryCost` prove the exact cost of new paths, that repayment cannot increase duration, and that each retry adds a full attempt. |
-| [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check current and future deadlines. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair progress, not a wall-clock bound. The model jumps between phase boundaries; scheduler pauses and reloads are engine concerns. |
+| [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. `RetryPolicy` excludes retries on build or test breaks and suites without tests. `OnlyByRequest` requires a separate NPC request to reopen a settled run. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check current and future deadlines. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair progress of running attempts, not eventual recovery. The model jumps between phase boundaries; scheduler pauses and reloads are engine concerns. |
 | [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
 | [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |

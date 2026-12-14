@@ -51,6 +51,41 @@ test("bootstrap pairs seeds, recomputes pooled rates, and subtracts the low-budg
   assert.throws(() => contrast(low, high.toReversed()), assert.AssertionError);
 });
 
+test("the quality study separates test exposure, debt and surviving defects", () => {
+  const row = run("quality-control", { experiment: "quality", debt: false, flakePercent: 0 });
+  const m = row.metrics;
+  assert.equal(m.principal + m.interest + m.retries + m.prFlakes + m.mainFlakes, 0);
+  assert.ok(m.prTests > 0 && m.mainTests > 0 && m.qualityPoints > 0);
+  assert.ok(m.prFindingRuns > 0 && m.prFindingRuns <= m.test);
+  assert.equal(m.initial + m.regressions, m.removed + m.escaped + m.pending);
+  assert.ok(m.defectiveMerges <= m.escaped && m.defectiveMerges <= m.merges);
+  const blocked = run("quality-control", { experiment: "quality", weeklyCoins: 0, agents: false, runs: [] });
+  const scores = scorecard([blocked]);
+  assert.equal(scores.defectivePercent, null);
+  assert.equal(scores.prFlakePercent, null);
+  assert.equal(scores.prRedPercent, null);
+  assert.equal(scores.mainRedPercent, null);
+});
+
+test("quality rates pool attempts and behaviors, not weekly percentages", () => {
+  const rows = [1, 9].map((n, seed) => ({ seed, metrics: {
+    behaviors: n, qualityPoints: seed ? 900 : 50, initial: 1 - seed, merges: n, escaped: 2 * seed, defectiveMerges: seed,
+    prTests: n + 1, prTestBreaks: 1, prFindingRuns: 1, prFlakes: seed, mainTests: n, mainTestBreaks: seed, mainFlakes: 1,
+  } }));
+  const scores = scorecard(rows);
+  assert.equal(scores.meanQuality, 95);
+  assert.equal(scores.initialPer100, 10);
+  assert.equal(scores.defectivePercent, 10);
+  assert.equal(scores.escapesPer100, 20);
+  assert.equal(scores.prFlakePercent, 10);
+  assert.equal(scores.prRedPercent, 500 / 12);
+  assert.equal(scores.mainRedPercent, 30);
+  const clean = rows.map(({ seed, metrics }) => ({ seed, metrics: { ...metrics, mainFlakes: 0 } }));
+  const effect = contrast(clean, rows);
+  assert.equal(effect.mainRedPercent.delta, 20);
+  assert.deepEqual(effect.mainRedPercent.ci95, [100 / 9, 100]);
+});
+
 test("Pareto selection keeps cost and quality trade-offs without rewarding missing exposure", () => {
   const base = { merges: 5, paid: 10, cappedHours: 32, escapesPer100: 2 };
   assert.deepEqual(frontier({
