@@ -160,6 +160,19 @@ test("metric sampling exposes missing tables and rejects non-scalar definitions"
   assert.match(history.samples[0].error, /unavailable/);
 });
 
+test("metric sampling reports queries that exceed the LIKE work budget", () => {
+  const runtime = createAnalytics(), pattern = `%${"a".repeat(120)}b`;
+  runtime.dispatch({ op: "registerMetric", metric: "costly", sql: `SELECT COUNT(*) AS n FROM pulls WHERE title LIKE '${pattern}'`,
+    interval: 1, capacity: 2 });
+  const update = runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0,
+    tables: { pulls: [{ id: "p", title: "a".repeat(10000) }] } });
+  assert.ok("errors" in update);
+  assert.match(update.errors[0].error, /LIKE evaluation exceeds/);
+  const history = runtime.dispatch({ op: "history", metric: "costly", limit: 2 });
+  assert.ok("samples" in history);
+  assert.equal(history.samples[0].value, null);
+});
+
 test("historical observations use SQL and invalidate on sampling or removal", () => {
   const runtime = createAnalytics();
   runtime.dispatch({ op: "registerMetric", metric: "open", sql: "SELECT COUNT(*) AS n FROM pulls WHERE state = 'open'", interval: 5, capacity: 2 });

@@ -153,7 +153,8 @@ result, 50,000 cells and 64 series per presented panel, and one selected
 aggregate per historical metric. A state patch is
 limited to 500,000 JSON nodes, depth 12, 16,777,216 UTF-16 code units of text,
 and 65,536 code units per string. SQL itself bounds
-aggregate input at 10,000 matching rows. Each viewer sends at most one
+aggregate input at 10,000 matching rows and limits `LIKE` matching to one
+million comparison steps per table filter or computed projection. Each viewer sends at most one
 analytics request to the worker at a time and permits at most 64 waiting
 requests. Cancellation removes requests that have not been sent; it stops
 waiting for an in-flight request but cannot interrupt a synchronous query

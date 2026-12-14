@@ -1719,6 +1719,20 @@ test("SQL named parameters bind scalar values without interpolating query text",
   assert.throws(() => Q.compile(source, { parameters: { state: "open", from: Infinity } }), /parameter :from must be a scalar/);
 });
 
+test("SQL LIKE preserves wildcard and case semantics within a work budget", () => {
+  const values = ["", "Alpha", "alpha\nbeta", "A.b", "ſ", "S", "K", "k", "Σ", "ς"];
+  const data = values.map((title, id) => ({ id: String(id), title }));
+  const root = { pulls: args => Q.table(data, args) };
+  for (const pattern of ["%", "a%", "a_b", "%a%", "A.b", "_", "s", "k", "σ", "%%%%"]) {
+    const expected = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "is");
+    const query = Q.compile("SELECT id FROM pulls WHERE title LIKE :pattern", { parameters: { pattern } });
+    assert.deepEqual(Q.rows(query, root).map(row => row.id), data.filter(row => expected.test(row.title)).map(row => row.id), pattern);
+  }
+  const pattern = `%${"a".repeat(120)}b`, long = { pulls: args => Q.table([{ id: "p", title: "a".repeat(10000) }], args) };
+  assert.throws(() => Q.rows(Q.compile("SELECT id FROM pulls WHERE title LIKE :pattern", { parameters: { pattern } }), long), /LIKE evaluation exceeds/);
+  assert.throws(() => Q.rows(Q.compile("SELECT SUM(CASE WHEN title LIKE :pattern THEN 1 ELSE 0 END) AS n FROM pulls", { parameters: { pattern } }), long), /LIKE evaluation exceeds/);
+});
+
 test("SQL time buckets group numeric simulation-time observations", () => {
   const source = "SELECT TIME_BUCKET(:width, time) AS bucket, COUNT(*) AS n, SUM(value) AS total FROM observations WHERE time >= :start GROUP BY bucket ORDER BY bucket";
   const query = Q.compile(source, { parameters: { width: 10, start: 0 } });

@@ -14,7 +14,7 @@ import { parse, execute } from "./ghql.js";
 
 const KEYWORDS = new Set(["SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "AS", "ORDER", "BY", "ASC", "DESC", "LIMIT", "UNION", "TRUE", "FALSE"]);
 const COMPARE = { "=": "_eq", "!=": "_neq", "<>": "_neq", "<": "_lt", "<=": "_lte", ">": "_gt", ">=": "_gte" };
-const MAX_LENGTH = 2000, MAX_LIMIT = 10000;
+const MAX_LENGTH = 2000, MAX_LIMIT = 10000, MAX_LIKE_STEPS = 1000000;
 
 const syntax = (message, at) => new Error(`query syntax error at ${at}: ${message}`);
 
@@ -307,21 +307,42 @@ function compile(source, { tables, parameters = {} } = {}) {
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
-const like = pattern => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "is");
+function folded(char) {
+  const upper = char.toUpperCase();
+  return upper.length !== 1 || char.charCodeAt(0) >= 128 && upper.charCodeAt(0) < 128 ? char : upper;
+}
+function like(text, pattern, budget) {
+  let at = 0, index = 0, wildcard = -1, restart = 0;
+  while (at < text.length) {
+    if (--budget.remaining < 0) throw new RangeError(`LIKE evaluation exceeds ${MAX_LIKE_STEPS} steps`);
+    if (index < pattern.length && (pattern[index] === "_" ||
+        pattern[index] !== "%" && folded(pattern[index]) === folded(text[at]))) {
+      at++; index++;
+    } else if (pattern[index] === "%") {
+      while (pattern[index] === "%") index++;
+      if (index === pattern.length) return true;
+      wildcard = index - 1; restart = at;
+    }
+    else if (wildcard >= 0) { index = wildcard + 1; at = ++restart; }
+    else return false;
+  }
+  while (pattern[index] === "%") index++;
+  return index === pattern.length;
+}
 const ordered = (a, b) => (typeof a === "number" && typeof b === "number") || (typeof a === "string" && typeof b === "string");
 
 /** Whether item passes a Hasura-style where condition. */
-function test(item, where) {
+function test(item, where, budget) {
   for (const [k, cond] of Object.entries(where)) {
-    if (k === "_and" ? !cond.every(c => test(item, c)) : k === "_or" ? !cond.some(c => test(item, c)) : k === "_not" ? test(item, cond) : false) return false;
+    if (k === "_and" ? !cond.every(c => test(item, c, budget)) : k === "_or" ? !cond.some(c => test(item, c, budget)) : k === "_not" ? test(item, cond, budget) : false) return false;
     if (k.startsWith("_")) continue;
     const v = item?.[k] ?? null;
     for (const [op, want] of Object.entries(cond)) {
-      if (!op.startsWith("_")) { if (!isObject(v) || !test(v, { [op]: want })) return false; continue; }
+      if (!op.startsWith("_")) { if (!isObject(v) || !test(v, { [op]: want }, budget)) return false; continue; }
       const pass = op === "_eq" ? v === want : op === "_neq" ? v !== want
         : op === "_in" ? want.includes(v) : op === "_nin" ? !want.includes(v)
         : op === "_is_null" ? (v === null) === want
-        : op === "_like" ? typeof v === "string" && like(want).test(v) : op === "_nlike" ? typeof v === "string" && !like(want).test(v)
+        : op === "_like" ? typeof v === "string" && like(v, want, budget) : op === "_nlike" ? typeof v === "string" && !like(v, want, budget)
         : ordered(v, want) && (op === "_lt" ? v < want : op === "_lte" ? v <= want : op === "_gt" ? v > want : op === "_gte" ? v >= want : false);
       if (!pass) return false;
     }
@@ -335,7 +356,8 @@ function test(item, where) {
  * @param {{ where?: any, order_by?: any[], limit?: number }} [args]
  */
 function table(rows, { where, order_by: order, limit } = {}) {
-  let out = where ? rows.filter(r => test(r, where)) : rows.slice();
+  const budget = { remaining: MAX_LIKE_STEPS };
+  let out = where ? rows.filter(r => test(r, where, budget)) : rows.slice();
   if (order?.length) {
     const keys = order.map(o => { const path = []; let x = o; while (isObject(x)) { const [k, v] = Object.entries(x)[0]; path.push(k); x = v; } return { path, dir: x === "desc" ? -1 : 1 }; });
     const at = (r, path) => path.reduce((v, k) => v?.[k], r) ?? null;
@@ -363,11 +385,11 @@ function rows(compiled, root) {
     : s.projection ? projectRows(data[s.alias] ?? [], s.projection) : data[s.alias] ?? []);
 }
 
-function evaluate(expr, row) {
+function evaluate(expr, row, budget) {
   if (expr.kind === "field") return row[expr.name] ?? null;
   if (expr.kind === "literal") return expr.value;
-  if (expr.kind === "case") return evaluate(test(row, expr.condition) ? expr.yes : expr.no, row);
-  const left = evaluate(expr.left, row), right = evaluate(expr.right, row);
+  if (expr.kind === "case") return evaluate(test(row, expr.condition, budget) ? expr.yes : expr.no, row, budget);
+  const left = evaluate(expr.left, row, budget), right = evaluate(expr.right, row, budget);
   if (left == null || right == null) return null;
   if (typeof left !== "number" || !Number.isFinite(left) || typeof right !== "number" || !Number.isFinite(right))
     throw new TypeError(`${expr.op} requires finite numeric operands`);
@@ -379,13 +401,15 @@ function evaluate(expr, row) {
 
 function projectRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`projection input exceeds ${MAX_LIMIT} rows`);
+  const budget = { remaining: MAX_LIKE_STEPS };
   const result = input.map(row => Object.fromEntries(plan.columns.map(column =>
-    [column.as, column.expression ? evaluate(column.expression, row) : row[column.name] ?? null])));
+    [column.as, column.expression ? evaluate(column.expression, row, budget) : row[column.name] ?? null])));
   return table(result, { order_by: [...(plan.order ?? []), { id: "asc" }], limit: plan.limit });
 }
 
 function aggregateRows(input, plan) {
   if (input.length > MAX_LIMIT) throw new Error(`aggregate input exceeds ${MAX_LIMIT} rows`);
+  const budget = { remaining: MAX_LIKE_STEPS };
   const groups = new Map();
   for (const row of input) {
     const values = plan.groups.map(name => {
@@ -405,7 +429,7 @@ function aggregateRows(input, plan) {
   const result = [...groups.values()].map(group => Object.fromEntries(plan.columns.map(column => {
     if (!column.aggregate) return [column.as, group.values[plan.groups.indexOf(column.bucket === undefined ? column.name : column.as)]];
     const values = column.name === "*" ? group.rows : group.rows
-      .map(row => column.expression ? evaluate(column.expression, row) : row[column.name])
+      .map(row => column.expression ? evaluate(column.expression, row, budget) : row[column.name])
       .filter(value => value != null);
     if (column.aggregate === "COUNT") return [column.as, values.length];
     if (!values.length) return [column.as, null];
