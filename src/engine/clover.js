@@ -1,5 +1,6 @@
 import { elements } from "./dom.js";
-import { residentName } from "./catalog.js";
+import { AVATARS, residentName } from "./catalog.js";
+import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
@@ -13,6 +14,7 @@ import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
+const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
@@ -89,7 +91,20 @@ export async function cloverConsole(viewer, key, footer) {
       "Type a command or skill followed by your request, then press Enter.",
     ].filter(Boolean).join("\n")],
   ]);
-  const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills])];
+  const weatherUsage = `/weather <${weatherTypes.join("|")}|auto>`;
+  /** @type {Map<string, {level: number, run: (args: string) => string}>} */
+  const localCommands = new Map([...builtins].map(([name, text]) => [name, { level: PLAYER, run: () => text }]));
+  localCommands.set("/list", { level: PLAYER, run: () => {
+    const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
+    return `Residents (${names.length}): ${names.join(", ") || "none"}`;
+  } });
+  localCommands.set("/weather", { level: WORLD_COMMAND, run: value => {
+    if (!weatherTypes.includes(value) && value !== "auto") return `Usage: ${weatherUsage}`;
+    if (!viewer.world.production || !viewer.world.setWeather) return "Weather requires an active local production simulation.";
+    viewer.world.setWeather(value === "auto" ? null : value);
+    return `Production weather: ${value}.`;
+  } });
+  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills])];
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
@@ -157,10 +172,28 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
+  // The input path supplies the permission level, never a resident ID, job or message field.
+  function runLocal(text, level) {
+    const [name, ...args] = text.split(/\s+/);
+    const command = localCommands.get(name);
+    if (!command || (args.length && builtins.has(name))) return false;
+    if (level < command.level) message("Clover", `${name} requires an operator.`);
+    else if (args.length && name === "/list") message("Clover", `Usage: ${name}`);
+    else {
+      try {
+        const reply = command.run(args.join(" "));
+        message("Clover", name === "/help" ? `${reply}\n/list for residents · ${weatherUsage} (operator only)` : reply);
+      } catch (error) {
+        message("Clover", error.message);
+      }
+    }
+    return true;
+  }
   viewer.world.on("playbook:completed", ({ action, owner, result }) => {
     if (action !== "chat") return;
     const person = viewer.model.byId.get(owner);
     message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result);
+    if (result.startsWith("/") && !runLocal(result, PLAYER)) message("Clover", "That command is unavailable to NPCs.");
   });
   function replaceDraft(value) {
     input.value = value;
@@ -368,10 +401,7 @@ export async function cloverConsole(viewer, key, footer) {
     if (!text || text === "/") return;
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
-    if (local) {
-      message("Clover", local);
-      return;
-    }
+    if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
     const request = guideRequest(text);
     if (request !== null) guiding = true;
     else if (text.startsWith("/")) guiding = false;

@@ -17,6 +17,10 @@ export const CHAT_TEMPLATES = Object.freeze({
   issues: "Open issues: {count} ({items}).",
   pulls: "Open pull requests: {count} ({items}).",
   failing: "Open PRs with failing checks: {count} ({items}).",
+  list: "/list",
+  help: "/help",
+  controls: "/controls",
+  skills: "/skills",
 });
 export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];

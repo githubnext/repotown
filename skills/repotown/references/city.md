@@ -371,6 +371,15 @@ thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover
 through Fusion instead.
 
+`/list` shows the residents in town. Like Minecraft, commands have a minimum
+permission level. NPCs are regular players (level 0): assigned chat templates
+can run `/list`, `/help`, `/controls` and `/skills` locally. Commands that
+change the world require operator level 2 or higher. Only the local player
+has operator privileges (level 4). In a local production simulation, use
+`/weather clear`, `/weather rain` or `/weather storm` to override the weather
+and `/weather auto` to return control to the simulation. NPC commands never
+reach Copilot, local model downloads or checkout skills.
+
 `/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
 enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
 to enable the SDK's built-in `/research` command.

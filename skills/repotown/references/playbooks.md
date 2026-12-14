@@ -273,7 +273,12 @@ is not accepted. The resident keeps the template chosen at claim time and
 fills in the current count and up to three matching references when posting,
 for example `Open PRs with failing checks: 2 (#7, #12).` Unnumbered items
 use `#` followed by their town ID. Their name and message appear in Clover's local
-chat (**T**). This never runs commands or sends a prompt or GitHub comment.
+chat (**T**).
+
+The `list`, `help`, `controls` and `skills` templates run `/list`, `/help`,
+`/controls` and `/skills` in local chat. NPCs have permission level 0,
+regardless of their job or name. They cannot change the world through chat,
+send Copilot prompts, run SDK skills or post GitHub comments.
 Disabling Clover makes chat work unavailable.
 
 ### Program managers

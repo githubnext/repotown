@@ -65,6 +65,51 @@ cityTest("pull details show merge history at opening, not latent defects", async
   assert.match(text[1], /2 in the last day, 0 in the previous 6 days/);
 });
 
+cityTest("NPC slash commands run locally without operator privileges or player impersonation", async browser => {
+  await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
+  assert.deepEqual(await browser.evaluate(`(() => {
+    v.editPlaybooks("town.chat");
+    act("rules");
+    input(find('select[aria-label="chat template"]'), "list");
+    act("save");
+    assignBook("ducky", "town.chat");
+    const log = v.el.querySelector(".clover-log");
+    const draft = v.el.querySelector(".clover-console input");
+    draft.value = "/weather storm";
+    for (let i = 0; i < 120; i++) v.world.step();
+    const calls = [];
+    v.world.setWeather = value => calls.push(value);
+    for (const result of ["/weather storm", "/plan build something"]) {
+      v.world.emit("playbook:completed", { action: "chat", owner: "You", level: 4, role: "ops", result });
+      v.world.step();
+    }
+    return [draft.value, calls, [...log.children].map(row => row.textContent)];
+  })()`), ["/weather storm", [], ["<NPC: Ducky> /list", "<Clover> Residents (2): Ducky, Mona",
+    "<NPC: You> /weather storm", "<Clover> /weather requires an operator.",
+    "<NPC: You> /plan build something", "<Clover> That command is unavailable to NPCs."]]);
+});
+
+cityTest("the local operator can override production weather and restore automatic weather", async ({ navigate, evaluate }) => {
+  const data = { ...rows, deployments: [{ id: "prod", status: "success" }] };
+  const game = { production: { baseline: 0 } };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game }))}`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (let i = 0; i < 60 && !v.world.production; i++) await frames2();
+    const input = v.el.querySelector(".clover-console input");
+    const command = value => {
+      input.value = "/weather " + value;
+      input.form.requestSubmit();
+      return v.el.querySelector(".clover-log").lastElementChild.textContent;
+    };
+    const reply = command("storm");
+    for (let i = 0; i < 14; i++) v.world.step();
+    for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
+    return [reply, v.world.production.weather, command("auto")];
+  })()`), ["<Clover> Production weather: storm.", "storm", "<Clover> Production weather: auto."]);
+});
+
 cityTest("chat posts only after assignment and leaves Clover's draft untouched", async browser => {
   await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
   assert.deepEqual(await browser.evaluate(`(() => {

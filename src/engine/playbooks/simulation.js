@@ -485,7 +485,7 @@ export function createPlaybooks(host, saved) {
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
     if (action === "chat") {
       const template = CHAT_TEMPLATES[job.template];
-      if (job.template === "greeting") return release(job, template, true);
+      if (!template.includes("{count}")) return release(job, template, true);
       const kind = job.template === "issues" ? "issue" : "pull";
       const matches = ctx.model.entities.filter(e => e.kind === kind && e.state === "open" &&
         (job.template !== "failing" || e.checks === "failure"));
