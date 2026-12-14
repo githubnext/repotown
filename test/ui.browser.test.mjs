@@ -638,6 +638,32 @@ cityTest("goal widgets bind outside campaigns and follow host command and extens
   })()`), ["Review <b>work</b>", "Check the queue", true, false, 1, true, 1, false]);
 });
 
+cityTest("goal navigation has a full-width button-sized target in both themes", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const ext = v.ui.install({ version: 1, id: "lesson.next", contributes: [{
+      id: "next", point: "hud.widgets", widget: { type: "goal", label: "Done", command: "goal" }
+    }] });
+    await v.ui.ready;
+    v.setCommand("goal", { complete: true, label: "Next: another level →", href: "?level=next" });
+    const card = v.el.querySelector(".ccity-goal"), link = card.querySelector("a");
+    const results = [];
+    for (const skin of ["night", "daylight"]) {
+      citySim.skin(skin);
+      await frames2();
+      const rect = link.getBoundingClientRect(), parent = card.getBoundingClientRect(), style = getComputedStyle(link);
+      link.focus();
+      results.push([link.getAttribute("href"), rect.width >= parent.width - 22, rect.height >= 32,
+        style.borderTopStyle !== "none", style.textDecorationLine, document.activeElement === link,
+        document.elementFromPoint(rect.right - 4, rect.top + rect.height / 2) === link]);
+    }
+    citySim.skin("night");
+    ext.dispose();
+    return results;
+  })()`);
+  assert.deepEqual(result, Array(2).fill(["?level=next", true, true, true, "none", true, true]));
+});
+
 cityTest("GitHub notifications quietly seed, alert on new revisions and clear only locally", async ({ evaluate }) => {
   assert.equal(await evaluate(`!!document.querySelector(".ccity-bell")`), false);
   const result = await evaluate(`(async () => {

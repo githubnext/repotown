@@ -386,7 +386,8 @@ viewer.setCommand("goal", { label: "Show town", run: () => viewer.fit() });
 This command is shared by opted-in cards in that viewer. The host can
 override `heading`, `progress` and `status`, set `disabled: true` to show
 only the text while work is underway, or mark the card `complete: true`.
-For navigation, supply a trusted `href` instead of `run`. Calling
+For navigation, supply a trusted `href` instead of `run`; it appears as a
+full-width button while retaining link behavior. Calling
 `viewer.setCommand("goal", null)` restores the manifest text and removes
 the action. Manifests cannot supply URLs or callbacks.
 
