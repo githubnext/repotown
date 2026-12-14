@@ -61,12 +61,26 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
 
 ## Integrations
 
-- Captions/JSON-LD: static `captions.js` regenerated with `scaffold.mjs --reading`.
+- Captions, reading view, slide index and JSON-LD: generated from `.github/cracktro/slides.md`.
 - Voice: unavailable.
 - Tests: none; use `verify/smoke.mjs` against the preview.
 - Stories: unavailable.
 
 ## Before publishing
+
+After editing slide metadata, refresh both static files. Pages copies them as-is:
+
+```sh
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+import { injectSlideMetadata, loadSlides, renderCaptions } from "./.agents/skills/cracktro/build/index.js";
+const slides = loadSlides(".github/cracktro/slides.md");
+const index = "public/cracktro/index.html";
+const html = injectSlideMetadata(readFileSync(index, "utf8"), slides, "https://githubnext.github.io/repotown/cracktro/");
+writeFileSync(index, html);
+writeFileSync("public/cracktro/captions.js", renderCaptions(slides));
+JS
+```
 
 Run `npm run build`, then the Cracktro smoke, overflow and walk checks against the preview.
 Merging to `main` deploys through `pages.yml`.
