@@ -2158,7 +2158,7 @@ playbook editor, New playbook, + table, Start from scratch, Templates, Tile cata
 [
   {"type":"text","text":"The paused synthetic town has two residents and five open pull requests. Checks fail on #11 and #12. Each example reopens the editor, replacing unsaved edits. The Locked variant turns off playbook editing and resident grids."},
   {"type":"table","caption":"Try the investigation starter","columns":["Example","What to look for"],"rows":[
-    ["Templates","The + table offers a blank design, five starters and a gallery of tiles and examples."],
+    ["Templates","At the + table, start with a blank design, choose one of nine starters (five developer and four planning) or browse the gallery of tiles and examples."],
     ["Queries","Investigate failing PRs opens as my.triage. The open query selects open pull requests. The red query filters @open to failures."],
     ["Metrics","The risk metric divides the count of @red by the count of @open. The two operands must have the same entity type."],
     ["Rules","Offer investigation on @red with priority 10 and a 100-minute cooldown. The starter requires risk above 25%. Raising it to 40% excludes an exact match of 2/5."],
