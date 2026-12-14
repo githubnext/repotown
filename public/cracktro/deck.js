@@ -14,6 +14,8 @@
     "world-people": "people,agents",
     "world-workshop": "people,agents",
     "world-portal": "people",
+    "dev-planning": "issues,people",
+    "dev-coding": "issues,pulls",
     "auto-economics": "credits,merged",
     "auto-outputs": "agents,pulls",
     "auto-mixed": "people,pulls",
@@ -38,7 +40,7 @@
   const minimalSlides = new Set([
     "play-github", "play-loop", "play-residents", "play-oversight",
     "world-guide", "world-people", "world-industry", "world-airport",
-    "dev-cast", "dev-rules", "dev-priorities", "dev-explain",
+    "dev-cast", "dev-planning", "dev-coding", "dev-rules", "dev-priorities", "dev-explain",
     "auto-factory", "auto-triggers", "auto-outputs", "auto-chains", "auto-mixed",
     "eco-aic", "eco-value", "eco-congestion",
     "com-population", "com-experiment", "com-budget", "com-study",
@@ -51,7 +53,7 @@
     "com-specialization", "com-formal", "com-stats", "clover-webmcp", "finale",
   ]);
   // These clocks wait for input at time zero. Finish building entrances without advancing the simulation.
-  const pausedStarts = new Set(["dev-assign", "dev-compare", "eco-quality", "eco-strategies",
+  const pausedStarts = new Set(["dev-assign", "dev-planning", "dev-coding", "dev-compare", "eco-quality", "eco-strategies",
     "com-ab", "com-population", "com-experiment", "com-budget", "com-study", "com-specialization", "com-stats"]);
   const cameraSubjects = {
     "play-github": ["branch", "i1", "p1", "dev01", "p2", "r1"],
