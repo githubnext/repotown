@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { checksAllowMerge, defineActions, failedStep, pullCI } from "./actions.js";
+import { checksAllowMerge, defineActions, failedStep, workflowCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -25,8 +25,9 @@ export function pullStatus(pull, hasBlocker) {
   const { state, review } = pull;
   const conflict = hasBlocker && (state === "open" || state === "draft");
   const blocked = state === "open" && (review !== "approved" || conflict);
-  const ready = state === "open" && !blocked && checksAllowMerge(pull);
-  return { blocked, conflict, ready };
+  const ciBlocked = state === "open" && !checksAllowMerge(pull);
+  const ready = state === "open" && !blocked && !ciBlocked;
+  return { blocked, conflict, ciBlocked, ready };
 }
 
 /**
@@ -52,7 +53,7 @@ function stack(entities, byId) {
     const count = { merged: 0, open: 0, draft: 0, closed: 0, blocked: 0 };
     for (const p of pulls) {
       count[p.state]++;
-      if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, blocked: false, conflict: false, ready: false, debris: broke++, last: false }; continue; }
+      if (p.state === "closed") { p.stack = { feature: id, floor: -1, base: 0, top: 0.2, ...pullStatus(p, false), debris: broke++, last: false }; continue; }
       const h = constructionHeight(p) + 0.08;
       p.stack = { feature: id, floor: floor++, base: y, top: y + h, ...pullStatus(p, blocker !== null), last: false };
       if (p.stack.blocked) count.blocked++;
@@ -366,7 +367,7 @@ function normalize(input) {
 // Imported simulated heads may not have a board. Apply the active workflows
 // after editor overrides and feature filtering. Pending runs own their timers.
 export function withPullCI(model) {
-  const ci = pullCI(model);
+  const ci = workflowCI(model, "pull_request");
   if (!ci) return model;
   const updates = new Map();
   for (const e of model.entities) {
