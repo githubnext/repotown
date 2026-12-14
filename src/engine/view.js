@@ -797,8 +797,12 @@ function view(container, input, options = {}) {
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
     if (islands) {
       drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
-      for (const t of islands.tiles) {
-        if (!t.viewer || t.slot === islands.current) continue;
+      for (const t of islands.towns) {
+        if (t.slot === islands.current) continue;
+        if (t.rank >= islands.budget.limit) {
+          flat(staticSolid, t.x - t.w, t.z - t.h, t.x + t.w, t.z + t.h, -0.02, c(theme.ground), -1000);
+          continue;
+        }
         const offset = g => placed(g, t.x - t.cx, t.z - t.cz);
         buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, false);
       }
@@ -1054,7 +1058,7 @@ function view(container, input, options = {}) {
   let previewFrame = -1, boardAt = 0;
   function render() {
     frame = 0;
-    if (destroyed) return;
+    if (destroyed || (!active && host.hidden)) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
       const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
@@ -1062,6 +1066,7 @@ function view(container, input, options = {}) {
       if (p >= 1) motion = null;
     }
     if (!manual && active) {
+      if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, islands.towns.length)) staticDirty = true;
       const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
       simTime += dt;
       world.advance(dt);
@@ -3072,6 +3077,11 @@ function view(container, input, options = {}) {
     },
     get model() { return model; },
     get layout() { return plan; },
+    get islandRendering() {
+      if (!islands) return null;
+      const { towns, budget } = islands;
+      return { fps: budget.fps, slots: towns.slice(0, budget.limit).map(t => t.slot) };
+    },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),

@@ -94,7 +94,8 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 ```
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
-from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
+from 0 to 100, and workload 1 or 2. The only other setting accepted alongside
+`world` is [`view.renderBudget`](#repository-islands).
 Each generated repository also includes one program manager per developer
 team (one team per six developers, rounded up), in addition to the requested
 developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
@@ -225,6 +226,18 @@ config `{"game":{"maxRepos":3}}` lets players place two more towns on any
 free tiles. At the limit, empty tiles disappear but travel still works.
 Use `1` to turn off the map, even with `?islands`. Omit the option to keep
 the scenario's default: free play and custom scenarios have no limit.
+
+The map draws the current town and its nearest neighbors in detail. Other
+towns remain selectable as labeled islands. Configure this separately from
+`game.maxRepos` with `{"view":{"renderBudget":{"minFps":30,"minRepos":1,"maxRepos":4}}}`
+in standalone config, or pass `renderBudget` directly to `RepoTown.mount`.
+These defaults start at up to four detailed towns, including the current one.
+Each second below the target drops one town; three consecutive seconds at
+least 20% above it restore one. The FPS target is best effort: the map never
+drops below `minRepos` or draws more towns than exist. Use equal positive
+integer bounds for fixed detail. `viewer.islandRendering` reports the latest
+sampled `fps` (null before sampling or with manual time) and detailed `slots`,
+or is null outside island mode.
 
 Select a town to enter it. **E** cycles forward from the starting town
 through the initial tiles clockwise at the starting camera angle, then

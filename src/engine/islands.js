@@ -5,6 +5,7 @@ import { textBox } from "./dictation/control.js";
 import { parseRepo, publicRepo } from "./github.js";
 import { emptyCity } from "./picker.js";
 import { GITHUB_LOGIN } from "./refs.js";
+import { fail, isObject } from "./util.js";
 
 // Clockwise at the starting camera angle. Append only, so existing slot IDs stay stable.
 const DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -101,7 +102,43 @@ function sailingPosition(path, progress) {
   return { x: a.x + dx * distance / lengths[i], z: a.z + dz * distance / lengths[i], angle: Math.atan2(dz, dx) };
 }
 
-function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, neighbors = [] }) {
+function renderBudget(options = {}) {
+  if (!isObject(options)) fail("renderBudget must be an object");
+  for (const key of Object.keys(options)) {
+    if (!["minFps", "minRepos", "maxRepos"].includes(key)) fail(`Unknown renderBudget option: ${key}`);
+  }
+  const { minFps = 30, minRepos = 1, maxRepos = 4 } = options;
+  if (!Number.isFinite(minFps) || minFps <= 0) fail("renderBudget.minFps must be positive");
+  if (!Number.isSafeInteger(minRepos) || minRepos < 1) fail("renderBudget.minRepos must be a positive integer");
+  if (!Number.isSafeInteger(maxRepos) || maxRepos < minRepos) fail("renderBudget.maxRepos must be an integer >= minRepos");
+  let limit = maxRepos, fps = null, seconds = 0, frames = 0, headroom = 0;
+  return {
+    get limit() { return limit; },
+    get fps() { return fps; },
+    sample(dt, count) {
+      if (dt <= 0 || dt > 1) {
+        seconds = frames = headroom = 0;
+        fps = null;
+        return false;
+      }
+      seconds += dt;
+      frames++;
+      if (seconds < 1) return false;
+      fps = frames / seconds;
+      seconds = frames = 0;
+      if (count <= minRepos) { headroom = 0; return false; }
+      // Shed one detailed town per slow second; require sustained headroom to add one back.
+      const previous = limit;
+      headroom = fps >= minFps * 1.2 ? headroom + 1 : 0;
+      if (fps < minFps) limit = Math.max(minRepos, Math.min(count, limit) - 1);
+      else if (headroom >= 3 && limit < Math.min(count, maxRepos)) limit++;
+      if (previous !== limit) headroom = 0;
+      return previous !== limit;
+    },
+  };
+}
+
+function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, neighbors = [], budget }) {
   if (neighbors.length + 1 > maxRepos) throw new Error("Starting islands exceed game.maxRepos");
   const viewers = [home], slots = [[0, 0]];
   let team = !home.world.live && home.model.people.some(p => AVATARS.includes(p.avatar)) ? home : null;
@@ -232,8 +269,8 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       if (overlay) old.fullscreen(false);
       old.setIslands(null);
       old.setCommand("islands.toggle", null);
-      old.cancel();
       old.el.hidden = true;
+      old.cancel();
       current = slot;
       viewer.el.hidden = false;
       if (overlay) viewer.fullscreen(true);
@@ -266,6 +303,10 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   function refresh(frame = false, origin = null) {
     const layout = islandLayout(viewers, current, slots);
     const tiles = full() ? layout.filter(t => t.viewer) : layout;
+    const here = layout[current];
+    const distance = t => Math.hypot(t.x - here.x, t.z - here.z);
+    const towns = tiles.filter(t => t.viewer).sort((a, b) => distance(a) - distance(b));
+    towns.forEach((t, rank) => { t.rank = rank; });
     const lanes = shippingLanes(tiles);
     const labels = tiles.map(t => {
       const name = t.viewer?.model.name;
@@ -303,6 +344,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     }
     viewers[current].setIslands({
       overview, tiles, lanes, current, refresh, choose, drop,
+      towns, budget,
       focused: () => tiles.find((t, i) => !t.viewer && labels[i] === layer.ownerDocument.activeElement),
       at: p => tiles.find(t => Math.abs(p.x - t.x) <= t.w && Math.abs(p.z - t.z) <= t.h && (overview || t.slot !== current)),
       draw(project, width, height, zoom) {
@@ -313,7 +355,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
           const b = labels[i];
           if (!overview && t.slot === current) { b.hidden = true; continue; }
           const p = project(t.x, t.z);
-          if (t.viewer && !distant) {
+          if (t.viewer && t.rank < budget.limit && !distant) {
             p.y += Math.abs(project(t.x + t.w, t.z).y - p.y) + Math.abs(project(t.x, t.z + t.h).y - p.y);
           }
           position(b, p, width, height);
@@ -355,4 +397,4 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   };
 }
 
-export { createIslands, expandSlots, islandLayout, shippingLanes, sailingPosition };
+export { createIslands, expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget };

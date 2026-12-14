@@ -479,6 +479,31 @@ cityTest("simulated towns open shared neighboring slots and grow beyond the star
   })()`), [[6, 7, 8, 8, 10], "synthetic/island-5", "octo-org/hello-city", true]);
 });
 
+cityTest("render budgets keep every island reachable and promote the visited town", async ({ evaluate, navigate }) => {
+  const world = { size: 24, repos: 6, seed: 42, affinity: 50, experience: 50, workload: 2 };
+  const play = view => navigate("?practice&cityTime&config=" + encodeURIComponent(JSON.stringify({ world, view })));
+  await play();
+  assert.deepEqual(await evaluate("town.viewer.islandRendering"), { fps: null, slots: [0, 1, 2, 3] });
+  await play({ renderBudget: { minRepos: 2, maxRepos: 2 } });
+  assert.deepEqual(await evaluate(`(() => {
+    const before = town.viewer.islandRendering.slots;
+    document.querySelector('[data-island="5"]').click();
+    RepoTown.advanceTime(town.viewer.debugId, { wall: 2 });
+    return [before, town.viewer.islandRendering, document.querySelectorAll("[data-island]").length];
+  })()`), [[0, 1], { fps: null, slots: [5, 1] }, 6]);
+
+  const view = { renderBudget: { minFps: 1000, minRepos: 2, maxRepos: 3 } };
+  await navigate("?practice&config=" + encodeURIComponent(JSON.stringify({ world, view })));
+  const { fps, slots } = await evaluate(`(async () => {
+    const start = performance.now();
+    while (town.viewer.islandRendering.fps === null && performance.now() - start < 5000) await new Promise(requestAnimationFrame);
+    return town.viewer.islandRendering;
+  })()`);
+  assert.ok(fps > 0 && fps < view.renderBudget.minFps);
+  assert.equal(slots.length, 2);
+  assert.equal(slots[0], 0);
+});
+
 cityTest("world repository limits disable islands or cap occupied towns without restricting placement", async ({ evaluate, navigate }) => {
   const play = maxRepos => navigate(`?islands&config=${encodeURIComponent(JSON.stringify({ game: { maxRepos } }))}`);
   await play(1);

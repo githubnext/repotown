@@ -7,10 +7,11 @@ import { live as connectLive } from "./real.js";
 import { publicRepo, parseRepo, endpoints, HOST, API } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
 import { renderPicker, autosave, emptyCity, loadOf, FORMAT } from "./picker.js";
-import { createIslands } from "./islands.js";
+import { createIslands, renderBudget } from "./islands.js";
 import { sharedRoom } from "./net/room.js";
 
 function mount(container, options = {}) {
+  const budget = renderBudget(options.renderBudget);
   const picker = options.picker === true ? {} : options.picker;
   if (picker && (typeof picker !== "object" || options.world != null || options.playlist != null || options.live)) fail("picker takes data at most: not world, playlist or live");
   let liveClient = options.live === true ? connectLive({ room: options.room }) : options.live || null;
@@ -40,7 +41,7 @@ function mount(container, options = {}) {
         });
         options.onReady?.(neighbor);
         return neighbor;
-      }, picker || {}, { maxRepos, startOnMap: options.islands === "map", onIsland: options.onIsland, neighbors: options.neighbors });
+      }, picker || {}, { maxRepos, budget, startOnMap: options.islands === "map", onIsland: options.onIsland, neighbors: options.neighbors });
     }
     options.onReady?.(viewer);
   };

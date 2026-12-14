@@ -139,7 +139,7 @@ window.citySim = citySim;
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
     for (const key of Object.keys(config)) {
-      if (!(generated ? ["world"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
+      if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks");
@@ -157,6 +157,8 @@ window.citySim = citySim;
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
+      if (key === "renderBudget") continue;
+      if (generated) throw new Error(`Unknown world view option: ${key}`);
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
       if (key === "motion" || key === "sound") {
         if (value !== false) throw new Error(`view.${key}: only false is accepted`);
@@ -198,7 +200,7 @@ window.citySim = citySim;
     let mission;
     let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
-      if (generated) return generated;
+      if (generated) return Object.assign(generated, initialView);
       if (live) return { live };
       if (shared) return null;
       if (configured) {

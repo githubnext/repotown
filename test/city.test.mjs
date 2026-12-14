@@ -10,7 +10,7 @@ import { KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
-import { expandSlots, islandLayout, shippingLanes, sailingPosition } from "../src/engine/islands.js";
+import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -83,6 +83,35 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
   }
   assert.equal(small.blocks.size, 1);
   assert.ok(grown.river.bank < small.river.bank);
+});
+
+test("island detail responds to frame cadence, not isolated fast frames or suspended tabs", () => {
+  const budget = renderBudget();
+  const sample = (fps, count = 6) => {
+    for (let i = 0; i < fps; i++) budget.sample(1 / fps, count);
+    return budget.limit;
+  };
+  assert.equal(sample(16), 3);
+  assert.equal(budget.fps, 16);
+  assert.equal(sample(16), 2);
+  assert.equal(sample(16), 1);
+  assert.equal(sample(16), 1);
+  assert.equal(sample(64), 1);
+  assert.equal(sample(64), 1);
+  budget.sample(5, 6);
+  assert.equal(sample(64), 1);
+  assert.equal(sample(32), 1);
+  assert.deepEqual(Array.from({ length: 12 }, () => sample(64)), [1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4]);
+  assert.equal(sample(16, 2), 1);
+});
+
+test("island detail honors configured frame and repository bounds", () => {
+  const budget = renderBudget({ minFps: 45, minRepos: 2, maxRepos: 3 });
+  assert.equal(budget.limit, 3);
+  for (let i = 0; i < 64; i++) budget.sample(1 / 32, 6);
+  assert.equal(budget.limit, 2);
+  for (const options of [null, { minFps: 0 }, { minFps: Infinity }, { minRepos: 0 }, { maxRepos: 1.5 },
+    { minRepos: 3, maxRepos: 2 }, { fps: 60 }]) assert.throws(() => renderBudget(options), /renderBudget/);
 });
 
 test("island channels clear unequal towns and carry matching upstream releases across the map", () => {
