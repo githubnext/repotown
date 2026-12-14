@@ -7,7 +7,7 @@ import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
-import { assignment, buildBand, calendar, green, interval, meeting, onDuty, startBuild, transition } from "./attention.js";
+import { assignment, buildBand, calendar, green, interval, meeting, onDuty, scheduledMeetings, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { coding, codingPhases, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
@@ -589,6 +589,10 @@ export function createPlaybooks(host, saved) {
       if (ids === staff) ids = new Set(staff);
       ids.add(job.owner);
     }
+    for (const id of ctx.meeting?.people ?? []) if (ctx.held.has(id) && !ids.has(id)) {
+      if (ids === staff) ids = new Set(staff);
+      ids.add(id);
+    }
     for (const id of blocked) if (!ids.has(id) || host.capacity(id)) {
       blocked.delete(id);
       ctx.dirty = true;
@@ -672,10 +676,16 @@ export function createPlaybooks(host, saved) {
   function apply(view, books) {
     const error = overflow({ books });
     if (error) fail(error);
+    const meetings = scheduledMeetings({ ...view, books }, false);
+    for (let i = 1; i < meetings.length; i++) {
+      if (meetings[i].start < meetings[i - 1].start + meetings[i - 1].minutes)
+        fail(`Meetings overlap: ${meetings[i - 1].id} and ${meetings[i].id}`);
+    }
     const changed = [...books.values()].filter(book => view.books.get(book.manifest.id) !== book);
     if (!changed.length) return;
     ctx = view;
     ctx.books = books;
+    if (meetings.length) host.ensureMeetingRoom();
     unassigned.clear();
     catalogVersion++;
     ctx.dirty = true;
@@ -798,8 +808,10 @@ export function createPlaybooks(host, saved) {
   }
   function room() {
     const m = ctx?.meeting;
-    return structuredClone({ meetings: (ctx?.config ?? host.game.simulation).meetings, now: ctx?.now ?? null,
-      session: m ? { end: m.end, people: m.people, present: Object.keys(m.room?.seats ?? {}) } : null });
+    return structuredClone({ meetings: ctx ? scheduledMeetings(ctx) : host.game.simulation.meetings, now: ctx?.now ?? null,
+      session: m ? { id: m.id, action: m.action, mandatory: m.mandatory, end: m.end, people: m.people,
+        knowledge: m.reports.map(r => ({ target: r.key, sharingPercent: r.sharingPercent ?? ctx.config.sharingPercent })),
+        present: Object.keys(m.room?.seats ?? {}) } : null });
   }
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, save, room,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :

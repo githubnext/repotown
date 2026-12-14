@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**NPC meeting playbooks.** Meeting and Standup starters schedule assigned
+residents' attention. Mandatory meetings interrupt work even at 0% knowledge
+sharing; optional meetings skip busy residents. Standup's sharing chance
+decreases with the reporting resident's team size. Enable a starter or add
+a `meeting` or `standup` action with a `meeting` schedule to a hall rule.
+Enabled schedules cannot overlap town-wide meetings or each other.
+
 **Developer coding loop.** `code` and `repair` now report `edit`, `build`,
 `test`, `debug` and `use` phases instead of `working` and `validating`.
 Active playbook saves use version 2 to retain branch files and retries.

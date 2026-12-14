@@ -1,10 +1,12 @@
-import { ACTION_TARGETS, STRATEGIES } from "./manifest.js";
+import { ACTION_TARGETS, isMeeting, meetingDefaults, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
 
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
   rule.action.id = next;
+  delete rule.action.meeting;
+  if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
   if (next === "investigate") rule.model.outcome = modelOf({ action: rule.action }).outcome;
   else delete rule.model.outcome;
@@ -165,7 +167,8 @@ export function authorTiles(h, graph, change, report) {
     }
     const target = menu(`${id} targets`, queryIds(kind), action.targets, v => { action.targets = v; }, v => `@${v}`);
     const select = menu(`${id} offer`, offers(kind), action.id, next => replaceOffer(rule, next));
-    const params = line(h("strong", {}, "Offer"), tile(action.id, select), "on", tile("from", target),
+    const params = line(h("strong", {}, isMeeting(action.id) ? "Schedule" : "Offer"), tile(action.id, select), "on", tile("from", target));
+    if (!isMeeting(action.id)) params.append(
       tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
       tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
         v => { rule.cooldownMinutes = v; }), "min")));
@@ -174,6 +177,20 @@ export function authorTiles(h, graph, change, report) {
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
     card.append(params);
+    if (isMeeting(action.id)) {
+      const m = action.meeting;
+      card.append(line(
+        h("label", {}, "Start (minute of day)", number(`${id} meeting start`, m.start, { min: 540, max: 1019 }, v => { m.start = v; })),
+        h("label", {}, "Duration (min)", number(`${id} meeting minutes`, m.minutes, { min: action.id === "standup" ? 30 : 1, max: 480 }, v => { m.minutes = v; })),
+        h("label", {}, "Attendance", menu(`${id} meeting attendance`, action.id === "standup" ? ["mandatory"] : ["mandatory", "optional"],
+          m.mandatory !== false ? "mandatory" : "optional", v => { m.mandatory = v === "mandatory"; })),
+        h("label", {}, "Knowledge sharing (%)", number(`${id} meeting sharing (%)`, m.sharingPercent ?? 80,
+          { min: 0, max: 100 }, v => { m.sharingPercent = v; }))));
+      card.append(h("p", {}, action.id === "standup" ?
+        "Mandatory, at least 30 minutes. Knowledge-sharing chance is divided by the reporting resident's team size. Zero shares no knowledge." :
+        "Mandatory meetings interrupt work even with no knowledge value. Optional meetings admit only idle residents."));
+      return;
+    }
     const model = structuredClone(modelOf(rule));
     const advanced = h("details", { "data-model": id }, h("summary", {}, "Statistical model"),
       h("p", {}, "Each distribution must total 100%. Changing units keeps the numbers."),

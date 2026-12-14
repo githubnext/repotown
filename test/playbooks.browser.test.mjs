@@ -39,6 +39,38 @@ async function fixture({ navigate, evaluate }, data = rows, simulation = {}, the
   })()`);
 }
 
+for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
+  await fixture(browser, rows, {}, theme);
+  assert.deepEqual(await browser.evaluate(`(async () => {
+    v.editPlaybooks("town.standup");
+    act("rules");
+    const field = name => find('[aria-label="standup meeting ' + name + '"]');
+    const defaults = [field("start").value, field("minutes").value, field("attendance").value, field("sharing (%)").value];
+    const minimum = field("minutes").min;
+    input(field("minutes"), "45");
+    input(field("sharing (%)"), "60");
+    const exported = await exportBook();
+    const inert = board.snapshot() === null;
+    assignee("Nobody").click();
+    assignee("Ducky").click();
+    act("enable");
+    RepoTown.advanceTime("town", { game: 0.1 });
+    await paint();
+    const session = board.room().session;
+    const room = v.model.entities.find(e => e.kind === "meeting");
+    v.inspect(room.id);
+    await paint();
+    return { defaults, minimum, inert,
+      meeting: exported.manifest.contributes.find(c => c.rule).rule.action.meeting,
+      attendees: session.people, mandatory: session.mandatory,
+      visible: !!v.locate(room.id),
+      details: v.el.textContent.includes("Standup: Weekdays 09:00, 45 min, mandatory, knowledge 60% / team size"),
+      errors: v.world.errors };
+  })()`), { defaults: ["540", "30", "mandatory", "100"], minimum: "30", inert: true,
+    meeting: { start: 540, minutes: 45, mandatory: true, sharingPercent: 60 },
+    attendees: ["ducky"], mandatory: true, visible: true, details: true, errors: [] });
+});
+
 for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epic through playbook tables in ${theme} theme`, async browser => {
   await fixture(browser, { name: "sample/pm", host: false, issues: [], pulls: [],
     people: [{ id: "pm", avatar: "waypoint", label: "Program manager", script: "idle" }] },
@@ -338,11 +370,11 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   })()`);
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:20, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:22, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
-cityTest("tile catalog and nineteen expanded playbooks match the visual gallery snapshot", async browser => {
+cityTest("tile catalog and twenty-one expanded playbooks match the visual gallery snapshot", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   await send("Emulation.setDeviceMetricsOverride", { width:1440, height:900, deviceScaleFactor:1, mobile:false });
@@ -410,7 +442,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(`tables().map(t => t.id)`);
-  assert.equal(ids.length, 10);
+  assert.equal(ids.length, 12);
   assert.deepEqual(await evaluate(`(async () => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -418,7 +450,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
     v.sync(); await v.ui.ready;
     return [v.model.byId.get("lesson").kind, v.el.querySelector('.ccity-sr [data-id="playbook:+"]').textContent, tables().map(t => t.id)];
   })()`), ["planetarium", "Rule: New playbook", ids]);
-  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 10);
+  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 12);
   assert.ok(await evaluate(`v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
     v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))`));
   assert.deepEqual(await evaluate(`v.minimapQuery("SELECT id FROM playbooks").map(r => r.id)`), ids);
@@ -448,7 +480,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.meeting", "town.standup"]);
 });
 
 cityTest("the issue-style playbook form traps focus, cancels drafts and submits without filing an issue or enabling work", async browser => {
@@ -672,7 +704,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 12);
+  assert.equal(result.count, 14);
 });
 
 cityTest("playbook assignee chips preserve personal priorities and allow unavailable residents to be removed", async browser => {
@@ -809,7 +841,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   })()`);
-  assert.deepEqual(result, { fits:true, added:true, count:12, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:14, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, selected:"Nobody", source:true, simulation:null });
 });
 
@@ -952,7 +984,7 @@ cityTest("briefed residents gather in the meeting room, which shows the schedule
   const meeting = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.97 }); await paint(); return ${read}; })()`);
   assert.equal(meeting.state, "active");
   assert.deepEqual(meeting.lots, ["meeting:room", "meeting:room"]);
-  assert.match(meeting.activity, /Now\s+Briefing until Mon 10:20/);
+  assert.match(meeting.activity, /Now\s+Meeting until Mon 10:20/);
   assert.match(meeting.activity, /At the table\s+\S+, \S+/);
   const after = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.25 }); await paint(); return ${read}; })()`);
   assert.equal(after.state, "idle");

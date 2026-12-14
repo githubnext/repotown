@@ -8,12 +8,24 @@ export const ACTIONS = Object.freeze({
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
   createIssue: "Plan a new issue", createEpic: "Plan an epic with child issues", assign: "Assign issues to developers",
   place: "Place backlog issues in town",
+  meeting: "Attend a meeting", standup: "Attend team standup",
 });
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
-  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue" };
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", meeting: "hall", standup: "hall" };
 export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
+export const isMeeting = action => action === "meeting" || action === "standup";
+export const meetingDefaults = action => ({
+  start: action === "standup" ? 540 : 660, minutes: action === "standup" ? 30 : 20,
+  mandatory: true, sharingPercent: action === "standup" ? 100 : 0,
+});
+export function validateMeeting(input, at) {
+  whole(input.start, 540, 1019, `${at} start minute`);
+  whole(input.minutes, 1, 1020 - input.start, `${at} minutes`);
+  if ("mandatory" in input && typeof input.mandatory !== "boolean") fail(`${at}.mandatory must be a boolean`);
+  if ("sharingPercent" in input) whole(input.sharingPercent, 0, 100, `${at}.sharingPercent`);
+}
 const points = { "simulation.queries": "query", "simulation.metrics": "metric", "simulation.rules": "rule" };
 const identifier = (id, at) => {
   if (typeof id !== "string" || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(id)) fail(`${at} needs an identifier of up to 64 characters`);
@@ -121,8 +133,16 @@ function graph(rows) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "meeting"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(ACTIONS), `${id}.action.id`);
+      if (isMeeting(action)) {
+        fields(rule.action.meeting, ["start", "minutes", "mandatory", "sharingPercent"], `${id}.action.meeting`);
+        validateMeeting(rule.action.meeting, `${id}.action.meeting`);
+        if (action === "standup") {
+          whole(rule.action.meeting.minutes, 30, 1020 - rule.action.meeting.start, `${id}.action.meeting minutes`);
+          if (rule.action.meeting.mandatory === false) fail(`${id}: standup meetings are mandatory`);
+        }
+      } else if ("meeting" in rule.action) fail(`${id}.action.meeting requires a meeting action`);
       if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
       if (ref(rule.action.targets, "query", `${id}.action.targets`) !== ACTION_TARGETS[action]) fail(`${id} needs ${ACTION_TARGETS[action]} targets`);
       if ("when" in rule) {
@@ -188,7 +208,7 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
     ] : []),
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
-      action: { id: action, targets: triage ? "red" : "open" },
+      action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }) },
       priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
