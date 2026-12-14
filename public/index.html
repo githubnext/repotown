@@ -213,7 +213,9 @@
     main.campaign .ccity-goal { width:100% }
     main .ccity-hud { flex-direction:column; gap:6px }
     main .ccity-head { width:100%; max-width:100% }
-    main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start }
+    main .ccity-stats, main .ccity-bar { width:100%; max-width:100%; justify-content:flex-start }
+    main .ccity-stats { flex-wrap:wrap }
+    main .ccity-bar { flex-wrap:nowrap; overflow-x:auto }
     main .ccity-stats>*, main .ccity-bar>* { flex:none }
     main .ccity-bar [aria-haspopup=dialog] { order:-1 }
     body:has(.crr-pill) .ccity-hud { right:10px }
