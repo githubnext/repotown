@@ -280,7 +280,8 @@
       for (const f of flags) q.push(f);
       if (level) q.push(`level=${encodeURIComponent(level)}`);
       if (config) {
-        const view = { sound: false, ...config.view };
+        const view = { ...config.view };
+        delete view.sound;
         if (window.CracktroDeck.reducedMotion() || pausedStarts.has(id)) view.motion = false;
         q.push(`config=${encodeURIComponent(JSON.stringify(config.world ? config : { ...config, view }))}`);
       }
@@ -389,6 +390,7 @@
         activate.addEventListener("focus", () => { invited = false; (toggle || play).focus({ preventScroll: true }); });
         idle.hidden = true;
         const f = frame = box.querySelector("iframe");
+        f.dataset.repotownSilent = "";
         f.allow = "fullscreen";
         f.referrerPolicy = "no-referrer";
         f.style.removeProperty("width");
@@ -399,6 +401,8 @@
         f.addEventListener("load", () => {
           const w = f.contentWindow;
           if (frame !== f || !w || w.location.href === "about:blank") return;
+          w.addEventListener("click", sound.unlock, true);
+          w.addEventListener("keydown", sound.unlock, true);
           w.addEventListener("pointerdown", () => { invited = true; }, true);
           const settle = () => {
             if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
@@ -515,7 +519,33 @@
     return { h, tag, tags, json, code, url, link, town, slide, inventory, facts, table, button, data, GAME };
   }
 
+  // Cracktro owns mute and the gesture-unlocked context. Keep one RepoTown
+  // score outside the per-slide buses that Cracktro cuts on navigation.
+  const sound = window.CracktroDeck.synth({
+    muted: true,
+    ui: false,
+    extend(kit) {
+      let player, loading;
+      function unlock() {
+        if (kit.muted || (!kit.ac && !navigator.userActivation.isActive) || !kit.init()) return;
+        if (player) return player.active();
+        loading ??= import("../engine/modules/sound.js").then(({ createSound }) => {
+          player = createSound(true, { audio: () => kit.ac, storage: null, muted: false, volume: { effects: 0 } });
+          player.active(!kit.muted);
+        });
+      }
+      // Saved and shared sound-on choices still need a real gesture.
+      for (const type of ["keydown", "click"]) window.addEventListener(type, unlock, true);
+      window.addEventListener("cracktro:sound", () => {
+        if (kit.muted) player?.active(false);
+        else unlock();
+      });
+      return { unlock, slide() {}, step() {}, techno() {} };
+    },
+  });
+
   window.CracktroDeck.create({
+    sound,
     scheme: "dark",
     width: 1920,
     height: 1080,

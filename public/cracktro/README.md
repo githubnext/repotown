@@ -17,6 +17,12 @@ inside the town or choose **Play**. Shift+Esc
 returns it to **Play**. Reading view pauses the town without resetting it.
 Reset, switching variants and leaving the slide dispose of the old town.
 
+Use **M** or the deck sound button to play RepoTown's theme continuously
+across slides. A saved sound-on choice waits for a click or keypress.
+The deck marks its frames `data-repotown-silent` so even generated worlds
+and lessons mount without game audio. **Open** uses the standalone game's
+own sound settings.
+
 Choose the town presentation by slide ID in `deck.js`:
 
 - `minimalSlides`: slide controls drive the demo. **•••** holds variants,

@@ -477,6 +477,7 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        ...(window.frameElement?.hasAttribute("data-repotown-silent") && { sound: false }),
         ...(counters !== null && { counters: counters ? counters.split(",") : [] }),
         ...(navigation !== null && { navigationButtons: navigation === "1" }),
         onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
