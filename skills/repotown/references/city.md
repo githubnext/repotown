@@ -149,7 +149,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 game id or game options including a seed and map. `view` sets the initial
 view: `select` and `focus` take an item id, `minimap` takes the same
 `{ layer, open }` options as an embed, and `motion: false` or `sound: false`
-turn off animation effects or sound for that page. `playbooks` lists `{ manifest, developers }`
+turn off animation effects or sound for that page. `editor: false` hides
+crafting tables without disabling assigned playbooks. `playbooks` lists `{ manifest, developers }`
 assignments that start enabled, like **Enable** on the board; `manifest` is a
 playbook manifest or a starter id such as `"town.review"`. For example,
 `"playbooks": [{ "manifest": "town.review", "developers": ["mona"] }]`.

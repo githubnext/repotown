@@ -8,11 +8,13 @@
     "play-residents": "people,agents",
     "play-oversight": "pulls,blocked",
     "world-industry": "running,failing,agents",
-    "world-airport": "deployments,releases",
+    "world-guide": "",
+    "world-work": "",
+    "world-airport": "deployments",
     "world-links": "dependencies,releases",
     "world-signals": "blocked,failing",
-    "world-people": "people,agents",
-    "world-workshop": "people,agents",
+    "world-people": "people",
+    "world-workshop": "",
     "world-portal": "people",
     "dev-planning": "issues,people",
     "dev-coding": "issues,pulls",
@@ -48,10 +50,27 @@
   const comparisonSlides = new Set(["dev-compare", "auto-economics", "eco-engines", "eco-strategies", "com-ab"]);
   // Keep lesson instructions and primary variant choices in sight.
   const guidedSlides = new Set([
-    "title", "play-big", "world-work", "world-workshop",
+    "title", "play-big", "world-work", "world-workshop", "world-portal",
     "dev-assign", "dev-editing", "dev-meetings", "auto-craft", "eco-quality",
     "com-specialization", "com-formal", "com-stats", "clover-webmcp", "finale",
   ]);
+  // A lesson opts into districts and tools, rather than inheriting a full sandbox.
+  const fieldGuide = {
+    "world-people": ["issues", "pulls", "people", "npcEditor"],
+    "world-industry": ["issues", "runs", "agents", "memories", "queues", "people", "editor", "sessions", "economy"],
+    "world-airport": ["deployments", "people", "issues"],
+    "world-portal": ["issues", "people", "islands"],
+    "world-workshop": ["issues", "pulls", "people", "agents", "editor", "npcEditor", "sessions", "economy"],
+    "world-signals": ["pulls", "features", "runs", "codeScanning", "dependencies"],
+  };
+  const switches = ["issues", "pulls", "features", "runs", "agents", "dependencies", "codeScanning", "queues",
+    "deployments", "releases", "memories", "people", "editor", "npcEditor", "sessions", "minimap", "islands", "clover", "economy"];
+  function fieldConfig(config, enabled) {
+    const { game } = config;
+    const features = Object.fromEntries(switches.map(key => [key, enabled.includes(key)]));
+    return { ...config, game: { ...game, map: { ring: 0, townHall: "village", ...game.map },
+      features: { ...features, ...game.features } } };
+  }
   // These clocks wait for input at time zero. Finish building entrances without advancing the simulation.
   const pausedStarts = new Set(["dev-assign", "dev-planning", "dev-coding", "dev-compare", "eco-quality", "eco-strategies",
     "com-ab", "com-population", "com-experiment", "com-budget", "com-study", "com-specialization", "com-stats"]);
@@ -346,7 +365,9 @@
 
       function scenario() {
         const v = variants[index];
-        return quiet ? { ...v, flags: [...(v.flags ?? []), "minimal"] } : v;
+        const enabled = v.districts ?? fieldGuide[current().id];
+        const config = enabled && !v.config.world ? fieldConfig(v.config, enabled) : v.config;
+        return { ...v, config, flags: quiet ? [...(v.flags ?? []), "minimal"] : v.flags };
       }
       const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {
@@ -412,7 +433,9 @@
             if (!v) { timer = setTimeout(settle, 120); return; }
             Promise.resolve(v.ui?.ready).then(() => {
               if (frame !== f) return;
-              if (quiet && visible() && v.el.clientWidth > 1 && v.el.clientHeight > 1) fitTown(v, current().id);
+              const id = current().id;
+              if ((quiet || id === "world-signals" || id === "world-links" && index === 0)
+                && visible() && v.el.clientWidth > 1 && v.el.clientHeight > 1) fitTown(v, id);
               box.inert = false;
               flushWaiters();
             });

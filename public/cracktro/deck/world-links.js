@@ -122,9 +122,9 @@ window.CracktroDeck.slide({
     ];
     const t = town({ title: "Connected towns",
       variants: [
-        { label: "Related work", config: related },
-        { label: "Streets & river", config: harbor },
-        { label: "Islands", config: isle, flags: ["islands"] },
+        { label: "Related work", config: related, districts: ["issues", "pulls", "features", "runs", "agents"] },
+        { label: "Streets & river", config: harbor, districts: ["issues", "pulls", "runs", "deployments", "releases", "dependencies", "people", "minimap"] },
+        { label: "Islands", config: isle, flags: ["islands"], districts: ["releases", "dependencies", "islands"] },
       ],
       hint: HINTS[0],
       onVariant: i => {
