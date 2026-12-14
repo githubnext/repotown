@@ -1,4 +1,5 @@
 /node_modules/
+/.policy/
 /public/engine/city.js
 /public/engine/recipes.json
 /public/engine/modules/

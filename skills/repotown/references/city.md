@@ -2914,6 +2914,8 @@ code.
   | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Includes `browse` and `closeBrowse` for Clover's action browser. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
+  | `policyReport` | Asynchronous. List the imported [policy study](policy.md) and its available artifacts, or pass an artifact name as `ref`. No model is installed. |
+  | `dashboardSnapshot` | Asynchronous. Use the [namespaced dashboard ID](contributes.md#dashboards-and-metrics) as `ref` to inspect numerical rows, panel errors and revision metadata. |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots, script memory and `playbook` activity when assigned. |

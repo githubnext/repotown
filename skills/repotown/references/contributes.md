@@ -139,6 +139,21 @@ table by namespaced `metric` and simulation `time`; `:range_start` and
 parameters. Read the spike's limits and sampling caveat before relying on
 historical data.
 
+For a fixed numeric horizontal axis, set `timeField` to the numeric column
+and `xUnit` to a label such as `"epoch"`, `"bin"` or `"%"` on a
+`TimeSeriesChart`. This disables the simulation-time filter for that axis;
+`transform: "rate"` requires simulation time. Include a table of values.
+
+With an exported [policy study](policy.md#inspect-a-study), call
+`await viewer.ui.loadPolicyReport(report)` explicitly. This installs three
+declarative dashboards and a viewer-local, read-only `policy` table in the
+analytics worker. Columns are `panel`, `label`, `detail`, `value`, `low`,
+`high` and `step`. For example, `SELECT step, value, detail FROM policy
+WHERE panel = 'loss'` supplies epoch, loss and series. Policy-only fixed
+dashboards do not advance with the town. Replacing the report invalidates
+dependent queries and changes the snapshot context revision. Read
+`policyReport` to list the imported artifacts, not local registry files.
+
 Use the existing Clover extension proposal, player approval and Planetarium
 reload workflow; preserve other contribution IDs and entries when editing.
 Invalid schema or SQL returns diagnostics and leaves the previous dashboard

@@ -30,6 +30,47 @@ cityTest("UI worker evaluates analytics requests off the main thread", async ({ 
   assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
 });
 
+cityTest("policy reports replace fixed-axis dashboards without advancing the town or installing a model", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer, start = v.world.frame, query = what => RepoTown.query(v.debugId, { what });
+    const report = { version: 1, experiment: "a".repeat(64), state: "Trained", model: null, artifacts: { history: [] },
+      rows: [1, 2].map(step => ({ panel: "loss", label: "Epoch " + step, value: 1 / step, step, detail: "Training", low: null, high: null })) };
+    await v.ui.loadPolicyReport(report);
+    const button = v.el.querySelector('[data-control="dashboards.open"]');
+    for (let i = 0; i < 60 && button.hidden; i++) await frames2();
+    button.click();
+    const dialog = v.el.querySelector(".ccity-dashboard"), selector = dialog.querySelector('select[aria-label="Dashboard"]');
+    selector.value = "policy.lab:learning";
+    selector.dispatchEvent(new Event("change"));
+    const chart = () => dialog.querySelector('[data-panel="trend"] svg[role="img"]');
+    for (let i = 0; i < 60 && !chart(); i++) await frames2();
+    const label = chart()?.getAttribute("aria-label"), table = dialog.querySelector("table caption")?.textContent;
+    const read = () => RepoTown.query(v.debugId, { what: "dashboardSnapshot", ref: "policy.lab:learning" });
+    const before = await read();
+    let invalid;
+    try { await v.ui.loadPolicyReport({ ...report, rows: [{ ...report.rows[0], step: "future" }] }); }
+    catch (error) { invalid = error.message; }
+    const preserved = (await read()).contextRevision === before.contextRevision;
+    await v.ui.loadPolicyReport({ ...report, state: "Rejected", rows: report.rows.slice(0, 1) });
+    for (let i = 0; i < 60 && !dialog.querySelector('[role="status"]').textContent.includes("Rejected"); i++) await frames2();
+    const after = await read();
+    return { label, table, invalid, preserved, refreshed: after.contextRevision > before.contextRevision,
+      epoch: after.panelsById.trend.domain.end, status: dialog.querySelector('[role="status"]').textContent,
+      range: !!dialog.querySelector('[aria-label="Simulation time range"]'), n: selector.options.length,
+      unchanged: v.world.frame === start, metadata: await query("policyReport") };
+  })()`);
+  assert.match(result.label, /1 epoch to 2 epoch/);
+  assert.equal(result.table, "loss");
+  assert.match(result.invalid, /Invalid policy report/);
+  assert.ok(result.preserved && result.refreshed && result.unchanged);
+  assert.equal(result.epoch, "1 epoch");
+  assert.equal(result.range, false);
+  assert.equal(result.n, 3);
+  assert.match(result.status, /Rejected/);
+  assert.equal(result.metadata.model, null);
+  assert.deepEqual(result.metadata.available, ["history"]);
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const { dashboardOverlay } = await import("/engine/modules/ui/dashboard-overlay.js");

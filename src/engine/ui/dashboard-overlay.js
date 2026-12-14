@@ -81,7 +81,7 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       current.searchParams.set("dashboard", selected);
       if (collapsed) current.searchParams.set("dashboardCollapsed", "1");
       if (snapshot) {
-        current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
+        if (!snapshot.policy) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
         for (const [key, value] of Object.entries(snapshot.variables)) current.searchParams.set(`dashboardVar.${key}`, value);
       }
     }
@@ -191,14 +191,15 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
         return h("section", {}, layout.spec.display?.title ? h("h3", {}, layout.spec.display.title) : null, grid);
       }));
     }
-    status.textContent = `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
+    status.textContent = snapshot.policy ? `Study ${snapshot.policy.experiment.slice(0, 12)} · ${snapshot.policy.state}` :
+      `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
     lastSnapshot = snapshot;
     writeURL(snapshot);
     place();
     observe();
   }
   async function refresh() {
-    if (!dialog.open || collapsed || !selected || !definition || destroyed) return;
+    if (!dialog.open || collapsed || !selected || !definition || destroyed || lastSnapshot?.policy) return;
     if (running) { dirty = true; return; }
     running = true;
     const token = serial, dashboard = selected;
@@ -239,7 +240,7 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
           refreshController?.abort();
           try {
             await request({ op: "updateVariables", dashboard: selected, variables: { [variable.spec.name]: input.value } });
-            if (current === serial) refresh();
+            if (current === serial) { lastSnapshot = null; refresh(); }
           } catch (error) { if (current === serial) status.textContent = error.message; }
         });
         controls.push(h("label", {}, `${variable.spec.name} `, input));
@@ -260,7 +261,7 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
           if (current === serial) refresh();
         } catch (error) { if (current === serial) status.textContent = error.message; }
       });
-      controls.push(h("label", {}, "Time range ", range));
+      if (!dashboard.fixed) controls.push(h("label", {}, "Time range ", range));
       filters.replaceChildren(...controls);
       await refresh();
     } catch (error) {
