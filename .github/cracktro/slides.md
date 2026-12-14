@@ -314,7 +314,7 @@ The world of RepoTown, RepoTown, chapter
 - What does each lot stand for?
 - Select a building, follow its streets and check the details against the field guide.
 
-### Every part of a repository has a building, and one town holds them all {#world-guide}
+### Explore the repository one district at a time {#world-guide}
 
 #### Notes
 
@@ -322,7 +322,7 @@ illustrative
 
 #### Summary
 
-RepoTown gives every kind of repository object its own building, and one synthetic town shows them all side by side as a clickable field guide.
+Explore issues, pull requests, automation, shipping and residents in five focused views of the same repository.
 
 #### Keywords
 
@@ -341,7 +341,7 @@ field guide, legend, building catalog, issue plot, construction, feature stack, 
 
 
 [
-  {"type":"text","text":"Each card selects and centres the real object in one synthetic town; the clock is paused so every state stays on show."},
+  {"type":"text","text":"Each tab shows one district. Pick a card to centre its example on the paused map."},
   {"type":"table","caption":"Field guide","columns":["Building","Represents","Config"],"rows":[
     ["Zoned plot","Issue (open, completed, not planned)","data.issues[].state, closeReason"],
     ["Hazard plot","Code scanning alert (open, fixed, dismissed)","data.codeScanning[]"],
@@ -398,7 +398,7 @@ issue plot, assigned, not planned, code scanning hazard, draft wireframe, approv
 
 
 [
-  {"type":"text","text":"Each state card selects and centres the real entity in one synthetic town with the clock paused."},
+  {"type":"text","text":"Each tab isolates one kind of work. Pick a state card to centre its example on the paused map."},
   {"type":"table","caption":"Work item states","columns":["Kind","State","Drawn as","Config"],"rows":[
     ["Issue","Open","Survey stakes on a zoned plot","issues[].state"],
     ["Issue","Assigned","Cones and a site trailer","issues[].assignees"],
@@ -1991,11 +1991,22 @@ Waypoint, program manager, town.place, backlog, TownByte, main.tb, Simulator, To
 
 #### Evidence
 
-verified: 67990d913f31e00b101c11f199d942f25769acdc 2026-12-14
+verified: fc82ebebae4f2df7395a3a0c372abe8e38f24773 2026-12-14
+code: public/cracktro/deck/dev-townbyte.js
 code: src/engine/playbooks/simulation.js
 code: src/engine/townbyte/simulator.js
 code: test/play.browser.test.mjs
 docs: skills/repotown/references/townbyte-spec.md
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 7daf4e7ef183
+rubric: 1
+ranked: 2026-12-14
+why: Holding Right turns the same miss into a catch, with a clear distinction between placement and authorship. The two inspector sizes and small score make visual comparison less immediate.
+fix: Paired comparison: keep the simulator at a matching scale on both revisions. Try the title 'Play the same move to test a fix'.
 
 ### A resident takes the offer with the highest score, and every term is a dial {#dev-priorities}
 
