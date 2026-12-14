@@ -20,10 +20,9 @@ function districtColor(T, tone, base = T.ground) {
 function drawDistrictLot(ctx, { tone, pattern, scenes }, x, z, r, occupied) {
   const { T, solid, c, born } = ctx;
   const ground = c(tone ? districtColor(T, tone) : T.park);
-  // c() includes the applied town layer. Keep the marking independent of
-  // that transform and bypass directional shading on both flat surfaces.
+  // Check contrast after applying the layer, bypassing shading on both surfaces.
   ground[4] = 1;
-  const ink = [...readable(T[tone ?? "ok"], ground, 3), 1, 1];
+  const ink = [...readable(c(T[tone ?? "ok"]).slice(0, 3), ground, 3), 1, 1];
   flat(solid, x - 0.49, z - 0.49, x + 0.49, z + 0.49, 0.001, ground, born);
   const mark = (u, v, w, h) => flat(solid, x + u, z + v, x + u + w, z + v + h, 0.003, ink, born);
   switch (pattern) {

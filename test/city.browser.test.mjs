@@ -225,16 +225,24 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
     const p = v.locate("branch"), { zoom, pitch } = v.camera();
     const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
     const y = p.y - ${signHeight(hall) - heightOf(hall) / 2} * zoom * Math.cos(pitch * Math.PI / 180);
-    const image = new Image(); image.src = v.snapshot(); await image.decode();
-    const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / canvas.clientWidth;
-    ctx.drawImage(image, p.x * scale - 14, y * scale - 14, 28, 28, 0, 0, 28, 28);
-    const pixels = ctx.getImageData(0, 0, 28, 28).data;
-    const green = pixels.filter((r, i) => i % 4 === 0 && pixels[i + 1] > Math.max(r, pixels[i + 2]) + 40).length;
-    return { x: rect.left + p.x, y: rect.top + y, green,
+    const sign = async () => {
+      const image = new Image(); image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / canvas.clientWidth;
+      ctx.drawImage(image, p.x * scale - 14, y * scale - 14, 28, 28, 0, 0, 28, 28);
+      const pixels = ctx.getImageData(0, 0, 28, 28).data;
+      const green = threshold => pixels.filter((r, i) => i % 4 === 0 && pixels[i + 1] > Math.max(r, pixels[i + 2]) + threshold).length;
+      return { vivid: green(40), visible: green(5) };
+    };
+    const normal = await sign(), wire = v.el.querySelector('[data-layer="repotown.hud:layers.closes"]');
+    wire.click();
+    const muted = await sign();
+    wire.click();
+    return { x: rect.left + p.x, y: rect.top + y, normal, muted,
       fixed: !!v.el.querySelector(".ccity-repo-tile,.ccity-hud :is(.ccity-title,.ccity-stars,.ccity-ci),.ccity-tip:not([hidden])") };
   })()`);
   assert.equal(at.fixed, false);
-  assert.ok(at.green > 100, "the passing CI sign renders above the tower");
+  assert.ok(at.normal.vivid > 100, "the passing CI sign renders above the tower");
+  assert.ok(at.muted.vivid < 10 && at.muted.visible > 100, "the layer mutes the green sign without hiding it");
   const mouse = type => send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   await mouse("mouseMoved");
   const tip = await evaluate(`town.viewer.el.querySelector(".ccity-tip:not([hidden])").textContent`);

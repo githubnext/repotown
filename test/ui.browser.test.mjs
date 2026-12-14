@@ -2624,6 +2624,57 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
   });
 });
 
+cityTest("street and minimap layers share a grayscale base until the last layer is removed", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({ name: "demo/repo", issues: [{ id: "issue" }], pulls: [{ id: "fix", closes: "issue" }] });
+    const wire = v.el.querySelector('[data-layer="repotown.hud:layers.closes"]');
+    v.minimapLayers({ empty: { name: "Empty", query: "SELECT kind AS status FROM pulls WHERE kind = 'issue'" } });
+    v.minimapLayer("empty");
+    v.minimap(true);
+    const apply = v.el.querySelector(".ccity-town-layer input");
+    const original = v.snapshot(), hall = v.locate("branch");
+    const sample = async () => {
+      const image = new Image(); image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      const scale = image.width / v.el.querySelector(".ccity-gl").clientWidth;
+      ctx.drawImage(image, 0, 0, 300, 150);
+      const sky = ctx.getImageData(0, 0, 1, 1).data;
+      const gray = (w, h) => {
+        const pixels = ctx.getImageData(0, 0, w, h).data;
+        let count = 0, total = 0, sum = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+          if (r === sky[0] && g === sky[1] && b === sky[2]) continue;
+          total++;
+          if (Math.max(r, g, b) - Math.min(r, g, b) <= 1) { count++; sum += g; }
+        }
+        return { fraction: count / total, brightness: sum / count };
+      };
+      const terrain = gray(300, 150);
+      ctx.drawImage(image, hall.x * scale - 12, hall.y * scale - 12, 24, 24, 0, 0, 24, 24);
+      return { terrain, hall: gray(24, 24) };
+    };
+    wire.click();
+    const wires = await sample();
+    apply.click(); wire.click();
+    const map = await sample();
+    apply.click();
+    const restored = original === v.snapshot();
+    apply.click();
+    v.el.parentElement.style.setProperty("--city-bg", "#f6f8fa");
+    await frames2();
+    const daylight = await sample();
+    return { wires, map, daylight, restored };
+  })()`);
+  for (const { terrain, hall } of [result.wires, result.map, result.daylight]) {
+    assert.ok(terrain.fraction > 0.9 && hall.fraction > 0.9, JSON.stringify(result));
+  }
+  assert.ok(result.map.terrain.brightness < result.wires.terrain.brightness);
+  assert.ok(result.daylight.terrain.brightness > 160, JSON.stringify(result.daylight));
+  assert.ok(result.restored);
+});
+
 cityTest("minimap town layers tint matching buildings at configured levels and restore the scene", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, original = v.snapshot();

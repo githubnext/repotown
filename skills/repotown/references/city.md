@@ -1160,11 +1160,13 @@ scanning stops at 100 distinct references per item.
 
 Choose **Layers** in the camera toolbar to trace these connections along
 town streets. Turn on any combination of closing PRs, blockers, parent
-issues, mentions, and runs and agents. Wires sit on the road surface, so
-rotate the camera to see connections behind buildings. Select a building to
-dim unrelated lines. Small dots travel from source to destination along
-streets and between floors. Reduced motion leaves the arrows in place
-without moving dots. See
+issues, mentions, and runs and agents. Buildings and terrain turn grey
+and floating status icons use muted colours while any connection layer
+is enabled. Wires keep their layer colours
+and sit on the road surface. Rotate the camera to see connections behind
+buildings. Select a building to dim unrelated lines. Small dots travel
+from source to destination along streets and between floors. Reduced
+motion leaves the arrows in place without moving dots. See
 [city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
 
 ## GitHub references
@@ -2550,10 +2552,11 @@ Town tints are supplementary: opaque roof markers retain a contrasting rim
 when tinting would otherwise hide the reading.
 
 Open **Map** with **N**, select a layer and check **Apply layer to town**
-to highlight the same results on the town's lots and buildings. Uncheck it
-or close Map to restore normal colours. Reopening Map remembers the check
-for this viewer. This visual filter leaves signs, people and selection
-available, even when no buildings match.
+to highlight the same results over grey buildings and terrain. Uncheck it
+or close Map to remove the highlights. Normal colours return when no
+layer is applied to the town. Reopening Map remembers the check
+for this viewer. Floating status icons keep their shapes with muted
+colours. People and selection remain visible, even when no buildings match.
 
 SQL and picker layers accept an optional `town` object. For example:
 
@@ -2565,9 +2568,10 @@ SQL and picker layers accept an optional `town` object. For example:
 }
 ```
 
-All values range from 0 to 1. `tint` blends the original colour toward
-the row's theme tone; `dim` darkens the grayscale background (both default
-to 0.35). `levels` maps exact status values to strengths between that
+All values range from 0 to 1. `tint` blends the grayscale base toward
+the row's theme tone; `dim` fades the grayscale background toward white
+in light mode or black in dark mode (both default to 0.35). `levels`
+maps exact status values to strengths between that
 background (0) and full tint (1). Matches default to 1, other lots to 0.
 The first matching row wins. On a layer with a `legend` (up to 120 characters),
 levels also lighten matching building dots toward white; otherwise they

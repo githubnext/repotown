@@ -975,7 +975,7 @@ how to load it with `?config=`.
 Try two open pull requests in synthetic `data.pulls`, one with `checks` set
 to `success` and one to `failure`. Click **Passing PRs**: expect a count of
 one and only the passing PR in the list. The **Passing** layer highlights
-that PR. Check **Apply layer to town** to gray out other lots; optionally
+that PR. Check **Apply layer to town** to see it against a grey town; optionally
 set [`layer.town`](city.md#minimap-layers) to adjust tint, dimming and
 strength by status. Choose **View list** on the map to open the same search. Clover
 suggests the heading even without a counter. Change both to `failure`: expect
