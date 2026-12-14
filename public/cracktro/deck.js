@@ -513,7 +513,9 @@
         step = n;
         for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
       }
-      stops.forEach((b, i) => b.addEventListener("click", () => mark(i + 1)));
+      // Capture so the step is marked before the card's own handler checks aria-pressed: a real click
+      // runs microtasks between listeners, unlike b.click() from the keyboard path.
+      stops.forEach((b, i) => b.addEventListener("click", () => mark(i + 1), true));
       opts.overviewButton?.addEventListener("click", () => show(0));
       function show(n, entering = false) {
         if (n < 0 || n > stops.length) return false;
