@@ -24,9 +24,13 @@ async function until(ok, what = "condition") {
 const frame = env => JSON.stringify({ cs: 1, ...env });
 const ids = c => c.data().issues.map(i => i.id);
 
-test("random-town probes include replicas beyond the first map and exclude warmup", () => {
+function benchmark(...args) {
   const runner = fileURLToPath(new URL("./random-town.bench.mjs", import.meta.url));
-  const report = JSON.parse(execFileSync(process.execPath, [runner, "--rounds", "2"], { encoding: "utf8" }));
+  return JSON.parse(execFileSync(process.execPath, [runner, ...args], { encoding: "utf8" }));
+}
+
+test("random-town probes include replicas beyond the first map and exclude warmup", () => {
+  const report = benchmark("--rounds", "2");
   assert.equal(report.replicas, 20);
   assert.equal(report.transactions, 40);
   assert.equal(report.simulatedMs, 200);
@@ -41,13 +45,46 @@ test("random-town probes include replicas beyond the first map and exclude warmu
 });
 
 test("the random-town month runs every calendar tick with daily replication and no warmup", () => {
-  const runner = fileURLToPath(new URL("./random-town.bench.mjs", import.meta.url));
-  const report = JSON.parse(execFileSync(process.execPath, [runner, "--month", "--repos", "1"], { encoding: "utf8" }));
+  const report = benchmark("--month", "--repos", "1");
   assert.equal(report.warmup, 0);
   assert.equal(report.rounds, C.economy.days);
   assert.equal(report.ticksPerRound, C.economy.dayLength * 30);
   assert.equal(report.simulatedMs, C.economy.days * C.economy.dayLength * 1000);
   assert.equal(report.transactions, report.replicas * C.economy.days);
+});
+
+test("one client observes a mixed playbook month with travel, reviews, retries and manual work", () => {
+  const report = benchmark("--playbooks", "mixed", "--repos", "4");
+  assert.equal(report.replicas, 1);
+  assert.equal(report.transactions, C.economy.days);
+  const { standard, paired, manual, "slow-ci": slow } = report.policies;
+  for (const group of [standard, paired, slow, manual]) {
+    assert.equal(group.npcs, 5);
+    assert.equal(group.issues, 10);
+    assert.ok(group.stats.travelSeconds > 0 && group.stats.merges > 0);
+    assert.equal(group.stats.submissions, group.stats.merges + group.openPulls);
+  }
+  assert.ok(paired.stats.reviews >= 2 * paired.stats.merges);
+  assert.ok(slow.stats.retries > 0 && slow.stats.repairs > 0);
+  assert.ok(standard.stats.calls > 0);
+  assert.equal(manual.stats.calls, 0);
+  assert.ok(manual.stats.meetingSeconds > standard.stats.meetingSeconds);
+});
+
+test("authoritative playbooks require both server opt-in and explicit assignments", () => {
+  const ordinary = C.createServer(state()), opted = C.createServer(state(), {}, { playbooks: true });
+  try {
+    assert.equal(ordinary.world.playbooks, null);
+    opted.step();
+    const board = opted.world.playbooks;
+    assert.equal(board.snapshot(), null);
+    board.enable(C.playbooks[0], ["m"]);
+    opted.step();
+    assert.ok(board.snapshot());
+  } finally {
+    ordinary.close();
+    opted.close();
+  }
 });
 
 // A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.

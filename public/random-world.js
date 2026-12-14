@@ -60,6 +60,17 @@ function repository({ seed: root, size, repos, affinity, experience, workload },
   return { data, game };
 }
 
+export function enableStarters(world) {
+  const roster = world.playbooks.roster();
+  for (const book of STARTERS) {
+    const ids = roster.filter(id => {
+      const agent = world.game.simulation.developers[id].sessionLimit > 0;
+      return book.id === "town.delegate" ? agent : book.id === "town.code" ? !agent : true;
+    });
+    if (ids.length) world.playbooks.enable(book, ids);
+  }
+}
+
 export async function openWorld(town) {
   const store = await openSaved(JSON.stringify(town.config), storage);
   const towns = [town, ...town.neighbors];
@@ -76,16 +87,7 @@ export async function openWorld(town) {
   const savers = [];
   function start(world) {
     const name = world.model.name, repo = byName.get(name);
-    if (!repo.lots && world.playbooks) {
-      const roster = world.playbooks.roster();
-      for (const book of STARTERS) {
-        const ids = roster.filter(id => {
-          const agent = repo.game.simulation.developers[id].sessionLimit > 0;
-          return book.id === "town.delegate" ? agent : book.id === "town.code" ? !agent : true;
-        });
-        if (ids.length) world.playbooks.enable(book, ids);
-      }
-    }
+    if (!repo.lots && world.playbooks) enableStarters(world);
     if (!store) return;
     if (!repo.lots) store.put(name, saveOf(world)).catch(error => console.warn("Could not save town:", error));
     savers.push(autosave(world, { repo: name, put: (_, value) => store.put(name, value) }));

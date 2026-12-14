@@ -92,7 +92,8 @@ function createWorld(state, gameInput, options = {}) {
   const simulateDebt = !options.live && !options.history && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
-  const simulated = !options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls;
+  const simulated = !options.live && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
+    game.features.people && game.features.pulls;
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
   const meets = simulated && game.simulation.meetings.length > 0;
   let portal = null, teamHome = false;
@@ -667,7 +668,7 @@ function createWorld(state, gameInput, options = {}) {
     },
   }, game, typeof document !== "undefined");
   production?.sync(null, model);
-  if (!options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls) {
+  if (simulated) {
     playbooks = createPlaybooks({
       game, emit, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),

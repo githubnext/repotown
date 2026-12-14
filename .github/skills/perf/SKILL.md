@@ -59,6 +59,37 @@ compare them directly to the continuous-write scenario. All repositories
 stay resident together. Watch `peakRssKiB` (whole-process high-water mark)
 before increasing the workload. The largest case can take several minutes.
 
+## Profile NPC work over a month
+
+```sh
+npm run --silent perf -- --repos 100 --playbooks mixed --seed 42
+```
+
+`--playbooks` implies a month with **one client total** on the first
+repository. Its daily transaction emits a check-in, not an issue edit.
+All servers run the random town's starter assignments. At 100 repositories
+this means 500 residents and 1,000 issues. The runner does not create PRs,
+approve them or close issues on the residents' behalf.
+
+`mixed` rotates these policies by repository. To isolate a policy change,
+run each named policy instead of `mixed` on the same seed and repository
+count. Mixed groups have different residents and issues.
+
+| Policy | Required approvals | Variation |
+| --- | ---: | --- |
+| `standard` | 1 | Generated mix of coding and delegation |
+| `paired` | 2 | Same setup, two distinct reviewers |
+| `slow-ci` | 2 | 20-minute builds, 50% flakes, 60% conflict chance |
+| `manual` | 1 | No delegation, 45- and 15-minute meetings each workday |
+
+Compare `policies` before timings. Check `stats.travelSeconds` (summed
+NPC time), `meetingSeconds`, `calls`, `retries`, `repairs`, `reviews`,
+`submissions`, `merges` and `openPulls` for each group. A merge without
+enough distinct approvals since the last repair fails the benchmark.
+For CPU attribution, build once with `node scripts/build.mjs` and run
+`node --cpu-prof --cpu-prof-dir=/tmp test/random-town.bench.mjs --repos 100 --playbooks mixed`.
+Keep profiled runs out of timing comparisons.
+
 ## Read the probes
 
 - `wallMs` includes per-round checks. `speedup` is simulated time divided

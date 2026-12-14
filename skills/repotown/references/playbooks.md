@@ -389,6 +389,8 @@ an impossible one.
   0 disables entry). `flowPercent` 150 means 1.5 times normal progress.
   Meetings and steering interrupt focus; `recoveryMinutes` defaults to 10.
   Never speed up travel, meetings, validation, CI or autonomous work with flow.
+  `snapshot().stats.travelSeconds` sums active job travel across residents.
+  It excludes pauses and walks to and from meetings, which count as meeting time.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
   10. `buildMinutes` defaults to 4 and `flakePercent` to 25. Automatic
   retries take time but do not refresh a prefix or reroll test coverage.
