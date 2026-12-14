@@ -1,8 +1,7 @@
 # TownByte: play a pull request
 
-**Design draft.** Only the [source parser](#parsing-source) is implemented.
-In a simulated TownByte repository,
-click a PR to play its head. Click Town Hall to play the default branch
+In a simulated TownByte repository, click a PR to play its head.
+Click Town Hall to play the default branch
 (called `main` here). If a change breaks the game, the Simulator shows the
 error in that revision. Fix it with another change.
 
@@ -27,6 +26,25 @@ while 1:
 Hold right for two frames. The paddle appears at x = 77, then 78. Replace
 just the `1` in `speed = 1` with `2` and restart. Now it appears at 78,
 then 80. That's a whole change a player can review.
+
+To try it, use the listing above as `source` in a simulated town:
+
+```js
+const game = content => [{ path: "main.tb", content }];
+const viewer = RepoTown.view(container, {
+  name: "sample/paddle",
+  branch: { files: game(source) },
+  pulls: [{ id: "faster", title: "Speed up", branch: "speed",
+    files: game(source.replace("speed = 1", "speed = 2")) }],
+});
+viewer.inspect("faster"); // Use "branch" for Town Hall.
+```
+
+`branch.files` supplies main and `pulls[].files` supplies each PR's head.
+Edit a snapshot with `viewer.update(data)` or preview a [structural
+edit](#applying-a-rule) in a worker. A [merge](#merging-text) updates main,
+not the other PRs. An unrelated PR can omit `files`; an explicit `files: []`
+means a head without `main.tb`, including a proposed deletion.
 
 - [Language](#language) and [console](#console)
 - [Two complete games](#two-complete-games) and [Ducky's six issues](#six-issues-for-ducky)
@@ -149,8 +167,7 @@ game. The console palette does not recolor the surrounding RepoTown UI.
 
 ## Two complete games
 
-Each listing replaces the whole file. Traces are expected results for a
-future implementation, not recordings. Count frames from the first `flip()`.
+Each listing replaces the whole file. Count frames from the first `flip()`.
 
 ### Three in a Row
 
@@ -254,18 +271,24 @@ Holding A into frame 4 is not another press.
 
 ## Merging text
 
-An opted-in simulated repository owns immutable source revisions. Each
+A simulated repository owns immutable source revisions. Each
 records an ID, parent revision(s) and exact normalized `main.tb` text or
 absence. Main and PR heads point to revisions. A PR retains its fork base.
 Unrelated city updates do not change source IDs. Branch edits create new
 heads; never reconstruct source from a running game's variables.
 
-Use `branch.files` for the current main **view**, not as history. Its existing
-reader truncates long files. Reject proposed source over 4,000 UTF-16 code
-units after newline normalization **before** that reader, including merged
-output. Report the storage limit without changing either ref. Never silently
-shorten a program. The [playbook coding model](playbooks.md#developer-coding-loop)
+Use `branch.files` for the current main **view**, not as history. Unlike
+ordinary files, `main.tb` is rejected if duplicated or over 4,000 UTF-16
+code units after newline normalization. Apply that same limit to merged
+output without changing either ref on failure. The [playbook coding model](playbooks.md#developer-coding-loop)
 stores check flags per region, not source text.
+
+`RepoTown.toState(world.model)` saves `branch.townbyte` alongside the files.
+It holds `main` (a repository-local ID such as `tb000001`), `pulls`
+(`{id, base, head}`) and `revisions` (`{id, parents, source}`, with `null`
+for absence). Keep this history intact when saving and restoring a town.
+The normalized branch and source PRs expose `sourceRevision`. A new PR
+forks from current main; an unchanged fork shares main's revision.
 
 1. Diff the common base separately against current main and the PR head.
    Compare exact lines including indentation, comments and terminators.
@@ -287,6 +310,16 @@ stores check flags per region, not source text.
 For example, changing `speed = 1` to `2` on main and `3` on a PR conflicts.
 The PR still plays at speed 3. Choosing `3` resolves that hunk. Two changes
 to `2` agree; changing the paddle color instead is independent.
+
+In the host town, expand **Resolve conflicts in main.tb** and choose
+**Keep main** or **Keep PR** for every hunk. Or read the open PR's
+`review = world.resolve(id).sourceMerge`. It contains the three ref IDs,
+ordered `parts`, `conflicts` and a blocking `problem` if any. Call
+`world.resolveTownByte(id, review, choices)` with one `"main"` or `"head"`
+per conflict in order. Resolution preserves independent edits and returns
+the PR to pending review. After approval, pass a fresh review to
+`world.merge(id, by, review)`. Both operations return `false` for stale
+refs. Review again rather than replaying old choices.
 
 **A clean merge can break the game.** Start with this loop:
 
@@ -312,7 +345,7 @@ that PR without a text conflict makes main show the same error until fixed.
 Give Ducky a rule, not a prompt. The same rule and source revision must
 produce the same proposed patch or diagnostic, with or without a running
 Simulator. Neither the NPC nor the rule needs to execute the game. This
-is a proposed **language contract**, not a new field accepted by
+is a **language contract**, not a new field accepted by
 [`definePlaybook`](playbooks.md#author-a-portable-playbook).
 
 ### Match structure, edit text
@@ -393,6 +426,22 @@ the loop would select both assignments and must fail as ambiguous.
 
 ### Applying a rule
 
+In the browser, use the immutable revision and a distinct preview ID:
+
+```js
+const { main, revisions } = viewer.world.model.branch.townbyte;
+const revision = revisions.find(row => row.id === main);
+const { patch, status, revision: preview } =
+  await RepoTown.editTownByte(revision, main, rule, "preview-1");
+```
+
+This runs in a separate worker, without starting a game or publishing
+`preview.source`. For scenarios and tests, `src/engine/townbyte/rules.js`
+exports the two pure operations `proposePatch(revision, expectedId, rule)`
+and `applyPatch(revision, patch, resultId)`. The latter returns
+`{status, revision}`. Keep the returned revision, including any replay or
+repair receipt, when chaining operations.
+
 1. Take an immutable source revision, expected revision ID and a versioned
    rule with a stable ID. Accept 1–16 edits, at most 16 KiB of JSON and 32
    levels of nesting. Reject unknown versions, fields, malformed nodes,
@@ -428,11 +477,13 @@ the loop would select both assignments and must fail as ambiguous.
    not by guessing from similar code. Never apply an insertion twice.
    No operation here saves, commits or merges.
 
-**Faults are explicit.** A separate `fault` operation can drop the colon
+**Faults are explicit.** An edit such as
+`{match: {kind: "while", test: 1}, fault: "drop-colon"}` marks the patch
+with `fault: "drop-colon"` and can drop the colon
 token of one uniquely matched `if` or `while`. It must produce the expected
 missing-colon diagnostic. Record the resulting revision, exact inverse edit
 and surrounding line. For `while 1:` the fault yields `while 1` and
-`Expected ':'` at column 8. A `repair` operation checks that broken
+`Expected ':'` at column 8. A `{repair: true}` edit checks that broken
 revision, line and diagnostic, reinserts the colon and reparses. It does
 not need a valid tree to locate the missing token. If someone changed the
 line in the meantime, return `STALE`. Do not guess a repair. Normal rules
@@ -493,13 +544,19 @@ hit branch's `body` with the single increment before wrapping. Use a
 sequence of checked rewrites for nested changes, each using the previous
 result as its input. No free-form text generation is needed.
 
-**What exists today:** the [board](playbooks.md#communication-and-overlapping-prs)
+`src/engine/townbyte/catch.js` exports `catchStarter` and `catchIssues`.
+Each issue has an `id`, `predecessor` and ordered `rules`. The scenario in
+`test/townbyte-source.test.mjs` applies them to merged source, runs the
+intermediate games with sampled inputs and merges six PRs. Its final
+`main.tb` matches the listing above exactly.
+
+**Scheduling is separate.** The [board](playbooks.md#communication-and-overlapping-prs)
 ranks eligible offers, not a dependency queue. In a synthetic trial with
 seed `catch`, Ducky took G4 first, then G5 before G4 merged despite
 `blockedBy` links. Keeping G2–G6 `work.unplaced: true` and releasing only
 the next issue externally after each merge yielded G1 through G6 in order
 with Mona reviewing. That trial exercised scheduling and simulated file
-checks, **not** TownByte source edits. The design does not change playbook
+checks, **not** TownByte source edits. The authored rules do not change playbook
 activation, scheduling, issue schemas or PR automation.
 
 ## Worker execution
@@ -509,14 +566,14 @@ In a worker-hosted town, run it beside the world on the server side of
 the [server/client boundary](city.md#server-and-clients). A local town
 with an in-page world must delegate to a worker, forwarding fixed world
 steps and confirmed source revisions. The page never parses, interprets,
-steps or rasterizes game code. Room viewers subscribe to the host's worker,
-not a fresh interpreter on each client. A host without a worker service
-reports **Simulator unavailable**. Never fall back to the UI thread.
+steps or rasterizes game code. Clients of `RepoTown.spawn().connect()`
+share the city worker. Room viewers connected through `RepoTown.hostRoom`
+subscribe to that same worker. A host without a worker service reports
+**Unavailable** rather than running an interpreter on the viewer's page.
 
 Load only the bundled interpreter. Treat source and rules as data:
 no JavaScript evaluation, user-selected modules, string timers or access
-to the host, repository operations or other simulations. The worker can
-check or transform text without starting a game.
+to the host, repository operations or other simulations.
 
 ### One tick, many statements, at most one picture
 
@@ -546,7 +603,7 @@ Bound the cost of a single step too: at most 16 nested blocks, 32 expression
 levels, 64 expression nodes per statement and 128 distinct variable names.
 Reject larger programs with a located limit error.
 One drawing command visits at most the clipped screen or 11 glyphs, never
-an unbounded off-screen rectangle. These are proposed limits, not benchmarks.
+an unbounded off-screen rectangle.
 
 Count [simulation steps](city.md#engine), not display refreshes or broadcasts.
 The default step is 1/30 of a simulation second at 0.5 simulation seconds
@@ -585,8 +642,8 @@ at the first error; never replace an invalid program with a previous one.
 
 ## Simulator
 
-For opted-in TownByte repositories, **Simulator** is the selected tab on
-ordinary open. It is part of the existing inspector, not a new browser tab.
+When main or any PR contains `main.tb`, **Simulator** is the selected tab
+on ordinary open. It is part of the existing inspector, not a new browser tab.
 
 | Open | First view | Still available |
 | --- | --- | --- |
@@ -601,8 +658,7 @@ ordinary refreshes. No Simulator tab or worker work for other repositories.
   **Playing** shows the screen and controller. **Paused** exposes Step
   and Resume. **Finished** retains the last presented picture and Restart.
 - **Broken** replaces play with the selected revision's diagnostic and a
-  link to the source line. Label a retained last frame as stopped, never
-  live. **Missing source** means this revision has no `main.tb`.
+  link to the highlighted source line. **Missing source** means this revision has no `main.tb`.
   **Unavailable** reports a worker, connection or display failure separately
   and offers retry. Neither is a syntax failure.
 - Keep the surrounding tabs, status and controls in [RepoTown's theme](branding.md).
@@ -614,15 +670,16 @@ ordinary refreshes. No Simulator tab or worker work for other repositories.
 
 ### One session per viewed revision
 
-Use `(town, repository, source revision)` as the session key, **not** the
-global city revision or a tab ID. First visible subscription starts a run;
+Each town keys runs by repository, source revision and exact normalized
+text, **not** the global city revision or a tab ID.
+First visible subscription starts a run;
 later viewers get its current state and a full picture. Two refs at the
 same revision share a run. Different revisions never share mutable state.
 
 The first viewer controls input, Pause, Step and Restart. Others spectate.
 On controller departure, clear input and pass control to the longest-waiting
-subscriber. Order commands at the worker; ignore duplicate or older input
-sequence numbers and reject commands from spectators or expired sessions.
+subscriber. The worker ignores duplicate or older command sequences and
+controls from spectators or expired run generations.
 For replay tests, capture accepted button samples by game frame, not by
 browser timestamp. Live runs only need the current sample and pending bits.
 
@@ -632,17 +689,17 @@ also unsubscribes. Last departure releases all interpreter state, pending
 input, frames and delivery queues. Reopening starts a fresh run. Never
 terminate a shared town worker just to close a game.
 
-Tag deliveries with a subscription ID, run generation, revision and sequence.
-Restart advances the generation. A client discards late frames from earlier
-subscriptions, runs or revisions. In particular, a slow healthy frame
-cannot paint over a broken new head.
+A dedicated `MessagePort` identifies a local subscription. Rooms use a
+connection-scoped RPC stream and encode packed pictures as base64 in JSON.
+Deliveries carry a run generation, revision and sequence. Restart advances
+the generation. Closing the old port or cancelling the stream prevents a
+slow healthy frame from painting over a broken new head.
 
 ## WebGL presentation
 
 The server computes pixels once. The viewer draws **one textured quad**,
 not one object per game pixel. No WebGL context is needed on the server.
-This is a proposed frame stream separate from [city document revisions](city-server-spec.md);
-today's city protocol does not carry game frames.
+The binary frame stream is separate from [city document revisions](city-server-spec.md).
 
 1. Pack rows top to bottom, two pixels per byte, even x in the high
    nibble. A full frame is **9,600 bytes** before transport encoding.
@@ -654,7 +711,8 @@ today's city protocol does not carry game frames.
    Send a full frame to a new viewer. Transfer a delivery buffer, never
    detach the worker's live buffer or another viewer's copy.
 3. Allocate one reusable 80 × 120 WebGL 1 `LUMINANCE`/`UNSIGNED_BYTE`
-   texture and a 16 × 1 RGBA palette texture. Set both to nearest sampling
+   texture and a 16 × 1 RGBA palette texture with transparent index 0 over the black
+   matte. Set both to nearest sampling
    and clamp to edge, without mipmaps. Update with `texSubImage2D` only
    for a new picture. Sample the byte at column `floor(x / 2)` and row y
    at texel centers. Recover `b = floor(sample.r * 255.0 + 0.5)`;
@@ -666,7 +724,7 @@ today's city protocol does not carry game frames.
    resources on restore and release them when the view is disposed.
    No CPU expansion to RGBA, per-frame texture creation or GPU readback.
 
-**Acceptance cases for a future implementation:** two viewers at one
+**Acceptance cases:** two viewers at one
 revision see one controller and one run; a stalled spectator catches up
 without slowing it. Switching from a running PR to broken main never shows
 stale gameplay. Closing the last view leaves no run. Losing the worker

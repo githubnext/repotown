@@ -12,6 +12,7 @@ import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { lotAt } from "./layout.js";
+import { publishSource, sameRefs } from "./townbyte/history.js";
 
 const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", memory: "memories", queue: "queues", person: "people", planetarium: "planetariums" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
@@ -151,7 +152,10 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k
 
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model, includeDebt = true) {
-  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files", "requireCI"]) },
+  const branch = { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "requireCI"]),
+    ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
+    ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
+  const out = { name: model.name, host: model.host || false, branch,
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (includeDebt && (model.debt || model.savedDebt)) {
@@ -166,7 +170,8 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
       ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
-    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]), ...(e.health != null ? { health: e.health } : {}), ...base });
+    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
+      ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
@@ -463,7 +468,8 @@ function createRunner(host) {
       merged = false;
       const due = economy.due(p => {
         if (merged || waiting(p)) return false;
-        if (p.adopted && p.output === "create-pull-request" && host.manages?.(p.target)) merged = true;
+        if (p.adopted && p.output === "create-pull-request" &&
+            (host.manages?.(p.target) || host.model.byId.get(p.target)?.sourceMerge)) merged = true;
         return true;
       }).filter(p => p.output === "create-pull-request" || p.output === "create-issue");
       if (due.length) settle(due);
@@ -747,6 +753,8 @@ function createRunner(host) {
     return true;
   }
   function mergePull(state, pull) {
+    const review = host.model.byId.get(pull.id).sourceMerge;
+    if (review) publishSource(state, pull.id, review);
     pull.state = "merged";
     const links = host.model.byId.get(pull.id).related;
     const closes = new Set(links.filter(link => link.relation === "closes" && link.id).map(link => link.id));
@@ -758,8 +766,9 @@ function createRunner(host) {
     }
   }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
-  function merge(id, by = "") {
+  function merge(id, by = "", expected = null) {
     const pull = pullOf(id, "merge");
+    if (expected && !sameRefs(pull.sourceMerge, expected)) return false;
     if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
     edit(state => {
@@ -767,6 +776,14 @@ function createRunner(host) {
       say(state, `${by ? `${by} ` : ""}merged ${pull.label}`);
     });
     host.emit("pull:merged", { id: pull.id, by });
+    return true;
+  }
+  function resolveTownByte(id, expected, choices) {
+    const review = pullOf(id, "resolveTownByte").sourceMerge;
+    if (!sameRefs(review, expected) || !review.conflicts.length) return false;
+    if (!Array.isArray(choices) || choices.length !== review.conflicts.length ||
+        !Array.from(choices).every(side => side === "main" || side === "head")) fail("Choose main or head for every conflict");
+    edit(state => publishSource(state, id, review, choices));
     return true;
   }
   // The playbook board validates claims before publishing their aggregate changes.
@@ -1010,7 +1027,7 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
@@ -1018,7 +1035,7 @@ function createRunner(host) {
     },
     canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, markReady, comment, steer, build, code, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, resolveTownByte, markReady, comment, steer, build, code, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

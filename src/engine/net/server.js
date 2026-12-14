@@ -9,6 +9,7 @@ import { toState } from "../workflow.js";
 import { mapInput } from "../map.js";
 import { Code, CityError, serve as rpcServe } from "./rpc.js";
 import { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone } from "./store.js";
+import { gameMethods } from "../townbyte/stream.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
@@ -41,6 +42,7 @@ function createServer(data, gameInput, options = {}) {
   for (const [key, value] of rowsOf(data)) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
   const world = createWorld(dataOf(entries()), game, { replicated: true, playbooks: options.playbooks === true });
+  if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;
   let committed = world.model;
 
   // Lots are authoritative too: clients lay out confirmed buildings exactly where the server put them.
@@ -112,7 +114,13 @@ function createServer(data, gameInput, options = {}) {
     for (const [key, value] of writes) if (value === null ? !rows.has(key) : same(rows.get(key)?.value, value)) writes.delete(key);
     if (writes.size) {
       // world.update validates the whole next state (normalize, script names) before it changes anything.
-      world.update(dataOf(overlay(entries(), writes)));
+      const next = dataOf(overlay(entries(), writes));
+      if (world.model.branch.townbyte) next.branch = { ...next.branch, townbyte: world.model.branch.townbyte };
+      world.update(next);
+      const history = world.model.branch.townbyte;
+      if (history && (writes.has("branch") || !same(history, rows.get("branch")?.value.townbyte))) {
+        writes.set("branch", { ...next.branch, townbyte: history });
+      }
       commit(writes);
     }
     for (const e of emits) world.emit(e.type, { ...e.detail, client: id });
@@ -277,6 +285,7 @@ function createServer(data, gameInput, options = {}) {
         return { ...request, clientId: bound };
       };
       const rpc = rpcServe(endpoint, {
+        ...(options.subscribeGame && gameMethods(options.subscribeGame, as)),
         [`/${SERVICE}/Transact`]: { handler: request => transact(as(request)) },
         [`/${SERVICE}/Watch`]: {
           stream: true,

@@ -121,6 +121,14 @@ call with an outstanding call ID. Unknown methods end with `UNIMPLEMENTED`
 `PERMISSION_DENIED` (7), `ABORTED` (10) and `UNAVAILABLE` (14).
 Cancellation releases call resources without requiring a reply.
 
+Worker endpoints also serve `cracktro.city.v1.TownByte` on separate call
+IDs. Its `Watch` pins a source revision and delivers one [game frame](townbyte-spec.md#webgl-presentation)
+or status at a time, with one credit returned per message. `Command`
+addresses a subscription on this connection only. Neither method changes
+City Watch credits, document revisions or transaction acknowledgments.
+Leaving a room cancels its game subscriptions. A server without a worker
+returns `UNIMPLEMENTED` for this optional service.
+
 ### 3.1 Local GitHub access
 
 Local GitHub and Copilot capabilities use private HTTP endpoints, **not**
@@ -403,7 +411,7 @@ checker only; neither the server nor the wire stores this history.
 | --- | --- |
 | `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
 | `spec/CityWatch.tla`: two clients, two keys, three changes (at most one production observation), two credits | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, production sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
-| `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2 | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits and successful writes against `Authority`. |
+| `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2, one game subscription per participant | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits, successful writes and controller-only input independent of city revisions against `Authority`. |
 | `spec/CityClover.tla`: disabled, two launches, four key scopes, one chat, three listeners | `LocalAuthority` checks per-endpoint key scope, listener, peer, origin and anonymous phone lookup. `Launch` invalidates earlier keys. `Finish` can propose work but cannot accept it. |
 
 Each adjacent `.cfg` selects the finite domain and properties. The smaller

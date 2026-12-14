@@ -1,10 +1,10 @@
-const BUTTONS = ["LEFT", "RIGHT", "UP", "DOWN", "A", "B"];
-const COMMANDS = { clear: 1, rect: 5, number: 4, flip: 0 };
-const QUERIES = new Set(["held", "pressed"]);
-const RESERVED = new Set(["if", "else", "while", "and", "or", "True", "False", "def", "return",
+export const BUTTONS = ["LEFT", "RIGHT", "UP", "DOWN", "A", "B"];
+export const COMMANDS = { clear: 1, rect: 5, number: 4, flip: 0 };
+export const QUERIES = new Set(["held", "pressed"]);
+export const RESERVED = new Set(["if", "else", "while", "and", "or", "True", "False", "def", "return",
   ...BUTTONS, ...Object.keys(COMMANDS), ...QUERIES]);
 const COMPARISONS = ["==", "!=", "<", "<=", ">", ">="];
-const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*"]];
+export const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*"]];
 const MAX_SOURCE = 4000, MAX_BLOCKS = 16, MAX_LEVELS = 32, MAX_NODES = 64, MAX_NAMES = 128;
 
 // Keep the printable stream separate from logical line ends, including the implicit one at EOF.

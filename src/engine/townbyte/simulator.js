@@ -1,0 +1,202 @@
+import { resolveSource, subscribeGame } from "./client.js";
+import { gameSource, sameRefs } from "./history.js";
+import { createDisplay } from "./display.js";
+
+const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX"];
+const LABELS = ["Left", "Right", "Up", "Down", "A", "B"];
+
+export function createSimulator(h, octicon, world, id, active, sync) {
+  const ref = h("span"), status = h("strong", { role: "status" });
+  const screen = h("canvas", { tabIndex: 0, "aria-label": "Game screen. Arrow keys to move, Z for A and X for B." });
+  const message = h("pre"), source = h("pre"), code = h("details", {}, h("summary", {}, "main.tb"), source);
+  const pad = h("div", { class: "ccity-bar ccity-byte-pad", role: "group", "aria-label": "D-pad" });
+  const actions = h("div", { class: "ccity-byte-actions" });
+  const button = (label, onclick) => h("button", { type: "button", onclick }, label);
+  const pause = button("Pause", () => send(state === "Paused" ? "resume" : "pause"));
+  const step = button("Step", () => send("step"));
+  const restart = button("Restart", () => { release(); send("restart"); });
+  const retry = button("Retry", () => { stop(); refresh(); });
+  const controls = h("div", { class: "ccity-byte-controls" }, pad,
+    h("div", { class: "ccity-byte-tools" }, pause, step, restart), actions);
+  const hint = h("small", {}, "Arrow keys to move · Z for A · X for B");
+  const conflicts = h("details", { class: "ccity-byte-conflicts", hidden: true });
+  const panel = h("section", { class: "ccity-byte" },
+    h("div", { class: "ccity-byte-info" }, ref, status), conflicts, screen, controls, hint, message, retry, code);
+  const doc = panel.ownerDocument, win = doc.defaultView;
+  let connection, display, current, revision, review, repo, state, latest, control = false, displayError = null;
+  const inputs = new Map();
+  const send = (type, mask = 0) => connection?.send(type, mask);
+  function buttons() {
+    let mask = 0;
+    for (const i of inputs.values()) mask |= 1 << i;
+    keys.forEach((key, i) => key.setAttribute("aria-pressed", String(!!(mask & (1 << i)))));
+    send("input", mask);
+  }
+  function release() {
+    inputs.clear();
+    buttons();
+    send("release");
+  }
+  const keys = LABELS.map((label, i) => {
+    const key = h("button", { type: "button", "aria-label": label, "aria-pressed": "false",
+      title: `${label} (${KEYS[i].replace("Key", "")})` });
+    if (i < 4) {
+      const arrow = octicon("arrow-right", "currentColor");
+      arrow.style.rotate = `${[180, 0, -90, 90][i]}deg`;
+      key.className = "ccity-bar-icon";
+      key.style.gridArea = label.toLowerCase();
+      key.append(arrow);
+    } else key.textContent = label;
+    key.onpointerdown = e => {
+      if (e.button !== 0 || !control) return;
+      e.preventDefault();
+      screen.focus({ preventScroll: true });
+      key.setPointerCapture(e.pointerId);
+      inputs.set(e.pointerId, i);
+      buttons();
+    };
+    key.onlostpointercapture = e => { if (inputs.delete(e.pointerId)) buttons(); };
+    key.onclick = e => {
+      if (e.detail || !control) return;
+      inputs.set("click", i); buttons(); inputs.delete("click"); buttons();
+    };
+    (i < 4 ? pad : actions).append(key);
+    return key;
+  });
+  panel.onkeydown = e => {
+    const i = KEYS.indexOf(e.code);
+    if (!control || i < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (!e.repeat) { inputs.set(e.code, i); buttons(); }
+  };
+  panel.onkeyup = e => { if (inputs.delete(e.code)) buttons(); };
+  panel.onfocusout = e => { if (!panel.contains(e.relatedTarget)) release(); };
+  function show(next, detail = "") {
+    state = next;
+    status.textContent = next === "Playing" && !control ? "Spectating" : next;
+    screen.hidden = controls.hidden = !["Playing", "Paused", "Finished"].includes(next);
+    hint.hidden = screen.hidden || !control;
+    message.textContent = detail;
+    message.hidden = !detail;
+    retry.hidden = next !== "Unavailable";
+    pause.textContent = next === "Paused" ? "Resume" : "Pause";
+    pause.disabled = !control || next === "Finished";
+    step.hidden = next !== "Paused";
+    step.disabled = restart.disabled = !control;
+    for (const key of keys) key.disabled = !control || next === "Finished";
+  }
+  function receive(data) {
+    latest = data;
+    control = data.control;
+    if (data.pixels) display.draw(data.pixels);
+    if (displayError) return;
+    if (data.state === state && state === "Playing" && status.textContent === (control ? "Playing" : "Spectating")) return;
+    const { error, debug } = data;
+    if (error) {
+      code.open = true;
+      const lines = current.split("\n"), line = lines[error.line - 1] ?? "";
+      const target = h("mark", { tabIndex: -1 }, line);
+      source.replaceChildren(...lines.flatMap((text, i) => [i ? "\n" : "", i === error.line - 1 ? target : text]));
+      const location = button(`main.tb:${error.line}:${error.column}`, () => {
+        code.open = true;
+        target.focus();
+        target.scrollIntoView({ block: "nearest" });
+      });
+      show("Broken", ` · ${error.message}\n${line}\n${" ".repeat(error.column - 1)}^`);
+      message.prepend(location);
+    } else {
+      const opening = state === "Loading";
+      show(data.state, debug ? `Next: main.tb:${debug.line}\n${Object.entries(debug.variables).map(([k, v]) => `${k} = ${v}`).join("   ")}` : "");
+      if (opening && doc.activeElement?.getAttribute("aria-controls") === panel.id) screen.focus({ preventScroll: true });
+    }
+  }
+  function stop(discardCanvas = false) {
+    connection?.close();
+    connection = null;
+    inputs.clear();
+    buttons();
+    latest = null;
+    display?.destroy(discardCanvas);
+    display = null;
+    displayError = null;
+    current = undefined;
+    state = null;
+    control = false;
+    win.removeEventListener("blur", release);
+  }
+  function showConflicts(next) {
+    if (next === review || sameRefs(next, review) && next.problem === review.problem) return;
+    review = next;
+    conflicts.hidden = !next?.problem;
+    if (conflicts.hidden) return;
+    conflicts.open = false;
+    conflicts.replaceChildren(h("summary", {}, next.problem));
+    if (!next.conflicts.length) return;
+    const choices = next.conflicts.map((part, i) => {
+      const select = h("select", { "aria-label": `Resolve conflict ${i + 1}` },
+        h("option", { value: "" }, "Choose a version"),
+        h("option", { value: "main" }, "Keep main"), h("option", { value: "head" }, "Keep PR"));
+      const showText = value => value == null ? "(file absent)" : value || "(empty)";
+      conflicts.append(h("fieldset", {}, h("legend", {}, `Conflict ${i + 1}`),
+        "Base", h("pre", {}, showText(part.base)), "Main", h("pre", {}, showText(part.main)),
+        "PR", h("pre", {}, showText(part.head)), select));
+      return select;
+    });
+    const feedback = h("span", { role: "alert" });
+    const apply = button("Resolve conflicts", async () => {
+      if (choices.some(select => !select.value)) { feedback.textContent = "Choose a version for every conflict."; return; }
+      apply.disabled = true;
+      try {
+        if (!await resolveSource(world, id, next, choices.map(select => select.value))) {
+          feedback.textContent = "The source changed. Review the latest conflicts.";
+          apply.disabled = false;
+        }
+        sync();
+      } catch (error) { feedback.textContent = error.message; apply.disabled = false; }
+    });
+    conflicts.append(apply, feedback);
+  }
+  function refresh() {
+    if (panel.hidden || doc.hidden || !active()) { stop(); return; }
+    const item = world.model.byId.get(id), text = gameSource(item);
+    if (!item) { stop(); return; }
+    const name = item.kind === "hall" ? item.label : item.branch || item.ref || item.id;
+    showConflicts(item.sourceMerge);
+    ref.textContent = `${name}${item.sourceRevision ? ` · ${item.sourceRevision}` : ""}`;
+    if (current === text && revision === item.sourceRevision && repo === world.model.name && state) return;
+    stop();
+    if (world.connected === false) {
+      code.hidden = true;
+      show("Unavailable", "TownByte worker disconnected.");
+      return;
+    }
+    // A replica announces its prediction before it sends the transaction to the host.
+    if (world.pending) {
+      code.hidden = true;
+      show("Loading");
+      return;
+    }
+    repo = world.model.name;
+    revision = item.sourceRevision;
+    current = text;
+    code.hidden = text == null;
+    code.open = false;
+    source.textContent = text ?? "";
+    if (text == null) { show("Missing source", "This revision has no main.tb."); return; }
+    show("Loading");
+    try {
+      display = createDisplay(screen, reason => {
+        displayError = reason;
+        if (reason) show("Unavailable", reason);
+        else if (latest) receive({ ...latest, pixels: null });
+      });
+      connection = subscribeGame(world, item, receive, reason => show("Unavailable", reason));
+      win.addEventListener("blur", release);
+    } catch (err) { show("Unavailable", err.message); }
+  }
+  doc.addEventListener("visibilitychange", refresh);
+  const off = world.on("disconnected", () => {
+    if (state === "Loading" && !connection) show("Unavailable", "TownByte worker disconnected.");
+  });
+  return { panel, refresh, destroy() { off(); doc.removeEventListener("visibilitychange", refresh); stop(true); } };
+}

@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { cityTest } from "./city-browser.mjs";
+
+cityTest("TownByte presents all palette entries and all four corners after WebGL restoration", async ({ evaluate }) => {
+  const source = ["clear(0)", ...Array.from({ length: 16 }, (_, i) => `rect(${i},0,1,1,${i})`),
+    "rect(159,0,1,1,2)", "rect(0,119,1,1,3)", "rect(159,119,1,1,4)", "flip()"].join("\n");
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.update({name:"town/palette", branch:{files:[{path:"main.tb",content:${JSON.stringify(source)}}]}});
+    v.inspect("branch"); v.world.step();
+    const panel = v.el.querySelector(".ccity-byte");
+    async function wait(state) {
+      for (let i=0; i<60; i++) {
+        if (panel.querySelector("strong").textContent === state) return;
+        await frames2();
+      }
+      throw Error(panel.innerText);
+    }
+    await wait("Finished");
+    const gl = panel.querySelector("canvas").getContext("webgl");
+    function read() {
+      const data = new Uint8Array(160*120*4);
+      gl.readPixels(0,0,160,120,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      const rgb = i => [...data.slice(i*4,i*4+3)].map(n=>n.toString(16).padStart(2,"0")).join("");
+      return [...Array.from({length:16},(_,i)=>rgb(119*160+i)),rgb(19199),rgb(0),rgb(159)];
+    }
+    const before = read(), ext = gl.getExtension("WEBGL_lose_context");
+    ext.loseContext(); await wait("Unavailable");
+    ext.restoreContext(); await wait("Finished");
+    return [before,read()];
+  })()`);
+  const expected = ["000000", "ffffff", "ff2121", "ff93c4", "ff8135", "fff609", "249ca3", "78dc52",
+    "003fad", "87f2ff", "8e2ec4", "a4839f", "5c406c", "e5cdc4", "91463d", "000000", "ff2121", "ff93c4", "ff8135"];
+  assert.deepEqual(result, [expected, expected]);
+});
+
+cityTest("TownByte previews worker edits and resolves a conflict without changing the running PR until publication", async ({ evaluate }) => {
+  const out = await evaluate(`(async () => {
+    const v = town.viewer, files = content => [{ path:"main.tb", content }];
+    const base = "clear(1)\\nflip()\\n";
+    const rule = { version:1, id:"pink", edits:[{ match:{kind:"call", name:"clear"}, replace:{args:[3]} }] };
+    const edit = await RepoTown.editTownByte({ id:"base", source:base }, "base", rule, "preview");
+    const pr = (id, content) => ({ id, title:id, files:files(content), review:"approved" });
+    v.update({ name:"town/conflict", branch:{files:files(base)},
+      pulls:[pr("green","clear(7)\\nflip()\\n"),pr("pink",edit.revision.source)] });
+    v.world.merge("green"); v.sync(); v.inspect("pink"); v.world.step();
+    const panel = v.el.querySelector(".ccity-byte");
+    const conflicts = panel.querySelector(".ccity-byte-conflicts");
+    conflicts.open = true;
+    for (let i = 0; i < 60 && panel.querySelector("strong").textContent !== "Finished"; i++) await frames2();
+    const before = [panel.querySelector("strong").textContent, ...[...conflicts.querySelectorAll("pre")].map(p => p.textContent)];
+    conflicts.querySelector("select").value = "main";
+    conflicts.querySelector("button").click();
+    await frames2();
+    const pull = v.world.resolve("pink");
+    return [edit.status, before, conflicts.hidden, pull.files[0].content, pull.review, v.world.model.branch.files[0].content];
+  })()`);
+  assert.deepEqual(out, ["APPLIED", ["Finished", "clear(1)\n", "clear(7)\n", "clear(3)\n"],
+    true, "clear(7)\nflip()\n", "pending", "clear(7)\nflip()\n"]);
+});
+
+cityTest("TownByte plays the selected revision on world ticks and never paints over a broken PR", async ({ evaluate, send }) => {
+  const source = `while 1:
+    clear(15)
+    rect(0, 0, 1, 1, 7)
+    rect(1, 0, 1, 1, 3)
+    if held(RIGHT):
+        rect(159, 119, 1, 1, 5)
+    flip()`;
+  const data = { name: "town/byte", branch: { files: [{ path: "main.tb", content: source }] },
+    pulls: [{ id: "change", title: "Change speed", files: [{ path: "main.tb", content: "while 1" }] }] };
+  await evaluate(`(async () => {
+    window.v = town.viewer;
+    window.data = ${JSON.stringify(data)};
+    window.panel = () => v.el.querySelector(".ccity-byte");
+    window.statusOf = () => panel()?.querySelector("strong").textContent;
+    window.wait = async check => {
+      for (let i = 0; i < 100; i++) { if (check()) return; await frames2(); }
+      throw Error("Timed out: " + panel()?.innerText);
+    };
+    window.pixel = (x, y) => {
+      const gl = panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
+      gl.readPixels(x,119-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+      return [...rgba].slice(0,3).join(",");
+    };
+    v.update(data);
+    v.inspect("branch");
+    await wait(() => statusOf() === "Playing");
+    v.world.step();
+    await wait(() => pixel(0,0) === "120,220,82");
+  })()`);
+  assert.deepEqual(await evaluate(`[pixel(1,0),pixel(159,119),document.activeElement === panel().querySelector("canvas")]`),
+    ["255,147,196", "0,0,0", true]);
+  const point = await evaluate(`(() => {
+    const buttons = [...panel().querySelectorAll(".ccity-byte-pad button")];
+    const right = buttons.find(b => b.ariaLabel === "Right").getBoundingClientRect();
+    return { x: right.x + right.width / 2, y: right.y + right.height / 2,
+      icons: buttons.filter(b => b.querySelector("svg.ccity-oct path") && b.offsetWidth === b.offsetHeight).length };
+  })()`);
+  assert.equal(point.icons, 4);
+  const mouse = type => send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", clickCount: 1 });
+  await mouse("mousePressed");
+  await evaluate(`(async () => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "255,246,9"); })()`);
+  await mouse("mouseReleased");
+  await evaluate(`(async () => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "0,0,0"); })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowRight", code: "ArrowRight" });
+  await evaluate(`(async () => {
+    await frames2();
+    v.world.step();
+    await wait(() => pixel(159,119) === "255,246,9");
+    panel().querySelector(".ccity-byte-tools button").click();
+    await wait(() => statusOf() === "Paused");
+    panel().querySelector(".ccity-byte-tools button:nth-child(2)").click();
+    await wait(() => panel().innerText.includes("Next: main.tb:2"));
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight" });
+  assert.deepEqual(await evaluate(`(async () => {
+    const canvas = panel().querySelector("canvas");
+    const ext = canvas.getContext("webgl").getExtension("WEBGL_lose_context");
+    ext.loseContext();
+    await wait(() => statusOf() === "Unavailable");
+    ext.restoreContext();
+    await wait(() => statusOf() === "Paused");
+    const restored = pixel(159,119);
+    panel().querySelector(".ccity-byte-tools button:last-child").click();
+    await wait(() => statusOf() === "Playing" && pixel(0,0) === "0,0,0");
+    v.inspect("change");
+    await wait(() => statusOf() === "Broken");
+    const error = panel().querySelector("pre").textContent;
+    panel().querySelector("pre button").click();
+    const highlighted = document.activeElement === panel().querySelector("mark");
+    const hidden = panel().querySelector("canvas").hidden;
+    data.pulls[0].files[0].content = "clear(2)\\nflip()";
+    v.update(data);
+    v.world.step();
+    await wait(() => statusOf() === "Finished");
+    const fixed = pixel(0,0);
+    data.pulls[0].files = [];
+    v.update(data);
+    await wait(() => statusOf() === "Missing source");
+    v.el.querySelector(".ccity-details [role=tab]:last-child").click();
+    return [restored, error.split(" ")[0], highlighted, hidden, fixed, panel().hidden];
+  })()`), ["255,246,9", "main.tb:1:8", true, true, "255,33,33", true]);
+});
+
+cityTest("TownByte shares a city worker run with a room viewer, transfers control and releases the final subscription", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const files = [{path:"main.tb", content:"x = 1\\nwhile 1:\\n    x = x + 1\\n    clear(7)\\n    flip()"}];
+    const server = RepoTown.spawn({ data: {branch: {files}, pulls:[{id:"p",files}]} });
+    await server.ready;
+    let handlers, deliver;
+    const hosted = RepoTown.hostRoom(server, {room:{pipe(channel, events) {
+      handlers = events;
+      return {send(to, data) { deliver(data); }, close() {}};
+    }}});
+    const guest = RepoTown.connect({
+      post(data) { handlers.message("second", data); },
+      listen(fn) { deliver = fn; return () => {}; }
+    }, {id:"second"});
+    const views = [], boxes = [];
+    async function open(id, ref) {
+      const client = id === "second" ? guest : server.connect({id});
+      await client.ready;
+      const box = document.createElement("div");
+      boxes.push(box); document.body.append(box);
+      const view = RepoTown.view(box, null, {world:client, renderer:"none"});
+      views.push(view);
+      view.inspect(ref);
+      return box;
+    }
+    const wait = async (box, text) => {
+      for (let i=0; i<100; i++) {
+        if (box.querySelector(".ccity-byte strong")?.textContent === text) return;
+        await frames2();
+      }
+      throw Error(text + ": " + box.querySelector(".ccity-byte")?.innerText);
+    };
+    try {
+      const a = await open("first","branch");
+      await wait(a,"Playing");
+      const b = await open("second","p");
+      await wait(b,"Spectating");
+      const button = box => box.querySelector(".ccity-byte-tools button");
+      const locked = button(b).disabled;
+      const gl = b.querySelector(".ccity-byte canvas").getContext("webgl");
+      const pixel = new Uint8Array(4);
+      for (let i = 0; i < 60 && !pixel[1]; i++) {
+        await frames2();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      }
+      views[0].closeInspector();
+      await wait(b,"Playing");
+      button(b).click();
+      await wait(b,"Paused");
+      views[1].closeInspector();
+      await frames2();
+      views[1].inspect("p");
+      await wait(b,"Playing");
+      const unlocked = !button(b).disabled;
+      views[0].inspect("branch");
+      await wait(a,"Spectating");
+      handlers.leave("second");
+      await wait(a,"Playing");
+      const client = views[0].world;
+      await client.transact([{op:"merge",key:"branch",value:{files:[{path:"main.tb",content:"while 1"}]}}]);
+      await wait(a,"Broken");
+      return [locked,unlocked,[...pixel],a.querySelector(".ccity-byte pre button").textContent];
+    } finally {
+      for (const v of views) v.destroy();
+      for (const box of boxes) box.remove();
+      guest.close();
+      hosted.close();
+      server.terminate();
+    }
+  })()`);
+  assert.deepEqual(result, [true, true, [120, 220, 82, 255], "main.tb:1:8"]);
+});

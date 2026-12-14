@@ -30,6 +30,7 @@ import { Code, CityError, portEndpoint } from "./net/rpc.js";
 import { createServer, SERVICE, METHODS } from "./net/server.js";
 import { connect } from "./net/client.js";
 import * as net from "./net/worker.js";
+import { editTownByte } from "./townbyte/client.js";
 import { hostRoom, roomEndpoint } from "./net/room.js";
 import { joinCity } from "./net/join.js";
 import { live } from "./real.js";
@@ -41,7 +42,7 @@ import { query, diagnostics, advanceTime, fitEntities, QUERIES } from "./debug.j
 const api = {
   commit: /** @type {string | null} */ (null),
   release: /** @type {Readonly<{repo: string, tag: string}> | null} */ (null),
-  normalize, layout, route, summarize, view, mount, hostPlayers,
+  normalize, layout, route, summarize, view, mount, hostPlayers, editTownByte,
   definePlaybook, playbooks: STARTERS, defineProduction,
   defineMap, mapInput, defineGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
   triggers: Object.keys(TRIGGERS), tools: Object.keys(TOOLS), outputs: Object.keys(OUTPUTS),

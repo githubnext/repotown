@@ -26,6 +26,16 @@ const state = (extra = {}) => ({
   ...extra,
 });
 
+test("TownByte snapshots preserve distinct main and PR source without truncation or ambiguity", () => {
+  const file = content => ({ path: "main.tb", content });
+  const main = file("flip()\r\n"), head = file("while 1");
+  const roundTrip = C.toState(C.normalize({ branch: { files: [main] }, pulls: [{ id: "p", files: [head] }] }));
+  assert.partialDeepStrictEqual(roundTrip.branch, { files: [file("flip()\n")] });
+  assert.deepEqual(roundTrip.pulls[0].files, [head]);
+  assert.throws(() => C.normalize({ branch: { files: [main, head] } }), /duplicate main\.tb/);
+  assert.throws(() => C.normalize({ pulls: [{ id: "p", files: [file("#".repeat(4001))] }] }), /main\.tb exceeds/);
+});
+
 test("normalize validates the state and keeps the town hall reserved", () => {
   const input = state(), before = JSON.stringify(input), m = C.normalize(input);
   assert.equal(JSON.stringify(input), before);

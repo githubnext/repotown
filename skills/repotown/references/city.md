@@ -822,7 +822,18 @@ can add `head`, `authorId`, `sponsor` and `requiredReviewers`. Use resident
 IDs for the people, and change `head` when replacing a revision. See the
 [scenario fields and constraints](playbooks.md#build-the-surrounding-town).
 
-Click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
+In a simulated repository, include `{ path: "main.tb", content: source }`
+in `branch.files` or `pulls[].files` to enable the [TownByte Simulator](townbyte-spec.md).
+Town Hall and PR buildings then open **Simulator** on the first click,
+using only that branch's or PR's own file. Use the D-pad or arrow keys
+and **Z**/**X** for **A**/**B**. Pause to step through individual statements.
+Merging a source PR applies its changes to main. If the same lines changed
+on both sides, choose **Keep main** or **Keep PR** for each conflict in
+Simulator, then review the new head. See [merging TownByte text](townbyte-spec.md#merging-text)
+for the saved history and review API. Omit `pulls[].files` on unrelated PRs;
+an explicit empty array represents a head without `main.tb`.
+
+Otherwise, click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 its details. Town Hall opens on **Team** when people are enabled. Select
 **Code** for repository details, CI, stars and source files.
 Hover over an abbreviated star count (for example, `5.8k`)

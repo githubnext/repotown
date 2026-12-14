@@ -10,6 +10,9 @@ import { Code, CityError, toStatus, fromStatus, frame, parseFrame, portEndpoint 
 import { createServer } from "./server.js";
 import { connect } from "./client.js";
 import { defineGame } from "../world.js";
+import { bindTownByteWorker } from "../townbyte/client.js";
+import { gameSource } from "../townbyte/history.js";
+import { createTownByteHost } from "../townbyte/host.js";
 
 const root = globalThis;
 const WORKER_NAME = "repotown-city";
@@ -62,6 +65,7 @@ function spawn(options = {}) {
       const { port1, port2 } = new root.MessageChannel();
       host.post(frame({ k: "port" }), [port2]);
       const client = connect(port1, clientOptions);
+      bindTownByteWorker(client, w);
       clients.add(client);
       return client;
     },
@@ -82,16 +86,47 @@ function spawn(options = {}) {
  */
 function worker(scope = root) {
   const host = portEndpoint(scope), queued = [], served = new Map();
-  let server = null, fatal = null;
+  let server = null, fatal = null, games = null;
   const refuse = (port, s = fatal) => { port.postMessage(frame({ k: "fatal", s })); port.close?.(); };
+  function subscribeGame(request, port) {
+    const world = server?.world, item = world?.model.byId.get(request.id);
+    const source = gameSource(item);
+    if (!world || request.repo !== world.model.name || typeof source !== "string" || !item.sourceRevision || request.revision !== item.sourceRevision ||
+        request.source != null && request.source !== source) {
+      throw new Error("Source revision is not confirmed. Retry after the town updates.");
+    }
+    if (!games) {
+      games = createTownByteHost();
+      world.onStep(games.tick);
+    }
+    games.subscribe({ repo: request.repo, revision: item.sourceRevision, source }, port);
+  }
   // A bad clientId refuses only that port.
   const serve = (port, opts) => {
     try {
-      const s = server.serve(port, opts);
+      const s = server.serve(port, { ...opts, subscribeGame });
       if (opts.n) served.set(opts.n, s);
     } catch (err) { refuse(port, toStatus(err)); }
   };
   const unlisten = host.listen((raw, event) => {
+    // Local binary display ports are separate from the JSON city replication stream.
+    if (raw?.townbyte === true && event.ports?.[0]) {
+      const port = event.ports[0], world = server?.world;
+      if (raw.expected) {
+        try {
+          const resolved = world && raw.repo === world.model.name && world.resolveTownByte(raw.id, raw.expected, raw.choices);
+          port.postMessage({ resolved });
+        } catch (err) { port.postMessage({ error: err.message }); }
+        port.close();
+        return;
+      }
+      try { subscribeGame(raw, port); }
+      catch (err) {
+        port.postMessage({ unavailable: err.message });
+        port.close();
+      }
+      return;
+    }
     const m = parseFrame(raw);
     if (!m) return;
     if (m.k === "init" && !server && !fatal) {
