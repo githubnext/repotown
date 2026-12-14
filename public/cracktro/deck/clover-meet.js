@@ -1,6 +1,8 @@
 window.CracktroDeck.slide({
   id: "clover-meet",
-  css: `.s-clover-meet iframe { zoom: 1.4; }`,
+  css: `.s-clover-meet .rt-frame iframe {
+    width: calc(100% / 1.35); height: calc(100% / 1.35); transform: scale(1.35); transform-origin: top left;
+  }`,
   build: ({ h, town, slide, tags, button, data }) => {
     const t = town({
       title: "demo/night-train · Clover console",
