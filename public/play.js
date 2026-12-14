@@ -158,7 +158,7 @@ window.citySim = citySim;
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
-      if (key === "motion" || key === "sound") {
+      if (key === "motion" || key === "sound" || key === "editor") {
         if (value !== false) throw new Error(`view.${key}: only false is accepted`);
         continue;
       }

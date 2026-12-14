@@ -3,10 +3,18 @@ import { AVATARS, ENGINES, SIGNS } from "../catalog.js";
 import { heightOf } from "../layout.js";
 import { WATER } from "./mesh.js";
 
+const GHOST = `
+uniform vec2 uGhost;
+vec3 ghost(vec3 color){
+  float gray=dot(color,vec3(0.2126,0.7152,0.0722));
+  return mix(color,vec3(mix(gray,uGhost.y,0.46)),uGhost.x);
+}`;
 const VERTEX = `
+${GHOST}
 attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
 uniform mat4 uMVP;uniform vec3 uLight;uniform float uNight;uniform vec3 uLamp;uniform float uTime;varying vec4 vCol;
 uniform float uWaterLight;
+varying float vStripe;
 void main(){
 float g=aBorn<-100.0?1.0:clamp((uTime-aBorn)/0.8,0.0,1.0);
 g=1.0-pow(1.0-g,3.0);
@@ -16,15 +24,27 @@ float shade=0.56+0.44*d;
 vec3 lit=aGlow>=${WATER}.0 ? aCol.rgb*uWaterLight*mix(shade,1.0,aGlow-${WATER}.0)
   : mix(aCol.rgb*sunlight*shade,aCol.rgb,max(0.0,aGlow));
 // Negative glow marks lamps and their falloff, not always-on status lights.
-vCol=vec4(mix(lit,uLamp,max(0.0,-aGlow)*uNight),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+vCol=vec4(ghost(mix(lit,uLamp,max(0.0,-aGlow)*uNight)),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+vStripe=dot(aPos,vec3(4.0,5.0,-4.0));
 gl_Position=uMVP*vec4(aPos.x,aPos.y*g,aPos.z,1.0);
 }`;
-const FRAGMENT = `precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}`;
+const FRAGMENT = `precision mediump float;
+varying vec4 vCol;
+varying float vStripe;
+uniform vec4 uHighlight;
+void main(){
+gl_FragColor=vCol;
+if(uHighlight.a>0.0){
+  float stripe=1.0-smoothstep(0.08,0.22,abs(fract(vStripe)-0.5));
+  gl_FragColor.rgb=mix(vCol.rgb,uHighlight.rgb,uHighlight.a*(0.24+0.36*stripe));
+}
+}`;
 const SPRITE_VERTEX = `
 attribute vec3 aPos;attribute vec2 aUV;attribute float aAlpha;uniform mat4 uMVP;varying vec2 vUV;varying float vA;
 void main(){vUV=aUV;vA=aAlpha;gl_Position=uMVP*vec4(aPos,1.0);}`;
 const SPRITE_FRAGMENT = `precision mediump float;uniform sampler2D uTex;varying vec2 vUV;varying float vA;
-void main(){vec4 t=texture2D(uTex,vUV);if(t.a<0.06)discard;gl_FragColor=vec4(t.rgb,t.a*vA);}`;
+${GHOST}
+void main(){vec4 t=texture2D(uTex,vUV);if(t.a<0.06)discard;gl_FragColor=vec4(ghost(t.rgb),t.a*vA);}`;
 // Atlas cells, 8 per row: mascots, engine discs, then one Octicon sign per entry in SIGNS.
 const ATLAS_CELL = 128, ATLAS_COLS = 8, ATLAS_SLOTS = [...AVATARS, ...ENGINES, ...Object.keys(SIGNS)];
 const ATLAS_ROWS = Math.ceil(ATLAS_SLOTS.length / ATLAS_COLS);

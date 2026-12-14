@@ -54,7 +54,7 @@ window.CracktroDeck.slide({
         { manifest: "town.code", developers: ["dev03"] },
         { manifest: "town.review", developers: ["dev03", "dev04"] },
       ],
-      view: { sound: false },
+      view: { sound: false, editor: false },
     };
     const t = town({ title: "demo/people", config,
       hint: "Pick a card to follow someone live. Hover over or select a working resident to see the action and target." });

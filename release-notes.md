@@ -63,7 +63,7 @@ Synthetic saves now retain [NPC playbooks](skills/repotown/references/playbooks.
 developer assignments and work in progress. Each playbook has a tile in
 town. Click the empty **+** crafting table to start from scratch or a
 template. Creating a playbook does not assign work. Select a book to edit
-its rules and assignees in the issue-style form, or a resident to edit
+its rules in the shared workflow crafting table, or a resident to edit
 their personal crafting grid.
 
 **Level designers can lock NPC behavior** with `game.features.npcEditor: false`.

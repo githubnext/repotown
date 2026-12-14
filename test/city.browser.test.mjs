@@ -3,6 +3,35 @@ import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    const factory = v.model.entities.find(e => e.kind === "agent" && v.layout.lots.get(e.id)?.slot === 3);
+    v.select(factory.id);
+    v.focus(factory.id);
+    await frames2();
+    const sample = async () => {
+      const image = new Image();
+      image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      const scale = image.width / v.el.querySelector(".ccity-gl").clientWidth;
+      const { zoom, pitch } = v.camera();
+      const offset = zoom * scale * 0.8 * Math.sin(pitch * Math.PI / 180);
+      return [-1, 1].map(side => {
+        ctx.drawImage(image, image.width / 2 - 6, image.height / 2 + side * offset - 6, 12, 12, 0, 0, 12, 12);
+        return ctx.canvas.toDataURL();
+      });
+    };
+    const [roof, road] = await sample();
+    v.select(null);
+    const [plainRoof, plainRoad] = await sample();
+    v.select(factory.id);
+    const [selectedRoof] = await sample();
+    return { steady: roof === selectedRoof, highlighted: roof !== plainRoof, clear: road === plainRoad };
+  })()`);
+  assert.deepEqual(result, { steady: true, highlighted: true, clear: true });
+});
+
 cityTest("Town Hall occludes a street circuit until the camera turns around", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const box = document.createElement("div");

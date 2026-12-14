@@ -303,6 +303,7 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(live.frame, 0);
   assert.match(live.dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
   const town = await d("city", "town");
+  // The new workbench projection contributes four entries to the city's eight playbooks.
   assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 16]]);
   const tables = await d("city", "town", { what: "entities", kind: "playbook" });
   assert.equal(tables.total, 12);
