@@ -20,6 +20,9 @@ permissions:
   copilot-requests: write
 skills:
   - .github/skills/agent-playtest
+env:
+  XDG_CONFIG_HOME: /tmp/repotown-browser-config
+  XDG_CACHE_HOME: /tmp/repotown-browser-cache
 network:
   allowed: [defaults, node, playwright]
 tools:

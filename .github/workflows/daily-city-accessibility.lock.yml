@@ -33,6 +33,10 @@
 #     - shared/factory-research.md
 #     - shared/factory-browser.md
 #
+# Frontmatter env variables:
+#   - XDG_CACHE_HOME: shared/factory-browser.md
+#   - XDG_CONFIG_HOME: shared/factory-browser.md
+#
 # Secrets used:
 #   - GH_AW_DEFAULT_OTLP_ENDPOINT
 #   - GH_AW_DEFAULT_OTLP_HEADERS
@@ -79,6 +83,8 @@ concurrency:
 run-name: "Daily City Accessibility"
 
 env:
+  XDG_CACHE_HOME: /tmp/repotown-browser-cache
+  XDG_CONFIG_HOME: /tmp/repotown-browser-config
   OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}
   OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
   GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
@@ -321,6 +327,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+          XDG_CACHE_HOME: ""
+          XDG_CONFIG_HOME: ""
       - name: Interpolate variables and render templates
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -359,6 +367,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+          XDG_CACHE_HOME: ""
+          XDG_CONFIG_HOME: ""
       - name: Substitute placeholders
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -409,6 +419,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+          XDG_CACHE_HOME: ""
+          XDG_CONFIG_HOME: ""
       - name: Validate prompt placeholders
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
@@ -424,6 +436,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+          XDG_CACHE_HOME: ""
+          XDG_CONFIG_HOME: ""
       - name: Print prompt
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/print_prompt_summary.sh"
@@ -439,6 +453,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+          XDG_CACHE_HOME: ""
+          XDG_CONFIG_HOME: ""
       - name: Inventory installed skills
         if: success() || failure()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

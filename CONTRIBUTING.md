@@ -248,7 +248,9 @@ verified navigation or diagnostics fix as a draft PR. While its previous PR
 is open (including a draft), it skips activation. Merge or close that PR
 to allow another run. A healthy path needs no PR.
 
-Daily Agent Playtest and the factory browser workflows run
+Daily Agent Playtest and the factory browser workflows use writable XDG
+config and cache directories under `/tmp` so Chromium can initialize
+Crashpad even when the runner home is read-only. They run
 `node .github/scripts/playtest-server.mjs` after building. Run it as a
 foreground command, without shell backgrounding or redirection. It prints
 the loopback URL and PID after HTTP readiness. Stop only that PID with

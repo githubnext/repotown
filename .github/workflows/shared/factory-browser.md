@@ -1,4 +1,8 @@
 ---
+env:
+  # Chromium needs a writable Crashpad database outside the runner home.
+  XDG_CONFIG_HOME: /tmp/repotown-browser-config
+  XDG_CACHE_HOME: /tmp/repotown-browser-cache
 network:
   allowed: [defaults, node, playwright]
 tools:
