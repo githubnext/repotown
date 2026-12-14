@@ -31,7 +31,7 @@ different workloads as a before/after pair.
 ## Check the workload
 
 Each repository has ten generated residents and twenty issues. The runner
-loads successive maps, not just the first eight repositories. Replicas use
+loads successive maps, not just the first 16 repositories. Replicas use
 real `MessageChannel` RPC in one Node process. The server runs seeded
 `wander` instead of local playbooks. Every client edits a distinct issue
 each round, predicts the change, then reconciles with the server.

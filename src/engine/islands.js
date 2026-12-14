@@ -107,7 +107,7 @@ function renderBudget(options = {}) {
   for (const key of Object.keys(options)) {
     if (!["minFps", "minRepos", "maxRepos"].includes(key)) fail(`Unknown renderBudget option: ${key}`);
   }
-  const { minFps = 30, minRepos = 1, maxRepos = 4 } = options;
+  const { minFps = 30, minRepos = 1, maxRepos = 16 } = options;
   if (!Number.isFinite(minFps) || minFps <= 0) fail("renderBudget.minFps must be positive");
   if (!Number.isSafeInteger(minRepos) || minRepos < 1) fail("renderBudget.minRepos must be a positive integer");
   if (!Number.isSafeInteger(maxRepos) || maxRepos < minRepos) fail("renderBudget.maxRepos must be an integer >= minRepos");

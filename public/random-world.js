@@ -6,7 +6,7 @@ import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
 const storage = { database: `${dbName()}:worlds` };
-const MAP_SIZE = 8;
+const MAP_SIZE = 16;
 
 export function randomWorld(input, first = 1) {
   const config = recipe(input);

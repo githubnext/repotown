@@ -481,8 +481,14 @@ cityTest("simulated towns open shared neighboring slots and grow beyond the star
 
 cityTest("render budgets keep every island reachable and promote the visited town", async ({ evaluate, navigate }) => {
   const world = { size: 24, repos: 6, seed: 42, affinity: 50, experience: 50, workload: 2 };
-  const play = view => navigate("?practice&cityTime&config=" + encodeURIComponent(JSON.stringify({ world, view })));
-  await play();
+  const play = (view, repos = 6) => navigate("?practice&cityTime&config=" + encodeURIComponent(JSON.stringify({ world: { ...world, repos }, view })));
+  await play(undefined, 16);
+  assert.deepEqual(await evaluate(`(() => {
+    RepoTown.advanceTime("town", { game: 1 });
+    return [town.viewer.islandRendering.slots.length, RepoTown.diagnostics().cities.filter(c => c.frame === 30).length,
+      town.viewer.stats().triangles > 0];
+  })()`), [16, 16, true]);
+  await play({ renderBudget: { maxRepos: 4 } });
   assert.deepEqual(await evaluate("town.viewer.islandRendering"), { fps: null, slots: [0, 1, 2, 3] });
   assert.deepEqual(await evaluate(`(() => {
     const labels = [...document.querySelectorAll("[data-island]")];

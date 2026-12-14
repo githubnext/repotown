@@ -20,7 +20,7 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
   assert.throws(() => randomWorld({ ...recipe, repos: 3 }), /repos/);
   assert.deepEqual(randomWorld(recipe, 3).data, town.neighbors[1].data);
   const large = randomWorld({ ...recipe, size: 1000001 });
-  assert.equal(large.neighbors.length, 7);
+  assert.equal(large.neighbors.length, 15);
   assert.equal(randomWorld(large.config, large.config.repos).data.people.filter(p => p.id.startsWith("dev-")).at(-1).id, "dev-1000001");
   assert.throws(() => randomWorld({ ...recipe, host: "https://github.com" }), /host/);
 });

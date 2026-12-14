@@ -86,7 +86,7 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
 });
 
 test("island detail responds to frame cadence, not isolated fast frames or suspended tabs", () => {
-  const budget = renderBudget();
+  const budget = renderBudget({ maxRepos: 4 });
   const sample = (fps, count = 6) => {
     for (let i = 0; i < fps; i++) budget.sample(1 / fps, count);
     return budget.limit;

@@ -78,9 +78,9 @@ repositories with at most 16 developers each, or specify a higher count up to
 the developer count. The workforce is divided evenly across repository islands.
 Generating starts simulated work, including reviews and repairs.
 
-Select an island or use **Q** and **E** to switch repositories. Only the active
-repository runs. The map loads up to eight consecutive repositories at once.
-Use **Random town → Visit repository** or append `&repo=9` to start the
+Select an island or use **Q** and **E** to switch repositories. The map loads
+up to 16 consecutive repositories and runs those within the [render budget](#repository-islands).
+Use **Random town → Visit repository** or append `&repo=17` to start the
 map at a particular repository. Each repository saves its own progress.
 
 Open **RepoTown → Random town → Previous towns** to resume local progress
@@ -229,9 +229,9 @@ the scenario's default: free play and custom scenarios have no limit.
 
 The map draws the current town and its nearest neighbors in detail. Other
 towns remain selectable as labeled silhouettes. Configure this separately from
-`game.maxRepos` with `{"view":{"renderBudget":{"minFps":30,"minRepos":1,"maxRepos":4}}}`
+`game.maxRepos` with `{"view":{"renderBudget":{"minFps":30,"minRepos":1,"maxRepos":16}}}`
 in standalone config, or pass `renderBudget` directly to `RepoTown.mount`.
-These defaults start at up to four detailed towns, including the current one.
+These defaults start at up to 16 detailed towns, including the current one.
 Each second below the target drops one town; three consecutive seconds at
 least 20% above it restore one. The FPS target is best effort: the map never
 drops below `minRepos` or draws more towns than exist. Use equal positive
