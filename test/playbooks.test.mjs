@@ -4,6 +4,8 @@ import C from "../public/engine/city.js";
 import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
 import { draw, materialize, quantile, ticket } from "../src/engine/playbooks/manifest.js";
 import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
+import { EXAMPLES } from "../src/engine/playbooks/examples.js";
+import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
@@ -22,6 +24,112 @@ const ticks = (w, n) => { for (let i = 0; i < n; i++) w.step(); };
 const json = value => JSON.parse(JSON.stringify(value));
 const claims = b => b.snapshot().trace.filter(e => e.type === "claimed");
 const restore = (save, options) => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
+const corpus = [...C.playbooks, ...EXAMPLES.map(e => e.manifest)];
+
+test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
+  assert.equal(new Set(corpus.map(book => book.id)).size, 15);
+  for (const input of corpus) {
+    const result = toManifest(projectPlaybook(input));
+    assert.deepEqual(result, input);
+    assert.deepEqual(C.definePlaybook(result), C.definePlaybook(input));
+  }
+});
+
+test("the projection rejects ill-typed, cyclic, out-of-range and unsupported syntax in both directions", () => {
+  for (const [source, change, reason] of [
+    [code, ([q]) => { q.query.checks = "failure"; }, /checks/],
+    [review, ([q]) => { q.query.kind = "issue"; }, /pull targets/],
+    [triage, ([q, r]) => { q.query.kind = "issue"; r.query = { kind: "pull" }; }, /same kind/],
+    [triage, ([q]) => { q.query = { from: "red" }; }, /cycle/],
+    [triage, ([, r]) => { r.query.from = "absent"; }, /reference/],
+    [triage, ([,,, r]) => { r.rule.when.metric = "red"; }, /metric/],
+    [code, ([, r]) => { r.rule.action.strategy = "fast"; }, /strategy/],
+    [review, ([, r]) => { r.rule.action.strategy = "rapid"; }, /strategy/],
+    [code, ([, r]) => { r.rule.priority = -101; }, /priority/],
+    [code, ([q]) => { q.query.minDebt = 0; }, /minDebt/],
+    [code, ([, r]) => { r.rule.cooldownMinutes = 10081; }, /cooldown/],
+    [triage, ([,,, r]) => { r.rule.when.abovePercent = 25.5; }, /abovePercent/],
+    [review, ([, r]) => { r.rule.model.workHours[0][1]++; }, /total 100/],
+    [review, ([, r]) => { r.rule.model.workHours[0][0] = 169; }, /workHours/],
+    [review, ([, r]) => { r.rule.action.cost = 2; }, /not supported/],
+  ]) {
+    const input = structuredClone(source), graph = projectPlaybook(input);
+    change(input.contributes);
+    change(graph.nodes.map(n => n.row));
+    assert.throws(() => projectPlaybook(input), reason);
+    assert.throws(() => toManifest(graph), reason);
+  }
+});
+
+test("bounded graphs: every query source palette agrees with validation and renaming preserves all edges", () => {
+  // Enumerate all ordered 3-query forests, then reverse each order to exercise forward references.
+  const sources = (...names) => [{ kind: "issue" }, { kind: "pull" }, ...names.map(from => ({ from }))];
+  for (const a of sources()) for (const b of sources("a")) for (const c of sources("a", "b")) {
+    const rows = [a, b, c].map((query, i) => ({ id: "abc"[i], point: "simulation.queries", query }));
+    const root = "from" in c ? c.from === "a" || "from" in b ? a : b : c;
+    assert.ok("kind" in root);
+    const rules = ["first", "second"].map((id, i) => ({ id, point: "simulation.rules", rule: {
+      action: { id: root.kind === "issue" ? "delegate" : "repair", targets: "c" },
+      when: { metric: "share", abovePercent: i * 100 }, priority: i * 200 - 100, cooldownMinutes: i * 10080,
+    } }));
+    const input = { version: 1, id: "generated", contributes: [...rows, ...rules,
+      { id: "share", point: "simulation.metrics", metric: { ratioOfCounts: ["c", "c"] } }] };
+    for (const contributes of [input.contributes, [...input.contributes].reverse()]) {
+      const book = { ...input, contributes }, graph = projectPlaybook(book);
+      assert.deepEqual(toManifest(graph), book);
+      for (const { id } of rows) {
+        const node = graph.byId.get(id), options = sourcesFor(graph, node).queries;
+        assert.equal(filtersFor(node).some(t => t.id === "checks"), node.kind === "pull");
+        for (const { id: from } of rows) {
+          const proposed = structuredClone(book);
+          const target = proposed.contributes.find(r => r.id === id);
+          assert.ok("query" in target);
+          target.query = { from };
+          if (options.includes(graph.byId.get(from))) C.definePlaybook(proposed);
+          else assert.throws(() => C.definePlaybook(proposed));
+        }
+      }
+      rename(graph, graph.byId.get("c"), "target");
+      const renamed = toManifest(graph);
+      assert.deepEqual(renamed.contributes.find(r => r.metric).metric.ratioOfCounts, ["target", "target"]);
+      assert.ok(renamed.contributes.filter(r => r.rule).every(r => r.rule.action.targets === "target"));
+      rename(graph, graph.byId.get("target"), "c");
+      assert.deepEqual(toManifest(graph), book);
+    }
+  }
+});
+
+test("original and projected playbooks produce identical seeded claims, jobs, payments, outcomes and towns", () => {
+  const run = book => {
+    const w = C.createWorld(data({
+      pulls: [{ ...green("api"), work: { domain: "api" } }, { ...green("fix"), review: "changes" },
+        ...["a", "b", "c", "d"].map(id => ({ id, checks: "failure" })),
+        { ...green("base"), state: "merged", work: { strategy: "rapid", regions: ["form"] } }],
+      issues: [{ id: "urgent", work: { priority: "security", regions: ["form"] } },
+        { id: "polish", work: { priority: "ux" } }, { id: "release", work: { domain: "release" } }],
+    }), game({}, "paired"));
+    const board = w.playbooks;
+    board.enable(book, both);
+    w.step();
+    const reservations = board.save();
+    ticks(w, 3000);
+    conserved(board);
+    assert.deepEqual(w.errors, []);
+    const { data: repository, lots, playbooks } = saveOf(w);
+    return { reservations, snapshot: board.snapshot(), economy: w.economy(), repository, lots, playbooks };
+  };
+  const actions = new Set();
+  for (const input of corpus) {
+    const original = run(input);
+    assert.deepEqual(run(toManifest(projectPlaybook(input))), original, input.id);
+    for (const event of original.snapshot.trace) if (event.type === "completed") actions.add(event.action);
+    if (input.id === "town.review") {
+      assert.ok(original.reservations.payroll.reserved > 0);
+      assert.ok(original.snapshot.payroll.paid > 0);
+    }
+  }
+  assert.deepEqual(actions, new Set(["code", "delegate", "investigate", "review", "repair"]));
+});
 function short(book, minutes = 5) {
   const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
   rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],

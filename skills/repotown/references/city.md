@@ -2898,7 +2898,7 @@ Pinned rules take precedence for the same ID. `viewer.model` and
 or saved lot positions. If the town builds over a block, its tables move.
 
 **Create playbook** closes the form and selects the new, unassigned tile.
-On an existing tile, **Blocks** and **Code** share a draft. The timeline
+On an existing tile, **[Tiles](playbook-tiles.md)** and **JSON** share a draft. The timeline
 shows recent activity; the **Assignees** chips allow multiple residents.
 Use **Enable playbook** to start offering work, **Save playbook** to save
 edits or **Cancel** to discard them. The form shares issue controls, not

@@ -1,0 +1,152 @@
+# Typed playbook tiles
+
+The editor is a syntax-directed projection of [version 1](playbooks.md#author-a-portable-playbook),
+not a second execution language. Names below are JSON identifiers; `?` means
+optional, `|` alternative, `*` repetition. A row carries the corresponding
+`simulation.queries`, `simulation.metrics` or `simulation.rules` point.
+
+```text
+Book       ::= version:1 id:Name contributes:[Row{1..32}]
+Row        ::= Name = Query | Name = Metric | Name = Rule
+Entity     ::= Issue (issue) | PullRequest (pull)
+Query<T>   ::= (kind:T | from:Ref<Query<T>>) Filter<T>*
+Filter<T>  ::= state:open | domain:Domain | priority:WorkPriority
+             | minDebt:Minutes | minForecast:Minutes
+Filter<PullRequest> also admits checks:Check
+Metric<T>  ::= ratioOfCounts:[Ref<Query<T>>, Ref<Query<T>>]
+Condition  ::= metric:Ref<Metric<T>> abovePercent:Percent
+Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy?
+Rule       ::= when:Condition? action:Action<T> priority:Priority
+               cooldownMinutes:Duration model:Model?
+Model      ::= version:1 preferenceOffset:Distribution<Priority>
+               (startDelayHours | startDelayMinutes):Distribution<Delay>
+               (workHours | workMinutes):Distribution<Work>
+               outcome:Distribution<Outcome> iff investigating
+Distribution<A> ::= [[A, Weight]{2..8}]
+```
+
+`Name` matches `^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$`. Use one namespace,
+distinct row names, at least one rule and at most 32 KiB normalized UTF-8.
+Objects are closed; a filter key can occur only once per query. Domains are
+`ui api db ops ci test a11y release`, work priorities `security maintenance ux`,
+checks `success failure running pending`. Outcomes are `investigated`,
+`inconclusive` or `blocked`. All numbers are integers, ranges inclusive:
+
+| Dimension | Range |
+| --- | --- |
+| Priority or preference offset | -100..100 |
+| Percent | 0..100 |
+| Weight | 1..100, sum exactly 100, distinct choice values |
+| Debt principal or forecast interest in minutes | 1..1,000,000 |
+| Duration (cooldown), delay in minutes | 0..10,080 |
+| Work in minutes | 1..10,080 |
+| Delay / work in hours | 0..168 / 1..168 |
+
+## Judgments
+
+Index all declarations before resolving any reference. In environment G,
+`G |- @n : A` iff `G(n) : A` and following the edge does not re-enter an
+active declaration. A completed node may be reused. Types are invariant:
+unify `T` by equality, never by coercing an issue to a pull request.
+
+* `kind:T : Query<T>`. If `q : Query<T>` and `f : Filter<T>`, then
+  `f(q) : Query<T>`; filters intersect, including across `from` edges.
+* `a,b : Query<T>` gives `ratio(a,b) : Metric<T>`. Neither subset nor
+  nonempty denominator is a static requirement. `m : Metric<T>, p : Percent`
+  gives `above(m,p) : Condition` (strict, not inclusive; zero denominator
+  cannot fire). The predicate erases T: it can guard an offer of another
+  dimension.
+* `q : Query<PullRequest>` admits investigate, review, repair; `q : Query<Issue>`
+  admits code and delegate. Only the latter admit `Strategy` (`standard`,
+  `rapid`, `refactor`). Omission inherits the issue/town policy.
+* A matching action, optional condition, priority, cooldown and compatible
+  model form a `Rule`. An omitted model denotes the validator's default for
+  that action. Distribution order matters: weights occupy consecutive ticket
+  ranges. No sorting, unit conversion or resampling is implicit.
+* Rules **offer** work. Eligibility, clocks, resources, arbitration, scoring,
+  random draws and mutations belong exclusively to the existing simulation.
+
+## Projection and preservation
+
+Let `V` be the partial function `definePlaybook`, including default expansion,
+and `P` be `projectPlaybook`. `P(m)` requires `V(m)` to succeed. It clones
+the **source** rows in order, not `V(m)`'s expanded models, builds a name
+index, and connects each `from`, ratio operand, target and optional metric
+slot to its defining node. Identical operands count twice. Query nodes
+carry their inferred entity; a metric carries the kind of its first operand;
+a rule records its **target** kind, not its condition's. Read-only inlining
+is a layout decision and never splices a declaration out of the graph.
+
+The inverse `toManifest` emits version 1, the playbook ID and precisely the
+ordered rows of the graph, with no indexes, inferred types or usage counts.
+It runs `V` before returning a detached copy. In the editor the same
+`declaration` can be serialized **before** validation to diagnose an incomplete
+tile value. Only the validator's result goes to the board. No execution
+primitive, assignment, or town state is encoded by a tile.
+
+1. **Type preservation.** Induct on dependency depth, not display order.
+   A root query gets its declared kind. A derived query inherits its source
+   kind; each applicable filter preserves it. Both operands of a validated
+   ratio agree, so the first determines its dimension. Conditions consume
+   ratios of either dimension, while action targets must match the action.
+   Rule parameters and distributions retain their exact validated fields.
+   Consequently inferred kinds agree with `V` even for forward references.
+2. **Round trip.** Indexing and decoration write only outside the cloned
+   rows. Erasing decorations therefore yields `toManifest(P(m)) = m` as
+   JSON data, including optional fields, IDs, array order and units.
+   Whitespace and numeric spelling are not data. Applying deterministic
+   `V` gives equal normalized declarations. For equal initial town, seed,
+   bindings and input schedule, each simulation step consequently sees
+   the same ordered declarations, random keys and ticket boundaries.
+   Induction on steps gives the same decisions and resulting state.
+3. **Edited programs.** Insertion excludes descendants as query sources.
+   Retyping a query propagates through its descendants: checks, a fixed
+   action target or a ratio with just one affected operand prevent the
+   change. A labeled paired substitution can replace an unshared query
+   and its single offer atomically. Rename substitutes every reference;
+   removal requires zero uses and cannot remove the last rule. Reordering
+   preserves names but may deliberately change order-sensitive behavior.
+   The editor rebuilds the graph after structural changes. Local typing is
+   necessary, not sufficient: global size, names, scalar refinements and
+   distribution totals must still pass `V`. A successful translation is
+   thus a valid manifest by construction; transient invalid text cannot
+   become a runnable program. Undo and redo restore validated declarations,
+   not a past state of the town.
+
+## Using and checking the renderer
+
+The built engine exposes native modules. With RepoTown's city styles loaded,
+use a container inside `.ccity` for read-only documentation or diagnostics:
+
+```js
+import { elements } from "./engine/modules/dom.js";
+import { renderPlaybook, renderTile } from "./engine/modules/playbooks/render.js";
+import { STARTERS } from "./engine/modules/playbooks/manifest.js";
+
+const h = elements(document);
+container.append(renderTile(h, "issue"), renderPlaybook(h, STARTERS[0], true));
+```
+
+Omit the last argument for compact mode: single-use action targets are
+inlined; shared queries and metric operands remain named. Expanded mode
+shows every row and opens each model. The **+** table's gallery uses the
+same renderer. The [annotated bibliography](playbook-research.md) separates
+research and implementation precedents from RepoTown-specific choices.
+
+After building, run `node --test test/playbooks.test.mjs test/playbooks.browser.test.mjs`
+with Chrome installed. The visual baseline is a single PNG contact sheet of
+the catalog and all fifteen expanded programs. Inspect changes before using
+`UPDATE_TILE_SNAPSHOTS=1` to regenerate it on Linux with DejaVu fonts.
+
+**Bounded verification.** The generator enumerates the 24 ordered forests
+of three query declarations (2 × 3 × 4 source choices), both declaration
+directions and all nine query rewires per graph. It compares palette
+admissibility to the actual validator and checks rename/inverse rename
+with a repeated operand and two consumers. Browser traces exercise edits,
+invalid intermediate weights, branching history and publication. This is
+not an exhaustive proof for 32 nodes or arbitrary edit histories. An
+additional bounded state machine would be useful if partial graphs or
+concurrent edits were permitted (check dangling references and stale redo
+after interleaved deletes). For the current single-writer snapshot editor,
+enumerating against the actual validator avoids maintaining a second model
+of its constraints. The simulation's arbitration specification is unchanged.

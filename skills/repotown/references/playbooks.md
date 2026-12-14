@@ -36,8 +36,8 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 1. Find the **Playbooks** district south of the plaza. Click the empty
    crafting table with the **+** sign, or activate **New playbook** in
    the keyboard-accessible Buildings list. Choose **Investigate failing PRs**
-   and set **Playbook ID** to `team.triage`.
-2. In **Blocks**, change **When** to more than `40` percent. Two of five
+   and enter `team.triage` in the ID field above the tabs.
+2. In **Rules**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
    choose **Create playbook**. The form closes and selects the new tile.
    The starter is unchanged and the **+** table is still empty. Nobody has a job.
@@ -59,20 +59,46 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 ### Choose what to edit
 
 **New behavior:** click **+** and choose **Start from scratch** or one of
-the five starter templates. The blank design starts with open issues.
-Set **Action** and **Domain**; for example, investigating failures targets
-PRs with failing checks. **More** sets priority and cooldown. **Templates**
+the five starters. Expand **Tile catalog and examples** to browse the
+vocabulary, starters and ten additional designs. **Use template** opens a
+draft; it never schedules work. The blank design starts with open issues.
+Hover over a crafting slot or focus it with **Tab** to see the Octicon's
+name and what it does. References, values and units stay visible.
+Choose the **+** slot beside a query to see only filters that fit that set.
+To target failures instead,
+choose **Pull request + offer review** as the source, add **Check status**
+and select **failure**, then open **Rules** and switch the offer to **investigate**. **Templates**
 returns to the choices without creating anything. **Create playbook** saves
 an unassigned definition. A different ID on an existing tile also creates
 an unassigned copy, never a rename or an overwrite of another tile.
 
 **Shared behavior:** click a book to open the same form used for issues.
 The heading shows the action, the copyable playbook ID and its current
-state. **Blocks** and **Code** edit one draft. Use Code for dependent
-queries, multiple rules or custom distributions. Switching back preserves
-these; invalid JSON stays editable but cannot be saved, enabled or exported.
+state. **Queries**, **Metrics** and **Rules** share one draft. **More** shows
+timing and scoring details. Use **Import** and **Export** to exchange JSON
+files. Invalid edits cannot be saved, enabled or exported.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
+
+- **+ Query** starts from an entity or another query (`@name`). **+ Metric**
+  starts a ratio; choose the numerator and denominator from the same kind.
+  **+ Rule** adds an offer on a query. Each rule can test a different metric
+  or reuse the same one at a different threshold. Set priority and cooldown
+  on the rule. Only issue offers have an implementation strategy.
+- Rename a contribution to update all its references. Use the arrows to
+  reorder rows within a tab or filters within a query. Remove references before removing their source;
+  one rule must remain. Changing a simple source across kinds also replaces
+  its offer as labeled. Changing offers resets default timings; custom models
+  keep their common distributions. Only investigations have outcomes.
+- Expand **Statistical model** to edit values, units, weights and ticket order.
+  Adding a choice splits the largest weight; removing one transfers its weight
+  to the first remaining choice. To rebalance, edit both weights. Structural
+  controls pause until the draft validates. Use **Undo** or **Redo** to step
+  between valid drafts, or fix the highlighted value.
+- Tab through the controls, use arrows on menus and tabs, and press Space
+  on buttons and disclosures. Inspect a playbook with Alt+Enter in Buildings
+  for the compact, read-only version. See the [grammar and translation
+  rules](playbook-tiles.md) and [research bibliography](playbook-research.md).
 
 Under **Assignees**, select one or more residents by name. A starter may
 suggest Ducky and Mona for preview. Choose **Nobody** and **Save playbook**
@@ -442,8 +468,8 @@ and [deliberate borrowing](https://martinfowler.com/bliki/TechnicalDebtQuadrant.
 
 In a synthetic town, choose **Implementation** on a Code or Delegate
 playbook. `action.strategy` overrides the issue's `work.strategy`, then
-`game.debt.strategy`. To choose based on pressure and return, paste this
-playbook into **Code**, preview, then assign a resident:
+`game.debt.strategy`. To choose based on pressure and return, save this
+playbook as a JSON file, choose **Import**, preview, then assign a resident:
 
 ```json
 {
@@ -646,7 +672,7 @@ Expose the reason for waiting in the inspector, not just a new animation.
    saved town before assigning either: expect one tile per ID, one empty
    table and no claims. Select an assignee, cancel, then reopen the tile:
    expect **Nobody** and no activation. Round-trip a custom distribution
-   through Code and Blocks. Give two residents the same book; reject an
+   through **Export** and **Import**. Give two residents the same book; reject an
    invalid grid without changing either resident. Remove one binding mid-job
    and verify the accepted terms and the other person's priority survive.
    Inspect both a chosen and a rejected task. Distinguish waiting for someone,
