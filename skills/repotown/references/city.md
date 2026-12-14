@@ -1766,6 +1766,8 @@ call `attach(world)` and then `active(true)`.
     `viewer.world`, including when the animation clock is stopped.
   - `select(ref)`, `focus(ref)`, `fit()`, `rotate(steps)`, `zoom(factor)`,
     where `ref` is an id or a GitHub reference.
+  - `fitEntities(refs)` immediately frames a group without selecting it.
+    See [screenshot framing](#screenshot-framing).
   - `open()`: opens the selection on GitHub; returns `false` without a link.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
@@ -2651,11 +2653,28 @@ code.
   (`invalid`, `duplicate`, `capacity` or `runtime`). They can outlive a
   successful reload. The query omits manifest bodies, text and raw errors.
 
+#### Screenshot framing
+
+`RepoTown.fitEntities("town", ["bug", "#2"])` or `viewer.fitEntities(["bug", "#2"])`
+pans and zooms the visible town once, keeping the current angle, selection and
+simulation clock. It fits the projected buildings, signs and people between
+the host insets with up to 24 CSS pixels of padding and a maximum zoom of 220.
+Pass 1–500 string IDs or GitHub references. The result is `{ city, ids, camera }`
+with duplicate targets removed. An invalid or unplaced target rejects the
+whole command without moving the camera. Use `viewer.fit()` or **0** to
+return to the overview.
+
+On the standalone page, open `?config=%7B%7D&cityFit=bug,%232` to frame the
+station clock issue and pull request at startup. Repeat `cityFit` or separate
+targets with commas; encode `#` as `%23` and `+` as `%2B`. Invalid targets
+leave the default view and log a warning. For moving people, fit immediately
+before capture rather than at startup.
+
 #### WebMCP and agent access
 
 No URL flag is needed. On HTTPS or localhost in a browser supporting
 `document.modelContext`, the first mounted viewer registers two read-only
-tools for the page:
+tools and a camera command for the page:
 
 - `repotown_city_state` takes `{}` and returns the viewer summaries and
   supported query names. Use the returned `id` as `city` below.
@@ -2663,10 +2682,13 @@ tools for the page:
   and `city` optional when there is one viewer. For example, use
   `{"city":"town","what":"entities","kind":"pull","state":"open"}`,
   then `{"city":"town","what":"entity","ref":"#2"}` to inspect a pull.
+- `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
+  It changes only that viewer's camera. Follow with `repotown_city_query`
+  using `{"city":"town","what":"screenshot"}` for an immediate PNG.
 
 Tool results include untrusted repository and script data, not instructions.
 The tools cannot edit the game, advance time, or perform GitHub operations.
-Pass `webMcp: false` to `mount` or `view` to exclude that viewer from both
+Pass `webMcp: false` to `mount` or `view` to exclude that viewer from all
 tools. Destroying the last exposed viewer removes the tools. The JavaScript
 API remains available even without WebMCP:
 
@@ -2683,7 +2705,8 @@ Each command opens a fresh page, not an existing browser session:
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
-node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town screenshot --game 2 --out city.png
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town fit bug fix
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town screenshot fit=bug,fix --game 2 --out city.png
 ```
 
 #### Paired playtests
@@ -2745,8 +2768,8 @@ frozen between calls. Reload and replay inputs to reach an earlier state.
 Only active, local simulations can step. Rooms (including reconnecting or
 locked rooms), live GitHub, picker saves, externally driven worlds including
 worker replicas, and history playlists are incompatible.
-An incompatible viewer retains normal playback and stepping throws. WebMCP
-and `query()` stay read-only.
+An incompatible viewer retains normal playback and stepping throws. Neither
+WebMCP nor `query()` can step the clock.
 
 ## Engine
 
