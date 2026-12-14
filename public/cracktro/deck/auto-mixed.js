@@ -32,7 +32,7 @@ window.CracktroDeck.slide({
         playbooks: [{ manifest: "town.review", developers: ["jo"] }],
         view: { select: "patch", focus: "patch", motion: false },
       },
-      hint: "Time pauses between turns. Inspect the factory, issue or pull request at any point after it appears. Reset to replay.",
+      hint: "Time pauses between turns. Inspect the closed issue before its lot disappears. Reset to replay.",
     });
     const heading = h("b", {}, "Loading Map repair…"), prompt = h("p"), evidence = h("div", { role: "status", "aria-atomic": "true" });
     const next = button("File issue", null, { class: "rt-btn rt-primary" });
@@ -41,9 +41,9 @@ window.CracktroDeck.slide({
       const id = get(v.world)?.id;
       if (id) { v.select(id); v.focus(id); v.inspect(id); }
     }) });
-    let issueId;
+    let issueId, pullId;
     const issue = world => world.model.byId.get(issueId);
-    const pull = world => issueId && world.model.entities.find(e => e.kind === "pull" && e.closes === issueId);
+    const pull = world => world.model.byId.get(pullId);
     const factory = inspect("Factory", world => world.model.byId.get("patch"));
     const report = inspect("Issue", issue), proposal = inspect("Pull request", pull);
 
@@ -58,7 +58,7 @@ window.CracktroDeck.slide({
         (work?.owners.includes(id) ? "Reviewing" : assigned.includes(id) ? "Assigned" : "Not assigned");
       evidence.replaceChildren(facts([
         ["Map repair", world.model.byId.get("patch").state],
-        ["Issue", ticket?.state ?? "Not filed"],
+        ["Issue", ticket?.state ?? (issueId ? "Closed · lot expired" : "Not filed")],
         ["Pull request", pr ? `${pr.state} · checks: ${pr.checks}` : "Not delivered"],
         ["Jo", decision("jo")],
         ["Sam", decision("sam")],
@@ -74,12 +74,12 @@ window.CracktroDeck.slide({
         next.textContent = label;
         next.onclick = action;
       };
-      if (!ticket) turn("Report a missing platform", `File “${title}” to start the Map repair factory.`, "File issue", file);
+      if (!issueId) turn("Report a missing platform", `File “${title}” to start the Map repair factory.`, "File issue", file);
       else if (!pr) turn("Follow the fix", "Map repair runs on new issues. Its courier will bring a linked pull request.", "Deliver pull request", deliver);
       else if (pr.state === "merged") {
-        if (ticket.state === "open") turn("Check the original report", "The PR merged, but the issue is still open. Leave it open for verification or mark it complete.", "Close as completed", close);
+        if (ticket) turn("The merge closed the issue", "Inspect the completed report now. Its lot disappears one game day after closure.", "Advance one day", advance);
         else {
-          turn("Issue closed", "Inspect the issue history to see who closed it. Reset to try waiting instead.", "Completed", null);
+          turn("The issue lot expired", "The merged pull request remains. Inspect it or reset to replay.", "Completed", null);
           next.disabled = true;
         }
       } else if (pr.state === "closed") {
@@ -106,17 +106,18 @@ window.CracktroDeck.slide({
       tick(0.5);
       return issueId;
     });
-    const deliver = act((world, tick) => { tick(6); return pull(world)?.id; });
+    const deliver = act((world, tick) => {
+      tick(6);
+      // Expiring the issue clears the pull request's closes link.
+      pullId = world.model.entities.find(e => e.kind === "pull" && e.closes === issueId)?.id;
+      return pullId;
+    });
     const day = (world, tick) => { tick(20); return pull(world)?.id; };
     const advance = act(day);
     wait.onclick = advance;
     const assign = act((world, tick, w) => {
       world.playbooks.enable(w.RepoTown.playbooks.find(b => b.id === "town.review"), ["jo", "sam"]);
       return day(world, tick);
-    });
-    const close = act(world => {
-      world.editIssue(issueId, { state: "closed", closeReason: "completed" }, "You");
-      return issueId;
     });
     wait.hidden = true;
     next.disabled = report.disabled = proposal.disabled = true;
@@ -126,6 +127,7 @@ window.CracktroDeck.slide({
       t.run(v => {
         if (w !== t.win() || v !== w.town?.viewer) return;
         issueId = null;
+        pullId = null;
         v.zoom(1.5);
         render(v.world);
       });
@@ -143,7 +145,7 @@ window.CracktroDeck.slide({
         evidence,
         h("div", { class: "rt-card" }, h("b", {}, "Inspect the evidence"), h("div", { class: "rt-seg" }, factory, report, proposal)),
       ],
-      notes: "File the synthetic issue, deliver Map repair’s PR and inspect it. Step a day for Jo’s review. Try waiting before assigning Sam the same playbook. In this simulation two distinct approvals let the adopted proposal merge. The original issue stays open until you close it.",
+      notes: "File the issue and deliver Map repair’s pull request. Advance one day for Jo’s review. Wait or assign Sam the same playbook. Two distinct approvals let the pull request merge, closing the linked issue. Inspect the issue, then advance one day to see its lot disappear while the merged pull request remains.",
     });
     out.el.classList.add("s-auto-mixed");
     return out;

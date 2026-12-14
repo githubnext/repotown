@@ -2882,7 +2882,7 @@ code: src/engine/economy.js
 
 #### Notes
 
-illustrative
+File the issue and deliver Map repair’s pull request. Advance one day for Jo’s review. Wait or assign Sam the same playbook. Two distinct approvals let the pull request merge, closing the linked issue. Inspect the issue, then advance one day to see its lot disappear while the merged pull request remains.
 
 #### Summary
 
@@ -2899,24 +2899,26 @@ agentic workflow, issue event, safe outputs, review playbook, staffing, quorum, 
 - The checks passed and Jo approved. Would another day help?
 - Try it. Jo only gets one vote, so give Sam a turn with the same playbook.
 - Now that it merged, what happened to my report?
-- It’s still open. You can wait for someone to check the map before you close it.
+- The merge closed it. Inspect the issue now, then advance a day. Its lot disappears, but the pull request stays.
 
 #### Reading
 
 [
   {"type":"text","text":"In this simulated town, filing “Station map hides platform 3” starts Map repair. Its courier delivers a linked pull request. The checks pass. Only Jo starts with the review playbook."},
   {"type":"table","caption":"Review decisions in this scenario","columns":["Action","Approvals","Pull request","Value"],"rows":[["Deliver pull request","0 of 2","Open",0],["Advance one day","Jo: 1 of 2","Open",0],["Wait another day","Jo: 1 of 2","Open",0],["Assign Sam and advance one day","Jo and Sam: 2 of 2","Merged",10]]},
-  {"type":"text","text":"The merge does not close the original issue in this town. Inspect the report and leave it open for verification or close it as completed."}
+  {"type":"text","text":"The merge closes the linked issue as completed. Inspect the report before advancing another day. Closed issue lots expire one game day after closure by default (closedIssueRetentionDays). The merged pull request remains available for inspection."}
 ]
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 58eb61f6fc969b907a3f39fdbfd06f89881addd9 2026-12-13
 docs: skills/repotown/references/city.md
 docs: skills/repotown/references/playbooks.md
 code: src/engine/workflow.js
 code: src/engine/playbooks/simulation.js
 code: src/engine/economy.js
+code: src/engine/world.js
+code: src/engine/model.js
 
 ### Learning to play {#band-learn}
 
