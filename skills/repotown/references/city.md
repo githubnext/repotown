@@ -297,6 +297,13 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
+Select a pull request and ask **Why is this blocked?**, or ask **What is
+blocking #2?** with or without `/clover`. Clover reads the current town's
+review, checks and merge blockers without a model download or Copilot request.
+The reply stays open. Choose **Inspect PR** or, for a local closing issue,
+**Show related issue** and **Back to PR**. These controls do not edit or
+merge work. Ask again for updated evidence.
+
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
 Type a heading prefix, or two or more characters at the start of a word or
@@ -357,6 +364,9 @@ to fill the space above the input before it scrolls. A chat expires after
 Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
 link titles are shortened on screen; hover to see the full title. Issue and
 pull request numbers stay visible beside the title.
+In Clover, player and NPC messages, select `#12`, `GH-12` or `owner/repo#12`
+to focus the matching issue or pull request in town. References outside
+the town link to GitHub when a GitHub repository is known.
 Clover can use bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text.
@@ -367,6 +377,20 @@ arguments these commands reply in the browser, even while Clover is
 thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover
 through Fusion instead.
+
+`/list` shows the residents in town. Like Minecraft, commands have a minimum
+permission level. NPCs are regular players (level 0): assigned chat templates
+can run `/list`, `/help`, `/controls` and `/skills` locally. Commands that
+change the world require operator level 2 or higher. Only the local player
+has operator privileges (level 4). In a local production simulation, use
+`/weather clear`, `/weather rain` or `/weather storm` to override the weather
+and `/weather auto` to return control to the simulation. NPC commands never
+reach Copilot, local model downloads or checkout skills.
+
+Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
+Use `/level` for your current attempt or `/level agent-context` to see a
+specific brief, TownByte revision names, review criteria and practice path.
+These commands run locally without a model and never start or complete work.
 
 `/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
 enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
@@ -387,6 +411,10 @@ modes or tasks.
   records, cites sources and flags uncertainty.
 - `/dev How should we fix the empty config crash?` investigates code and
   suggests a focused change and tests.
+- `/level-design Review agent-context for missing edge cases` inspects
+  campaign data from this tab. Ask it to draft a new lesson or propose a
+  revision as an agent session. It cannot install campaign data as a HUD
+  extension or start the session for you.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
@@ -494,13 +522,16 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated `octo/poem-generator` town. Mona walks
+Each level uses a small, simulated repository town. Mona walks
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
-attempt's completed steps and the next action, or who is working.
+attempt's current phase and next action, or who is working. In the first
+lesson, you review Copilot's pull request yourself using the visible criteria;
+the next two show Mona reviewing and merging it, and the five agent lessons
+return the review decision to you.
 Choose an outlined tile (or use **Choose nearest tile** or **B**), select
-**Assign to Copilot**, then wait for Mona to review and merge Copilot's
-pull request. The level button brings the tiles back into view or reopens
-a canceled task. Nothing is sent to GitHub.
+**Assign to Copilot**, then follow the work to the review. The level button
+brings the tiles back into view or reopens a canceled task. Nothing is sent to
+GitHub.
 
 1. **Build a poem generator** (`?level=poem-generator`). Build a page that
    generates four-line poems from a theme.
@@ -508,28 +539,61 @@ a canceled task. Nothing is sent to GitHub.
    The Action appears when its pull request merges.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that looks for repeated lines.
+4. **Give Copilot a focused task** (`?level=agent-scope`). Review a paddle
+   added to a blank TownByte game.
+5. **Give Copilot context and verify** (`?level=agent-context`). Play the
+   proposed paddle movement and check the screen edges.
+6. **Review an agent's game change** (`?level=agent-review`). Play a PR
+   that adds a drop and check that movement still works.
+7. **Propose a manual triage agent** (`?level=agent-manual-triage`). Review
+   a manually triggered workflow limited to suggesting next steps.
+8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
+   Review a scheduled workflow that proposes an issue.
 
-When Mona merges the pull request, the issue closes and the town celebrates
-with confetti (a static message with reduced motion). Follow **Next** or
-select the completed level button to choose a level. Only the current
-level's task counts. Creative mode, custom scenarios,
+Each lesson is an independent synthetic town, not a continuation of the
+previous town's files. The five agent lessons supply authored TownByte
+snapshots as the base and simulated pull request head. Select **Play pull
+request** from the review dialog to play and inspect its `main.tb`; return
+to the goal to approve it. Merging publishes that head to the town's main.
+The briefs and PR changes are fixed: the game does not evaluate an edited
+prompt or automatically judge the review criteria.
+The last two add a configured workflow on merge; completion does not mean
+that workflow has run or that its output was reviewed. Simulated workflow
+runs produce their configured safe outputs rather than interpreting the
+prompt or checking the game contents.
+
+When the pull request merges, the issue closes and the town celebrates with
+confetti (a static message with reduced motion). Follow **Next** or select
+the completed level button to choose a level. Only the current level's task
+counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
-The standalone catalog in `public/levels.js` lists levels in display order.
-Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
+The version 1 campaign manifest in `src/engine/levels.contributes.json`
+lists `campaign.levels` contributions in display order. Each has a stable
+`id`, `point` and `level` payload. This is a standalone campaign catalog,
+not a HUD extension; only its `hud` template goes to the viewer, with the
+active goal as its label. Rebuild after editing the manifest.
+Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
-use `task` and `merge` for `pullsMerged`. `changes` describes the review
-and `adds` supplies the new buildings after merge. Opt into `issues`,
+use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
+result; optional `reviewCriteria` lists what the player should verify before
+approving. `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
+For a playable lesson, add named `main.tb` line arrays to `sources` and
+reference them in `level.townbyte`, e.g. `{"base":"blank","head":"paddle"}`.
+The loader seeds main with the base. The matching Copilot PR receives
+that head when built; unrelated PRs do not. This is a scenario-authored
+snapshot, not an edit inferred from the task text. For an automation-only
+change, use the same game source for base and head.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
-Use `town(grid)` for
-a single repository without an economy or extra parkland beyond the minimum
-3 by 3 blocks around Town Hall. The hall scales with the number of distinct
+Use `config.game.map.grid` to zone the town and `ring: 0` for no extra
+parkland beyond the minimum 3 by 3 blocks around Town Hall.
+The hall scales with the number of distinct
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
-for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
-or `town(grid, "capital")`.
+for Capital. Override `config.game.map.townHall` with `"village"`, `"city"`
+or `"capital"`.
 
 Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
@@ -832,6 +896,10 @@ on both sides, choose **Keep main** or **Keep PR** for each conflict in
 Simulator, then review the new head. See [merging TownByte text](townbyte-spec.md#merging-text)
 for the saved history and review API. Omit `pulls[].files` on unrelated PRs;
 an explicit empty array represents a head without `main.tb`.
+
+The Code tab, repo-memory files and Simulator show `.tb` keywords and operators
+in red, built-ins in purple, constants in blue and comments in muted text.
+Highlighting works on incomplete programs and conflict snippets without running them.
 
 Otherwise, click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 its details. Town Hall opens on **Team** when people are enabled. Select
@@ -1160,12 +1228,53 @@ scanning stops at 100 distinct references per item.
 
 Choose **Layers** in the camera toolbar to trace these connections along
 town streets. Turn on any combination of closing PRs, blockers, parent
-issues, mentions, and runs and agents. Wires sit on the road surface, so
-rotate the camera to see connections behind buildings. Select a building to
-dim unrelated lines. Small dots travel from source to destination along
-streets and between floors. Reduced motion leaves the arrows in place
-without moving dots. See
+issues, mentions, and runs and agents. Buildings and terrain turn grey
+and floating status icons use muted colours while any connection layer
+is enabled. Wires keep their layer colours
+and sit on the road surface. Rotate the camera to see connections behind
+buildings. Select a building to dim unrelated lines. Small dots travel
+from source to destination along streets and between floors. Reduced
+motion leaves the arrows in place without moving dots. See
 [city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
+
+Turn on **Layers → Episodes** to explore connected work and factory
+handoffs. The graph updates even when the layer is off. Each arrow
+represents a distinct pair of buildings. Expand the connections to see
+the relationship, or filter to isolate one group.
+
+**Work groups** are mined from the current synthetic town, even before
+any workflows run. For example, a CI run points to its pull request,
+which points to the issue it closes. Links sharing a building form one
+group, including branches and cycles. The miner also follows blockers,
+parents, mentions, agent targets, feature floors, queued work and town
+flows. It skips unresolved references and people. A configured dispatch
+route is a relationship, not proof that either factory ran.
+
+**Run episodes** show observed handoffs separately, with trigger counts
+and parent and child run IDs. A shared work target never creates a call.
+
+In a simulation, the town samples changed links and the last 20 started
+factory runs at most once per game second, without contacting GitHub.
+The graph holds up to 400 traits, prioritizing observed handoffs.
+Connected players receive the server's graph. For example, let a factory create an issue,
+then let a triage factory react to **Issue opened**. Once triage starts,
+the next sample shows the link. Delivered pull requests and comments also carry
+lineage, as does work another factory takes from a queue. Runs that merely
+share a target stay separate. Run numbers are local to this game session.
+
+In a single-player `--city-read` or `--city-write` preview with
+[github/gh-aw](https://github.com/github/gh-aw) installed and Actions read
+access, mining passes up to 20 recent completed runs of visible agent factories from the
+current poll to `gh aw logs --stdin --artifacts=info,usage --json`. It
+reads only this repository and removes its temporary download directory.
+The viewer gets only the sample count and grouped links, not raw logs.
+Missing artifacts, runs outside the sample and calls within one factory
+can leave gaps. Authenticated polls start background mining at most once
+every five minutes, skipping unchanged complete samples, low API budgets
+and samples with fewer than two factories. Failed reads leave the last
+graph visible and retry on a later poll. Offline scenarios can show the same layer with
+`{ from: "triage", to: "fix", label: "gh-aw-episode", active: false }`
+in `flows`.
 
 ## GitHub references
 
@@ -1382,6 +1491,16 @@ The world adds:
   characters) or an open or draft pull request (one line, up to 80 characters).
   It returns `false` for a blank message or unavailable target. A successful
   post emits `comment:added` and can trigger `issue_comment` workflows.
+- `episodes()`: in a simulation or replica, returns a cached, read-only
+  `{ runs, traits, episodes }` with the sampled factory run count, the
+  weighted graph and [groups of directed edges](#related-work). Work
+  groups contain `{ from, to, trait }` building links, with an optional
+  `label` for custom flows. They count once per distinct link. Run groups
+  also carry `source` and `target` run numbers. Their `count` is the number
+  of distinct run pairs for each factory pair and trigger (`issues`,
+  `pull_request`, `issue_comment` or `enqueue`). Live clients report
+  `dispatch_workflow` and `workflow_call` instead. `limited: true` marks a
+  truncated graph.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
@@ -1445,10 +1564,10 @@ out of budget.
   stays broken until the next month: queued runs are dropped, triggers and
   dispatches are refused, and a run that outspends the budget fails. Building
   a factory with `addWorkflow` (or on an empty lot) costs 10 AIC.
-- **Value.** Following gh-aw operational value, only delivered effects that
-  people adopt count. Value acts as the game's coins and score:
+- **Value.** The game awards coins for adopted effects, including automatic
+  decisions. This score is not gh-aw's human-attributed operational value:
 
-  | Safe output | Value | Adopted | Decided after |
+  | Safe output | Value | Chance to earn Value | Decided after |
   | --- | --- | --- | --- |
   | `add-comment` | 1 | 97% | at once |
   | `add-labels` | 1 | 99% | at once |
@@ -1458,7 +1577,8 @@ out of budget.
 
   An agent's pull request is merged or closed, and its issue closed, when the
   maintainers decide. Rates and lags come from gh-aw's agent pull requests and
-  issues; a game hour is 1/24 of a game day, and decisions come within 3 days.
+  issues; a game hour is 1/24 of a game day. Sampled delays are capped at
+  three days, but an unapproved or blocked PR can wait indefinitely.
 
 The sparkle coin (`aic`) marks AI Credits and the gem (`operational-value`)
 marks adopted Value. Hover a factory or open its details or crafting table
@@ -1474,13 +1594,34 @@ the same, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
-targetValue, factories }`, where `targetValue` maps output target ids to
+adoption, targetValue, factories }`, where `targetValue` maps output target ids to
 earned Value and `factories` maps each factory id to `{ today, maxAic,
-maxDailyAic, spent, lastAic, value, runs, stalled }`. Monthly `spent` includes
+maxDailyAic, spent, lastAic, value, runs, stalled, adoption }`. Monthly `spent` includes
 construction. `lastAic` is null until a run finishes and survives budget
 refills. The HUD shows the budget left,
 the day and the Value, and connected clients mirror the server's economy as
 `client.economy()`.
+
+Inspect Town Hall for town totals or a factory for its own simulated
+[delivery and adoption](https://github.github.com/gh-aw/reference/delivery-adoption/).
+Both `adoption` snapshots count `delivered` safe outputs applied at their
+destination, not runs, in-flight parcels or cancelled deliveries. `adopted`
+combines `acceptedHuman` (simulated issue completion or PR merge) and
+`acceptedFallback` (publications, mutations and delegations accepted at
+delivery by rule, even if the game awards no coins).
+`rate` is `adopted / (adopted + rejected)`, or `null` without decisions.
+`pending` waits for a decision; `unknown` lacks a rule or evidence. Neither
+counts as rejection. Counts span budget refills; restored pending PRs
+start as deliveries in the new ledger.
+
+The bounded `spec/CityAdoption.tla` model checks town and factory counters
+against individual parcels for two factories. A cancelled or skipped mutation
+cannot count. An observed merge or completion, rejection or missing decision
+evidence overrides the sampled proposal outcome at settlement. For example,
+closing a blocked PR unmerged before approval must not pay a merge reward.
+The model checks safety, not timeliness, probabilities or coin weights.
+It abstracts timing and the merge gates, and represents the game's first
+decision, not GitHub actor verification, later reversals or survival tracking.
 
 ### Crafting table
 
@@ -1916,6 +2057,8 @@ call `attach(world)` and then `active(true)`.
   - `inspect(ref)` opens details by ID or reference without changing selection,
     entering an editor or following a link. It returns `false` for an unknown
     target. `closeInspector()` dismisses details.
+  - `inspectPull(ref, relatedIssue = false)` opens the PR or the local issue
+    it closes. Returns `{ inspected, navigationStep }` or null if unavailable.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
@@ -2515,6 +2658,11 @@ than 560 × 420 px leave the minimap out so it never covers the city.
 
 #### Minimap layers
 
+In simulated towns with AI Credits, **Delivery** ranks factories by applied
+output count. **Adoption** ranks them by the percentage of decided outputs
+accepted, omitting factories without decisions. Open **Data** for the
+breakdown or select a factory from the list to inspect it.
+
 Focus the minimap and press **Enter** to list the matched names and statuses,
 attention reasons or exact numeric readings, even for layers without a
 picker. Escape returns focus to the map. Reopen for a fresh snapshot. **Layers**
@@ -2523,10 +2671,11 @@ Town tints are supplementary: opaque roof markers retain a contrasting rim
 when tinting would otherwise hide the reading.
 
 Open **Map** with **N**, select a layer and check **Apply layer to town**
-to highlight the same results on the town's lots and buildings. Uncheck it
-or close Map to restore normal colours. Reopening Map remembers the check
-for this viewer. This visual filter leaves signs, people and selection
-available, even when no buildings match.
+to highlight the same results over grey buildings and terrain. Uncheck it
+or close Map to remove the highlights. Normal colours return when no
+layer is applied to the town. Reopening Map remembers the check
+for this viewer. Floating status icons keep their shapes with muted
+colours. People and selection remain visible, even when no buildings match.
 
 SQL and picker layers accept an optional `town` object. For example:
 
@@ -2538,9 +2687,10 @@ SQL and picker layers accept an optional `town` object. For example:
 }
 ```
 
-All values range from 0 to 1. `tint` blends the original colour toward
-the row's theme tone; `dim` darkens the grayscale background (both default
-to 0.35). `levels` maps exact status values to strengths between that
+All values range from 0 to 1. `tint` blends the grayscale base toward
+the row's theme tone; `dim` fades the grayscale background toward white
+in light mode or black in dark mode (both default to 0.35). `levels`
+maps exact status values to strengths between that
 background (0) and full tint (1). Matches default to 1, other lots to 0.
 The first matching row wins. On a layer with a `legend` (up to 120 characters),
 levels also lighten matching building dots toward white; otherwise they
@@ -2717,7 +2867,10 @@ code.
   |---|---|
   | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
-  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
+  | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
+  | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
+  | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
+  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Includes `browse` and `closeBrowse` for Clover's action browser. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
@@ -2791,7 +2944,7 @@ before capture rather than at startup.
 
 No URL flag is needed. On HTTPS or localhost in a browser supporting
 `document.modelContext`, the first mounted viewer registers two read-only
-tools and a camera command for the page:
+tools and two navigation commands for the page:
 
 - `repotown_city_state` takes `{}` and returns the viewer summaries and
   supported query names. Use the returned `id` as `city` below.
@@ -2799,9 +2952,17 @@ tools and a camera command for the page:
   and `city` optional when there is one viewer. For example, use
   `{"city":"town","what":"entities","kind":"pull","state":"open"}`,
   then `{"city":"town","what":"entity","ref":"#2"}` to inspect a pull.
+  Use `{"city":"town","what":"chat","limit":5}` in the same tab to read
+  recent chat even after closing the console. Sent messages and replies are
+  untrusted text. The query excludes unsent drafts and approval data and
+  cannot send messages or accept proposals.
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.
+- `repotown_city_inspect` takes `{"city":"town","ref":"#2"}` in a simulated
+  town. Set `relatedIssue: true` to open its closing issue with **Back to PR**.
+  It returns `city`, `inspected` and `navigationStep` without changing the
+  selection. Query `navigation` for the inspector controls.
 
 Tool results include untrusted repository and script data, not instructions.
 The tools cannot edit the game, advance time, or perform GitHub operations.
@@ -3449,6 +3610,8 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
   minutes per workflow. The browser asks for state every 5 seconds. Only
   an authorized request can trigger a scheduled refresh when it is due.
+  For [Episodes](#related-work), the server can also read `gh aw` info
+  and usage artifacts in the background at most once every five minutes.
 - Before each repository poll, `gh api rate_limit` checks REST (core requests)
   and GraphQL (points). The live HUD shows remaining/limit for each available
   budget, with its reset time on hover. At 10% or less in either, the HUD

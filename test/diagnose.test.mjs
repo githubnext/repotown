@@ -79,10 +79,12 @@ test("native WebMCP discovers the ordinary standalone game without diagnostic fl
     const { cities } = await call("repotown_city_state", {});
     const { items } = await call("repotown_city_query", { city: cities[0].id, what: "entities", kind: "pull", limit: 1 });
     const framed = await call("repotown_city_fit", { city: cities[0].id, refs: [items[0].id] });
+    const inspection = await call("repotown_city_inspect", { city: cities[0].id, ref: items[0].id });
     town.destroy();
-    return [cities[0].id, items.map(e => e.kind), framed.ids[0] === items[0].id, (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
+    return [cities[0].id, items.map(e => e.kind), framed.ids[0] === items[0].id, inspection.inspected === items[0].id,
+      (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
   })()`);
-  assert.deepEqual(result, ["town", ["pull"], true, 0]);
+  assert.deepEqual(result, ["town", ["pull"], true, true, 0]);
 });
 
 async function mockWebMcp(send) {
@@ -97,6 +99,72 @@ async function mockWebMcp(send) {
       waitForToolsUntil(ready) { window.ready = ready; }
     } });` });
 }
+
+test("WebMCP and diagnostics read Clover's conversation, not the draft", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/?config=%7B%7D&cityTime");
+  const state = await js(`webMcpTools.get("repotown_city_state").execute({})`);
+  assert.partialDeepStrictEqual(state.cities[0], { id: "town", live: false, frame: 0, navigationStep: 0 });
+  const key = key => send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key === "Enter" ? "\r" : "" });
+  await js(`town.viewer.planetariums.ready.then(() => document.querySelector('[aria-label="Chat with Clover"]').focus())`);
+  await key("t");
+  await send("Input.insertText", { text: "/help" });
+  await key("Enter");
+  await key("t");
+  await send("Input.insertText", { text: "unsent draft" });
+  assert.match(await js(`document.querySelector('[role="log"][aria-label="Clover conversation"]').textContent`), /Tab to complete/);
+  assert.ok(state.queries.includes("chat"));
+  const read = args => js(`webMcpTools.get("repotown_city_query").execute({what:"chat", ...${JSON.stringify(args)}})`);
+  const chat = await read({ limit: 1 });
+  assert.partialDeepStrictEqual(chat, { city: "town", available: true, open: true, busy: false, total: 2, more: 1 });
+  assert.equal(chat.items[0].who, "Clover");
+  assert.match(chat.items[0].text, /Tab to complete/);
+  assert.doesNotMatch(JSON.stringify(await read({})), /unsent draft/);
+  assert.deepEqual(await js(`RepoTown.query("town", {what:"chat", match:"TAB TO COMPLETE"})`), await read({ match: "tab to complete" }));
+  await key("Escape");
+  const older = await read({ offset: 1 });
+  assert.equal(older.open, false);
+  assert.match(older.items[0].text, /^Hi!/);
+});
+
+test("Clover explains local merge evidence and shares inspection with WebMCP", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await navigate("/public/?config=%7B%7D&cityTime");
+  assert.equal(await js(`webMcpTools.get("repotown_city_inspect").annotations.readOnlyHint`), false);
+  const ask = async text => {
+    await js(`town.viewer.planetariums.ready.then(() => document.querySelector(".clover-toggle").click())`);
+    await send("Input.insertText", { text });
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r" });
+    return js(`RepoTown.query("town","chat")`);
+  };
+  await js(`window.v = town.viewer; v.browseActions();
+    window.inspectPull = args => webMcpTools.get("repotown_city_inspect").execute(args); void 0`);
+  assert.ok(await js(`RepoTown.query("town","navigation").controls.some(c => c.id === "pulls" && c.enabled)`));
+  await js(`v.el.querySelector('[data-search="pulls"]').click(); v.el.querySelector('.ccity-pick [data-id="fix"]').click()`);
+  assert.deepEqual(await js(`RepoTown.query("town","navigation").items.reverse().map(s => s.type)`),
+    ["browse", "closeBrowse", "picker", "closePicker", "select"]);
+  const reply = await ask("Why is this blocked?");
+  assert.equal(reply.open, true);
+  assert.match(reply.items[0].text, /#2.*ready to merge.*success.*approved/i);
+  await js(`v.el.querySelector('.clover-log [data-control="relatedIssue"]').click()`);
+  assert.partialDeepStrictEqual(await js(`RepoTown.query("town","navigation")`), { inspected: "bug", selected: "fix", editingIssue: null });
+  await js(`v.el.querySelector('[data-control="inspector.back"]').click()`);
+  assert.equal(await js(`RepoTown.query("town","navigation").inspected`), "fix");
+  await js(`v.closeInspector()`);
+  await assert.rejects(js(`inspectPull({ref:"bug"})`), /pull request/);
+  await assert.rejects(js(`inspectPull({ref:"fix", action:"merge"})`), /unknown argument/);
+  assert.partialDeepStrictEqual(await js(`inspectPull({ref:"#2", relatedIssue:true})`), { inspected: "bug" });
+  assert.partialDeepStrictEqual(await js(`inspectPull({ref:"fix"})`), { inspected: "fix" });
+  assert.deepEqual(await js(`RepoTown.query("town","navigation").items.filter(s => s.type==="inspect").map(s=>s.id)`), ["fix", "bug", "fix", "bug"]);
+  const data = { name: "sample/blocked", pulls: [{ id: "waiting", number: 3, title: "Waiting", checks: "failure", review: "approved" }] };
+  await navigate(`/public/?config=${encodeURIComponent(JSON.stringify({ data }))}&cityTime`);
+  assert.match((await ask("/clover what is blocking #3?")).items[0].text, /blocked.*required checks.*failure/i);
+  assert.equal(await js(`document.querySelector('.clover-log [data-control="relatedIssue"]')`), null);
+  await js(`document.querySelector('.clover-log [data-control="inspectPull"]').click()`);
+  assert.partialDeepStrictEqual(await js(`RepoTown.query("town","navigation")`), { inspected: "waiting", selected: null });
+});
 
 test("a read-only observer can replay keyboard and guide navigation between polls", browserOptions, async t => {
   const { send, js, navigate } = await page(t);
@@ -233,6 +301,7 @@ test("WebMCP shares tools across viewers, respects opt-outs and retires tools on
   assert.equal(ui.contributions.more, ui.contributions.total - 1);
   await assert.rejects(js(`query.execute({ city: "private", what: "ui" })`), /unknown city private/);
   await assert.rejects(js(`webMcpTools.get("repotown_city_fit").execute({city:"private", refs:["branch"]})`), /unknown city private/);
+  await assert.rejects(js(`webMcpTools.get("repotown_city_inspect").execute({city:"private", ref:"fix"})`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" })`), /2 cities are live/);
   await assert.rejects(js(`query.execute({ city: "private", what: "state" })`), /unknown city private/);
   await assert.rejects(js(`query.execute({ what: "state" }, { signal: AbortSignal.abort() })`), /AbortError/);
@@ -302,6 +371,13 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const live = await tool("repotown_city_query", { what: "screenshot", city: "town" });
   assert.equal(live.frame, 0);
   assert.match(live.dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
+  const catalog = await tool("repotown_city_query", { what: "levels", city: "town", match: "agent-context" });
+  assert.equal(catalog.total, 1);
+  assert.equal(catalog.attempt, null);
+  const lesson = await tool("repotown_city_query", { what: "level", city: "town", ref: catalog.items[0].id });
+  assert.match(lesson.sources.head, /held\(RIGHT\)/);
+  assert.doesNotMatch(lesson.sources.base, /held\(RIGHT\)/);
+  assert.equal(lesson.progress, null);
   const town = await d("city", "town");
   // The new workbench projection contributes four entries to the city's eight playbooks.
   assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 16]]);
@@ -312,8 +388,8 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   const empty = tables.items.find(e => e.state === "empty");
   assert.deepEqual((await tool("repotown_city_query", { what: "entity", ref: empty.id })).lot, empty.lot);
   assert.equal(town.cities[0].vitals.openPulls, 1);
-  assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query", "repotown_city_fit"]);
-  assert.ok(await js("[...webMcpTools.values()].every(t => t.annotations.readOnlyHint === (t.name !== 'repotown_city_fit') && t.annotations.untrustedContentHint)"));
+  assert.deepEqual(await tools(), ["repotown_city_state", "repotown_city_query", "repotown_city_fit", "repotown_city_inspect"]);
+  assert.ok(await js("[...webMcpTools.values()].every(t => t.annotations.readOnlyHint === ['repotown_city_state','repotown_city_query'].includes(t.name) && t.annotations.untrustedContentHint)"));
   await assert.rejects(tool("repotown_city_state", { game: 2 }), /unknown argument game/);
   await assert.rejects(tool("repotown_city_query", {}), /missing what/);
   await assert.rejects(tool("repotown_city_query", { what: "entities", limit: 501 }), /limit/);

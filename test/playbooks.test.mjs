@@ -8,6 +8,8 @@ import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
+import { burst, changeHistory, faultTickets } from "../src/engine/playbooks/quality.js";
+import { workDetails } from "../src/engine/playbooks/table.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
 const [triage, review, repair, code, delegate, createIssue, createEpic, assign, place] = C.playbooks;
@@ -63,7 +65,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 21);
+  assert.equal(new Set(corpus.map(book => book.id)).size, corpus.length);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -164,7 +166,7 @@ test("original and projected playbooks produce identical seeded claims, jobs, pa
       assert.ok(original.snapshot.payroll.paid > 0);
     }
   }
-  assert.deepEqual(actions, new Set(["code", "delegate", "investigate", "review", "repair"]));
+  assert.deepEqual(actions, new Set(["code", "delegate", "investigate", "review", "repair", "chat"]));
 });
 function short(book, minutes = 5) {
   const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
@@ -176,6 +178,45 @@ function short(book, minutes = 5) {
 const manager = { id: "a-pm", avatar: "waypoint", script: "idle", label: "Program manager" };
 const pmGame = (simulation = {}) => game({ ...simulation,
   developers: { "a-pm": { role: "pm" }, ...simulation.developers } });
+
+test("chat preserves the claimed template across a save and counts open items at completion", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.chat"));
+  const action = book.contributes.at(-1).rule.action;
+  for (const template of [undefined, 4, "Write my own", "constructor"]) {
+    action.template = template;
+    assert.throws(() => C.definePlaybook(book), /Chat template/);
+  }
+  action.template = "issues";
+  action.message = "Hello";
+  assert.throws(() => C.definePlaybook(book), /message is not supported/);
+  delete action.message;
+  const town = data({ people: [manager] });
+  const locked = C.createWorld(town, { ...pmGame(), features: { clover: false } });
+  assert.equal(locked.playbooks.preview(book, [manager.id]).choices[0].reason, "Clover chat disabled");
+  const w = C.createWorld(town, pmGame());
+  w.playbooks.enable(book, [manager.id]);
+  w.step();
+  action.template = "greeting";
+  w.playbooks.enable(book, [manager.id]);
+  const copy = restore(json(saveOf(w)), pmGame());
+  copy.update({ ...town, issues: [{ id: "new", number: 42 }, { id: "done", state: "closed" }, { id: "local" }] });
+  const posts = [];
+  copy.on("playbook:completed", e => posts.push([e.action, e.owner, e.result]));
+  ticks(copy, 120);
+  assert.deepEqual(posts, [["chat", manager.id, "Open issues: 2 (#42, #local)."]]);
+});
+
+test("chat omits empty references and limits long lists without changing the count", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.chat"));
+  book.contributes.at(-1).rule.action.template = "pulls";
+  for (const [town, text] of [[data({ pulls: [] }), "Open pull requests: 0."],
+    [five(), "Open pull requests: 5 (#1, #2, #3, +2 more)."]]) {
+    const w = C.createWorld(town, game());
+    w.playbooks.enable(book, ["mona"]);
+    ticks(w, 120);
+    assert.equal(w.playbooks.snapshot().trace.find(e => e.type === "completed")?.result, text);
+  }
+});
 
 test("PM planning works from an empty town, stays inert until enabled and replays mid-claim", () => {
   const options = pmGame(), w = C.createWorld(data({ people: [manager], issues: [], pulls: [] }), options);
@@ -509,7 +550,7 @@ test("materialized sets follow equal-count swaps, successful recovery and remova
 });
 
 test("simultaneous test findings use the same threshold snapshot in preview and play; withdrawn heads are not fixes", () => {
-  const input = data({ pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
+  const input = data({ runs, pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
   const w = C.createWorld(input, game({ coverage: coverage(100) }, "ratio")), b = w.playbooks;
   const book = json(triage);
   book.contributes[1].query.checks = "success";
@@ -905,6 +946,7 @@ test("a factory adoption waits for the remaining human, including across a save,
   assert.equal(w.economy().value, 0);
   const copy = restore(json(saveOf(w)), options);
   assert.equal(copy.economy().pending, 1);
+  assert.partialDeepStrictEqual(copy.economy().adoption, { delivered: 1, pending: 1, adopted: 0, rate: null });
   // The adoption still has to settle even if there are no factories left to run.
   copy.update({ ...C.toState(copy.model), agents: [] });
   ticks(copy, 2);
@@ -912,6 +954,7 @@ test("a factory adoption waits for the remaining human, including across a save,
   copy.playbooks.enable(short(review), both);
   ticks(copy, 1800);
   assert.equal(copy.resolve(pull.id).state, "merged");
+  assert.partialDeepStrictEqual(copy.economy().adoption, { delivered: 1, pending: 0, acceptedHuman: 1, rate: 1 });
   assert.equal(copy.economy().value, 10);
   assert.equal(copy.playbooks.snapshot().stats.reviews, 2);
   conserved(copy.playbooks);
@@ -1166,6 +1209,47 @@ test("merged files and debt slow local checks and CI; repayment speeds up future
   assert.equal(stats.ciDebtSeconds, 66 + 6, "the original PR and the refactor's push both consumed CI time");
 });
 
+test("a manual-only repair cannot retry a broken automated test as a flake", () => {
+  const options = { ...game({ flakePercent: 99, manualMinutes: 15, developers: {
+    ducky: { localChecks: "use", skills: { ui: 90 } },
+  } }), seed: 0 };
+  const file = { path: "ui:form", build: true, test: false, use: true };
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", review: "changes",
+    work: { regions: ["form"], files: [file] } }] }), options);
+  w.playbooks.enable(repair, ["ducky"]);
+  for (let i = 0; i < 400 && !w.playbooks.snapshot().stats.repairs; i++) w.step();
+  assert.equal(w.resolve("p").checks, "pending");
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    ticks(world, 5);
+    const { stats } = world.playbooks.snapshot();
+    assert.equal(world.resolve("p").checks, "failure");
+    assert.equal(world.playbooks.inspect("p").failedCheck, "test");
+    assert.equal(stats.retries, 0);
+    assert.equal(stats.prTests, 1);
+    assert.equal(stats.prTestBreaks, 1);
+  }
+  const saved = json(saveOf(w));
+  saved.playbooks.stats.retries++;
+  assert.throws(() => restore(saved, options), /test counts/);
+});
+
+test("an unresolved review finding blocks approval without turning passing tests red", () => {
+  const w = C.createWorld(data({ runs, pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d"] } }] }),
+    { ...game({ coverage: coverage(0), manualMinutes: 15, developers: {
+      ducky: { skills: { ui: 0 } }, mona: { skills: { ui: 100 } },
+    } }), seed: 0, step: 0.25 });
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(repair, ["ducky"]);
+  for (let i = 0; i < 240 && !w.playbooks.snapshot().stats.prTests; i++) w.step();
+  assert.equal(w.playbooks.snapshot().stats.repairs, 1);
+  assert.ok(w.playbooks.inspect("p").findings.some(f => f.source === "review"));
+  assert.equal(w.resolve("p").checks, "success");
+  assert.equal(w.resolve("p").state, "open");
+  assert.equal(w.merge("p"), false);
+  conserved(w.playbooks);
+});
+
 test("debt can turn a passing required PR into a flaky red main, reproducibly after reload", () => {
   function merge(seed, debt) {
     const options = { ...game({ flakePercent: 15 }, seed), debt };
@@ -1193,8 +1277,42 @@ test("debt can turn a passing required PR into a flaky red main, reproducibly af
   assert.equal(result.flakePercent, 21);
   assert.equal(result.flake, true);
   assert.equal(stats.mainFlakes, 1);
+  assert.equal(stats.mainTests, 1);
+  assert.equal(stats.mainTestBreaks, 0);
   assert.equal(merge(1, true).model.branch.state, "success");
-  assert.ok(merge(2, true).playbooks.snapshot().stats.retries > merge(2, false).playbooks.snapshot().stats.retries);
+});
+
+test("a failed PR stays red until an assigned investigator requests a single same-head rerun", () => {
+  const book = short(triage, 1);
+  book.contributes.at(-1).rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  assert.deepEqual(toManifest(projectPlaybook(book)), book);
+  for (const seed of [1, 2]) {
+    const options = { ...game({ flakePercent: 50 }), seed };
+    const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+    w.playbooks.enable(review, ["mona"]);
+    w.playbooks.pin(book);
+    ticks(w, 30);
+    assert.equal(w.resolve("p").checks, "failure");
+    assert.equal(w.playbooks.snapshot().stats.prTests, 1);
+    assert.equal(w.playbooks.snapshot().stats.retries, 0);
+    const head = w.playbooks.inspect("p").head;
+    const copy = restore(json(saveOf(w)), options);
+    copy.playbooks.enable(book, ["ducky"]);
+    for (let i = 0; i < 100 && !copy.playbooks.snapshot().stats.retries; i++) copy.step();
+    assert.equal(copy.resolve("p").checks, "pending");
+    const replay = restore(json(saveOf(copy)), options);
+    for (const world of [copy, replay]) {
+      ticks(world, 100);
+      assert.equal(world.resolve("p").checks, seed === 1 ? "success" : "failure");
+      assert.equal(world.playbooks.inspect("p").head, head);
+      const { stats } = world.playbooks.snapshot();
+      assert.equal(stats.prTests, 2);
+      assert.equal(stats.retries, 1);
+      assert.equal(stats.ciDebtSeconds, 240);
+      assert.equal(stats.prFlakes, seed);
+    }
+    assert.deepEqual(json(copy.playbooks.snapshot()), json(replay.playbooks.snapshot()));
+  }
 });
 
 test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
@@ -1215,6 +1333,25 @@ test("push checks use the latest merged tree, not PR checks or an earlier push",
   assert.equal(w.model.branch.state, "failure");
   const results = w.playbooks.snapshot().trace.filter(e => e.type === "main-checks");
   assert.deepEqual(results.map(e => [e.target, e.failedCheck, e.flakePercent]), [["fix", null, 0], ["again", "build", 0]]);
+  assert.equal(w.playbooks.snapshot().stats.mainTests, 0);
+});
+
+test("only completed push tests count, with build failures and superseded pushes excluded", () => {
+  const pulls = ["superseded", "build", "test"].map(id => ({ ...green(id), review: "approved",
+    work: { regions: ["form"], files: [{ path: "ui:form", build: id !== "build", test: false, use: true }] } }));
+  const w = C.createWorld(data({ runs: [{ id: "ci", workflow: { on: "push", jobs: ["build", "test"] } }], pulls }),
+    game({ flakePercent: 99 }));
+  w.playbooks.enable(triage, ["ducky"]);
+  assert.ok(w.merge("superseded"));
+  assert.ok(w.merge("build"));
+  ticks(w, 6);
+  assert.ok(w.merge("test"));
+  ticks(w, 6);
+  const { stats, trace } = w.playbooks.snapshot();
+  assert.deepEqual(trace.filter(e => e.type === "main-checks").map(e => e.failedCheck), ["build", "test"]);
+  assert.equal(stats.mainTests, 1);
+  assert.equal(stats.mainTestBreaks, 1);
+  assert.equal(stats.mainFlakes, 0);
 });
 
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
@@ -1268,7 +1405,7 @@ test("one personal coding identity survives exclusive attention for parallel age
   conserved(b);
 });
 
-test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most recent retry", () => {
+test("the five-minute prefix TTL uses elapsed time and a failed agent check does not retry itself", () => {
   assert.deepEqual([4, 5, 10, 11].map(buildBand), ["fast", "standard", "standard", "slow"]);
   assert.equal(agentCost(299).warm, true);
   assert.equal(agentCost(300).warm, false);
@@ -1276,6 +1413,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
     const w = C.createWorld(data({ runs, issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
     w.playbooks.enable(short(delegate, 3), ["ducky"]);
     ticks(w, 25);
+    if (flakePercent) assert.equal(w.model.entities.find(e => e.kind === "pull").checks, "failure");
     return w.playbooks.snapshot().stats;
   };
   const warm = run(4), cold = run(5);
@@ -1283,11 +1421,12 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(cold.hits, 0);
   assert.equal(75 * warm.tokenCost + 25 * cold.tokenCost, 100 * 20100);
   assert.equal(cold.tokenCost, 27000);
-  const retry = run(4, 80);
-  assert.ok(retry.retries > 0);
-  assert.equal(retry.ciDebtSeconds, retry.retries * 240);
-  assert.equal(retry.calls, 2);
-  assert.equal(retry.tokenCost, cold.tokenCost);
+  const failed = run(4, 80);
+  assert.equal(failed.prFlakes, 1);
+  assert.equal(failed.retries, 0);
+  assert.equal(failed.ciDebtSeconds, 0);
+  assert.equal(failed.calls, 2);
+  assert.equal(failed.tokenCost, warm.tokenCost);
 });
 
 test("mandatory zero-value meeting playbooks interrupt work, stay inert until enabled and replay", () => {
@@ -1438,10 +1577,23 @@ test("overlap adds one reconciliation per revision pair, not one per region or r
   assert.equal(run(0, ["x"]).playbooks.snapshot().stats.merges, 2);
 });
 
+test("a supplied green status needs an Actions test step on pull requests to detect defects", () => {
+  for (const workflows of [[], [{ id: "lint", workflow: { on: "pull_request", jobs: ["lint"] } }],
+    [{ id: "push", workflow: { on: "push", jobs: ["test"] } }], runs]) {
+    const w = C.createWorld(data({ runs: workflows, pulls: [{ ...green("p"), health: 5,
+      work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] }), game({ coverage: coverage(100) }, "fault"));
+    w.playbooks.enable(review, both);
+    w.step();
+    assert.ok(Object.values(w.playbooks.snapshot().ledger).some(r => r.initial));
+    assert.equal(w.playbooks.inspect("p").findings.length > 0, workflows === runs);
+    assert.equal(w.resolve("p").checks, workflows === runs ? "failure" : "success");
+  }
+});
+
 test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
   function run(reach, assertion, requireCI) {
     const work = { regions: ["a", "b", "c", "d", "e", "f", "g", "h"], ...(requireCI != null && { requireCI }) };
-    const input = data({ pulls: [{ ...green("p"), health: 5, work }] });
+    const input = data({ runs, pulls: [{ ...green("p"), health: 5, work }] });
     const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
       developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
     const b = w.playbooks;
@@ -1458,6 +1610,8 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
   ticks(advisory, 100);
   assert.equal(advisory.resolve("p").state, "merged");
   assert.ok(Object.values(advisory.playbooks.snapshot().ledger).some(r => r.knownEscaped > 0));
+  assert.equal(advisory.playbooks.snapshot().stats.managedMerges, 1);
+  assert.equal(advisory.playbooks.snapshot().stats.defectiveMerges, 1);
   const full = run(100, 100), b = full.playbooks;
   assert.ok(b.inspect("p").findings.length);
   assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
@@ -1481,6 +1635,65 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
   assert.equal(changes.pay, 2);
   assert.ok(none.playbooks.inspect("p").findings.some(f => f.source === "review"));
   conserved(none.playbooks);
+});
+
+test("burst windows exclude simultaneous, unrelated and expired merges; steady traffic is neutral", () => {
+  const now = 2 * WEEK;
+  const touch = (age, repo = "town", domain = "ui") => ({ time: now - age, repo, domain, regions: ["x"] });
+  const ctx = { now, observingSince: now - WEEK, merges: [
+    touch(0), touch(1), touch(DAY), touch(DAY + 1), touch(WEEK), touch(WEEK + 1), touch(1, "other"), touch(1, "town", "api"),
+  ] };
+  assert.deepEqual(changeHistory(ctx, "town", "ui", ["x"]), [{ region: "x", recent: 2, prior: 2 }]);
+  ctx.observingSince++;
+  assert.deepEqual(changeHistory(ctx, "town", "ui", ["x"]), []);
+  assert.equal(burst({ recent: 2, prior: 12 }), 0);
+  assert.equal(burst({ recent: 1, prior: 0 }), 0);
+  assert.equal(burst({ recent: 2, prior: 0 }), 1);
+  for (let q = 0; q <= 100; q++) {
+    assert.equal(faultTickets(q, 1, 0), 100 - q);
+    assert.equal(faultTickets(q, 0, 100), 100 - q);
+  }
+  assert.equal(faultTickets(80, 1, 100), 36);
+  assert.equal(faultTickets(80, 0.5, 100), 27);
+});
+
+test("merge bursts freeze before enrollment, survive reload and expire for replacement heads", () => {
+  const options = { ...game({ coverage: coverage(0) }), seed: 5, step: 0.25 };
+  const pull = id => ({ ...green(id), health: 80, state: "open", work: { regions: ["shared"], head: "first" } });
+  const input = data({ pulls: [pull("a"), pull("b")] });
+  const w = C.createWorld(input, options);
+  w.playbooks.enable(triage, both);
+  ticks(w, 7 * 80 - 1);
+  for (const p of input.pulls) p.state = "merged";
+  w.update(input);
+  w.step();
+  const copy = restore(json(saveOf(w)), options);
+  input.pulls.push(pull("target"));
+  for (const world of [w, copy]) {
+    world.update(input);
+    assert.deepEqual(world.playbooks.inspect("target").history, [{ region: "shared", recent: 2, prior: 0 }]);
+    assert.ok(workDetails(world, world.model.byId.get("target")).some(([name]) => name === "Merges at opening: shared"));
+    ticks(world, 7 * 80);
+    assert.deepEqual(world.playbooks.save().merges, []);
+    assert.equal(world.playbooks.inspect("target").history[0].recent, 2);
+  }
+  const saved = json(saveOf(copy));
+  const reloaded = restore(saved, options);
+  // Seed 5 draws 22: above the quiet threshold of 20, below the burst threshold of 27.
+  const control = json(saved);
+  control.playbooks.config.burstStrengthPercent = 0;
+  for (const [world, expected] of /** @type {const} */ ([[copy, 1], [restore(saved, options), 1], [restore(control, options), 0]])) {
+    world.playbooks.enable(review, both);
+    world.step();
+    assert.equal(world.playbooks.save().items.find(([id]) => id === "target")[1].bugs.length, expected);
+    conserved(world.playbooks);
+  }
+  saved.playbooks.items.find(([id]) => id === "target")[1].history[0].recent = -1;
+  assert.throws(() => restore(saved, options), /pull history/);
+  input.pulls.at(-1).work.head = "replacement";
+  reloaded.update(input);
+  assert.equal(reloaded.playbooks.inspect("target").history[0].recent, 0);
+  assert.equal(reloaded.playbooks.snapshot().stats.managedMerges, 0);
 });
 
 test("category mixtures partition a single fault at every quality; detection outcomes are exhaustive", () => {

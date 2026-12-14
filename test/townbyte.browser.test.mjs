@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
+  const content = "if held(A) and x >= 2:  # <b>flip()</b>\n    clear(";
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name:"town/code", branch:{ files:[{ path:"example.tb", content:${JSON.stringify(content)} }] } });
+    v.inspect("branch");
+    v.el.querySelector('.ccity-details[open] [role=tab]:last-child').click();
+    const pane = v.el.querySelector(".ccity-source");
+    pane.querySelector("[aria-live] button").click();
+    const pre = pane.querySelector("pre");
+    const tokens = name => [...pre.querySelectorAll(".ccity-tb-" + name)].map(s => s.textContent);
+    return [pre.textContent, !!pre.querySelector("b"), ...["keyword","function","constant","comment"].map(tokens)];
+  })()`);
+  assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2"], ["# <b>flip()</b>"]]);
+});
+
 cityTest("TownByte presents all palette entries and all four corners after WebGL restoration", async ({ evaluate }) => {
   const source = ["clear(0)", ...Array.from({ length: 16 }, (_, i) => `rect(${i},0,1,1,${i})`),
     "rect(159,0,1,1,2)", "rect(0,119,1,1,3)", "rect(159,119,1,1,4)", "flip()"].join("\n");
@@ -48,14 +64,15 @@ cityTest("TownByte previews worker edits and resolves a conflict without changin
     const conflicts = panel.querySelector(".ccity-byte-conflicts");
     conflicts.open = true;
     for (let i = 0; i < 60 && panel.querySelector("strong").textContent !== "Finished"; i++) await frames2();
-    const before = [panel.querySelector("strong").textContent, ...[...conflicts.querySelectorAll("pre")].map(p => p.textContent)];
+    const before = [panel.querySelector("strong").textContent, conflicts.querySelectorAll("pre .ccity-tb-function").length,
+      ...[...conflicts.querySelectorAll("pre")].map(p => p.textContent)];
     conflicts.querySelector("select").value = "main";
     conflicts.querySelector("button").click();
     await frames2();
     const pull = v.world.resolve("pink");
     return [edit.status, before, conflicts.hidden, pull.files[0].content, pull.review, v.world.model.branch.files[0].content];
   })()`);
-  assert.deepEqual(out, ["APPLIED", ["Finished", "clear(1)\n", "clear(7)\n", "clear(3)\n"],
+  assert.deepEqual(out, ["APPLIED", ["Finished", 3, "clear(1)\n", "clear(7)\n", "clear(3)\n"],
     true, "clear(7)\nflip()\n", "pending", "clear(7)\nflip()\n"]);
 });
 
@@ -128,7 +145,8 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     await wait(() => statusOf() === "Broken");
     const error = panel().querySelector("pre").textContent;
     panel().querySelector("pre button").click();
-    const highlighted = document.activeElement === panel().querySelector("mark");
+    const highlighted = document.activeElement === panel().querySelector("mark") &&
+      document.activeElement.querySelector(".ccity-tb-keyword")?.textContent === "while";
     const hidden = panel().querySelector("canvas").hidden;
     data.pulls[0].files[0].content = "clear(2)\\nflip()";
     v.update(data);

@@ -24,7 +24,7 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed } from "./render/mesh.js";
+import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -38,6 +38,7 @@ import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
+import { fileContents } from "./townbyte/highlight.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -165,7 +166,8 @@ function view(container, input, options = {}, surface = {}) {
     if (mark) svg.setAttribute("fill-rule", "evenodd");
     return svg;
   };
-  let ledger;
+  const readEconomy = () => live || world.live ? null : world.economy?.();
+  let ledger = readEconomy();
   function tileMetrics(item, compact = false) {
     if (!ledger || !item) return [];
     if (item.sessionPrompt) return [["session", item.sessionAic]];
@@ -187,7 +189,12 @@ function view(container, input, options = {}, surface = {}) {
     return h("span", { class: "ccity-metric", title, "aria-label": title, role: "img" },
       octicon(earned ? "operational-value" : "aic", "currentColor"), compact ? numbers.format(value) : text);
   }
-  const economyMetrics = (item, compact = false) => tileMetrics(item, compact).map(([key, value]) => metric(key, value, compact));
+  function economyMetrics(item, compact = false) {
+    const metrics = tileMetrics(item, compact).map(([key, value]) => metric(key, value, compact));
+    const stats = item?.kind === "hall" ? ledger?.adoption : ledger?.factories[item?.id]?.adoption;
+    if (!compact && stats?.delivered) metrics.push(h("small", {}, renderTemplate(message("economy.delivery"), stats)));
+    return metrics;
+  }
   // Clicking an agent factory opens its workflow editor (WHEN trigger, DO tools, THEN safe outputs); clicking an Actions run
   // opens its GitHub Actions crafting table (jobs, steps, needs, on, runs-on, permissions) whose result slot dispatches it.
   // A live city edits the real workflow files when it can write (see live-table.js): the tables change drafts, and
@@ -420,6 +427,7 @@ function view(container, input, options = {}, surface = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
   const cityData = {
+    economy: () => ledger,
     production: () => world.production,
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
@@ -599,7 +607,7 @@ function view(container, input, options = {}, surface = {}) {
     try { gl = canvas.getContext("webgl", { antialias: !surface.lowPower, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || gl.isContextLost() || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uNightTint", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -619,7 +627,8 @@ function view(container, input, options = {}, surface = {}) {
       if (SIGNS[slot]) {
         // A GitHub state badge: white Octicon on the state's emphasis colour, ringed in the city background.
         const [icon, tone] = SIGNS[slot];
-        ctx.fillStyle = hex(mix(theme[tone], [0, 0, 0], theme.light ? 0 : 0.2)); ctx.fill();
+        const fill = mix(theme[tone], [0, 0, 0], theme.light ? 0 : 0.2);
+        ctx.fillStyle = hex(layered() ? mix(fill, grayscale(fill), 0.8) : fill); ctx.fill();
         ctx.lineWidth = 7; ctx.strokeStyle = hex(theme.bg); ctx.stroke();
         const size = r * (slot === "playbook:empty" ? 1.75 : 1.12);
         ctx.translate(cx - size / 2, cy - size / 2); ctx.scale(size / 24, size / 24); ctx.fillStyle = "#ffffff";
@@ -872,7 +881,8 @@ function view(container, input, options = {}, surface = {}) {
     }
     flush(buf.count);
   }
-  let townLayer = null;
+  let townLayer = null, baseColor = packColor;
+  const layered = () => baseColor !== packColor;
   const signals = [];
   let inView = [], localVisible = true;
   function cullTowns() {
@@ -886,7 +896,10 @@ function view(container, input, options = {}, surface = {}) {
     buildingRanges.clear();
     for (const buf of [staticSolid, staticLines, staticAlpha]) ranges.get(buf).length = 0;
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
-    const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
+    const wasLayered = layered();
+    baseColor = townLayer?.background ?? (!islands?.overview && cityLayers.active ? grayscale : packColor);
+    if (wasLayered !== layered()) uploadAtlas();
+    const c = baseColor;
     if (islands) {
       drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
       for (const [rank, t] of inView.entries()) {
@@ -908,7 +921,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
+    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c: packColor }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -962,7 +975,7 @@ function view(container, input, options = {}, surface = {}) {
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
-        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T, c);
+        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T);
         const owner = track && block?.slots[slot];
         if (owner) mark(staticSolid, owner);
         if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
@@ -975,7 +988,7 @@ function view(container, input, options = {}, surface = {}) {
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       if (!lot) continue;
-      const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      const color = local && townLayer ? townLayer.color(entity.id, T) : c;
       const start = staticSolid.count;
       if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); }
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
@@ -985,8 +998,8 @@ function view(container, input, options = {}, surface = {}) {
       const marker = local && townLayer?.marker(entity.id, T);
       if (marker) {
         const { x, z } = lot, y = heightOf(entity, lot) + 0.12;
-        flat(staticSolid, x - 0.29, z - 0.29, x + 0.29, z + 0.29, y, c(INK, 1, 1), ALWAYS);
-        flat(staticSolid, x - 0.21, z - 0.21, x + 0.21, z + 0.21, y + 0.005, c(readable(marker, INK, 3), 1, 1), ALWAYS);
+        flat(staticSolid, x - 0.29, z - 0.29, x + 0.29, z + 0.29, y, packColor(INK, 1, 1), ALWAYS);
+        flat(staticSolid, x - 0.21, z - 0.21, x + 0.21, z + 0.21, y + 0.005, packColor(readable(marker, INK, 3), 1, 1), ALWAYS);
       }
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
@@ -1010,11 +1023,11 @@ function view(container, input, options = {}, surface = {}) {
     boatMarkers.length = 0;
     npcAt.clear();
     const T = theme, ALWAYS = -1000, b = basis();
-    const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
+    const c = packColor;
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
     const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, ...airportTraffic(world), arrival: progress,
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c: baseColor, stateColor, ...airportTraffic(world), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
@@ -1035,12 +1048,17 @@ function view(container, input, options = {}, surface = {}) {
           }
           EFFECTS[e.kind]?.(neighbor, e, lot, ALWAYS);
         }
+        neighbor.c = c;
         drawResidents(neighbor, viewer.world, viewer.model, false);
       }
       if (!localVisible) { boat = null; return; }
     }
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
-    if (boat) { markDynamic(boat.id); drawBoat(fx, entityOf(boat.id), boat); }
+    if (boat) {
+      markDynamic(boat.id);
+      if (townLayer) fx.c = townLayer.color(boat.id, T);
+      drawBoat(fx, entityOf(boat.id), boat);
+    }
     for (const e of model.entities) {
       const lot = lotOf(e.id);
       if (!lot) continue;
@@ -1058,7 +1076,7 @@ function view(container, input, options = {}, surface = {}) {
           boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
-      if (townLayer) fx.c = townLayer.color(e.id, T, c);
+      fx.c = townLayer ? townLayer.color(e.id, T) : baseColor;
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -1277,6 +1295,7 @@ function view(container, input, options = {}, surface = {}) {
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
     updateSpotlight();
+    if (cityLayers.syncEpisodes()) staticDirty = true;
     if (!theme) theme = readTheme();
     const layer = minimap?.townLayer() ?? null;
     if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
@@ -1291,7 +1310,7 @@ function view(container, input, options = {}, surface = {}) {
     if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
-      const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
+      const background = islands ? baseColor(seaColor(theme)).slice(0, 3).map(channel => channel * waterLight) : theme.bg;
       const sky = strength ? mix(background, Array(3).fill(dot(background, [0.2126, 0.7152, 0.0722])), strength) : background;
       gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
@@ -1299,8 +1318,9 @@ function view(container, input, options = {}, surface = {}) {
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
       gl.uniform1f(prog.u.uNight, night);
+      gl.uniform3fv(prog.u.uNightTint, layered() ? [-0.05, -0.05, -0.05] : [-0.14, -0.04, 0.14]);
       gl.uniform1f(prog.u.uWaterLight, waterLight);
-      gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
+      gl.uniform3fv(prog.u.uLamp, baseColor(mix(theme.run, [1, 1, 1], 0.35)).slice(0, 3));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
@@ -1897,11 +1917,13 @@ function view(container, input, options = {}, surface = {}) {
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  // A repo-memory branch's content pane: each file, the first open, its text as written (never parsed or run).
+  // A repo-memory branch's content pane: each file, the first open, its text as written.
   function memoryFiles(e) {
     if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
     return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
-      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 }, h("summary", {}, octicon("file-code", "currentColor"), f.path), h("pre", {}, f.content || "(empty)"))));
+      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 },
+        h("summary", {}, octicon("file-code", "currentColor"), f.path),
+        h("pre", {}, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
@@ -1952,6 +1974,15 @@ function view(container, input, options = {}, surface = {}) {
     const id = relation === "closes" ? pull.closes : pull.stack?.[relation];
     const target = id && model.byId.get(id);
     return target?.kind === { closes: "issue", feature: "feature", blockingPR: "pull" }[relation] ? target : null;
+  }
+  function inspectPull(ref, relatedIssue = false) {
+    const pull = resolveRef(model, ref);
+    if (pull?.kind !== "pull") return null;
+    const target = relatedIssue ? relatedItem(pull, "closes") : pull;
+    if (!target) return null;
+    closePick(false);
+    showDetails(target, relatedIssue ? { id: pull.id, edge: "closes" } : null);
+    return { inspected, navigationStep };
   }
   let inspectedPull = null;
   let definitions = [];
@@ -2020,7 +2051,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
-    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas));
+    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate);
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
@@ -2994,7 +3025,8 @@ function view(container, input, options = {}, surface = {}) {
   applyTheme(readTheme());
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); });
+  const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes);
   commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
@@ -3130,7 +3162,7 @@ function view(container, input, options = {}, surface = {}) {
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
-    ledger = live || world.live ? null : world.economy?.();
+    ledger = readEconomy();
     hud.update(economy(ledger));
   }
   // All islands draw into one context. Move its canvas and GPU resources together
@@ -3255,6 +3287,10 @@ function view(container, input, options = {}, surface = {}) {
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
+  function refreshEpisodes() {
+    if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
+  }
+  unsync.push(world.on("episodes:changed", refreshEpisodes));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);
@@ -3265,17 +3301,18 @@ function view(container, input, options = {}, surface = {}) {
     if (destroyed) return;
     const townChanged = live.data && live.version !== liveVersion;
     try { if (townChanged) { liveVersion = live.version; update(live.data); } } catch (err) { announceText(`GitHub data rejected: ${err.message}`); }
+    refreshEpisodes();
     refreshLive(townChanged);
     refreshLink();
   });
   refreshLive();
   if (active) live?.start();
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
-  const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken"]
+  const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken", "workflow:delivered"]
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
-      const affected = id => id && (id === event.id || id === event.target || type === "economy:month");
+      const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
       if (details.open && affected(inspected)) refreshDetails?.();
       if (affected(editor?.id) || type === "economy:day") editor?.refresh();
@@ -3392,6 +3429,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions,
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
+    inspectPull,
     /** Inspect without opening an editor or following an external link. */
     inspect(ref) {
       const item = resolveRef(model, ref);
@@ -3479,7 +3517,7 @@ function view(container, input, options = {}, surface = {}) {
   function interaction(offset, limit) {
     const focus = doc.activeElement;
     const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.template ?? el.dataset.control ?? el.dataset.id ?? el.dataset.key ??
-      el.dataset.layer ?? el.dataset.pick ?? null;
+      el.dataset.layer ?? el.dataset.pick ?? el.dataset.search ?? null;
     const describeControl = el => {
       const row = el.querySelector(".ccity-pick-label");
       const label = row?.textContent || el.getAttribute("aria-label") || el.labels?.[0]?.firstChild?.textContent ||
@@ -3489,7 +3527,7 @@ function view(container, input, options = {}, surface = {}) {
     const focused = host.contains(focus) ? {
       role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
     } : null;
-    const panel = details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const panel = browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
     const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
@@ -3501,9 +3539,9 @@ function view(container, input, options = {}, surface = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    viewer: catalog ? api : null,
+    viewer: catalog ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
-    guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
+    guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?

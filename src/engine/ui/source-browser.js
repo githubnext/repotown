@@ -1,3 +1,5 @@
+import { fileContents } from "../townbyte/highlight.js";
+
 function localContents(files, path) {
   const file = files.find(f => f.path === path);
   if (file) return { content: file.content };
@@ -35,7 +37,8 @@ export function sourceBrowser(h, octicon, branch, browse) {
         if (!entries.length) body.append("No source files available.");
         if (result.limited) body.append("Showing the first 1,000 entries.");
       } else {
-        body.replaceChildren(result.message ?? h("pre", { tabIndex: 0 }, result.content || "(empty file)"));
+        body.replaceChildren(result.message ?? h("pre", { tabIndex: 0 },
+          result.content ? fileContents(h, path, result.content) : "(empty file)"));
       }
     } catch (error) {
       body.replaceChildren(`Could not load source: ${error.message}`, button("Retry", () => open(path, from, previous), "sync"));

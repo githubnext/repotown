@@ -230,7 +230,10 @@ test("a city server in the presenter's Web Worker serves participants over the r
     await until(() => evaluate(`RepoTownRoom.status() === "live"`), "the room to go live");
     // The presenter page hosts the server in a Web Worker and serves room participants over the "city" pipe.
     await evaluate(`(async () => {
-      window.server = RepoTown.spawn({ data: { name: "octo-org/room", issues: [{ id: "i1" }] } });
+      // The rows fit one room request, but the episode graph pushes the Watch image over 1 MiB.
+      const linked = Array.from({ length: 242 }, (_, i) => ({ id: "work-" + i, body: "x".repeat(3900),
+        related: [1, 2].map(offset => ({ relation: "mentions", ref: "work-" + ((i + offset) % 242) })) }));
+      window.server = RepoTown.spawn({ data: { name: "octo-org/room", issues: [{ id: "i1" }, ...linked] } });
       window.me = server.connect({ id: "presenter" });
       await Promise.all([server.ready, me.ready]);
       window.hosted = RepoTown.hostRoom(server);
@@ -247,6 +250,9 @@ test("a city server in the presenter's Web Worker serves participants over the r
     };
     const a = connect(ada), b = connect(bob);
     await Promise.all([a.ready, b.ready]);
+    assert.equal(a.model.byId.get("work-241").body.length, 3900);
+    assert.equal(a.episodes().traits.length, 400);
+    assert.deepEqual(a.episodes(), b.episodes());
     assert.deepEqual(await a.transact([{ op: "put", key: "issues/i2", value: { title: "from Ada" } }]), { seq: 1, revision: 2 });
     await until(() => b.model?.byId.has("i2"), "Bob to see Ada's issue");
     await until(() => evaluate(`me.model.byId.has("i2")`), "the presenter replica to see it");

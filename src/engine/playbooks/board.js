@@ -6,7 +6,7 @@ import { isEpic, planningBlocker } from "./planning.js";
 import { agentCodingPhases, coding } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
 
-export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
+export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
 export const suspended = job => job.action === "delegate" && (job.phase === "ci" || agentCodingPhases.includes(job.phase));
 export const sessions = (ctx, id) => [...ctx.jobs.values()].filter(j => j.owner === id && j.action === "delegate");
@@ -44,6 +44,7 @@ export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
   if (!e || e.kind !== "hall" && e.state !== "open") return "No longer open";
+  if (action === "chat") return ctx.canChat ? null : "Clover chat disabled";
   const planning = planningBlocker(ctx, d, p, action);
   if (planning || PM_ACTIONS.includes(action)) return planning;
   // Generated skills always qualify; draw the actual skill only when its value matters.
@@ -109,6 +110,7 @@ function price(ctx, d, binding, rule, p, preference) {
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
+    ...(action === "chat" && { template: rule.action.template }),
     when: rule.when && { ...rule.when, counts: rule.counts.map(set => set.size) },
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
 }

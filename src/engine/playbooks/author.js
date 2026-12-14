@@ -1,4 +1,4 @@
-import { ACTION_TARGETS, isMeeting, meetingDefaults, STRATEGIES } from "./manifest.js";
+import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, isMeeting, meetingDefaults, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
 
@@ -6,6 +6,8 @@ function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
   rule.action.id = next;
   delete rule.action.meeting;
+  delete rule.action.template;
+  if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
   if (next === "investigate") rule.model.outcome = modelOf({ action: rule.action }).outcome;
@@ -177,6 +179,8 @@ export function authorTiles(h, graph, change, report) {
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
     card.append(params);
+    if (action.id === "chat") card.append(line(h("label", {}, "Message template",
+      menu(`${id} template`, Object.keys(CHAT_TEMPLATES), action.template, v => { action.template = v; }, v => CHAT_TEMPLATES[v]))));
     if (isMeeting(action.id)) {
       const m = action.meeting;
       card.append(line(

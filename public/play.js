@@ -4,7 +4,7 @@ import { cloverConsole } from "./engine/modules/clover.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, levels, playLevel } from "./levels.js";
+import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -12,7 +12,8 @@ window.RepoTown = RepoTown;
 window.citySim = citySim;
 
 (async () => {
-  const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
+  const trace = document.getElementById("trace");
+  const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
   let theme = "night";
@@ -33,18 +34,30 @@ window.citySim = citySim;
   }
   class MissingLevelError extends Error {}
   let startupError;
-  button.addEventListener("click", () => {
+  function captureTrace() {
+    const viewer = window.town?.viewer;
+    if (!viewer) {
+      return {
+        state: null,
+        navigation: null,
+        events: { total: 0, items: [] },
+        errors: { total: 1, items: [{ phase: "startup", message: startupError.message }] },
+        entities: { total: 0, items: [] },
+      };
+    }
+    const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
+    return {
+      state: query("state"),
+      navigation: query("navigation"),
+      events: query("events"),
+      errors: query("errors"),
+      entities: query("entities"),
+    };
+  }
+  captureButton.addEventListener("click", () => {
     try {
-      const viewer = window.town?.viewer;
-      const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
       output.setAttribute("role", "status");
-      output.textContent = JSON.stringify({
-        state: viewer ? query("state") : null,
-        navigation: viewer ? query("navigation") : null,
-        events: viewer ? query("events") : { total: 0, items: [] },
-        errors: viewer ? query("errors") : { total: 1, items: [{ phase: "startup", message: startupError.message }] },
-        entities: viewer ? query("entities") : { total: 0, items: [] },
-      }, null, 2);
+      output.textContent = JSON.stringify(captureTrace(), null, 2);
     } catch (error) {
       output.setAttribute("role", "alert");
       output.textContent = `City trace could not be captured: ${error.message}`;
@@ -92,7 +105,7 @@ window.citySim = citySim;
     document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
     heading.focus();
     trace.hidden = false;
-    button.disabled = false;
+    captureButton.disabled = false;
     output.textContent = "";
     console.error(error);
   }
@@ -224,10 +237,7 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
-            extensions: [{ version: 1, id: "campaign", contributes: [{
-              id: "challenge", point: "hud.widgets",
-              widget: { type: "goal", avatar: "mona", label: level.goal, command: "goal" },
-            }] }],
+            extensions: [campaignHud(level.goal)],
             inset: () => {
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
@@ -245,6 +255,10 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
+    if (campaign.length) options.campaign = () => ({
+      attempt: mission?.snapshot() ?? null,
+      progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
+    });
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
@@ -296,7 +310,16 @@ window.citySim = citySim;
     }
     function showChallenge(action) {
       const { index } = mission;
-      const progress = `Level ${active.number} · ${Math.max(0, index)}/${active.events.length} steps done`;
+      const step = active.events[index];
+      const stepLabels = {
+        tile: "Choose a work site",
+        task: "Assign work to Copilot",
+        review: "Review Copilot's pull request",
+        "mona-merge": "Watch Mona review Copilot's pull request",
+      };
+      const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
+        !step ? `Level ${active.number} · Complete` :
+          `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
         const next = campaign.slice(active.number).find(level => !level.blockedBy);
         levelViewer.setCommand("goal", {
@@ -309,9 +332,11 @@ window.citySim = citySim;
       } else if (mission.busy) {
         levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
       } else {
-        const tile = active.events[index] === "tile";
+        const tile = step === "tile";
         levelViewer.setCommand("goal", {
           progress, label: tile ? "Choose nearest tile (B)" : action.label,
+          status: step === "review" && action.label === "Review pull request"
+            ? "The pull request is ready. Check the review criteria before approving." : "",
           run: () => tile ? levelViewer.buildMenu() : openMission(),
         });
       }
@@ -364,6 +389,20 @@ window.citySim = citySim;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;
       dialog.querySelector("p").textContent = action.text;
+      const criteria = /** @type {HTMLElement} */ (dialog.querySelector("#review-criteria"));
+      const list = criteria.querySelector("ul");
+      list.replaceChildren(...(action.criteria ?? []).map(text => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
+      criteria.hidden = !list.childElementCount;
+      const play = /** @type {HTMLButtonElement} */ (dialog.querySelector("#play-mission"));
+      play.hidden = !action.play;
+      play.onclick = () => {
+        dialog.close();
+        levelViewer.inspect(action.play);
+      };
       dialog.querySelector("[type=submit]").textContent = action.submit;
       const error = dialog.querySelector("[role=alert]");
       error.textContent = "";
@@ -468,7 +507,7 @@ window.citySim = citySim;
         try { viewer.fitEntities(params.getAll("cityFit").flatMap(value => value.split(",").map(ref => ref.trim()))); }
         catch (error) { console.warn("RepoTown cityFit:", error.message); }
       }
-      button.disabled = false;
+      captureButton.disabled = false;
     }
     function showTrace(viewer) {
       bindSettings(viewer);
@@ -495,7 +534,7 @@ window.citySim = citySim;
           return result;
         }),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
+        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true; },
       });
       if (!stageVisible) window.town.viewer?.cancel();
     };

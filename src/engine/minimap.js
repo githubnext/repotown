@@ -4,6 +4,7 @@
 import { fail, clamp, isObject } from "./util.js";
 import { PITCH, roadAt, keyOf } from "./layout.js";
 import { mix, hex } from "./render/style.js";
+import { packColor, grayscale, WATER } from "./render/mesh.js";
 import { INK, contrast, defineScale, scaleColor, scales, tones as TONES } from "./render/palette.js";
 import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
@@ -41,17 +42,6 @@ function layerRows(def, db) {
   if (!def.palette) return data;
   if (data.some(row => row.value != null && !Number.isFinite(row.value))) throw new TypeError("palette requires numeric value rows");
   return data.filter(row => row.value != null);
-}
-
-function townColor(def, row, theme, pack) {
-  const { levels, tint, dim } = def.town;
-  const level = !row ? 0 : Object.hasOwn(levels, row.status) ? levels[row.status] : 1;
-  const tone = row && rowColor(def, row, theme);
-  return (rgb, alpha = 1, glow = 0) => {
-    const gray = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) * (1 - dim);
-    const active = tone ? mix(rgb, tone, tint) : rgb;
-    return pack(mix([gray, gray, gray], active, level), alpha, glow * level);
-  };
 }
 
 /** Only manifests supply a picker validator and can request a list. */
@@ -127,6 +117,15 @@ export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
     const production = host.production?.();
     const { entities, people, engineers } = cityRows(host.model(), host.people(), attentionRules, reasons, production);
+    const factories = host.economy?.()?.factories;
+    if (factories) for (const row of entities) {
+      const stats = row.kind === "agent" && factories[row.id]?.adoption;
+      if (!stats) continue;
+      Object.assign(row, stats, {
+        deliveryStatus: stats.pending ? "Pending" : stats.unknown ? "Unknown" : "Decided",
+        adoptionPercent: stats.rate == null ? null : Math.round(stats.rate * 100),
+      });
+    }
     // Service rows resolve to the airport lot; preserve the incident's own identifier separately.
     const airport = production && entities.find(e => e.kind === "deployment");
     const site = airport && { id: airport.id, title: airport.title };
@@ -262,6 +261,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       next.delete("debt");
       next.delete("interest");
     }
+    if (initial && !host.economy()) {
+      next = new Map(next);
+      next.delete("delivery");
+      next.delete("adoption");
+    }
     if (initial && custom != null) next = define(next, custom, "options.minimap.layers");
     const previous = groups.get(owner);
     if (!initial && next) {
@@ -342,11 +346,24 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       applied.data = data;
       return applied;
     }
-    applied = { data, def,
-      color(id, theme, pack) { return townColor(def, this.data.hits.get(id), theme, pack); },
+    const { levels, tint, dim } = def.town;
+    const background = (rgb, alpha = 1, glow = 0) => grayscale(rgb, alpha, glow >= WATER ? glow : 0, dim, host.theme().light);
+    applied = { data, def, background,
+      color(id, theme) {
+        const row = this.data.hits.get(id);
+        if (!row) return background;
+        const level = Object.hasOwn(levels, row.status) ? levels[row.status] : 1;
+        if (!level) return background;
+        const tone = rowColor(def, row, theme);
+        return (rgb, alpha = 1, glow = 0) => {
+          const active = mix(grayscale(rgb), tone, tint);
+          const color = level === 1 ? active : mix(background(rgb), active, level);
+          return packColor(color, alpha, glow * level);
+        };
+      },
       marker(id, theme) {
         const row = this.data.hits.get(id);
-        return row && (!Object.hasOwn(def.town.levels, row.status) || def.town.levels[row.status] > 0) && rowColor(def, row, theme);
+        return row && (!Object.hasOwn(levels, row.status) || levels[row.status] > 0) && rowColor(def, row, theme);
       },
     };
     return applied;

@@ -3,6 +3,16 @@
 Read and follow the [RepoTown skill](skills/repotown/SKILL.md) before
 working in this repository. No skill installation is required in this checkout.
 
+## Core policy: Stay faithful to GitHub
+
+Model what GitHub actually does. The engine enforces repository rules and
+records events. Let behavior emerge from player decisions, assigned NPC
+playbooks, and configured GitHub Actions workflows. Do not hardcode outcomes
+or silently do work on someone's behalf. For example, a failed check stays
+red until someone or a configured workflow takes action.
+
+## Player experience
+
 RepoTown's UX must feel like the GitHub Copilot app as a game. Keep Copilot's
 terminology and workflows familiar, but let players assign work, follow
 progress, and review results through interactions with the town.

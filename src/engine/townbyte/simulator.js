@@ -1,6 +1,7 @@
 import { resolveSource, subscribeGame } from "./client.js";
 import { gameSource, sameRefs } from "./history.js";
 import { createDisplay } from "./display.js";
+import { highlightTownByte } from "./highlight.js";
 
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX"];
 const LABELS = ["Left", "Right", "Up", "Down", "A", "B"];
@@ -95,8 +96,11 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     if (error) {
       code.open = true;
       const lines = current.split("\n"), line = lines[error.line - 1] ?? "";
-      const target = h("mark", { tabIndex: -1 }, line);
-      source.replaceChildren(...lines.flatMap((text, i) => [i ? "\n" : "", i === error.line - 1 ? target : text]));
+      const target = h("mark", { tabIndex: -1 }, highlightTownByte(h, line));
+      source.replaceChildren(...lines.flatMap((text, i) => {
+        const nodes = i === error.line - 1 ? [target] : highlightTownByte(h, text);
+        return i ? ["\n", ...nodes] : nodes;
+      }));
       const location = button(`main.tb:${error.line}:${error.column}`, () => {
         code.open = true;
         target.focus();
@@ -136,7 +140,7 @@ export function createSimulator(h, octicon, world, id, active, sync) {
       const select = h("select", { "aria-label": `Resolve conflict ${i + 1}` },
         h("option", { value: "" }, "Choose a version"),
         h("option", { value: "main" }, "Keep main"), h("option", { value: "head" }, "Keep PR"));
-      const showText = value => value == null ? "(file absent)" : value || "(empty)";
+      const showText = value => value == null ? "(file absent)" : value ? highlightTownByte(h, value) : "(empty)";
       conflicts.append(h("fieldset", {}, h("legend", {}, `Conflict ${i + 1}`),
         "Base", h("pre", {}, showText(part.base)), "Main", h("pre", {}, showText(part.main)),
         "PR", h("pre", {}, showText(part.head)), select));
@@ -181,7 +185,7 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     current = text;
     code.hidden = text == null;
     code.open = false;
-    source.textContent = text ?? "";
+    source.replaceChildren(...highlightTownByte(h, text ?? ""));
     if (text == null) { show("Missing source", "This revision has no main.tb."); return; }
     show("Loading");
     try {

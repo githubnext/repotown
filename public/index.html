@@ -44,6 +44,7 @@
   .clover-console form { pointer-events:auto }
   .clover-suggestions:not(:empty) { display:flex; gap:4px; overflow:auto; width:fit-content; max-width:100%; margin:4px 0 }
   main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
+  main .clover-log button.clover-ref { padding:0; border:0; background:transparent; color:inherit; text-decoration:underline; cursor:pointer }
   .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
   .clover-line .ccity-textbox,.clover-line input { flex:1; min-width:0 }
   .clover-line input { padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
@@ -133,6 +134,9 @@
   #world small { display:block; font-weight:400; margin-top:4px }
   #mission { font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
   #mission h2 { margin:4px 0; font:700 20px var(--display,system-ui,sans-serif) }
+  #mission #review-criteria:not([hidden]) { margin-top:12px; padding:10px 12px; border-left:3px solid var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 8%,var(--ui-bg)) }
+  #mission #review-criteria h3 { margin:0 0 4px; font-size:14px }
+  #mission #review-criteria ul { margin:0; padding-inline-start:20px }
   #mission form { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px }
   #mission button[type=submit] { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 16%,var(--ui-bg)) }
   .confetti { position:fixed; left:50%; top:50%; width:8px; height:14px; background:var(--ui-accent); pointer-events:none }
@@ -288,10 +292,15 @@
   <strong></strong>
   <h2 id="mission-title"></h2>
   <p></p>
+  <section id="review-criteria" aria-labelledby="review-criteria-title" hidden>
+    <h3 id="review-criteria-title">Before you approve</h3>
+    <ul></ul>
+  </section>
   <small>Simulation only. Nothing is sent to GitHub.</small>
   <div role="alert"></div>
   <form>
     <button type="button">Cancel</button>
+    <button type="button" id="play-mission" hidden>Play pull request</button>
     <button type="submit"></button>
   </form>
 </dialog>

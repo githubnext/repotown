@@ -5,6 +5,16 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const STRIDE = 12;
 // Water uses the 2..3 range of the glow channel for shaded through unshaded surfaces.
 export const WATER = 2;
+
+export function packColor(rgb, alpha = 1, glow = 0) {
+  return [rgb[0], rgb[1], rgb[2], alpha, glow];
+}
+
+export function grayscale(rgb, alpha = 1, glow = 0, dim = 0, light = false) {
+  const value = dot(rgb, [0.2126, 0.7152, 0.0722]) * (1 - dim) + (light ? dim : 0);
+  return [value, value, value, alpha, glow];
+}
+
 function buffer() {
   let data = new Float32Array(STRIDE * 4096), n = 0;
   return {

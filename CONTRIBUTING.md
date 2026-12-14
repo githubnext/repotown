@@ -43,7 +43,9 @@ data, and NPCs. For resident behavior, start with the
 shared rules on their tiles and personal assignments on the resident's
 crafting table. Run
 `node scripts/playbook-study.mjs` to compare incentives and constraints on
-the same synthetic workloads. For new mechanics, rendering or scripts, follow the
+the same synthetic workloads, or `node scripts/tune-playbooks.mjs` to
+[search review policies](skills/repotown/references/playbooks.md#search-review-policies)
+and check finalists on new seeds. For new mechanics, rendering or scripts, follow the
 [engine development workflow](skills/repotown/references/design.md#modify-the-engine).
 
 ## Build and test
@@ -186,6 +188,8 @@ checks private GitHub and Copilot access, key rotation and anonymous phone
 lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
 episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
+[CityAdoption](spec/CityAdoption.tla) checks simulated safe-output accounting,
+decision evidence and the PR merge gate across delivery and restore.
 The [developer task model](spec/CityCoding.md) specifies the task lifecycle
 and branch semantics. [CityCoding](spec/CityCoding.tla) checks local build and test ordering,
 bounded retries and concurrent merges. [CityCheckTime](spec/CityCheckTime.tla)
@@ -205,7 +209,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityAdoption Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )
@@ -239,6 +243,12 @@ verified navigation or diagnostics fix as a draft PR. While its previous PR
 is open (including a draft), it skips activation. Merge or close that PR
 to allow another run. A healthy path needs no PR.
 
+Daily Agent Playtest and the factory browser workflows run
+`node .github/scripts/playtest-server.mjs` after building. Run it as a
+foreground command, without shell backgrounding or redirection. It prints
+the loopback URL and PID after HTTP readiness. Stop only that PID with
+`kill PID` when finished, including on failure.
+
 ### Game development factory
 
 The four Daily City specialists and Factory Dreamer each run independently
@@ -251,7 +261,7 @@ handoff for a ready, same-repository PR per run. No repository variable is requi
 | Daily City Playtest | SimCity/Minecraft-informed player journeys; one reproduced bug or evidence-backed missing-feature issue |
 | Daily City Accessibility | Keyboard, focus, semantics, motion and non-color feedback; one specific accessibility issue |
 | Daily City Performance | Three identical 1/8/32-repository benchmark runs; one attributable bottleneck or measurement-gap issue |
-| Daily City Backend | Synthetic multiplayer/room/hosted tests; one reliability or scalability issue, private handoff for sensitive security findings |
+| Daily City Backend | Existing synthetic multiplayer/room/hosted tests; one reproduced issue, private handoff for sensitive security findings, or `noop` if checks pass without reproduction |
 | Factory Dreamer | Bounded anonymous public run outcomes; one reversible improvement experiment, no self-modification |
 | Factory Coding Worker | One maintainer-approved issue; focused, verified draft PR |
 | Factory Design and Test Review | One advisory comment combining proposed ADR, test-quality and pinned Matt Pocock skills |

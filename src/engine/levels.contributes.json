@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "id": "repotown.campaign",
+  "guide": {"id":"mona","avatar":"mona","label":"Mona","script":"guide"},
+  "hud": {
+    "version": 1,
+    "id": "campaign",
+    "contributes": [
+      { "id": "challenge", "point": "hud.widgets", "widget": { "type": "goal", "avatar": "mona", "command": "goal" } }
+    ]
+  },
+  "sources": {
+    "blank": ["while 1:","    clear(15)","    flip()",""],
+    "paddle": ["x = 76","while 1:","    clear(15)","    rect(x, 108, 8, 4, 7)","    flip()",""],
+    "movement": [
+      "x = 76",
+      "while 1:",
+      "    if held(LEFT) and x >= 2:",
+      "        x = x - 2",
+      "    if held(RIGHT) and x <= 150:",
+      "        x = x + 2",
+      "    clear(15)",
+      "    rect(x, 108, 8, 4, 7)",
+      "    flip()",
+      ""
+    ],
+    "drop": [
+      "x = 76",
+      "dx = 78",
+      "y = 0",
+      "while 1:",
+      "    if held(LEFT) and x >= 2:",
+      "        x = x - 2",
+      "    if held(RIGHT) and x <= 150:",
+      "        x = x + 2",
+      "    clear(15)",
+      "    rect(x, 108, 8, 4, 7)",
+      "    rect(dx, y, 4, 4, 3)",
+      "    flip()",
+      ""
+    ]
+  },
+  "contributes": [
+    {
+      "id": "poem-generator",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "browser",
+        "goal": "Build a poem generator",
+        "features": ["task","merge"],
+        "brief": "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
+        "changes": "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
+        "reviewCriteria": [
+          "The pull request closes the issue you assigned to Copilot.",
+          "Readers can choose a theme and generate a four-line poem."
+        ],
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/poem-generator","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "pages-action",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "workflow",
+        "goal": "Add an Action for Pages",
+        "requires": ["poem-generator"],
+        "features": ["task","merge"],
+        "brief": "Add an Action that publishes the poem generator to Pages on push or manual dispatch.",
+        "changes": "The Action builds the site, uploads it as an artifact and deploys it after the build succeeds.",
+        "adds": {
+          "runs": [
+            {
+              "id": "pages",
+              "name": "Publish poems to Pages",
+              "status": "success",
+              "workflow": {
+                "on": ["push","workflow_dispatch"],
+                "jobs": [{"id":"docs"},{"id":"deploy","needs":["docs"]}],
+                "permissions": ["contents:read","pages:write","id-token:write"]
+              }
+            }
+          ]
+        },
+        "events": ["tile","task","mona-merge"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/poem-generator","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hir","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "poem-workflow",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "agent",
+        "goal": "Add an Agentic Workflow",
+        "requires": ["pages-action"],
+        "features": ["task","merge"],
+        "brief": "Add an Agentic Workflow that samples poems and proposes a pull request to improve repetitive lines.",
+        "changes": "The new workflow compares poems and proposes fresh lines when it spots repetition.",
+        "adds": {
+          "agents": [
+            {
+              "id": "poet",
+              "name": "Improve the poem generator",
+              "engine": "copilot",
+              "workflow": {
+                "on": "workflow_dispatch",
+                "outputs": ["create-pull-request"],
+                "prompt": "Compare sample poems. Propose a pull request that replaces repeated lines with fresh imagery and preserves the chosen theme."
+              }
+            }
+          ]
+        },
+        "events": ["tile","task","mona-merge"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/poem-generator","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"aHi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "agent-scope",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "issue-opened",
+        "goal": "Give Copilot a focused task",
+        "requires": ["poem-workflow"],
+        "features": ["task","merge"],
+        "brief": "Ask Copilot to draw a paddle at the bottom of the blank game. Keep the game loop running.",
+        "changes": "The proposed main.tb draws a centered paddle. Play the pull request before approving it.",
+        "reviewCriteria": [
+          "The paddle appears at the bottom of the game screen.",
+          "The game continues to draw frames."
+        ],
+        "townbyte": {"base":"blank","head":"paddle"},
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/three-in-a-row","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "agent-context",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "code",
+        "goal": "Give Copilot context and verify",
+        "requires": ["agent-scope"],
+        "features": ["task","merge"],
+        "brief": "Ask Copilot to move the existing paddle with the left and right arrows, keeping it on screen.",
+        "changes": "The proposed main.tb adds paddle movement. Play the pull request and try both edges.",
+        "reviewCriteria": [
+          "Left and right move the paddle in the corresponding direction.",
+          "Holding either direction keeps the paddle on screen."
+        ],
+        "townbyte": {"base":"paddle","head":"movement"},
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/three-in-a-row","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "agent-review",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "eye",
+        "goal": "Review an agent's game change",
+        "requires": ["agent-context"],
+        "features": ["task","merge"],
+        "brief": "Ask Copilot to add a stationary drop above the paddle without changing paddle movement.",
+        "changes": "The proposed main.tb draws a drop above the paddle. Play the pull request and check for regressions.",
+        "reviewCriteria": ["A drop appears above the paddle.","The paddle still moves left and right."],
+        "townbyte": {"base":"movement","head":"drop"},
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/three-in-a-row","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "agent-manual-triage",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "agent",
+        "goal": "Propose a manual triage agent",
+        "requires": ["agent-review"],
+        "features": ["task","merge"],
+        "brief": "Ask Copilot to add a manually triggered agentic workflow that suggests reproduction steps for game issues in a comment. A maintainer keeps the decisions.",
+        "changes": "The proposed workflow uses manual dispatch, reads issues and can add a comment; it does not change labels or close issues.",
+        "reviewCriteria": [
+          "The trigger is manual and the output is limited to an issue comment.",
+          "The workflow leaves labels and closing decisions to a maintainer."
+        ],
+        "adds": {
+          "agents": [
+            {
+              "id": "triage",
+              "name": "Suggest issue triage",
+              "engine": "copilot",
+              "workflow": {
+                "on": "workflow_dispatch",
+                "tools": ["github"],
+                "permissions": ["issues"],
+                "outputs": ["add-comment"],
+                "prompt": "Review the game issue and suggest a concise summary and reproduction steps in a comment. Leave decisions and labels to a maintainer."
+              }
+            }
+          ]
+        },
+        "townbyte": {"base":"drop","head":"drop"},
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/three-in-a-row","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"aHi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "agent-scheduled-audit",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "workflow",
+        "goal": "Propose a scheduled audit agent",
+        "requires": ["agent-manual-triage"],
+        "features": ["task","merge"],
+        "brief": "Ask Copilot to add a scheduled agentic workflow that proposes game improvements as issues for a maintainer to review.",
+        "changes": "The proposed workflow runs on a schedule and can create an issue about the game; it does not edit main.tb.",
+        "reviewCriteria": [
+          "The workflow is scheduled and its permitted output is an issue, not a code change.",
+          "The proposed issue should include evidence for a maintainer to review."
+        ],
+        "adds": {
+          "agents": [
+            {
+              "id": "game-audit",
+              "name": "Suggest game improvements",
+              "engine": "copilot",
+              "workflow": {
+                "on": "schedule",
+                "tools": ["github"],
+                "permissions": ["contents"],
+                "outputs": ["create-issue"],
+                "prompt": "Inspect the game for a possible improvement and propose an issue describing the evidence; do not change the game."
+              }
+            }
+          ]
+        },
+        "townbyte": {"base":"drop","head":"drop"},
+        "events": ["tile","task","review"],
+        "metric": {"name":"pullsMerged","target":1},
+        "config": {
+          "data": {"name":"octo/three-in-a-row","host":false},
+          "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"aHi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    }
+  ]
+}

@@ -9,6 +9,22 @@ import roomTransport from "./transport.js";
 const MAX_FRAMES = 64, MAX_BODY = 15 * 1024, WATCH = `/${SERVICE}/Watch`;
 const encoder = new TextEncoder();
 const utf8 = s => encoder.encode(s).length; // the room limits bodies in bytes
+const PART_CHARS = 256 * 1024, MAX_PARTS = 32;
+
+// A serialized JSON slice takes at most three UTF-8 bytes per code unit in the
+// pipe's outer JSON (plus boundary surrogate escapes), below the 960 KiB batch.
+function sendFrame(pipe, to, data) {
+  if (data.length <= PART_CHARS) {
+    pipe.send(to, data);
+    return;
+  }
+  const count = Math.ceil(data.length / PART_CHARS);
+  if (count > MAX_PARTS) {
+    pipe.send(to, frame({ k: "fatal", s: { code: Code.UNAVAILABLE, message: "RepoTown: room response too large" } }));
+    return;
+  }
+  for (let i = 0; i < count; i++) pipe.send(to, `~city:${i}/${count}:` + data.slice(i * PART_CHARS, (i + 1) * PART_CHARS));
+}
 
 // The host owns the connection and credentials. Never open or close a host socket here.
 function sharedRoom(room) {
@@ -52,7 +68,7 @@ function hostRoom(target, options = {}) {
         const listeners = new Set();
         link = { watching: m?.k === "call" && m.m === WATCH, deliver: d => { for (const fn of [...listeners]) fn(d); } };
         links.set(from, link);
-        const endpoint = { post: d => pipe.send(from, d), listen(fn) { listeners.add(fn); return () => listeners.delete(fn); } };
+        const endpoint = { post: d => sendFrame(pipe, from, d), listen(fn) { listeners.add(fn); return () => listeners.delete(fn); } };
         try { link.served = target.serve(endpoint, { clientId: from }); } catch (err) {
           links.delete(from);
           pipe.send(from, frame({ k: "fatal", s: toStatus(err) }));
@@ -83,18 +99,36 @@ function roomEndpoint(options = {}) {
   } else if (typeof doFetch !== "function" || !options.url || !options.token)
     throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: roomEndpoint needs url, token and fetch");
   const listeners = new Set(), abort = new AbortController();
+  const parts = [];
+  let expected = 0;
   let queue = [], open = false, sending = false, closed = false, send, openingRetries = 3;
   const emit = d => { for (const fn of [...listeners]) fn(d); };
   const fail = message => {
     if (closed) return;
-    closed = true; queue = [];
+    closed = true; queue = []; parts.length = 0;
     abort.abort();
     emit(frame({ k: "fatal", s: { code: Code.UNAVAILABLE, message: `RepoTown: ${message}` } }));
   };
   function receive(event) {
     if (closed || event?.ch !== channel) return;
     if (event.closed) return fail("the room host left");
-    for (const d of Array.isArray(event.data) ? event.data : []) if (typeof d === "string") emit(d);
+    // One ordered stream per participant. Only complete frames reach RPC and return Watch credit.
+    for (const d of Array.isArray(event.data) ? event.data : []) {
+      if (typeof d !== "string") {
+        if (parts.length) return fail("invalid room response fragment");
+        continue;
+      }
+      if (!parts.length && !d.startsWith("~city:")) { emit(d); continue; }
+      const header = /^~city:(\d+)\/(\d+):/.exec(d);
+      if (!header || Number(header[1]) !== parts.length) return fail("missing room response fragment");
+      const count = Number(header[2]), part = d.slice(header[0].length);
+      if (count < 2 || count > MAX_PARTS || (parts.length && count !== expected) ||
+          !part.length || part.length > PART_CHARS || (parts.length + 1 < count && part.length !== PART_CHARS))
+        return fail("invalid room response fragment");
+      expected = count;
+      parts.push(part);
+      if (parts.length === expected) emit(parts.splice(0).join(""));
+    }
   }
 
   async function flush() {
@@ -169,7 +203,7 @@ function roomEndpoint(options = {}) {
   return {
     post(d) { if (!closed) { queue.push(String(d)); flush(); } },
     listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    close() { closed = true; queue = []; abort.abort(); },
+    close() { closed = true; queue = []; parts.length = 0; abort.abort(); },
   };
 }
 

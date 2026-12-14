@@ -3,10 +3,11 @@
 // RepoTown.query() return plain JSON data. Queries are
 // data only: they read state, never change it, and never run code from their input.
 import { summarize } from "./model.js";
+import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "screenshot",
-  "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"]);
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "chat", "screenshot",
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -52,6 +53,10 @@ function track(source) {
   cities.set(id, entry);
   if (source.webMcp) entry.unregister = expose(entry);
   return id;
+}
+export function trackClover(viewer, snapshot) {
+  const entry = cities.get(viewer.debugId);
+  if (entry?.el === viewer.el && entry.world === viewer.world) entry.clover = snapshot;
 }
 function untrack(id) {
   const entry = cities.get(id);
@@ -165,7 +170,7 @@ function read(entry, q) {
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "navigation", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -173,6 +178,24 @@ function read(entry, q) {
   const end = offset + limit;
   const page = list => ({ total: list.length, ...(list.length > end && { more: list.length - end }), items: list.slice(offset, end) });
   switch (what) {
+    case "levels":
+    case "level": {
+      const { attempt = null, progress = [] } = entry.campaign?.() ?? {};
+      const rows = campaign.contributes.map(({ id, level }, index) => ({
+        id, number: index + 1, goal: level.goal, requires: level.requires ?? [], metric: level.metric,
+        progress: progress.find(row => row.id === id) ?? null,
+      }));
+      if (what === "levels") return structuredClone({ city: entry.id, attempt,
+        ...page(rows.filter(row => matches(q.match, row.id, row.goal))) });
+      const ref = q.ref ?? attempt?.id;
+      if (!ref) bad("level needs ref when no lesson is active");
+      const row = rows.find(item => item.id === ref);
+      if (!row) bad(`unknown level ${ref}`);
+      const { level } = campaign.contributes[row.number - 1];
+      const refs = level.townbyte;
+      const sources = refs && { base: campaign.sources[refs.base].join("\n"), head: campaign.sources[refs.head].join("\n") };
+      return structuredClone({ city: entry.id, ...row, level, sources, attempt: attempt?.id === ref ? attempt : null });
+    }
     case "dashboards":
     case "dashboard":
     case "dashboardPanel":
@@ -194,6 +217,12 @@ function read(entry, q) {
         dashboardPerformance: { op: "diagnostics" },
       }[what];
       return entry.analytics(message).then(result => ({ city: entry.id, ...result }));
+    }
+    case "chat": {
+      const chat = entry.clover?.();
+      const items = chat?.items.filter(row => matches(q.match, row.who, row.text)) ?? [];
+      return { city: entry.id, available: !!chat, open: !!chat?.open, busy: !!chat?.busy,
+        proposal: chat?.proposal ?? null, ...page(items.reverse()) };
     }
     case "actions":
       if (!entry.guideActions) bad(`Actions unavailable for city ${entry.id}`);
@@ -329,11 +358,11 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,
-        ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
+        ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
         kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
@@ -358,11 +387,27 @@ async function registerTools(context, viewers, signal) {
       }, ["refs"]),
       run: input => cityOf(input.city, viewers).fitEntities(input.refs),
     },
+    {
+      name: "repotown_city_inspect",
+      description: "In a simulated town, open a pull request inspector or its closing issue with Back to PR. Does not change selection, edit or merge.",
+      inputSchema: schema({
+        city: cityId,
+        ref: { type: "string", description: "Pull request ID or reference such as #2." },
+        relatedIssue: { type: "boolean", description: "Show the local issue this pull request closes instead." },
+      }, ["ref"]),
+      run: input => {
+        const entry = cityOf(input.city, viewers);
+        if (entry.live?.() || entry.world.live) bad("Inspection is only available in simulated towns");
+        const result = entry.inspectPull(input.ref, input.relatedIssue);
+        if (!result) bad("Unknown pull request or unavailable related issue");
+        return { city: entry.id, ...result };
+      },
+    },
   ];
   const ready = Promise.all(tools.map(async ({ run, ...tool }) => {
     try {
       await context.registerTool({
-        ...tool, annotations: { readOnlyHint: tool.name !== "repotown_city_fit", untrustedContentHint: true },
+        ...tool, annotations: { readOnlyHint: ["repotown_city_state", "repotown_city_query"].includes(tool.name), untrustedContentHint: true },
         async execute(input = {}, request) {
           signal.throwIfAborted();
           request?.signal?.throwIfAborted();

@@ -6,10 +6,12 @@ CONSTANTS Clients, Keys, Window, MaxChanges
 \* absent. History is an oracle for checking the receiver, not server storage.
 \* Full images also carry immutable game/map/features configuration, which
 \* does not participate in row revisions or delta coalescing.
-\* Production is a whole public sample, independent of the row revision.
+\* Project onto either whole public sample (production or the episode
+\* graph of work components and run handoffs). Each has its own cursor:
+\* a sampled graph can change after the originating row has been applied.
 \* 0 means not sent, 1 is the initial observation and 2 a later one.
-VARIABLES history, tomb, watch, production
-vars == <<history, tomb, watch, production>>
+VARIABLES history, tomb, watch, observation
+vars == <<history, tomb, watch, observation>>
 Rev == Len(history)
 Rows == history[Rev]
 Uniform(S, x) == [i \in S |-> x]
@@ -22,42 +24,42 @@ Init ==
     /\ history = <<Uniform(Keys, 1)>>
     /\ tomb = Empty
     /\ watch = Uniform(Clients, Offline)
-    /\ production = 1
+    /\ observation = 1
 
 \* Either a client commit or syncWorld. A recreation supersedes the marker.
 Change(k, v) ==
-    /\ Rev + production - 1 <= MaxChanges
+    /\ Rev + observation - 1 <= MaxChanges
     /\ Rows[k] # v
     /\ history' = Append(history, [Rows EXCEPT ![k] = v])
     /\ tomb' = [tomb EXCEPT ![k] = IF v = 0 THEN Rev + 1 ELSE 0]
-    /\ UNCHANGED <<watch, production>>
+    /\ UNCHANGED <<watch, observation>>
 
 Observe ==
-    /\ Rev <= MaxChanges /\ production = 1
-    /\ production' = 2
+    /\ Rev <= MaxChanges /\ observation = 1
+    /\ observation' = 2
     /\ UNCHANGED <<history, tomb, watch>>
 
 \* A partial function: a missing key is unchanged, a zero is a removal.
 Capture(w) ==
     LET keys == {k \in Keys : Rows[k] > w.sent \/ (w.sent > 0 /\ tomb[k] > w.sent)}
         msg == [rev |-> Rev, full |-> w.sent = 0,
-                sample |-> IF production # w.sampled THEN production ELSE 0,
+                sample |-> IF observation # w.sampled THEN observation ELSE 0,
                 patch |-> [k \in keys |-> Rows[k]]]
-    IN [w EXCEPT !.wire = Append(@, msg), !.sent = Rev, !.sampled = production, !.credit = @ - 1]
+    IN [w EXCEPT !.wire = Append(@, msg), !.sent = Rev, !.sampled = observation, !.credit = @ - 1]
 
 Open(c) ==
     /\ ~Live(c)
     /\ watch' = [watch EXCEPT ![c] = Capture([Offline EXCEPT !.credit = Window])]
-    /\ UNCHANGED <<history, tomb, production>>
+    /\ UNCHANGED <<history, tomb, observation>>
 
 \* Closing discards this endpoint's outstanding frames and credit. A new
 \* Watch of the same id starts with a full image, not the previous cursor.
 Close(c) ==
     /\ Live(c)
     /\ watch' = [watch EXCEPT ![c] = Offline]
-    /\ UNCHANGED <<history, tomb, production>>
+    /\ UNCHANGED <<history, tomb, observation>>
 
-Due(c) == Live(c) /\ watch[c].credit > 0 /\ (watch[c].sent < Rev \/ watch[c].sampled # production)
+Due(c) == Live(c) /\ watch[c].credit > 0 /\ (watch[c].sent < Rev \/ watch[c].sampled # observation)
 Needed(ws, k) == \E c \in Clients : ws[c].sent > 0 /\ ws[c].sent < tomb[k]
 
 \* Capture all eligible streams from one cut, then collect using the SENT
@@ -68,7 +70,7 @@ Flush ==
           (\E k \in Keys : tomb[k] > 0 /\ ~Needed(watch, k))
        /\ watch' = next
        /\ tomb' = [k \in Keys |-> IF Needed(next, k) THEN tomb[k] ELSE 0]
-       /\ UNCHANGED <<history, production>>
+       /\ UNCHANGED <<history, observation>>
 
 Apply(rows, msg) ==
     [k \in Keys |-> IF k \in DOMAIN msg.patch THEN msg.patch[k]
@@ -80,12 +82,12 @@ Receive(c) ==
        IN watch' = [watch EXCEPT ![c].wire = Tail(@), ![c].owed = @ + 1,
                     ![c].observed = IF msg.sample = 0 THEN @ ELSE msg.sample,
                     ![c].applied = msg.rev, ![c].rows = Apply(@, msg)]
-    /\ UNCHANGED <<history, tomb, production>>
+    /\ UNCHANGED <<history, tomb, observation>>
 
 ReturnCredit(c) ==
     /\ watch[c].owed > 0
     /\ watch' = [watch EXCEPT ![c].owed = @ - 1, ![c].credit = @ + 1]
-    /\ UNCHANGED <<history, tomb, production>>
+    /\ UNCHANGED <<history, tomb, observation>>
 
 Next ==
     \/ \E k \in Keys, v \in {0, Rev + 1} : Change(k, v)
@@ -110,7 +112,7 @@ StreamSafety ==
              /\ w.credit + Len(w.wire) + w.owed = Window
              /\ w.applied \in 0..w.sent /\ w.sent \in 1..Rev
              /\ w.rows = IF w.applied = 0 THEN Empty ELSE history[w.applied]
-             /\ w.sampled \in 1..production
+             /\ w.sampled \in 1..observation
              /\ w.observed \in 0..w.sampled
              /\ (w.observed = 0) = (w.applied = 0)
              /\ (w.sampled # w.observed) =
@@ -140,6 +142,6 @@ DeletionSafety ==
 \* Changes are finite. Other endpoints can still disconnect indefinitely.
 Convergence ==
     \A c \in Clients : (<>[]Live(c)) =>
-        <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = production
+        <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = observation
              /\ watch[c].credit = Window)
 =============================================================================

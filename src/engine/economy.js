@@ -1,8 +1,8 @@
 // The AI Credits (AIC) economy of agent factories, modelled on GitHub Agentic Workflows (github/gh-aw). 1 AIC is
 // $0.01 of model inference. Every run costs AIC drawn from a stochastic model fitted to real gh-aw runs; a
 // factory's max-daily-ai-credits stalls it for the rest of a game day, its max-ai-credits stops a run that goes over,
-// and the city's monthly budget breaks every factory once it runs dry. Delivered safe outputs earn Value (the
-// game's coins and score) only when they are adopted, as gh-aw's operational value counts only adopted effects.
+// and the city's monthly budget breaks every factory once it runs dry. Game coins are separate from gh-aw
+// adoption evidence: fallback acceptance is not a human decision, even when it earns coins.
 import { fail, isObject, hash } from "./util.js";
 import { ENGINES } from "./catalog.js";
 
@@ -45,6 +45,10 @@ const VALUE = Object.freeze({
 const DEFAULTS = Object.freeze({ budget: 2000, maxAic: 100, maxDailyAic: 60, build: 10 });
 const MAX_LAG = 3 * DAY;
 
+// gh-aw-adoption-v1 rules for the publications, mutations and delegations the town ships.
+const FALLBACK = new Set(["add-comment", "add-labels", "remove-labels", "close-issue", "close-pull-request",
+  "update-issue", "assign-to-agent", "add-reviewer", "create-pull-request-review-comment", "push-to-pull-request-branch"]);
+
 const normal = rng => {
   const u = Math.max(rng(), 1e-12), v = rng();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
@@ -74,7 +78,7 @@ function sampleRun(agent, rng, trigger) {
   return { aic: round(Math.min(COST.max, Math.max(0.01, aic))), failed };
 }
 
-/** Samples whether a delivered output is adopted and after how many game seconds: { adopted, after, value }. */
+/** Sample game rewards and proposal delays, not the lifecycle status of fallback outputs. */
 function sampleAdoption(output, rng) {
   const v = VALUE[output];
   if (!v) return null;
@@ -112,11 +116,18 @@ function defineEconomy(input) {
  * off). The runner asks it before each run (check), charges each finished run (charge) and credits adoptions.
  */
 function createEconomy(host, settings, rng) {
+  const counts = () => ({ delivered: 0, acceptedHuman: 0, acceptedFallback: 0, rejected: 0, unknown: 0 });
+  const totals = counts();
+  function adoption(c) {
+    const adopted = c.acceptedHuman + c.acceptedFallback;
+    const decided = adopted + c.rejected;
+    return { ...c, adopted, pending: c.delivered - decided - c.unknown, rate: decided ? adopted / decided : null };
+  }
   const factories = new Map(), targetValue = new Map();
   let wallet = settings?.budget ?? 0, spent = 0, value = 0, runs = 0, failures = 0, month = 0, day = 0, broken = false;
   const pending = [];
   const factory = id => {
-    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false });
+    if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false, counts: counts() });
     const f = factories.get(id);
     if (f.day !== day) { f.day = day; f.today = 0; f.stalled = false; }
     return f;
@@ -178,28 +189,51 @@ function createEconomy(host, settings, rng) {
     factory(id).spent = amount;
     host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
   }
-  /** Queues the adoption decision of a delivered output; settle(entry) runs when it is due. */
+  function recordDelivery(id) {
+    const local = factory(id).counts;
+    totals.delivered++;
+    local.delivered++;
+    return local;
+  }
+  function recordOutcome(local, outcome) {
+    totals[outcome]++;
+    local[outcome]++;
+  }
+  function credit(id, output, target, outcome, earned) {
+    if (earned) {
+      value += earned;
+      factory(id).value += earned;
+      targetValue.set(target, (targetValue.get(target) ?? 0) + earned);
+    }
+    const adopted = outcome === "acceptedHuman" || outcome === "acceptedFallback";
+    host.emit("economy:value", { id, output, target, adopted, outcome, value: earned, total: value });
+  }
+  /** Only applied effects reach here, not dispatched runs or parcels in transit. */
   function deliver(agent, output, target) {
     const a = sampleAdoption(output, rng);
-    if (!a) return;
-    pending.push({ agent: agent.id, output, target, ...a, due: host.time + a.after });
+    const local = recordDelivery(agent.id);
+    if (output === "create-pull-request" || output === "create-issue") {
+      pending.push({ agent: agent.id, output, target, adopted: a.adopted, local, due: host.time + a.after });
+    } else {
+      const outcome = FALLBACK.has(output) ? "acceptedFallback" : "unknown";
+      recordOutcome(local, outcome);
+      if (a) credit(agent.id, output, target, outcome, a.value);
+    }
   }
-  /** Returns the adoption decisions due now, crediting the Value of adopted ones. ready(entry) false keeps one waiting.
-   * @param {(entry: object) => boolean} [ready]
-   */
-  function due(ready = () => true) {
+  /** Check the delivered proposal against current evidence before paying its simulated reward. */
+  function due(decide) {
     if (!pending.length) return [];
     const now = host.time, out = [];
     for (let i = 0; i < pending.length;) {
-      if (pending[i].due > now + 1e-9 || !ready(pending[i])) { i++; continue; }
+      if (pending[i].due > now + 1e-9) { i++; continue; }
+      const outcome = decide(pending[i]);
+      if (outcome === "pending") { i++; continue; }
       const p = pending.splice(i, 1)[0];
-      if (p.adopted) {
-        value += p.value;
-        factory(p.agent).value += p.value;
-        targetValue.set(p.target, (targetValue.get(p.target) ?? 0) + p.value);
-      }
-      host.emit("economy:value", { id: p.agent, output: p.output, target: p.target, adopted: p.adopted, value: p.value, total: value });
-      out.push(p);
+      recordOutcome(p.local, outcome);
+      p.adopted = outcome === "acceptedHuman";
+      p.value = p.adopted ? VALUE[p.output].value : 0;
+      credit(p.agent, p.output, p.target, outcome, p.value);
+      if (outcome !== "unknown") out.push(p);
     }
     return out;
   }
@@ -209,14 +243,14 @@ function createEconomy(host, settings, rng) {
     if (!settings) return null;
     const f = factory(agent.id);
     return { today: round(f.today), maxDailyAic: capOf(agent, "maxDailyAic"), maxAic: capOf(agent, "maxAic"),
-      spent: round(f.spent), lastAic: f.lastAic, value: f.value, runs: f.runs, stalled: f.stalled };
+      spent: round(f.spent), lastAic: f.lastAic, value: f.value, runs: f.runs, stalled: f.stalled, adoption: adoption(f.counts) };
   }
   /** A plain snapshot for HUDs, tests and clients. */
   function snapshot(agents = []) {
     if (!settings) return null;
     return { day: (day % DAYS) + 1, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
       spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
-      factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
+      adoption: adoption(totals), factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
   const awaitsAdoption = id => pending.some(p => p.target === id && p.output === "create-pull-request");
   const saveAdoptions = () => pending.filter(p => p.output === "create-pull-request")
@@ -226,7 +260,7 @@ function createEconomy(host, settings, rng) {
       if (typeof target !== "string" || typeof agent !== "string" || typeof adopted !== "boolean" ||
           !Number.isFinite(remaining) || remaining < 0 || remaining > MAX_LAG || awaitsAdoption(target)) fail("Invalid saved adoption");
       const output = "create-pull-request";
-      pending.push({ agent, target, adopted, output, due: host.time + remaining, value: adopted ? VALUE[output].value : 0 });
+      pending.push({ agent, target, adopted, output, local: recordDelivery(agent), due: host.time + remaining });
     }
   }
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },

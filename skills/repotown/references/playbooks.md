@@ -238,7 +238,8 @@ Closing an edit restores the original definition.
   from -100 to 100. Use one unit per field: `startDelayHours` or
   `startDelayMinutes`, `workHours` or `workMinutes`. Durations are whole
   units up to a week; delay may be zero, work may not. Only `investigate`
-  has an `outcome` distribution, using the names in the example.
+  has an `outcome` distribution, using the names in the example or
+  [`rerun`](#flaky-tests-on-main) to request a new test attempt.
 - Keep files and normalized declarations within 32 KiB. A town can pin
   32 books. If the sum of targets times bound residents across enabled
   rules exceeds 32,768, narrow the queries. The engine rejects an oversized
@@ -255,6 +256,30 @@ Closing an edit restores the original definition.
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
 | `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
+| `town.chat` | `chat` at the town hall | One chat claim at a time, separate from planning |
+
+### Post to chat
+
+Open **Post a message in chat**, choose a **Message template** in Rules and save.
+Assign the playbook to a resident. Developers and program managers can both
+post. The starter waits 1,440 simulated minutes between posts. Use a metric
+condition to offer the action only when the town needs an update.
+
+For a query named `hall` of kind `hall`, use
+`"action": { "id": "chat", "targets": "hall", "template": "failing" }`.
+Choose `greeting` (Hello from Town Hall!), `issues` (open issues), `pulls`
+(open pull requests) or `failing` (open PRs with failing checks). Free text
+is not accepted. The resident keeps the template chosen at claim time and
+fills in the current count and up to three matching references when posting,
+for example `Open PRs with failing checks: 2 (#7, #12).` Unnumbered items
+use `#` followed by their town ID. Their name and message appear in Clover's local
+chat (**T**).
+
+The `list`, `help`, `controls` and `skills` templates run `/list`, `/help`,
+`/controls` and `/skills` in local chat. NPCs have permission level 0,
+regardless of their job or name. They cannot change the world through chat,
+send Copilot prompts, run SDK skills or post GitHub comments.
+Disabling Clover makes chat work unavailable.
 
 ### Program managers
 
@@ -465,8 +490,8 @@ an impossible one.
   It excludes pauses and walks to and from meetings, which count as meeting time.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
   10. `buildMinutes` sets the base duration (default 4) before
-  [product and debt costs](#slow-ci). `flakePercent` defaults to 25. Automatic
-  retries take time but do not refresh a prefix or reroll test coverage.
+  [product and debt costs](#slow-ci). `flakePercent` defaults to 25. A failed
+  agent run submits a red PR; it does not silently retry until green.
   The simulated agent makes one cold call after local checks and another only
   if CI runs. At 299 elapsed seconds the second is warm; at 300 it is cold.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
@@ -757,7 +782,19 @@ adds one percentage point, up to 40 extra points and 99% total. A zero
 baseline still allows debt-induced flakes. Build-only and lint-only runs
 never flake. Coverage and deterministic file failures are separate.
 
-Timed PR checks retry flakes, paying for every attempt. An active board
+Timed PR and agent checks report a flake as a failed check. For a retry
+policy, copy **Investigate failing PRs**, set the outcome distribution
+to e.g. `[["rerun", 95], ["inconclusive", 5]]`, then assign a developer.
+The default triage rule only reports. An investigation that finishes with
+`rerun` can restart an unexplained timed failure on the current head if
+the repository still has a PR test workflow. No rerun for an imported
+status, diagnosed file break, test finding or a second failure in the
+same episode. A rerun costs a full attempt, keeps the original file
+checks, risk and duration, and does not resample coverage or change votes.
+`stats.retries` counts requests that actually started a rerun.
+
+A broken build skips tests. A deterministic test break fails on the first
+attempt, even at 99% flake risk. An active board
 starts a separate `push` run on merge if the workflow subscribes to it.
 It checks all of main, using the post-merge debt and a fresh seeded draw.
 The first result is visible at Town Hall without automatic retries. A
@@ -769,13 +806,31 @@ shows the active push, including its fixed risk and deadline. Look for
 `main-checks` in `trace`: `flake: true` identifies a transient test failure;
 `stats.mainFlakes` counts them. Replaying a save does not reroll a check.
 
+For observed rates use `board.snapshot().stats`, not the next-run estimate:
+
+| Question | Pooled numerator / denominator |
+| --- | --- |
+| How often do eligible timed PR and agent tests flake? | `prFlakes / (prTests - prTestBreaks)` |
+| How often do timed PR and agent tests fail? | `(prFlakes + prTestBreaks + prFindingRuns) / prTests` |
+| How often do completed push tests fail? | `(mainFlakes + mainTestBreaks) / mainTests` |
+| How often does a modeled merge introduce at least one behavioral defect? | `defectiveMerges / managedMerges` |
+
+Sum each count across runs before dividing. No exposure means **unknown**.
+`prTests` and `mainTests` count completed timed attempts reaching the test
+step, not builds, superseded attempts, local tests or supplied checks.
+`*TestBreaks` count deterministic file failures. `prFindingRuns` counts
+timed runs red from one or more behavioral findings. Behavioral findings in
+`ledger[type].test` count defects, not failed attempts. They can come from
+an already elapsed check. Neither a retry nor a red push creates a defect.
+
 ## Follow quality through a revision
 
 Bind both review and repair if the town should be able to respond to
 findings. Give each PR a stable `work.head` and identify its `authorId` or
 agent `sponsor`. A review or repair rule enrolls matching open heads when
 its gate holds; personal and delegated submissions are also managed. A
-supplied green run has already elapsed but can reveal a modeled finding.
+supplied green run has already elapsed but can reveal a modeled finding
+only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.
 
 1. **Produce.** Human quality `Q` is domain competency plus -12, 0 or +12
@@ -783,9 +838,18 @@ External red checks alone are not a diagnosed defect.
    rounded mean of sponsor competency and engine health. External human
    authors get a separate seeded ability. `Q` is not the floor's `health`.
 2. **Introduce.** Each new behavior (initially one per region) independently
-   faults with probability `(100 - Q) / 200`. Only then draw **one** type
+   starts at probability `(100 - Q) / 200`. After seven simulated days
+   on an active board, repeated merges to the same repository, domain and
+   region can increase those odds. The PR inspector shows counts at opening
+   for regions with at least two merges in the preceding day. Compare with
+   the daily average over the previous six days. Steady traffic adds no risk.
+   `game.simulation.burstStrengthPercent` (integer 0-100, default 50) sets
+   the maximum odds multiplier to `2^(percent/100)`; zero disables the effect.
+   The history stays fixed through review. Each repair uses the average
+   burst score across the original regions for its one new edit.
+   Only after a fault draw **one** type
    from the domain mixture in `src/engine/playbooks/defects.json`. At Q=80,
-   four regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
+   four quiet regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
    five chances per region. A UX improvement can introduce a security defect.
 3. **Observe.** Test detection needs both behavioral reach and an effective
    assertion. Override either percentage under `coverage[type]`. Review
@@ -793,6 +857,7 @@ External red checks alone are not a diagnosed defect.
    the category factor, rounded to a whole percent. Unchanged defects retain
    their ID, category, test tickets and each reviewer's blind spots.
 4. **Repair.** Review findings and non-advisory test findings block approval.
+   A surviving review-only finding does not turn a passing test red.
    A paid fix can fail. Independently,
    with probability `competency / 100`, it increases Q by 3/7/12 points with
    weights 50/35/15, capped at 100. One edited behavior risks a regression
@@ -941,9 +1006,10 @@ absolute path `TLA_JAR`:
 
 ```sh
 npm run build
-node --test test/playbooks.test.mjs test/serve.test.mjs
+node --test test/playbooks.test.mjs test/playbook-study.test.mjs test/serve.test.mjs
 node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
 node scripts/playbook-study.mjs
+node scripts/playbook-study.mjs --bursts
 (
   set -e
   cd spec
@@ -956,7 +1022,7 @@ node scripts/playbook-study.mjs
 ### Read a paired study
 
 `scripts/playbook-study.mjs` runs the production engine with ten fictional
-developers, 20 initial PRs (14 by agents), 24 issues, 14 scenarios and the
+developers, 20 initial PRs (14 by agents), 24 issues, 16 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
@@ -964,37 +1030,106 @@ coins, one required reviewer, a PR build and test workflow and a daily 09:00 mee
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 27.50 | 26.13 | 17.88 | 4.25 | 5.26 |
-| Five coins per review | 2.69 | 17.75 | 16.94 | 27.06 | 6.81 | 4.06 |
-| Five coins and 350 weekly | 2.69 | 29.13 | 28.00 | 16.00 | 5.38 | 3.35 |
-| Review priority 12 instead of 5 | 2.88 | 30.88 | 29.38 | 14.63 | 5.25 | 4.26 |
-| Two required reviewers | 0.88 | 29.75 | 5.69 | 38.31 | 5.38 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 24.69 | 24.31 | 19.69 | 3.00 | 2.31 |
+| None | 0.81 | 26.63 | 25.44 | 18.56 | 4.69 | 5.41 |
+| Five coins per review | 2.69 | 17.94 | 17.25 | 26.75 | 7.06 | 3.99 |
+| Five coins and 350 weekly | 2.69 | 27.44 | 26.25 | 17.75 | 5.50 | 3.81 |
+| Review priority 12 instead of 5 | 2.81 | 28.19 | 26.75 | 17.25 | 5.06 | 5.37 |
+| Two required reviewers | 0.88 | 29.63 | 6.69 | 37.31 | 5.81 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 24.25 | 23.81 | 20.19 | 3.56 | 2.10 |
 
 Five coins attracted earlier reviews but used 138.75 of 140 coins on
-average, versus 110.56 at baseline. Increasing only the budget left the
+average, versus 106.00 at baseline. Increasing only the budget left the
 merge count unchanged; raising both changed it. Two reviewers produced no
-observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.81 to 5.94 per run. Compare removals and pending work before
+observed escapes here but left 37 PRs open. Stronger tests increased actual
+removals from 3.31 to 5.38 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
 
+The JSON includes scenario overrides (`cases`), individual `runs`, `means`
+and paired `comparisons` against baseline. `interaction` is the effect of
+raising review pay at 350 weekly coins minus its effect at 140. For merges
+that difference is +9.00 per week (95% bootstrap interval +8.06 to +9.94).
+Each of 1,000 deterministic resamples draws whole seed blocks across policies
+and recomputes the pooled escape rate. `n` counts matched seeds, not PRs.
+Missing durations are excluded, not zero. A rate without merges is `null`;
+intervals are `null` with fewer than two observations or an undefined draw.
+
+- `medianHours` and `p95Hours` measure elapsed time from Monday 09:00 to
+  the first completed review of each **initial** PR, including nights and
+  time blocked. They exclude `unreviewed` PRs; `cappedHours` instead
+  averages all 20, counting each unserved PR as 120 hours. Later submissions
+  contribute to weekly throughput, not this cohort.
+- `busiestShare` is the largest share of all completed reviews by one
+  resident. `revisits` counts personal claims A–B–A within one hour, excluding
+  delegated work; inspect the trace before calling a return a mistake.
+  `cancelled` counts abandoned claims, not completed tasks.
+- `exhaustedHours` measures time until available payroll first hits zero,
+  including reservations. `payrollBlocked` and `idleWithOffers` count idle
+  residents with insufficient funds or a selectable offer at noon each
+  workday (50 observations). Expensive offers can be blocked before zero.
+- `noBudget` checks starvation. In `delayedReviewers` only Ada can take
+  reviews until Tuesday 09:00; `recoveryHours` measures time from then to
+  the first completed review by a returning teammate.
+
+Replay an individual case with `node scripts/playbook-study.mjs --trace review-0 --case higherPay`.
+Match the checkout and local changes. Inspect the claim's score components,
+sampled alternatives and rejections, available coins and eventual settlement.
+The trace follows events throughout the week, not just the inspector's tail.
+
 ### What if Waypoint places the backlog?
 
-Two more runs per seed add the same Waypoint PM with only `town.place`.
+Two runs per seed add the same Waypoint PM with only `town.place`.
 In `waypointPreplaced`, all 24 issues already have lots. In `waypointBacklog`,
 they start unplaced. Waypoint places them without assigning them. The same
 ten developers can review the 20 existing PRs while they wait for new work.
 
 | Mean per simulated town | First-day submissions | First-day reviews | Five-day submissions | Five-day merges |
 | --- | ---: | ---: | ---: | ---: |
-| Already placed | 20.44 | 0.81 | 24.00 | 26.13 |
-| Placed by Waypoint | 8.75 | 5.00 | 24.00 | 28.81 |
+| Already placed | 20.44 | 0.81 | 24.00 | 25.44 |
+| Placed by Waypoint | 8.75 | 5.00 | 24.00 | 27.00 |
 
 The staged backlog shifted the first day toward reviews. Both groups
 submitted all 24 changes by Saturday, but the staged towns merged more PRs
 on average. Merges include the initial PRs. This compares when work becomes
 available, not having a PM versus having none.
+
+### Search review policies
+
+For the game AI literature, metric definitions and three follow-up studies,
+see `spec/npc-tuning.md` in the source checkout. Run
+`node scripts/experiments.mjs list` before starting a new study. See
+`spec/experiments/README.md` to compare, replay or record a study.
+
+Run `node scripts/tune-playbooks.mjs` for an offline search. Policy IDs are
+`weeklyCoins-reviewCoins-reviewPriority`. Each method evaluates ten policies
+on the same eight training seeds. They share five starting policies including
+the baseline. Random search samples without replacement; evolutionary search
+changes one setting of a current non-dominated policy at a time.
+
+The frontier keeps policies where no other candidate delivers at least as
+many merges with no higher `cappedHours`, `escapesPer100` or `paid` and
+improves at least one of those measures. Missing objectives disqualify a
+candidate. Approval, accounting and claim violations stop the experiment.
+The combined frontier and baseline are frozen before `validation` runs on
+eight new seeds per workload: standard, no delegation, delayed reviewers
+and slow, flaky CI with more conflicts. Inspect each workload separately.
+The intervals describe sampling variation, not a guarantee after searching
+many policies. Use fresh seeds if you tune again using these results.
+
+No search result changes player towns. Before adopting a setting, compare
+it with the baseline in synthetic play sessions, alternating which comes
+first. Ask players to predict the next task, explain the choice, and redirect
+the resident. Record successful redirections, perceived control and enjoyment
+separately from simulated throughput.
+
+### Study change bursts
+
+Use `--bursts` for a separate seven-day warm-up and five-day experiment.
+Compare `stats.defectiveMerges / stats.managedMerges` (fraction of modeled
+merges with any surviving defect) with ledger escapes per 100 modeled
+merges (counts every surviving defect). Neither measures outages. The
+study reports null for rates without exposure. See `spec/change-risk.md`
+in the source checkout for the research, formula and paired comparisons.
 
 ### Why these mechanisms
 

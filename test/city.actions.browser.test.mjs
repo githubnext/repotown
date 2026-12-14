@@ -22,6 +22,7 @@ cityTest("workflow costs and adopted Value stay current across the table, toolti
     RepoTown.advanceTime("town", { game: 22 });
     await frames2();
     const open = metrics(table);
+    const summary = v.el.querySelector(table + " .ccity-economy small")?.textContent;
     v.closeEditor();
     v.pickVital("agents");
     const picker = metrics('.ccity-pick-items [data-id="aw-docs"]');
@@ -32,7 +33,17 @@ cityTest("workflow costs and adopted Value stay current across the table, toolti
     const details = metrics("dialog[open]");
     const labels = [...v.el.querySelectorAll("dialog[open] .ccity-metric:has(svg path)")].map(n => n.ariaLabel);
     v.inspect(v.model.byId.get(id).for);
-    return { before, charges, open, picker, tip, details, labels, target: metrics("dialog[open]") };
+    const target = metrics("dialog[open]");
+    v.el.querySelector("dialog[open]").close();
+    v.minimap(true);
+    const layers = [];
+    for (const key of ["delivery", "adoption"]) {
+      v.minimapLayer(key);
+      await frames2();
+      const query = v.minimapLayers().find(l => l.id === key).query;
+      layers.push(v.minimapQuery(query).find(row => row.id === id));
+    }
+    return { before, charges, open, picker, tip, details, labels, target, summary, layers };
   })()`);
   assert.deepEqual(result.before, []);
   assert.equal(result.charges.length, 2);
@@ -43,6 +54,9 @@ cityTest("workflow costs and adopted Value stay current across the table, toolti
   assert.match(result.labels[0], /AI Credits/);
   assert.match(result.labels[2], /Operational Value/);
   assert.deepEqual(result.target, ["2 Value"]);
+  assert.match(result.summary, /2 delivered · 2 adopted \(0 by people, 2 by rule\)/);
+  assert.partialDeepStrictEqual(result.layers[0], { value: 2, status: "Decided", pending: 0, unknown: 0 });
+  assert.partialDeepStrictEqual(result.layers[1], { value: 100, adopted: 2, rejected: 0, acceptedHuman: 0, acceptedFallback: 2 });
 });
 
 cityTest("recipe books review without running, invalidate stale previews and apply only to the chosen table", async ({ evaluate }) => {

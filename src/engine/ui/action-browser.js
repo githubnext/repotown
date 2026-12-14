@@ -5,9 +5,9 @@ export function matchesSearch(search, query) {
   });
 }
 
-export function actionBrowser(h, host, selection, buttons, searches, openSearch) {
+export function actionBrowser(h, host, selection, buttons, searches, openSearch, navigate) {
   const filter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter actions and saved searches", "aria-label": "Filter actions and saved searches" });
-  const close = h("button", { type: "button", onclick: () => dialog.close() }, "Close");
+  const close = h("button", { type: "button", onclick: dismiss }, "Close");
   const results = h("div", { class: "ccity-catalog-results" });
   const dialog = h("dialog", { class: "ccity-details ccity-catalog", "aria-label": "Actions and saved searches" },
     h("div", { class: "ccity-details-bar" }, "Actions and saved searches", close), filter, results);
@@ -23,8 +23,13 @@ export function actionBrowser(h, host, selection, buttons, searches, openSearch)
     }
   });
   let onChoose;
-  function choose() {
+  dialog.addEventListener("cancel", () => navigate("closeBrowse", null));
+  function dismiss() {
     dialog.close();
+    navigate("closeBrowse", null);
+  }
+  function choose() {
+    dismiss();
     onChoose?.();
   }
   function refresh() {
@@ -54,12 +59,14 @@ export function actionBrowser(h, host, selection, buttons, searches, openSearch)
   }
   filter.oninput = refresh;
   return {
+    dialog,
     refresh,
     open(callback = null) {
       onChoose = callback;
       if (!dialog.isConnected) host.append(dialog);
       filter.value = "";
       dialog.showModal();
+      navigate("browse", selection()?.id ?? null);
       refresh();
       filter.focus();
     },

@@ -1,68 +1,54 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
-
-const pages = {
-  id: "pages", name: "Publish poems to Pages", status: "success",
-  workflow: {
-    on: ["push", "workflow_dispatch"],
-    jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
-    permissions: ["contents:read", "pages:write", "id-token:write"],
-  },
-};
-const poet = {
-  id: "poet", name: "Improve the poem generator", engine: "copilot",
-  workflow: {
-    on: "workflow_dispatch", outputs: ["create-pull-request"],
-    prompt: "Compare sample poems. Propose a pull request that replaces repeated lines with fresh imagery and preserves the chosen theme.",
-  },
-};
-
-/** @param {"village" | "city" | "capital"} [townHall] */
-function town(grid, townHall) {
-  return {
-    data: { name: "octo/poem-generator", host: false },
-    game: { seed: "poetry", maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
-    links: false, islands: false,
-  };
-}
+import { OCTICONS } from "./engine/modules/octicons.js";
+import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
  * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
- * @typedef {ReturnType<typeof town> & {
- *   data: {people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
- *   game: {features?: {clover?: boolean}},
+ * @typedef {{
+ *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
+ *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
+ *   game: {seed: string, maxRepos: number, economy: boolean, map: {grid: string, ring: number,
+ *     townHall?: "village" | "city" | "capital"}, features?: {clover?: boolean}},
+ *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
- *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string, adds?: {runs?: object[], agents?: object[]},
+ *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
+ *   reviewCriteria?: string[], adds?: {runs?: object[], agents?: object[]},
+ *   townbyte?: {head: string},
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
-/** @type {LevelEvent[]} */
-const guided = ["tile", "task", "mona-merge"];
-const mona = { id: "mona", avatar: "mona", label: "Mona", script: "guide" };
-/** @type {Level[]} */
-export const levels = [
-  {
-    id: "poem-generator", icon: "browser", goal: "Build a poem generator", features: ["task", "merge"],
-    brief: "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
-    changes: "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
-  },
-  {
-    id: "pages-action", icon: "workflow", goal: "Add an Action for Pages", requires: ["poem-generator"], features: ["task", "merge"],
-    brief: "Add an Action that publishes the poem generator to Pages on push or manual dispatch.",
-    changes: "The Action builds the site, uploads it as an artifact and deploys it after the build succeeds.",
-    adds: { runs: [pages] },
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hir"),
-  },
-  {
-    id: "poem-workflow", icon: "agent", goal: "Add an Agentic Workflow", requires: ["pages-action"], features: ["task", "merge"],
-    brief: "Add an Agentic Workflow that samples poems and proposes a pull request to improve repetitive lines.",
-    changes: "The new workflow compares poems and proposes fresh lines when it spots repetition.", adds: { agents: [poet] },
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("aHi"),
-  },
-];
+const mona = catalog.guide;
+export function campaignHud(goal) {
+  const hud = structuredClone(catalog.hud);
+  for (const { widget } of hud.contributes) {
+    if (widget.type === "goal") Object.assign(widget, { label: goal });
+  }
+  return hud;
+}
+
+const sources = new Map(Object.entries(catalog.sources).map(([name, lines]) => [name, lines.join("\n")]));
+function source(name) {
+  if (!sources.has(name)) throw new Error(`Unknown TownByte source: ${name}`);
+  return sources.get(name);
+}
+
+if (catalog.version !== 1) throw new Error(`Unsupported campaign version: ${catalog.version}`);
+export const levels = catalog.contributes.map(({ id, point, level }) => {
+  if (point !== "campaign.levels" || !Object.hasOwn(OCTICONS, level.icon) || level.metric.name !== "pullsMerged") {
+    throw new Error(`Invalid campaign contribution: ${id}`);
+  }
+  const { townbyte, config, ...fields } = level;
+  const definition = /** @type {Level} */ ({ ...fields, id, config });
+  if (townbyte) {
+    const branch = { files: [{ path: "main.tb", content: source(townbyte.base) }] };
+    definition.config = { ...config, data: { ...config.data, branch } };
+    definition.townbyte = { head: source(townbyte.head) };
+  }
+  return definition;
+});
 
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
@@ -79,6 +65,12 @@ export function playLevel(level, world, refresh) {
   world.emit("level:start", {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
     hint: level.events[0] === "tile" ? "You can build on any outlined tile." : "Check the task details before assigning it.",
+  });
+  world.on("pull:built", ({ id, issue: source, producer }) => {
+    if (!level.townbyte || source !== issue || producer !== "copilot") return;
+    const state = RepoTown.toState(world.model);
+    state.pulls.find(pr => pr.id === id).files = [{ path: "main.tb", content: level.townbyte.head }];
+    world.update(state);
   });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);
@@ -113,7 +105,8 @@ export function playLevel(level, world, refresh) {
     if (!pull) return { label: "Copilot is working…" };
     if (step() === "mona-merge") return { label: "Mona is reviewing…" };
     return {
-      label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes, submit: "Approve and merge",
+      label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
+      criteria: level.reviewCriteria, submit: "Approve and merge", play: level.townbyte ? pull : null,
       run() {
         if (!world.approve(pull, "You") || !world.merge(pull, "You")) throw new Error("This pull request is not ready to merge.");
       },
@@ -121,6 +114,10 @@ export function playLevel(level, world, refresh) {
   }
   return {
     action, canBuild,
+    snapshot() {
+      return { id: level.id, index, step: index < 0 ? "briefing" : step() ?? "complete",
+        action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
+    },
     get index() { return index; },
     get busy() { return index < 0 || !!issue && (!pull || step() === "mona-merge"); },
     choose(tile) {

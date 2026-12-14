@@ -18,6 +18,7 @@ const bounds = {
   conflictPercent: [30, 0, 100], flowPercent: [150, 100, 300], focusPercent: [45, 0, 100], recoveryMinutes: [10, 0, 120],
   retentionHours: [48, 1, 168], sharingPercent: [80, 0, 100], briefPercent: [75, 0, 100],
   planningLimit: [32, 0, 1000],
+  burstStrengthPercent: [50, 0, 100],
 };
 const id = (value, at) => {
   if (typeof value !== "string" || !value.trim() || value.length > 120) fail(`${at} needs a nonempty ID of up to 120 characters`);

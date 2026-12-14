@@ -38,6 +38,10 @@ const ENGINES = Object.keys(ENGINE_NAMES);
 const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
 const AVATARS = ["mona", "ducky", "waypoint"];
 export const AVATAR_NAMES = { mona: "Mona", ducky: "Ducky", waypoint: "Waypoint" };
+export function residentName(person) {
+  const name = AVATAR_NAMES[person.avatar];
+  return person.id === person.avatar ? name : `${name} (${person.id})`;
+}
 const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg", waypoint: "assets/avatars/waypoint.jpg" };
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
@@ -54,7 +58,7 @@ const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request
 const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent",
-  createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", meeting: "calendar", standup: "comment-discussion" };
+  createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", meeting: "calendar", standup: "comment-discussion", chat: "comment" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
   "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"], "issue:not-planned": ["circle-slash", "idle"],

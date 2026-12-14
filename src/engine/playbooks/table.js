@@ -1,4 +1,4 @@
-import { AVATAR_NAMES, PLAYBOOK_ICONS } from "../catalog.js";
+import { residentName as nameOf, PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { textBox } from "../dictation/control.js";
 import { stateBadge } from "../ui/dialog.js";
@@ -30,10 +30,6 @@ const bytes = text => new TextEncoder().encode(text).length;
 const format = book => {
   const text = JSON.stringify(book, null, 2);
   return bytes(text) > MAX_BYTES ? JSON.stringify(book) : text;
-};
-const nameOf = person => {
-  const name = AVATAR_NAMES[person.avatar];
-  return person.id === person.avatar ? name : `${name} (${person.id})`;
 };
 function choiceText(world, { id, pick, reason }) {
   if (pick) return `${pick.action} ${ref(world, pick.target)} \u00b7 ${pick.pay} coins \u00b7 score ${+pick.score.toFixed(2)}`;
@@ -491,6 +487,9 @@ export function workDetails(world, item) {
   if (!work) return [];
   const rows = work.reason ? [["Playbook", work.reason]] : [];
   if (work.files) rows.push(["Branch files", work.files.map(f => f.path).join(", ")]);
+  for (const { region, recent, prior } of work.history ?? []) {
+    if (recent >= 2) rows.push([`Merges at opening: ${region}`, `${recent} in the last day, ${prior} in the previous 6 days`]);
+  }
   if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
   if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
