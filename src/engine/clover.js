@@ -4,7 +4,7 @@ import { imageParts, imagePreview } from "./ui/images.js";
 import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { parseRef } from "./refs.js";
+import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
@@ -16,7 +16,9 @@ const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
-const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|${githubUrl.source}|:([a-z][a-z0-9-]*):`, "gi");
+const shorthand = /(?<=^|[\s([{,:<])(?:(?:[a-z0-9-]{1,39}\/(?!\.{1,2}#)[a-z0-9_.-]{1,100})?#|GH-)[1-9]\d{0,14}\b/i;
+const plainToken = new RegExp(`${githubUrl.source}|\`[^\`]*\`|(?<ref>${shorthand.source})`, "gi");
+const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${plainToken.source}`, "gi");
 
 function reference(label, href) {
   const number = /^https:\/\/github\.com\//i.test(href) ? parseRef(href).number : 0;
@@ -28,15 +30,18 @@ function reference(label, href) {
 function inline(text, format) {
   const parts = [];
   let offset = 0;
-  for (const match of text.matchAll(format ? cloverToken : githubUrl)) {
-    const [source, label, href, code] = match;
+  for (const match of text.matchAll(format ? cloverToken : plainToken)) {
+    const [source, label, href] = match;
+    const { icon: code, ref } = match.groups;
+    if (source.startsWith("`")) continue;
     if (offset < match.index) parts.push(text.slice(offset, match.index));
     offset = match.index + source.length;
     if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
     else if (code) {
       const icon = code === "smile" ? "smiley" : code;
       parts.push(Object.hasOwn(OCTICONS, icon) ? { icon, label: code.replaceAll("-", " ") } : source);
-    } else {
+    } else if (ref) parts.push({ ref });
+    else {
       const url = source.replace(/[.,;!?]+$/, "");
       parts.push({ href: url });
       offset = match.index + url.length;
@@ -108,6 +113,19 @@ export async function cloverConsole(viewer, key, footer) {
 
   function renderPart(part) {
     if (typeof part === "string") return part;
+    if (part.ref) {
+      const ref = part.ref.replace(/^GH-(?=\d+$)/i, "#");
+      const item = resolveRef(viewer.model, ref);
+      if (item?.kind === "issue" || item?.kind === "pull") {
+        return h("button", { type: "button", class: "clover-ref", title: item.label,
+          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref);
+      }
+      const { repo, number } = parseRef(ref);
+      const target = repo || (viewer.model.host === "https://github.com" && viewer.model.repo);
+      if (!target) return part.ref;
+      const href = urlOf({ kind: "issue", number }, "https://github.com", target);
+      return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, part.ref);
+    }
     if (part.src) return imagePreview(h, part);
     if (part.icon) return octiconSvg(host.ownerDocument, OCTICONS[part.icon], "currentColor", part.label);
     const { href, label, title, id } = part;

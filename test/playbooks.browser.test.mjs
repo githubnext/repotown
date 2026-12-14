@@ -80,8 +80,10 @@ cityTest("chat posts only after assignment and leaves Clover's draft untouched",
     const draft = v.el.querySelector(".clover-console input");
     draft.value = "Still typing";
     tick();
-    return [before, log.childElementCount, log.textContent, draft.value];
-  })()`), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2.", "Still typing"]);
+    const refs = [...log.querySelectorAll("button.clover-ref")];
+    refs[1].click();
+    return [before, log.childElementCount, log.textContent, draft.value, bookNav().selected];
+  })()`), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1"]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {

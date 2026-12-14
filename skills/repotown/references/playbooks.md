@@ -270,7 +270,9 @@ For a query named `hall` of kind `hall`, use
 Choose `greeting` (Hello from Town Hall!), `issues` (open issues), `pulls`
 (open pull requests) or `failing` (open PRs with failing checks). Free text
 is not accepted. The resident keeps the template chosen at claim time and
-fills in the current count when posting. Their name and message appear in Clover's local
+fills in the current count and up to three matching references when posting,
+for example `Open PRs with failing checks: 2 (#7, #12).` Unnumbered items
+use `#` followed by their town ID. Their name and message appear in Clover's local
 chat (**T**). This never runs commands or sends a prompt or GitHub comment.
 Disabling Clover makes chat work unavailable.
 

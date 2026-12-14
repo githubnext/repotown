@@ -357,6 +357,9 @@ to fill the space above the input before it scrolls. A chat expires after
 Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
 link titles are shortened on screen; hover to see the full title. Issue and
 pull request numbers stay visible beside the title.
+In Clover, player and NPC messages, select `#12`, `GH-12` or `owner/repo#12`
+to focus the matching issue or pull request in town. References outside
+the town link to GitHub when a GitHub repository is known.
 Clover can use bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text.

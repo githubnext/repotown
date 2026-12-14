@@ -14,9 +14,9 @@ export const ACTIONS = Object.freeze({
 export const CHAT_DEFAULT = "greeting";
 export const CHAT_TEMPLATES = Object.freeze({
   greeting: "Hello from Town Hall!",
-  issues: "Open issues: {count}.",
-  pulls: "Open pull requests: {count}.",
-  failing: "Open PRs with failing checks: {count}.",
+  issues: "Open issues: {count} ({items}).",
+  pulls: "Open pull requests: {count} ({items}).",
+  failing: "Open PRs with failing checks: {count} ({items}).",
 });
 export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];

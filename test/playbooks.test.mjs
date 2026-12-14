@@ -199,11 +199,23 @@ test("chat preserves the claimed template across a save and counts open items at
   action.template = "greeting";
   w.playbooks.enable(book, [manager.id]);
   const copy = restore(json(saveOf(w)), pmGame());
-  copy.update({ ...town, issues: [{ id: "new" }, { id: "done", state: "closed" }] });
+  copy.update({ ...town, issues: [{ id: "new", number: 42 }, { id: "done", state: "closed" }, { id: "local" }] });
   const posts = [];
   copy.on("playbook:completed", e => posts.push([e.action, e.owner, e.result]));
   ticks(copy, 120);
-  assert.deepEqual(posts, [["chat", manager.id, "Open issues: 1."]]);
+  assert.deepEqual(posts, [["chat", manager.id, "Open issues: 2 (#42, #local)."]]);
+});
+
+test("chat omits empty references and limits long lists without changing the count", () => {
+  const book = json(C.playbooks.find(b => b.id === "town.chat"));
+  book.contributes.at(-1).rule.action.template = "pulls";
+  for (const [town, text] of [[data({ pulls: [] }), "Open pull requests: 0."],
+    [five(), "Open pull requests: 5 (#1, #2, #3, +2 more)."]]) {
+    const w = C.createWorld(town, game());
+    w.playbooks.enable(book, ["mona"]);
+    ticks(w, 120);
+    assert.equal(w.playbooks.snapshot().trace.find(e => e.type === "completed")?.result, text);
+  }
 });
 
 test("PM planning works from an empty town, stays inert until enabled and replays mid-claim", () => {

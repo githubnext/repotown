@@ -484,11 +484,15 @@ export function createPlaybooks(host, saved) {
     const reason = eligible(ctx, d, p, action);
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
     if (action === "chat") {
-      const text = CHAT_TEMPLATES[job.template].replace("{count}", () => {
-        const kind = job.template === "issues" ? "issue" : "pull";
-        return String(ctx.model.entities.filter(e => e.kind === kind && e.state === "open" &&
-          (job.template !== "failing" || e.checks === "failure")).length);
-      });
+      const template = CHAT_TEMPLATES[job.template];
+      if (job.template === "greeting") return release(job, template, true);
+      const kind = job.template === "issues" ? "issue" : "pull";
+      const matches = ctx.model.entities.filter(e => e.kind === kind && e.state === "open" &&
+        (job.template !== "failing" || e.checks === "failure"));
+      const refs = matches.slice(0, 3).map(e => e.ref || (e.id.startsWith("#") ? e.id : `#${e.id}`));
+      if (matches.length > refs.length) refs.push(`+${matches.length - refs.length} more`);
+      const text = template.replace("{count}", String(matches.length))
+        .replace(" ({items})", () => refs.length ? ` (${refs.join(", ")})` : "");
       return release(job, text, true);
     }
     if (action === "investigate") {
