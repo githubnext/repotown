@@ -40,7 +40,8 @@ export const needsRepair = (p, e) => known(p).length > 0 || e.review === "change
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
   if (!e || e.state !== "open") return "No longer open";
-  if (competency(d, p.domain) == null) return `Not qualified for ${p.domain}`;
+  // Generated skills always qualify; draw the actual skill only when its value matters.
+  if (d.skills && d.skills[p.domain] == null) return `Not qualified for ${p.domain}`;
   if (action === "investigate") {
     if (e.checks !== "failure" || !p.alert) return "Checks not failing";
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
@@ -112,12 +113,17 @@ export function describe({ action, target, rule, owner, pay, parts, score, expec
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, onlyTarget = null, onlyAction = null) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false } = {}) {
   const occupied = new Map([...ctx.jobs].map(([key, j]) => [key, j.owner]));
+  const targets = new Map();
   let available = ctx.payroll.available;
   return ids.map(id => {
     const person = developer(ctx.config, id), candidates = [], reasons = [];
-    const busy = assigned(ctx, id), count = sessions(ctx, id).length, ci = awaitingCI(ctx, id);
+    const blocked = canAct(person), busy = assigned(ctx, id), count = sessions(ctx, id).length;
+    // Only diagnostics need the losing offers of a resident who cannot claim anything.
+    if (claimsOnly && (blocked || busy && (!ctx.canDelegate || count >= person.sessionLimit)))
+      return { id, todo: [], pick: null, reasons, reason: blocked || "Busy" };
+    const ci = awaitingCI(ctx, id);
     let wait = { priority: -1, reason: "No matching work" };
     function reject(rule, reason, target = null, priority = 0) {
       // Keep the most actionable blocker even when the diagnostic sample fills up.
@@ -133,16 +139,17 @@ export function decide(ctx, ids, canAct, onlyTarget = null, onlyAction = null) {
         if (gate || !rule.targets.size) { reject(rule, gate ?? "No matching work"); continue; }
         const action = rule.action.id;
         // Incremental insertions need not have the same order as a rebuild from a save.
-        for (const target of onlyTarget == null ? [...rule.targets].sort() : [onlyTarget]) {
+        if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...rule.targets].sort() : [onlyTarget]);
+        for (const target of targets.get(rule)) {
           const p = ctx.items.get(target);
-          if (!p || !rule.targets.has(target)) continue;
+          if (!p) continue;
           const owner = occupied.get(seat(action, target));
           let reason = owner ? `Claimed by ${owner}` : eligible(ctx, person, p, action);
           if (!reason && ci && (action === "code" || action === "repair")) {
             reject(rule, `Waiting for CI on ${ci}`, target, 1);
             continue;
           }
-          if (!reason && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
+          if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && action === "delegate" && count >= person.sessionLimit) reason = "Session limit reached";
           if (reason) { reject(rule, reason, target); continue; }
           const offer = price(ctx, person, binding, rule, p);
@@ -162,7 +169,6 @@ export function decide(ctx, ids, canAct, onlyTarget = null, onlyAction = null) {
       reject({ id: wins ? prior.rule : offer.rule }, `Outranked by ${wins ? offer.rule : prior.rule}`, offer.target);
     }
     const todo = [...unique.values()].sort(order);
-    const blocked = canAct(person);
     const pick = !blocked && todo.find(o => !busy || o.action === "delegate");
     if (pick) { occupied.set(pick.seat, id); available -= pick.pay; }
     return { id, todo, pick, reasons, reason: pick ? null : blocked || (busy && todo.length ? "Busy" : wait.reason) };

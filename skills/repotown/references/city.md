@@ -3061,6 +3061,8 @@ API:
 - `RepoTown.createServer(data, game, { rate, playbooks })` is the same server
   without a worker. An invalid `game` throws `INVALID_ARGUMENT`. It runs in Node: call `transact`, `step` and `flush`
   directly, or `start()` its loop and `serve(endpoint)` it.
+  Keep stepping unstaffed repositories too: the calendar advances, delivered
+  work can still be adopted, and newly added workflows run without a restart.
   `playbooks: true` makes `server.world.playbooks` available for explicit
   assignments. Clients receive the resulting model changes and events,
   not a second running board.

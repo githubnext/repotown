@@ -721,6 +721,10 @@ test("a factory adoption waits for the remaining human, including across a save,
   assert.equal(w.economy().value, 0);
   const copy = restore(json(saveOf(w)), options);
   assert.equal(copy.economy().pending, 1);
+  // The adoption still has to settle even if there are no factories left to run.
+  copy.update({ ...C.toState(copy.model), agents: [] });
+  ticks(copy, 2);
+  assert.equal(copy.economy().pending, 1);
   copy.playbooks.enable(short(review), both);
   ticks(copy, 1800);
   assert.equal(copy.resolve(pull.id).state, "merged");
@@ -774,6 +778,10 @@ test("one personal coding identity survives exclusive attention for parallel age
   };
   const none = start(0);
   assert.equal(claims(none.playbooks).length, 1);
+  const busy = none.playbooks.status("ducky");
+  assert.equal(busy.reason, "Busy");
+  assert.equal(busy.todo.length, 4, "diagnostics still rank unclaimed personal work");
+  assert.ok(busy.rejected.some(r => r.reason === "Session limit reached"));
   const w = start(2), b = w.playbooks;
   assert.equal(b.status("ducky").sessions.length, 2);
   assert.equal(b.status("ducky").doing.action, "code");

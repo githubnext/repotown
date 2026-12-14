@@ -495,7 +495,7 @@ export function createPlaybooks(host, saved) {
     }
     if (!onDuty(ctx.now)) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
-    for (const { pick, reasons, todo } of decide(ctx, ids, person => unavailable(ctx, person, ready))) if (pick) {
+    for (const { pick, reasons, todo } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true })) if (pick) {
       const job = assignment(ctx, pick);
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
@@ -705,7 +705,7 @@ export function createPlaybooks(host, saved) {
       (repair || !p.contributors.includes(d) && !p.reviewers.includes(d)));
     if (repair && !qualified.length) return "Repair needed: no qualified developer assigned";
     if (!repair && p.votes.length + qualified.length < p.required) return "Not enough qualified reviewers";
-    const choices = decide(ctx, qualified, d => unavailable(ctx, d, ready), id, action);
+    const choices = decide(ctx, qualified, d => unavailable(ctx, d, ready), { onlyTarget: id, onlyAction: action });
     if (choices.some(c => c.pick)) return repair ? "Repair needed" : "Waiting for review";
     const reasons = [...new Set(choices.map(c => c.reason))].join("; ");
     return repair ? `Repair needed: ${reasons}` : reasons;

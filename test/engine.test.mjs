@@ -133,6 +133,29 @@ test("worlds step deterministically from a seed", () => {
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
 });
 
+test("an unstaffed world keeps calendar event order and starts new work on the next tick", () => {
+  const data = { name: "sample/library", people: [], host: false };
+  const w = C.createWorld(data, { features: { clover: false } });
+  const seen = [];
+  w.on("economy:month", e => seen.push(["month", e.month, w.frame]));
+  w.on("economy:day", e => seen.push(["day", e.day, w.frame]));
+  run(w, C.economy.dayLength * C.economy.days);
+  assert.equal(w.npcs.length, 0);
+  assert.equal(w.economy().month, 1);
+  w.step();
+  assert.equal(w.economy().month, 2);
+  assert.equal(seen.length, C.economy.days - 1);
+  w.update({ ...data, issues: [{ id: "new" }], agents: [{ id: "triage", engine: "copilot", workflow: { on: "issues" } }],
+    runs: [{ id: "build", status: "success" }] });
+  assert.ok(w.dispatchRun("build"));
+  w.step();
+  assert.deepEqual(seen.slice(-2), [["month", 2, w.frame - 1], ["day", 1, w.frame - 1]]);
+  assert.equal(w.workflowStatus("triage").target, "new");
+  run(w, 1.5);
+  assert.ok(w.runStatus("build").running);
+  assert.deepEqual(w.errors, []);
+});
+
 test("portal travel keeps one active reviewer, local work and a restorable home roster", () => {
   const home = C.createWorld(state(), { cast: { m: "reviewer" } });
   const other = C.createWorld(state({ name: "octo-org/other", people: [], issues: [{ id: "portal" }] }));
