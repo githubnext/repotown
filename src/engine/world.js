@@ -406,16 +406,21 @@ function createWorld(state, gameInput, options = {}) {
     if (production?.waiting) { queuedSteps++; return; }
     const dt = game.step;
     for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
-    const events = queue; queue = [];
-    for (const event of events) dispatch(event);
+    if (queue.length) {
+      const events = queue; queue = [];
+      for (const event of events) dispatch(event);
+    }
     try { workflows.tick(); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
-    for (const [id, r] of runtime) {
-      r.preempted = !r.player && !playbooks?.holds(id) && production && !production.available(id);
-      if (r.player || playbooks?.holds(id) || r.preempted) continue;
-      resume(npcs.get(id), r);
+    for (const r of runtime.values()) {
+      const n = r.api.self, scripted = !r.player && !playbooks?.holds(n.id);
+      r.preempted = scripted && production && !production.available(n.id);
+      if (scripted && !r.preempted) resume(n, r);
     }
-    for (const [id, r] of runtime) if (!r.preempted && !playbooks?.holds(id)) move(npcs.get(id), r, dt);
+    for (const r of runtime.values()) {
+      const n = r.api.self;
+      if (r.walk && !r.preempted && !playbooks?.holds(n.id)) move(n, r, dt);
+    }
     time += dt; frame++;
     production?.tick();
     for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;

@@ -65,6 +65,10 @@ engine edits. `node scripts/build.mjs --check` checks the local output.
 
 For a focused check use `node --test test/net.test.mjs`. Run the opt-in
 1/8/32-repository replication benchmark with `node --test test/bench.mjs`.
+For an accelerated random town with 10 repositories and two writing clients
+per repository, run `npm run --silent perf`. See the [performance skill](.github/skills/perf/SKILL.md)
+for workload controls and how to compare the JSON probes.
+
 City CI runs lint and type checking alongside four test shards. Reproduce
 one shard with `NODE_OPTIONS=--test-shard=1/4 npm test` (replace `1` with
 the shard number). Node splits by file; `npm test` alone runs all tests.

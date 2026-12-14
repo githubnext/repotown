@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import C from "../public/engine/city.js";
 import { hostPlayers } from "../src/engine/net/play.js";
 
@@ -21,6 +23,32 @@ async function until(ok, what = "condition") {
 }
 const frame = env => JSON.stringify({ cs: 1, ...env });
 const ids = c => c.data().issues.map(i => i.id);
+
+test("random-town probes include replicas beyond the first map and exclude warmup", () => {
+  const runner = fileURLToPath(new URL("./random-town.bench.mjs", import.meta.url));
+  const report = JSON.parse(execFileSync(process.execPath, [runner, "--rounds", "2"], { encoding: "utf8" }));
+  assert.equal(report.replicas, 20);
+  assert.equal(report.transactions, 40);
+  assert.equal(report.simulatedMs, 200);
+  for (const key of ["roundMs", "serverStepMs", "serverFlushMs", "clientPredictMs", "clientReceiveMs", "clientAdvanceMs",
+    "upstreamBytes", "downstreamBytes"]) {
+    const { p50, p95, max } = report.probes[key];
+    assert.ok(0 <= p50 && p50 <= p95 && p95 <= max && Number.isFinite(max), key);
+  }
+  // Each writer sends a transaction and credit, then receives a reply and a delta.
+  assert.equal(report.probes.upstreamFrames.p50, 2 * report.replicas);
+  assert.equal(report.probes.downstreamFrames.p50, 2 * report.replicas);
+});
+
+test("the random-town month runs every calendar tick with daily replication and no warmup", () => {
+  const runner = fileURLToPath(new URL("./random-town.bench.mjs", import.meta.url));
+  const report = JSON.parse(execFileSync(process.execPath, [runner, "--month", "--repos", "1"], { encoding: "utf8" }));
+  assert.equal(report.warmup, 0);
+  assert.equal(report.rounds, C.economy.days);
+  assert.equal(report.ticksPerRound, C.economy.dayLength * 30);
+  assert.equal(report.simulatedMs, C.economy.days * C.economy.dayLength * 1000);
+  assert.equal(report.transactions, report.replicas * C.economy.days);
+});
 
 // A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.
 /** @param {{data?: object, game?: string | object, clients?: string[], clock?: () => number, delay?: number}} [settings] */
@@ -485,6 +513,19 @@ test("a second client with a connected client's id is refused", async () => {
     await assert.rejects(twin.transact([{ op: "put", key: "issues/i9", value: {} }]), { status: "UNAVAILABLE" });
     assert.deepEqual(await a.transact([{ op: "put", key: "issues/i9", value: {} }]), { seq: 1, revision: 2 });
   } finally { twin.close(); port1.close(); port2.close(); close(); }
+});
+
+test("a fresh NPC sample can correct a position at the same interpolation time", async () => {
+  const { server, clients: [client], sync, close } = await setup({ clients: ["a"], clock: () => 0, delay: 0 });
+  try {
+    client.advance();
+    const x = client.npc("m").x + 1;
+    server.world.npc("m").x = x;
+    await client.transact([{ op: "merge", key: "issues/i1", value: { title: "updated" } }]);
+    await sync();
+    client.advance();
+    assert.equal(client.npc("m").x, x);
+  } finally { close(); }
 });
 
 test("NPCs and predefined game scripts run on the server and stream to clients", async () => {

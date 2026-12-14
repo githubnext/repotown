@@ -34,7 +34,7 @@ function connect(endpoint, options = {}) {
   const ch = channel(endpoint), rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
-  let features = defineFeatures(), production = null;
+  let features = defineFeatures(), production = null, renderedAt = null;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -131,6 +131,7 @@ function connect(endpoint, options = {}) {
     }
     for (const gone of d.gone || []) npcs.delete(gone);
     time = lastTime = d.time; frame = d.frame; recvAt = clock();
+    renderedAt = null;
     if (!readyDone) { readyDone = true; resolveReady(client); }
     if (d.dropped) record({ message: `${d.dropped} server events dropped` });
     for (const e of d.events || []) notify(e.type, Object.freeze(e));
@@ -220,7 +221,10 @@ function connect(endpoint, options = {}) {
     advance() {
       if (recvAt === null) return 0;
       const t = time + Math.min(MAX_EXTRAPOLATE, (clock() - recvAt) / 1000) - (options.delay ?? 2 * interval);
+      // Once extrapolation is capped, the same samples give the same positions until the next delta.
+      if (t === renderedAt) return 0;
       for (const n of npcs.values()) interpolate(n, t);
+      renderedAt = t;
       return 0;
     },
     snapshot: () => ({ time, frame, revision, pending: pending.length, npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z,

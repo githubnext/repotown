@@ -3029,6 +3029,14 @@ API:
   `RepoTown.connect(endpoint, options)` connects a client to any endpoint:
   a `MessagePort`, a `Worker` or `{ post, listen }`.
 
+In a source checkout, `npm run --silent perf` exercises these APIs over
+MessageChannels with ten seeded random repositories and two clients each.
+It advances fixed simulation ticks and client clocks without sleeping and
+prints one JSON report with real elapsed times and RPC traffic. This measures
+replication and interpolation, not browser rendering or network latency.
+Use `npm run --silent perf -- --month --repos 1000` for a 30-day run with
+daily writes and snapshots, retaining every server tick and client advance.
+
 ### Through the live room
 
 Start `node src/runtime/serve.mjs --room`, open the private presenter URL and click
