@@ -10,7 +10,7 @@ illustrative
 
 #### Summary
 
-RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities. A big Play button opens the full game; beside it, a slowed live preview shows residents at work.
+RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities. Watch the residents at work in the live preview or select Play to open the full game.
 
 #### Keywords
 
@@ -33,6 +33,15 @@ code: src/engine/debug.js
 docs: README.md
 docs: skills/repotown/references/city.md
 docs: skills/repotown/references/playbooks.md
+
+#### Rank
+
+total: 89.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: ef55115a3d8d
+rubric: 1
+ranked: 2026-12-14
+why: The live preview and direct Play action demonstrate the promise. Three secondary descriptions compete for attention.
 
 ### A game to play GitHub {#band-play}
 
@@ -1885,6 +1894,15 @@ code: src/engine/playbooks/simulation.js
 code: test/playbooks.test.mjs
 docs: skills/repotown/references/playbooks.md
 
+#### Rank
+
+total: 97
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 78fa715bab04
+rubric: 1
+ranked: 2026-12-14
+why: A lot appears while the assignee stays empty. The separate claim makes the distinction observable.
+
 ### Ducky gets one retry before submission {#dev-coding}
 
 #### Notes
@@ -1926,6 +1944,15 @@ verified: ce31d7e5dce86894c752035bf98516d4b589e6fd 2026-12-13
 code: src/engine/playbooks/coding.js
 code: test/playbooks.test.mjs
 docs: spec/CityCoding.md
+
+#### Rank
+
+total: 92.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 805f3484b688
+rubric: 1
+ranked: 2026-12-14
+why: The failed test and highlighted retry show why the path doubles back. The settings explanation adds some density.
 
 ### A resident takes the offer with the highest score, and every term is a dial {#dev-priorities}
 

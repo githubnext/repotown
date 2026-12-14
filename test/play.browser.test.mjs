@@ -1010,8 +1010,16 @@ cityTest("the deck's landing Play link opens the standalone game without the pre
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#title" });
   await loaded;
+  assert.equal(await evaluate(`(async () => {
+    for (let i = 0; i < 150; i++) {
+      const viewer = document.querySelector(".s-title iframe")?.contentWindow.town?.viewer;
+      if (viewer?.world.frame > 0) return viewer.timeTravel;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Title town did not start");
+  })()`), false);
   const play = await evaluate(`(() => {
-    const link = document.querySelector(".s-title .rt-hero-copy a");
+    const link = document.querySelector(".s-title-play");
     const rect = link.getBoundingClientRect();
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   })()`);
