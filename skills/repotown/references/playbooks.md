@@ -39,7 +39,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
    and enter `team.triage` in the ID field above the tabs.
 2. In **Rules**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
-   choose **Create playbook**. The form closes and selects the new tile.
+   choose **Create playbook**. The table closes and selects the new tile.
    The starter is unchanged and the **+** table is still empty. Nobody has a job.
 3. Click **Ducky** in town or choose Ducky under **People**.
    Pick up `team.triage` in **Inventory** and click an empty grid slot.
@@ -73,11 +73,11 @@ returns to the choices without creating anything. **Create playbook** saves
 an unassigned definition. A different ID on an existing tile also creates
 an unassigned copy, never a rename or an overwrite of another tile.
 
-**Shared behavior:** click a book to open the same form used for issues.
+**Shared behavior:** click a book to use the same crafting table as agentic workflows.
 The heading shows the action, the copyable playbook ID and its current
-state. **Queries**, **Metrics** and **Rules** share one draft. **More** shows
-timing and scoring details. Use **Import** and **Export** to exchange JSON
-files. Invalid edits cannot be saved, enabled or exported.
+state. **Queries**, **Metrics** and **Rules** share one draft. The preview
+shows predicted choices, and the timeline shows recent activity. Invalid
+edits cannot be saved. The table has no file import or export controls.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
 
@@ -94,20 +94,18 @@ trace. **Preview** predicts choices, not past activity.
 - Expand **Statistical model** to edit values, units, weights and ticket order.
   Adding a choice splits the largest weight; removing one transfers its weight
   to the first remaining choice. To rebalance, edit both weights. Structural
-  controls pause until the draft validates. Use **Undo** or **Redo** to step
-  between valid drafts, or fix the highlighted value.
+  controls pause until the draft validates. Use **Undo** to return to the
+  previous valid draft, or fix the highlighted value.
 - Tab through the controls, use arrows on menus and tabs, and press Space
   on buttons and disclosures. Inspect a playbook with Alt+Enter in Buildings
   for the compact, read-only version. See the [grammar and translation
   rules](playbook-tiles.md) and [research bibliography](playbook-research.md).
 
-Under **Assignees**, select one or more residents by name. A starter may
-suggest Ducky and Mona for preview. Choose **Nobody** and **Save playbook**
-to keep a design inactive, or select residents and choose **Enable playbook**
-to start offering work. On an enabled book, **Save playbook** updates the
-rules and selected assignees, preserving their personal priority overrides.
-**Cancel**, the close button and Escape discard edits. Enter in a single-line
-field can create or save, never enable.
+The shared table edits rules, not assignments. A new playbook stays inactive
+until a resident adds it in their personal grid. On an enabled book,
+**Save playbook** updates the rules and preserves existing assignments
+and personal priorities. The close button and Escape discard
+edits. Enter in a single-line field can create or save, never assign work.
 
 **One resident:** select the person, not a book. Add several blocks to
 let rules compete. Drag between grid and inventory, or use Shift-click or
@@ -118,10 +116,9 @@ each rule's priority. The result slot and **Apply changes** both commit
 the whole grid. Escape puts back a held block, then closes without applying
 unsaved changes. Skills, team and agent proficiency belong to the scenario.
 
-Preview evaluates the draft with the other enabled playbooks. **More** on
-a book explains pay, expected effort and the score. The town can change
-while you edit; an offer is not a reservation. Save or cancel edits before
-choosing **Disable playbook** to stop new claims for everyone on that book.
+Preview evaluates the draft with the other enabled playbooks. The town can
+change while you edit; an offer is not a reservation. Save or close edits
+before choosing **Disable playbook** to stop new claims for everyone on that book.
 Removing the last resident through their personal grid also disables it,
 but leaves the tile. Accepted jobs retain their terms unless invalidated.
 Enrolled PRs still require valid reviews. If they stall, inspect the PR and
@@ -132,7 +129,7 @@ assign a suitable playbook rather than bypassing the requirement.
 Decide whether players should **change the rules** or **observe the results**.
 The `npcEditor` feature controls the whole town, independently of the
 workflow editor. It covers both personal grids and shared books, including
-imports, templates and assignee changes.
+imports, templates and assignments.
 
 - **Catalog lesson:** omit `npcEditor` from `features` to lock behavior.
   Use `features: ["task", "merge", "npcEditor"]` to teach crafting. Add a
@@ -171,8 +168,9 @@ host option `playbooks: false` for a lock: it removes the simulation itself.
 
 This is the investigation starter with a new ID. Save it as
 `.repotown/playbooks/triage.json` in the Git checkout where you launch the
-server, or choose **Import** at a playbook table. **Export** downloads the
-declaration, not the resident assignments, payroll, town settings or saved jobs.
+server. The local server discovers it at startup; static sites provide the
+built-in templates. A declaration contains no resident assignments, payroll,
+town settings or saved jobs.
 
 ```json
 {
@@ -209,13 +207,10 @@ get individual **Checkout** tiles and inventory blocks. The server considers
 the first 32 `.json` names in sorted order, rejects symlinks and nonregular files, and
 excludes every file with a duplicate playbook ID. Check the table's warnings.
 Restart to rescan. The game never watches or writes the checkout. Static
-sites support manual import and export. Neither path activates a playbook.
-An imported ID that already exists opens a draft on that tile. A pinned
-definition takes precedence over a checkout file with the same ID. Use
-**Save playbook** or explicitly assign it to keep a definition in a
-[saved synthetic town](city.md#repo-picker). Cancelling an edit restores
-the original definition. New imports remain available in the viewer until
-it closes, even if you don't save them.
+sites provide built-in templates. A pinned definition takes precedence over
+a checkout file with the same ID. Use **Save playbook** or explicitly assign
+it to keep a definition in a [saved synthetic town](city.md#repo-picker).
+Closing an edit restores the original definition.
 
 ### Declaration rules
 
@@ -639,7 +634,8 @@ and [deliberate borrowing](https://martinfowler.com/bliki/TechnicalDebtQuadrant.
 In a synthetic town, choose **Implementation** on a Code or Delegate
 playbook. `action.strategy` overrides the issue's `work.strategy`, then
 `game.debt.strategy`. To choose based on pressure and return, save this
-playbook as a JSON file, choose **Import**, preview, then assign a resident:
+declaration as `.repotown/playbooks/tradeoffs.json` in the server's Git root
+and restart it. Preview the resulting tile, then assign a resident:
 
 ```json
 {
@@ -778,8 +774,8 @@ Write a small transition contract before tuning probabilities. For example:
 | Transition | Guard | Atomic effect |
 | --- | --- | --- |
 | Create from template | Valid declaration, unused ID, room in town | Pin one inactive book; no owner, reservation or active board required |
-| Cancel shared edit | Open form | Discard only the draft; do not change rules, assignments, jobs or balances |
-| Save enabled book | Valid definition, same ID, eligible assignees, within limits | Replace this book's rules and bindings together, preserving retained personal priorities and accepted jobs |
+| Close shared edit | Open crafting table | Discard only the draft; do not change rules, assignments, jobs or balances |
+| Save enabled book | Valid definition, same ID, eligible residents, within limits | Replace this book's rules while preserving assignments, personal priorities and accepted jobs |
 | Apply personal grid | Eligible resident, distinct books, valid priorities and unchanged shared rules, within limits | Replace just this person's bindings; preserve other people and accepted jobs |
 | Reject a grid | Any assignment fails validation | Leave all definitions, bindings, jobs and balances unchanged |
 | Disable | Pinned book | Stop future offers from this book; keep accepted terms and existing review requirements |
@@ -874,11 +870,12 @@ Expose the reason for waiting in the inspector, not just a new animation.
    absolute counts, denominators, unsubmitted issues and unfinished work.
 4. **Player check.** Create a template copy and a blank design. Reopen a
    saved town before assigning either: expect one tile per ID, one empty
-   table and no claims. Select an assignee, cancel, then reopen the tile:
-   expect **Nobody** and no activation. Round-trip a custom distribution
-   through **Export** and **Import**. Give two residents the same book; reject an
-   invalid grid without changing either resident. Remove one binding mid-job
-   and verify the accepted terms and the other person's priority survive.
+   table and no claims. Select a resident, close the editor, then reopen the
+   tile: expect **Nobody** and no activation. Save a custom distribution,
+   reopen the tile and confirm the values persist. Give two residents the same
+   book; reject an invalid grid without changing either resident. Remove one
+   binding mid-job and verify the accepted terms and the other person's
+   priority survive.
    Inspect both a chosen and a rejected task. Distinguish waiting for someone,
    money, checks, knowledge, a repair or adoption. Resume the same board
    with `npcEditor: false` and inspect a traveling resident. No editor should

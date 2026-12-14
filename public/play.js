@@ -160,7 +160,7 @@ window.citySim = citySim;
       if (key === "renderBudget") continue;
       if (generated) throw new Error(`Unknown world view option: ${key}`);
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
-      if (key === "motion" || key === "sound") {
+      if (key === "motion" || key === "sound" || key === "editor") {
         if (value !== false) throw new Error(`view.${key}: only false is accepted`);
         continue;
       }

@@ -25,7 +25,7 @@ window.CracktroDeck.slide({
       data: {
         name: "demo/field-guide",
         stars: 1280,
-        branch: { name: "main", status: "success", files: [{ path: "README.md", content: "# Field guide\nA synthetic town with one of everything." }] },
+        branch: { name: "main", status: "success", files: [{ path: "README.md", content: "# Field guide\nExplore one district at a time." }] },
         features: [{ id: "f-search", title: "Search revamp" }],
         issues: [
           { id: "i-open", number: 1, title: "Search ignores accented letters", state: "open", labels: ["bug"],
@@ -91,7 +91,7 @@ window.CracktroDeck.slide({
         people: [
           { id: "dev01", avatar: "mona", label: "Ada" },
           { id: "dev02", avatar: "ducky", label: "Bo" },
-          { id: "walker", avatar: "copilot", label: "Copilot coding agent", visits: ["ps-top", "branch"] },
+          { id: "walker", avatar: "copilot", label: "Copilot coding agent", visits: ["branch"] },
         ],
         flows: [
           { from: "p-ready", to: "branch", label: "merge", active: true },
@@ -104,9 +104,23 @@ window.CracktroDeck.slide({
       view: { motion: false },
     };
 
-    // A paused clock keeps every state on show; residents and agents would otherwise merge, finish and move on.
-    const t = town({ title: "demo/field-guide", config, flags: ["cityTime"],
+    const districts = [
+      ["issues", "codeScanning"], ["pulls", "features"], ["runs", "agents", "memories", "queues"],
+      ["deployments", "releases", "dependencies"], ["people", "pulls", "npcEditor"],
+    ];
+    function category(i) {
+      const people = districts[i].includes("people");
+      // The playbook board needs pull support, but not the construction examples.
+      const { name, branch } = config.data;
+      return { districts: districts[i], config: { ...config, playbooks: people ? config.playbooks : [],
+        data: people ? { name, branch, people: config.data.people } : config.data } };
+    }
+    let active = 0;
+    const t = town({ title: "demo/field-guide", ...category(active), flags: ["cityTime"],
       hint: "Clock paused so every state stays on show. Pick a card to centre that object, or press Play to explore." });
+    const raise = () => t.run((v, w) => {
+      if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 });
+    });
 
     const field = h("p", { class: "s-wg-field", "aria-live": "polite" }, h("span", {}, "Config: "), "pick a card");
     const card = (name, glyph, text, id, cfg) => ({ name, glyph, text, id, cfg });
@@ -175,12 +189,17 @@ window.CracktroDeck.slide({
     function show(i) {
       tabs.forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); b.tabIndex = j === i ? 0 : -1; });
       panels.forEach((p, j) => { p.hidden = j !== i; });
+      if (active === i) return;
+      active = i;
+      field.replaceChildren(h("span", {}, "Config: "), "pick a card");
+      t.setVariant(category(i));
+      raise();
     }
 
     const out = slide({
       group: "world",
       kicker: "The world of RepoTown",
-      title: "Every part of a repository has a building, and one town holds them all",
+      title: "Explore the repository one district at a time",
       lede: "Issues are plots, pull requests are constructions, workflows are factories, releases sail from the Shipyard.",
       layout: "narrow",
       side: [
@@ -194,8 +213,8 @@ window.CracktroDeck.slide({
       cardPanel: show,
       cardOverview: () => { show(0); field.replaceChildren(h("span", {}, "Config: "), "pick a card"); },
       // One game second raises the buildings without letting the simulation change their states.
-      enter: () => t.run((v, w) => { if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 }); }),
-      notes: "Synthetic town demo/field-guide with 33 building kinds and states from one URL config: issue plots (open, completed, not planned), code scanning hazard plots, pull request constructions (draft wireframe, approval barrier, merge conflict, ready, merged, low health, rubble) and a feature stack, Town Hall, an Actions factory, agent factory, farm, R&D lab, data center, work queue, deployment airports, Shipyard release docks, dependency boats (healthy, outdated, alert), residents, a coding agent walker and playbook crafting tables. Each card selects and centres the real object. All data is simulated; Planetariums are a gap because they can't be set from a URL.",
+      enter: raise,
+      notes: "The five tabs show 33 examples in separate views of demo/field-guide. Work covers issues and scanning alerts, Construction covers pull requests and feature stacks, Industry covers automation, Ship covers deployments, releases and dependencies, and Town & people covers residents and playbooks. Each card selects and centres the real object. All data is simulated.",
     });
     out.el.classList.add("s-world-guide");
     return out;

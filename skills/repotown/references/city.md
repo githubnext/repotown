@@ -105,7 +105,7 @@ can claim them.
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to
 design a new one from scratch or a template. Click a book to edit shared
-rules and assignees in the issue-style form, or a resident to assign
+rules in the workflow crafting table, or a resident to assign
 playbooks and adjust personal priorities on their crafting grid.
 Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
@@ -150,7 +150,8 @@ station clock playtest repository. For a custom scenario, encode an object like:
 game id or game options including a seed and map. `view` sets the initial
 view: `select` and `focus` take an item id, `minimap` takes the same
 `{ layer, open }` options as an embed, and `motion: false` or `sound: false`
-turn off animation effects or sound for that page. `playbooks` lists `{ manifest, developers }`
+turn off animation effects or sound for that page. `editor: false` hides
+crafting tables without disabling assigned playbooks. `playbooks` lists `{ manifest, developers }`
 assignments that start enabled, like **Enable** on the board; `manifest` is a
 playbook manifest or a starter id such as `"town.review"`. For example,
 `"playbooks": [{ "manifest": "town.review", "developers": ["mona"] }]`.
@@ -1972,9 +1973,18 @@ Alt-click or press Alt+Enter in Buildings for details instead. Keyboard
 activation and the non-WebGL fallback list do not require a second click.
 When the click opens a crafting table or the issue permit, the
 item lands in the widest part of the view the panel leaves free. Whenever the view centres on an item (a click, a vital sign's
-picker, `[` / `]`, `Enter` or `focus`), a short glow marks it: a column of light
-and rings that ripple out on the ground. With reduced motion it is one steady
-ring instead. Clicking open ground clears the selection.
+picker, `[` / `]`, `Enter` or `focus`), green stripes mark the building's
+visible surfaces. They stay while it is selected. Residents and other items
+without a building get a ground ring instead. Clicking open ground clears the selection.
+
+For a guided walkthrough, `viewer.setSpotlight(true)` keeps the selected
+item, its sign and labels in color while fading the rest of the town to
+gray. The HUD stays in color. Change subjects with `viewer.select(id)`;
+`viewer.select(null)` restores the full palette and `viewer.setSpotlight(false)`
+turns the mode off. The 360 ms fade uses real time, even with `?cityTime`.
+The optional second argument controls animation (default: the viewer's
+motion setting). Cracktro uses its own motion setting on guided slides so
+paused towns can still fade. System reduced motion always skips the fade.
 
 The building list gives keyboard and screen-reader access to every lot. Without
 WebGL the city falls back to the HUD and that list.
@@ -3099,12 +3109,11 @@ Pinned rules take precedence for the same ID. `viewer.model` and
 `world.plan` do not. The tables have no external links, map zoning character
 or saved lot positions. If the town builds over a block, its tables move.
 
-**Create playbook** closes the form and selects the new, unassigned tile.
-On an existing tile, **[Tiles](playbook-tiles.md)** and **JSON** share a draft. The timeline
-shows recent activity; the **Assignees** chips allow multiple residents.
-Use **Enable playbook** to start offering work, **Save playbook** to save
-edits or **Cancel** to discard them. The form shares issue controls, not
-issue data: it never files an issue or opens a GitHub link.
+**Create playbook** closes the crafting table and selects the new, unassigned tile.
+On an existing tile, **Queries**, **Metrics** and **Rules** share one
+[typed draft](playbook-tiles.md). The timeline shows recent activity. Use
+**Save playbook** to update rules without changing assignments, or **Cancel**
+to discard edits. Use a resident's personal grid to assign playbooks.
 
 `viewer.editPlaybooks(ref)` opens an eligible resident's personal grid or
 the editor on a playbook tile. Pass a resident ID, a tile ID (normally

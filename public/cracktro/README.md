@@ -17,6 +17,12 @@ inside the town or choose **Play**. Shift+Esc
 returns it to **Play**. Reading view pauses the town without resetting it.
 Reset, switching variants and leaving the slide dispose of the old town.
 
+In **The world of RepoTown**, `fieldGuide` lists the districts and tools
+each lesson needs. Set `districts` on a variant for a more specific scene.
+The guide and state ladder switch scenes with their tabs. Keep prerequisite
+features (for example, pulls for playbooks) even when the scene has no
+examples of that kind. Generated world recipes keep their own simulation.
+
 Use **M** or the deck sound button to play RepoTown's theme continuously
 across slides. A saved sound-on choice waits for a click or keypress.
 The deck marks its frames `data-repotown-silent` so even generated worlds
