@@ -23,7 +23,7 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
+import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -581,7 +581,7 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uTime"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -788,7 +788,7 @@ function view(container, input, options = {}) {
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
+    const ground = { water: c(mix(T.road, T.info, 0.18), 1, WATER), plaza: c(mix(T.road, T.fg, 0.065)) };
     const post = c(T.roof), bulb = c(T.building, 1, -1), pool = c(T.road, 1, -0.32), edge = c(T.road);
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
@@ -1079,13 +1079,15 @@ function view(container, input, options = {}) {
     const b = basis();
     if (gl) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const background = islands ? seaColor(theme) : theme.bg;
+      const waterLight = 1 - 0.1 * night;
+      const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
       gl.clearColor(background[0], background[1], background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
       gl.uniform1f(prog.u.uNight, night);
+      gl.uniform1f(prog.u.uWaterLight, waterLight);
       gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);

@@ -1,6 +1,6 @@
 import { random } from "../util.js";
 import { sailingPosition } from "../islands.js";
-import { flat } from "./mesh.js";
+import { flat, WATER } from "./mesh.js";
 import { drawBoat } from "./buildings.js";
 import { hex, mix } from "./style.js";
 
@@ -19,14 +19,15 @@ const seaColor = T => mix(T.info, T.ground, T.light ? 0.55 : 0.7);
 function drawSea({ T, solid, c, born }, { tiles, lanes }) {
   const water = seaColor(T);
   const rand = random("sea");
-  const foam = c(mix(water, [1, 1, 1], T.light ? 0.48 : 0.22), 1, 1);
-  const glint = c(mix(water, [1, 1, 1], T.light ? 0.26 : 0.12), 1, 1);
-  const trough = c(mix(water, T.light ? T.info : T.ground, 0.28), 1, 1);
+  const surface = color => c(color, 1, WATER + 1);
+  const foam = surface(mix(water, [1, 1, 1], T.light ? 0.48 : 0.22));
+  const glint = surface(mix(water, [1, 1, 1], T.light ? 0.26 : 0.12));
+  const trough = surface(mix(water, T.light ? T.info : T.ground, 0.28));
   const { x, z } = tiles[0];
   const reachX = Math.max(72.5, ...tiles.map(t => Math.abs(t.x - x) + t.w + 28));
   const reachZ = Math.max(72.5, ...tiles.map(t => Math.abs(t.z - z) + t.h + 28));
   // One surface under every harbor, just below the islands' ground at -0.02.
-  flat(solid, x - reachX, z - reachZ, x + reachX, z + reachZ, -0.04, c(water, 1, 1), born);
+  flat(solid, x - reachX, z - reachZ, x + reachX, z + reachZ, -0.04, surface(water), born);
   // Broken crests and offset troughs share the same pattern across quays and open sea.
   for (let i = 0; i < 4200; i++) {
     const u = x + (rand() * 2 - 1) * reachX, v = z + (rand() * 2 - 1) * reachZ;

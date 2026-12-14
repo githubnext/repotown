@@ -1,7 +1,7 @@
 // Free lots: every lot without a building shows a small scene (a lawn, trees, a meadow, a garden or a parking lot) picked
 // by its hash, so the open city reads as varied parkland rather than one repeated pattern. Park terrain is always wooded.
 import { hash, random } from "../util.js";
-import { box, flat, pyramid } from "./mesh.js";
+import { box, flat, pyramid, WATER } from "./mesh.js";
 import { mix } from "./style.js";
 import { readable } from "./palette.js";
 
@@ -138,9 +138,9 @@ function drawRiver({ T, solid, c, born }, { x0, x1, z0, z1, bank }, coast = fals
   for (let x = x0 + 0.5; x < x1; x += 1.5) box(solid, x - 0.05, 0.06, z1, x + 0.05, 0.18, z1 + 0.14, c(T.building), born, stone);
   if (coast) return;
   const water = mix(T.info, T.ground, T.light ? 0.45 : 0.5);
-  flat(solid, x0, z0, x1, z1, 0, c(water), born);
+  flat(solid, x0, z0, x1, z1, 0, c(water, 1, WATER), born);
   flat(solid, x0, z0 - 0.32, x1, z0, 0, c(T.park), born);
-  const rand = random("river"), ripple = c(mix(water, [1, 1, 1], 0.45));
+  const rand = random("river"), ripple = c(mix(water, [1, 1, 1], 0.45), 1, WATER);
   for (let z = z0 + 0.12; z < z1 - 0.12; z += 0.28) {
     for (let x = x0 + rand(); x < x1 - 0.5; x += 0.65 + rand()) flat(solid, x, z, x + 0.12 + rand() * 0.36, z + 0.03, 0.004, ripple, born);
   }

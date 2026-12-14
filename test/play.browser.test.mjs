@@ -1088,6 +1088,26 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
   assert.equal(await evaluate(`document.querySelector("#lighting :checked").value`), "day");
 });
 
+cityTest("open sea dims with the town clock and fixed night lighting", async ({ evaluate, navigate }) => {
+  await navigate("?islands&cityTime");
+  const [midnight, noon, night] = await evaluate(`(() => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
+    const ctx = document.createElement("canvas").getContext("2d");
+    function sea() {
+      v.snapshot();
+      ctx.drawImage(canvas, 0, 0, 64, 64, 0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }
+    const midnight = sea();
+    RepoTown.advanceTime(v.debugId, { game: RepoTown.economy.dayLength / 2 });
+    const noon = sea();
+    v.setLighting("night");
+    return [midnight, noon, sea()];
+  })()`);
+  assert.deepEqual(midnight, night);
+  assert.ok(night.every((value, i) => value < noon[i] && value > noon[i] * 0.85));
+});
+
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
   await navigate("?creative");
   const state = await evaluate(`(async () => {
