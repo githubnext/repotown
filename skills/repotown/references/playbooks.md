@@ -427,6 +427,9 @@ an impossible one.
 
 ### Developer coding loop
 
+See the [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md)
+for the transition contract, merge example and formal model boundaries.
+
 `code` and `repair` each reserve one developer for the whole loop, not
 one claim per phase. Inspect the developer or read `board.currentWork(id)`
 to see the current phase. A meeting, recovery or steering can pause the

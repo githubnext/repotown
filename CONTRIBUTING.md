@@ -186,7 +186,8 @@ checks private GitHub and Copilot access, key rotation and anonymous phone
 lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
 episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
-[CityCoding](spec/CityCoding.tla) checks local build and test ordering,
+The [developer task model](spec/CityCoding.md) specifies the task lifecycle
+and branch semantics. [CityCoding](spec/CityCoding.tla) checks local build and test ordering,
 bounded retries and concurrent merges. Run `lean spec/CityCoding.lean`
 with Lean 4 to check the corresponding file-update laws and build prerequisite.
 The [production models](spec/Production.md) check on-call handoff, fatigue,

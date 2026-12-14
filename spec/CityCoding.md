@@ -1,0 +1,99 @@
+# Developer task model
+
+A **task** is a commitment to a target, not a single coding action. An
+accepted task keeps its owner, target, rule, price and target head while
+the developer moves between actions. Two developers can work on different
+issues that touch the same file. Neither sees the other's unpublished edits.
+
+## Assignment and attention
+
+[The board](../src/engine/playbooks/board.js) selects eligible work from
+enabled rules and reserves one seat and its payment at acceptance.
+
+| Task | Exclusive seat | Result |
+| --- | --- | --- |
+| `code` | Issue, shared with `delegate` | Open a PR from the issue branch. |
+| `delegate` | Issue, plus a supervisor session slot | An agent edits autonomously; human verification submits, not approves. |
+| `repair` | PR, shared with `review` | Publish a new head, clear prior votes and rerun CI. |
+| `review` | PR, shared with `repair` | Approve the current head or request changes. Contributors cannot vote. |
+| `investigate` | Failure episode on a PR | Record one outcome without changing the checks. |
+
+A developer has at most one personal task and one foreground action at a
+time. Autonomous sessions and CI can progress independently. Briefing,
+redirecting or verifying an agent takes foreground attention away from
+personal work. Meetings, off-duty time and on-call unavailability also
+pause personal progress. Resume the same job, not a new claim.
+
+## Personal coding transitions
+
+After preparation and travel, `code` and `repair` enter `edit`. A job
+stores its ordered files, one phase, remaining work or time, a retry bit
+(initially false) and, after a failure, the file index and failed check.
+Each row describes what happens **when the action finishes**.
+
+| Action | Cost | Transition |
+| --- | --- | --- |
+| `edit` | Planned effort initially; one minute after debug | Apply the edit, then `build`. |
+| `build` | One minute | If every file builds, enter `test`; otherwise fail. |
+| `test` | One minute | If all automated tests pass, enter `use` or submit when `manualMinutes` is zero; otherwise fail. |
+| `use` | `manualMinutes` | If manual testing passes on every file, submit; otherwise fail. |
+| `debug` | One minute | Set the retry bit and return to `edit`. |
+
+**Fail:** choose the first file in branch order whose flag for the current
+check is false. On the first failure enter `debug`. The retry edit sets only
+that flag to true and starts a fresh build. On another failure submit the
+remaining state without running later checks. A build failure never leads
+directly to tests. The retry budget is per task, not per file or check.
+
+**Submit:** revalidate the claim, publish once and settle once. Personal CI
+frees attention but blocks another `code` or `repair` until it finishes.
+Remote checks and review use their own defect model; local failure is not
+a merge veto and remote success does not repair files. A replaced target
+or cancelled claim discards unpublished work without payment. Disabling a
+rule stops future claims, not a commitment already accepted.
+
+## Branch and merge semantics
+
+`main` denotes the town's default branch. It is an ordered sequence keyed
+by unique `domain:region` paths. Each file has independent Boolean `build`,
+`test` and `use` flags. A missing path starts with all three true. There is
+no source text, history traversal or branch stacking.
+
+1. **Fork.** At planning time copy only the chosen issue regions from main,
+   in plan order. A repair copies the published PR files instead. A PR can
+   supply `work.files` in `work.regions` order. No read of a later main
+   revision changes an existing working copy.
+2. **Edit.** For each initial edit, a deterministic ticket keyed by the job
+   and path sets one flag false (5% each) or leaves the file unchanged
+   (85%). The retry does not draw new tickets. Submission carries the
+   complete write set to the PR, without updating main.
+3. **Merge.** Only an actual merge writes the PR's files into current main.
+   Replace the entire record at an existing path, retaining its position.
+   Append new paths in branch order. Overlaps use the last merged record;
+   disjoint changes preserve one another. Simulated conflict effort affects
+   scheduling, not file reconciliation.
+
+For example, A and B fork while `form` and `menu` are healthy. A submits
+`form` with `build: false` and `menu` with `test: false`. B submits only a
+healthy `form`. If A merges first, both failures reach main. Merging B next
+restores `form` but leaves `menu` failing. Reversing the order leaves both
+failures. A subsequent issue touching `menu` inherits its failing test.
+
+## Evidence and limits
+
+| Check | Scope |
+| --- | --- |
+| [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` checks the incoming transition to `test`. `untouched`, `lastWriter` and `disjoint` prove file lookup laws for arbitrary indexes. Disjoint writes commute **by path**, not necessarily in the display order of newly appended paths. |
+| [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound; `Isolation` checks that only a matching merge changes main. `Done` assumes fair stepping and an always available merge after submission. It does not guarantee real PR approval. |
+| [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
+| [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |
+
+The formal models do not execute JavaScript or prove the sampling weights.
+To reproduce from the checkout root with Lean 4, Node.js 24+ and the
+[verified TLC jar](../CONTRIBUTING.md):
+
+```sh
+lean spec/CityCoding.lean
+(cd spec && java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup CityCoding)
+npm run build && node --test test/playbooks.test.mjs
+```
