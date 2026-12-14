@@ -830,6 +830,25 @@ test("a failed automated test returns through edit and build before manual use",
   assert.deepEqual(phases, ["preparing", "traveling", "edit", "build", "test", "debug", "edit", "build", "test", "use"]);
 });
 
+test("manual-only developers skip automated failures across a retry and reload", () => {
+  const file = { path: "ui:form", build: true, test: false, use: false };
+  const input = data({ pulls: [{ ...green("p"), review: "changes", work: { regions: ["form"], files: [file] } }] });
+  const options = game({ manualMinutes: 2, developers: { ducky: { localChecks: "use" } } });
+  let w = C.createWorld(input, options);
+  w.playbooks.enable(short(repair, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 80 && !w.playbooks.snapshot().stats.repairs; i++) {
+    w.step();
+    const phase = w.playbooks.currentWork("ducky")?.phase;
+    if (!phase || phase === phases.at(-1)) continue;
+    phases.push(phase);
+    if (phase === "use") w = restore(json(saveOf(w)), options);
+  }
+  assert.deepEqual(phases.slice(phases.indexOf("edit")), ["edit", "build", "use", "debug", "edit", "build", "use"]);
+  assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);
+  assert.throws(() => C.createWorld(input, game({ developers: { ducky: { localChecks: "use" } } })), /manualMinutes/);
+});
+
 test("manual use can diagnose a repair without mutating the published head until submission", () => {
   const file = { path: "ui:form", build: true, test: true, use: false };
   const w = C.createWorld(data({ pulls: [{ ...green("p"), review: "changes",

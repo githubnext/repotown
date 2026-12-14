@@ -28,17 +28,24 @@ inductive Phase where
   | edit | build | test | use | debug | submitted
 open Phase
 
-def step (p : Phase) (passed retried manual : Bool) : Phase :=
+inductive Checks where
+  | automated | manual | both
+  deriving DecidableEq
+
+def step (p : Phase) (passed retried : Bool) (checks : Checks) : Phase :=
   let failed := if retried then submitted else debug
   match p with
   | edit => build
-  | build => if passed then test else failed
-  | test => if passed then (if manual then use else submitted) else failed
+  | build => if passed then (if checks = .manual then use else test) else failed
+  | test => if passed then (if checks = .both then use else submitted) else failed
   | use => if passed then submitted else failed
   | debug => edit
   | submitted => submitted
 
-theorem testRequiresBuild (p : Phase) (ok retry manual : Bool) :
-    step p ok retry manual = test → p = build ∧ ok = true := by
-  cases p <;> cases ok <;> cases retry <;> cases manual <;> simp [step]
+theorem testRequiresBuild (p : Phase) (ok retry : Bool) (checks : Checks) :
+    step p ok retry checks = test → p = build ∧ ok = true ∧ checks ≠ .manual := by
+  cases p <;> cases ok <;> cases retry <;> cases checks <;> simp [step]
+
+theorem manualAfterBuild (retry : Bool) : step build true retry .manual = use := by
+  rfl
 end CityCoding

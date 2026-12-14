@@ -438,11 +438,18 @@ one claim per phase. Inspect the developer or read `board.currentWork(id)`
 to see the current phase. A meeting, recovery or steering can pause the
 loop; it cannot run a second coding action in parallel.
 
+Set `game.simulation.developers.ducky.localChecks` to `"use"` for manual
+testing only, `"test"` for automated tests only, or `"both"` to run them
+in sequence. Without an override, the developer ID selects a stable one
+of the three. With `manualMinutes: 0`, the default is `"test"` and manual
+profiles require a positive duration. Skipped checks leave their flags
+untouched, even on retry.
+
 | Phase | Work | Next |
 | --- | --- | --- |
 | `edit` | Spend the rule's sampled work on the planned files | `build` |
-| `build` | Build locally for one minute | On success, `test` |
-| `test` | Run automated tests for one minute | On success, `use` or submit if `manualMinutes` is zero |
+| `build` | Build locally for one minute | On success, `use` for manual-only developers, otherwise `test` |
+| `test` | Run automated tests for one minute | On success, `use` for `both`, otherwise submit |
 | `use` | Try the change manually for `manualMinutes` | On success, submit |
 | `debug` | Diagnose the first failing file for one minute | Spend one minute editing that flag, then rebuild |
 
@@ -450,7 +457,7 @@ The first failure goes to `debug` instead of the next check. During debug,
 `board.status(id).doing.failure` names the check and path. A second failure
 ends local work and submits the branch **with the break**. There is only
 one local retry and one payment per completed task.
-The offer estimate includes the two local check minutes, not speculative
+The offer estimate includes only the developer's planned checks, not speculative
 retries. Delegated work edits a branch too, but uses the agent's existing
 autonomous and verification phases, not the supervisor's coding loop.
 

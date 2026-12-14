@@ -4,7 +4,7 @@ import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
 import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, compare, definePlaybook, draw, fields, materialize, MAX_BOOKS, sample, whole } from "./manifest.js";
-import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, regionsOf, settings } from "./settings.js";
+import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, green, interval, meeting, onDuty, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
@@ -257,6 +257,11 @@ function restore(host, step, input) {
         !Array.isArray(job.key) || job.phase === "ci" && !validBuild(job.ci) ||
         job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== job.target && !trip(job.owner))
       fail("Invalid saved playbook claim");
+    if (coding(job.action)) {
+      const checks = localChecks(ctx.config, developer(ctx.config, job.owner));
+      if (job.localChecks !== checks || job.after !== (checks === "test" ? 0 : ctx.config.manualMinutes * 60))
+        fail("Invalid saved local checks");
+    }
     if (coding(job.action) || job.action === "delegate" && job.phase !== "brief") validateCoding(job, p);
     if (job.action !== "delegate") {
       if (busy.has(job.owner) || coding(job.action) && awaitingCI(ctx, job.owner)) fail("Duplicate saved assignment");

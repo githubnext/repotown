@@ -41,9 +41,12 @@ export function validateCoding(job, item) {
         !Number.isInteger(fault.index) || fault.index < 0 || fault.index >= regions.length))
     fail("Invalid saved coding state");
   validateFiles(files, pathsOf(item.domain, regions), "saved branch");
+  const manualOnly = job.localChecks === "use";
   if (phase === "debug" && files[fault.index][fault.check] ||
+      manualOnly && (phase === "test" || fault?.check === "test") ||
+      !job.after && fault?.check === "use" ||
       (phase === "test" || phase === "use") && files.some(file => !file.build) ||
-      phase === "use" && (!job.after || files.some(file => !file.test))) fail("Invalid saved coding phase");
+      phase === "use" && (!job.after || !manualOnly && files.some(file => !file.test))) fail("Invalid saved coding phase");
 }
 
 export function editFiles(job) {
@@ -71,7 +74,7 @@ export function advanceCoding(job) {
       if (job.retry) return "complete";
       job.phase = "debug";
     } else if (phase === "use") return "complete";
-    else if (phase === "build") job.phase = "test";
+    else if (phase === "build" && job.localChecks !== "use") job.phase = "test";
     else if (job.after) job.phase = "use";
     else return "complete";
   }

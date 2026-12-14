@@ -31,7 +31,10 @@ ends this state machine. The [playbook board](../src/engine/playbooks/simulation
 simulates remote CI separately in `checkBatch`. CI, review and merge do not
 advance the local task or have to finish for it to end.
 
-After preparation and travel, `code` and `repair` enter `edit`. A job
+After preparation and travel, `code` and `repair` enter `edit`. Each
+developer has a stable `localChecks` preference: `use` (manual only),
+`test` (automated only) or `both` (automated, then manual). Skipping a
+check neither inspects nor fixes its flag. A job
 stores its ordered files, one phase, remaining work or time, a retry bit
 (initially false) and, after a failure, the file index and failed check.
 Each row describes what happens **when the action finishes**.
@@ -39,8 +42,8 @@ Each row describes what happens **when the action finishes**.
 | Action | Cost | Transition |
 | --- | --- | --- |
 | `edit` | Planned effort initially; one minute after debug | Apply the edit, then `build`. |
-| `build` | One minute | If every file builds, enter `test`; otherwise fail. |
-| `test` | One minute | If all automated tests pass, enter `use` or submit when `manualMinutes` is zero; otherwise fail. |
+| `build` | One minute | If every file builds, enter `use` for manual-only developers or `test` for everyone else; otherwise fail. |
+| `test` | One minute | If all automated tests pass, enter `use` for `both` or submit for `test`; otherwise fail. |
 | `use` | `manualMinutes` | If manual testing passes on every file, submit; otherwise fail. |
 | `debug` | One minute | Set the retry bit and return to `edit`. |
 
@@ -92,7 +95,7 @@ failures. A subsequent issue touching `menu` inherits its failing test.
 
 | Check | Scope |
 | --- | --- |
-| [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` checks the incoming transition to `test`. `untouched`, `lastWriter` and `disjoint` prove file lookup laws for arbitrary indexes. Disjoint writes commute **by path**, not necessarily in the display order of newly appended paths. |
+| [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` checks the incoming transition to `test`. `manualAfterBuild` proves that manual-only developers skip automated tests, including on retry. `untouched`, `lastWriter` and `disjoint` prove file lookup laws for arbitrary indexes. Disjoint writes commute **by path**, not necessarily in the display order of newly appended paths. |
 | [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
 | [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |

@@ -10,14 +10,15 @@ Results == {"ok", "build", "test", "use"}
 Init ==
   /\ merged = {}
   /\ main = [i \in Files |-> "ok"]
-  /\ jobs \in [Devs -> [phase : {"edit"}, file : Files, result : {"ok"}, retry : {FALSE}, manual : BOOLEAN]]
+  /\ jobs \in [Devs -> [phase : {"edit"}, file : Files, result : {"ok"}, retry : {FALSE},
+                         checks : {"test", "use", "both"}]]
 
 Advance(j) ==
   CASE j.phase = "edit" -> "build"
     [] j.phase = "debug" -> "edit"
     [] j.phase = j.result -> IF j.retry THEN "submitted" ELSE "debug"
-    [] j.phase = "build" -> "test"
-    [] j.phase = "test" -> IF j.manual THEN "use" ELSE "submitted"
+    [] j.phase = "build" -> IF j.checks = "use" THEN "use" ELSE "test"
+    [] j.phase = "test" -> IF j.checks = "both" THEN "use" ELSE "submitted"
     [] OTHER -> "submitted"
 
 Step(d) ==
@@ -40,7 +41,9 @@ Next == Coding \/ (\E d \in Devs : ExternalMerge(d))
 Spec == Init /\ [][Next]_vars /\ WF_vars(Coding)
 Ordered == \A d \in Devs :
   /\ (jobs[d].phase \in {"test","use"} => jobs[d].result # "build")
-  /\ (jobs[d].phase = "use" => jobs[d].manual /\ jobs[d].result # "test")
+  /\ (jobs[d].phase = "test" => jobs[d].checks # "use")
+  /\ (jobs[d].phase = "use" => jobs[d].checks # "test" /\
+        (jobs[d].checks = "both" => jobs[d].result # "test"))
   /\ (jobs[d].phase = "debug" => ~jobs[d].retry)
 Isolation == [][\A i \in Files : main'[i] # main[i] =>
   \E d \in merged' \ merged : jobs[d].phase = "submitted" /\ jobs[d].file = i /\

@@ -100,7 +100,8 @@ export function assignment(ctx, offer) {
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: agent ? "brief" : "preparing", ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
-    effort, after: cognitive ? ctx.config.manualMinutes * 60 : 0, recovery: 0,
+    effort, after: cognitive && offer.localChecks !== "test" ? ctx.config.manualMinutes * 60 : 0, recovery: 0,
+    localChecks: offer.localChecks,
     units: (effort + (action === "review" || action === "repair" ? item.extra : 0)) * 100,
     flow: false, streak: 0, opportunity: 0,
     entry: !ctx.config.focusPercent ? 0 : clamp(ctx.config.focusPercent + (action === "code" || person.affinity[item.domain] > 0 ? 15 : 0)
