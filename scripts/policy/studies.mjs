@@ -2,9 +2,9 @@ import { schema } from "../../src/engine/playbooks/decision.js";
 import { bound, infer } from "../../src/engine/playbooks/inference.js";
 import { frontier } from "../tune-playbooks.mjs";
 import { digest } from "./data.mjs";
-import { inCohort, predict } from "./metrics.mjs";
+import { cohortExposure, inCohort, predict } from "./metrics.mjs";
 import { distributions } from "./monitor.mjs";
-import { scenario, simulate, stressors } from "./simulator.mjs";
+import { replayLog, scenario, simulate, stressors } from "./simulator.mjs";
 import { describe, holm, mean, paired, ratio } from "./statistics.mjs";
 
 const label = p => p.family ? `${p.family}:${p.metric}` : p.metric;
@@ -29,7 +29,7 @@ export function scoreTrajectories(arms, design) {
     const result = paired(pair(arms[name], objective), pair(arms.candidate, objective), metric, {
       ...objective, seed: `${design.seeds.search}:${name}:${metric}`, alpha: thresholds.alpha,
     });
-    results.push({ baselinePolicy: name, kind, required, ...objective, ...result });
+    results.push({ ...objective, ...result, baselinePolicy: name, kind, required });
   }
   const tests = results.filter(r => r.required && r.kind === "primary");
   const adjusted = holm(tests.map(r => r.p));
@@ -45,6 +45,8 @@ export function scoreTrajectories(arms, design) {
     r.pass = !r.reasons.length;
   }
   const failures = results.filter(r => r.required && !r.pass).map(r => `${r.baselinePolicy}:${label(r)}`);
+  if (arms.candidate.some(r => r.exposure) && !arms.candidate.some(r => r.exposure?.alternatives))
+    failures.push("No cohort decisions with alternatives");
   const violations = Object.entries(arms).flatMap(([name, runs]) => runs.flatMap(r =>
     r.violations.map(error => ({ policy: name, seed: r.seed, family: r.family, error }))));
   if (violations.length) failures.push("Mandatory runtime violation");
@@ -52,7 +54,7 @@ export function scoreTrajectories(arms, design) {
     passed: !failures.length };
 }
 
-export function trajectories(design, policies, candidate, authority = 1, reference = null, timings = []) {
+export function trajectories(design, policies, candidate, authority = 1, reference = null, timings = [], championAuthority = 1) {
   const arms = {}, observed = [], { horizons, warmup } = design.simulation;
   for (const [name, policy] of Object.entries({ ...policies, candidate })) {
     if (name !== "candidate" && reference) { arms[name] = reference.arms[name]; continue; }
@@ -61,11 +63,13 @@ export function trajectories(design, policies, candidate, authority = 1, referen
       for (const [i, seed] of design.seeds.simulation.entries()) {
         const input = scenario(seed, family, population, i, design.conditions?.[family]);
         const start = performance.now();
-        const result = simulate(input, { policy, authority: name === "candidate" ? authority : 1, horizons, warmup, cohort: design.cohort });
-        timings.push({ name, seed, family, population, authority, durationMs: performance.now() - start, latency: describe(result.timings) });
+        const level = name === "candidate" ? authority : name === "champion" ? championAuthority : 1;
+        const result = simulate(input, { policy, authority: level, horizons, warmup, cohort: design.cohort });
+        timings.push({ name, seed, family, population, authority: level, durationMs: performance.now() - start, latency: describe(result.timings) });
         const { windows, intervals, metrics, violations, state } = result;
         if (name === "candidate") observed.push(...result.run.decisions);
         rows.push({ seed, family, population, initial: input.meta.stateHash, schedule: digest(result.schedule), windows, intervals, metrics, violations, state,
+          exposure: cohortExposure(result.run.decisions, design.cohort),
           ...(name === "candidate" && { applied: replayLog(result.run) }) });
       }
     }
@@ -76,8 +80,6 @@ export function trajectories(design, policies, candidate, authority = 1, referen
     scores: summarizeArms(arms, design, row => row.windows[i]), interval: summarizeArms(arms, design, row => row.intervals[i]) }));
   return { version: 1, authority, warmup, windows, arms, ...result, reference: distributions(observed, null, 1, design.cohort) };
 }
-
-export const replayLog = run => run.decisions.map(({ cut, selected, applied, intervention }) => ({ cut, selected, applied, intervention }));
 
 export function replayStudy(design, result) {
   const runs = result.arms.candidate.map(({ family, population, seed, state, applied, windows }) => {

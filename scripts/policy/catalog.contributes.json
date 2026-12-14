@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "contributes": [
+    { "id": "standard", "point": "policy.workloads", "workload": {} },
+    { "id": "manual", "point": "policy.workloads", "workload": { "agents": false } },
+    { "id": "lean", "point": "policy.workloads", "workload": { "coins": 16 } },
+    { "id": "maintenance", "point": "policy.workloads", "workload": { "debt": true } },
+    { "id": "constrained", "point": "policy.workloads", "workload": { "reviewers": 2, "coins": 40 } },
+    { "id": "slowCI", "point": "policy.workloads", "workload": { "flake": 50, "build": 20 } },
+    { "id": "collaborative", "point": "policy.workloads", "workload": { "meetings": true, "agents": true } },
+    { "id": "intervention", "point": "policy.workloads", "workload": { "intervention": "prioritize-review" } },
+    { "id": "mixed", "point": "policy.workloads", "workload": { "manager": true, "repositories": 2, "triage": true } },
+    { "id": "developers", "point": "policy.cohorts", "cohort": { "roles": ["developer"] } },
+    { "id": "small", "point": "policy.architectures", "architecture": { "hidden": [8] } },
+    { "id": "medium", "point": "policy.architectures", "architecture": { "hidden": [16] } },
+    { "id": "first-review", "point": "policy.objectives", "objective": {
+      "metric": "cappedHours", "direction": "min", "minimum": 0.5, "expectedSD": 1
+    } },
+    { "id": "action-mix", "point": "policy.guardrails", "guardrail": { "metric": "diversity", "direction": "max", "margin": 0.1 } },
+    { "id": "balance", "point": "policy.guardrails", "guardrail": { "metric": "concentration", "direction": "min", "margin": 0.05 } },
+    { "id": "escapes", "point": "policy.guardrails", "guardrail": { "metric": "escapesPer100", "direction": "min", "margin": 2 } },
+    { "id": "gradual", "point": "policy.ladders", "ladder": { "levels": [0, 0.1, 0.25, 0.5, 1] } },
+    { "id": "persistent", "point": "policy.alerts", "alert": {
+      "minimum": 20, "persistence": 2, "smoothing": 0.5, "js": 0.1, "psi": 0.25, "ks": 0.2
+    } }
+  ]
+}

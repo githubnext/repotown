@@ -7,17 +7,13 @@ import { seat } from "../../src/engine/playbooks/board.js";
 import { draw } from "../../src/engine/playbooks/manifest.js";
 import { checkApprovals } from "../check-approvals.mjs";
 import { studyWorkload } from "../playbook-study.mjs";
-import { digest } from "./data.mjs";
+import { policyCatalog } from "./catalog.mjs";
+import { digest, miningSample } from "./data.mjs";
 import { inCohort, predict, scores } from "./metrics.mjs";
 import { counts, frequency, mean, ratio, sum } from "./statistics.mjs";
 
 const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
-export const families = {
-  standard: {}, manual: { agents: false }, lean: { coins: 16 }, maintenance: { debt: true },
-  constrained: { reviewers: 2, coins: 40 }, slowCI: { flake: 50, build: 20 },
-  collaborative: { meetings: true, agents: true }, intervention: { intervention: "prioritize-review" },
-  mixed: { manager: true, repositories: 2, triage: true },
-};
+const families = new Map(policyCatalog().contributes.filter(row => row.point === "policy.workloads").map(row => [row.id, row.workload]));
 export const stressors = {
   empty: { empty: true, population: 0 }, solo: { population: 1 }, large: { population: 64 },
   burst: { burst: 64 }, broke: { coins: 0, agents: false }, indebted: { debt: true, rapid: true, repeats: 3 },
@@ -28,9 +24,8 @@ export const stressors = {
   endurance: { duration: 336, burst: 64 }, compound: { burst: 64, debt: true, coins: 5, flake: 95, reviewers: 1, turnover: true },
 };
 
-export function scenario(seed, family, population, ordinal, options = {}) {
-  const settings = { ...families[family], ...stressors[family], ...options };
-  if (!Object.hasOwn(families, family) && !Object.hasOwn(stressors, family)) throw new Error(`Unknown workload ${family}`);
+export function scenario(seed, family, population, ordinal, settings = families.get(family) ?? stressors[family]) {
+  if (!settings) throw new Error(`Unknown workload ${family}`);
   const namespace = digest(seed).slice(0, 12);
   const name = `study/${namespace}`, size = settings.population ?? population;
   const { developers, people, pulls, issues } = studyWorkload(settings.fixed, settings.issues ?? 24);
@@ -164,19 +159,18 @@ function summarize(snap, base, decisions, events, initial, disruptions) {
 
 export function simulate(input, options = {}) {
   const { data, game, meta, settings } = input;
-  const { policy = "utility", authority = 1, shadow = false, incumbent = "utility", cohort = {},
+  const { policy = "utility", authority = 1, shadow = false, incumbent = "utility", incumbentAuthority = 1, cohort = {},
     warmup = 0, horizons = [24, 72, 120], replay, branch } = options;
   const hours = horizons.at(-1) + warmup, violations = [], observations = [], events = [], timings = [];
   if (!horizons.length || ![warmup, ...horizons].every(x => Number.isInteger(x * 4) && x >= 0) ||
       horizons.some((h, i) => !h || i && h <= horizons[i - 1])) throw new Error("Expected increasing quarter-hour horizons");
-  let draining = false, quarantined = false, forked = false, capacity = 0;
+  let draining = false, quarantined = false, fallbackFailed = false, forked = false, capacity = 0, exposed = 0;
   function decide(observation) {
     const n = observations.length, { offers } = observation;
     if (draining) return { applied: offers.map(() => 0) };
     const d = { ...observation, id: `${meta.id}:${n}`, town: data.name, family: meta.family,
       slot: meta.people.indexOf(observation.owner), outcome: null };
     const cut = digest(d);
-    const select = name => predict(name, d, name === policy ? authority : 1, cohort);
     let intervention = null, chosen, candidate = null;
     if (replay && (!branch || n <= branch.index)) {
       const recorded = replay[n];
@@ -195,7 +189,9 @@ export function simulate(input, options = {}) {
       if (violations.length || world.errors.length) quarantined = true;
       if (!quarantined) {
         try {
-          candidate = select(policy);
+          if (options.faultAt !== undefined && inCohort(d, cohort) && exposed++ === options.faultAt)
+            throw new RangeError("Synthetic inference failure");
+          candidate = predict(policy, d, authority, cohort);
         } catch (error) {
           if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
           quarantined = true;
@@ -203,7 +199,17 @@ export function simulate(input, options = {}) {
         }
       }
       timings.push(performance.now() - start);
-      chosen = shadow || quarantined ? predict(incumbent, d, 1, cohort) : candidate;
+      chosen = candidate;
+      if (shadow || quarantined) {
+        try {
+          chosen = fallbackFailed ? predict("utility", d) : predict(incumbent, d, incumbentAuthority, cohort);
+        } catch (error) {
+          if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
+          fallbackFailed = true;
+          violations.push({ at: d.id, reason: error.message, fallback: true });
+          chosen = predict("utility", d);
+        }
+      }
       if (!shadow && policy === "random") intervention = chosen.selected;
     }
     const { selected, applied, ranking } = chosen;
@@ -285,6 +291,20 @@ export function simulate(input, options = {}) {
   return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined };
 }
 
+export const replayLog = run => run.decisions.map(({ cut, selected, applied, intervention }) => ({ cut, selected, applied, intervention }));
+
+export function replayFailure(input, trial, design) {
+  const { seed, family, population, decisions } = trial.run, applied = replayLog(trial.run);
+  const fault = trial.violations[0].at ?? null;
+  const index = decisions.findIndex(d => d.id === fault);
+  const before = index > 0 ? decisions.slice(0, index).findLast(d => inCohort(d, design.cohort)) : null;
+  const lastSafe = before ? { id: before.id, cut: before.cut, selected: before.selected } : null;
+  const { horizons, warmup } = design.simulation;
+  const replay = simulate(input, { horizons, warmup, replay: applied });
+  return { seed, family, population, fault, lastSafe, applied, state: trial.state, actual: replay.state,
+    passed: !replay.violations.length && replay.state === trial.state && digest(replay.windows) === digest(trial.windows) };
+}
+
 export function acquisitionInputs(design) {
   const inputs = design.seeds.data.map((seed, i) => {
     const family = design.workloads[i % design.workloads.length], population = design.populations[Math.floor(i / design.workloads.length) % design.populations.length];
@@ -292,7 +312,7 @@ export function acquisitionInputs(design) {
   });
   for (const plan of design.mining ?? []) {
     const input = scenario(plan.seed, plan.family, plan.population, inputs.length, { ...design.conditions?.[plan.family], ...plan.conditions });
-    input.meta.sampling = { source: "targeted", weight: .5 };
+    input.meta.sampling = miningSample(plan.source);
     inputs.push(input);
   }
   if (design.split.method === "chronological" && design.mining?.length) {
@@ -312,14 +332,15 @@ export function acquire(design, provenance) {
 }
 
 export function counterfactual(input, options = {}) {
-  const { policy = "utility", index, choice, candidate, cohort = {} } = options;
+  // Mining replays the original logging policy even when the candidate applies to a narrower cohort.
+  const { policy = "utility", index, choice, candidate, cohort = {}, candidateCohort = cohort } = options;
   const base = simulate(input, options);
-  const rows = base.run.decisions, eligible = d => d.offers.length > 1 && inCohort(d, cohort);
+  const rows = base.run.decisions, eligible = d => d.offers.length > 1 && inCohort(d, candidateCohort);
   const changed = candidate && index == null ? rows.findIndex(d => eligible(d) &&
-    predict(candidate, d, 1, cohort).selected !== d.selected) : -1;
+    predict(candidate, d, 1, candidateCohort).selected !== d.selected) : -1;
   const n = index ?? (changed >= 0 ? changed : rows.findIndex(eligible)), d = rows[n];
   if (!d || !eligible(d)) throw new Error("No branchable decision in this cohort");
-  const proposal = candidate ? predict(candidate, d, 1, cohort) : null;
+  const proposal = candidate ? predict(candidate, d, 1, candidateCohort) : null;
   const alternative = choice ?? proposal?.ranking.find(j => j !== d.selected) ?? d.offers.findIndex((_, j) => j !== d.selected);
   const fork = simulate(input, { ...options, policy, replay: base.run.decisions, branch: { index: n, choice: alternative } });
   if (digest(base.schedule) !== digest(fork.schedule)) throw new Error("Different external workloads");

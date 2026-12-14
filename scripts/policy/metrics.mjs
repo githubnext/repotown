@@ -19,6 +19,16 @@ export function inCohort(d, cohort) {
     (!cohort.towns || cohort.towns.includes(d.town) || cohort.towns.includes(d.family)) && d.offers.some(o => allowed(o, d, cohort));
 }
 
+export function cohortExposure(rows, cohort) {
+  const exposed = rows.filter(d => inCohort(d, cohort));
+  const summarize = ds => ({ decisions: ds.length, alternatives: ds.filter(d => d.offers.length > 1).length,
+    unchosen: sum(ds.map(d => d.offers.length - 1)), unresolved: ds.filter(d => !d.outcome).length,
+    completed: ds.filter(d => d.outcome?.status === "completed").length, cancelled: ds.filter(d => d.outcome?.status === "cancelled").length });
+  const by = (key, levels) => Object.fromEntries((levels ?? [...new Set(rows.map(d => d[key]))])
+    .map(value => [value, summarize(exposed.filter(d => d[key] === value))]));
+  return { total: rows.length, ...summarize(exposed), byRole: by("role", cohort.roles), byPersonality: by("personality", cohort.personalities) };
+}
+
 export function predict(policy, d, authority = 1, cohort = {}) {
   const { offers } = d, eligible = inCohort(d, cohort);
   const limit = typeof policy === "string" ? 8 : bound(policy);

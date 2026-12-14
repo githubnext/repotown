@@ -1,6 +1,6 @@
 ------------------------- MODULE PolicyGovernance -------------------------
 EXTENDS Naturals
-\* PLANNED design (V16-V20), not implemented: champion-challenger replacement,
+\* Abstract governance model (V16-V20): champion-challenger replacement,
 \* rollback drills, holdout retirement, revalidation and exploratory synthesis.
 \* Gates V1-V11 and qualify are one Evaluate step on an independent holdout.
 CONSTANTS Revs, Syn, Holdouts, MaxEnv, Utility, None

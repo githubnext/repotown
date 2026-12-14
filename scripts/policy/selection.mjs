@@ -1,6 +1,6 @@
 import { index, schema } from "../../src/engine/playbooks/decision.js";
 import { infer } from "../../src/engine/playbooks/inference.js";
-import { components, decisions, digest } from "./data.mjs";
+import { decisions, developmentFolds, digest } from "./data.mjs";
 import { evaluate } from "./metrics.mjs";
 import { configuration, train } from "./train.mjs";
 import { describe, group, mean, quantile, shuffled, sum } from "./statistics.mjs";
@@ -29,10 +29,15 @@ export function configurations(design) {
   return configs.slice(0, limit);
 }
 
-export function selectionScore(metrics, objective) {
+export function observedScore(metrics, objective) {
   const score = objective === "mae" ? metrics.outcome?.mae == null ? null : -metrics.outcome.mae :
     objective === "ndcg" ? metrics.ranking.ndcg : metrics.alternatives.top1;
-  if (!Number.isFinite(score)) throw new Error(`No validation evidence for ${objective}`);
+  return Number.isFinite(score) ? score : null;
+}
+
+export function selectionScore(metrics, objective) {
+  const score = observedScore(metrics, objective);
+  if (score === null) throw new Error(`No validation evidence for ${objective}`);
   return score;
 }
 
@@ -108,41 +113,37 @@ export function search(training, validation, design, timings = [], initial = nul
     steps: sum(attempts.map(r => r.steps)), trainingDecisions: training.length, validationDecisions: validation.length } };
 }
 
-function folds(runs, k, seed) {
-  const groups = shuffled(components(runs), seed);
-  if (!Number.isInteger(k) || k < 2 || k > groups.length) throw new Error("Insufficient groups for cross-validation");
-  return Array.from({ length: k }, (_, i) => ({
-    training: groups.filter((_, j) => j % k !== i).flat(),
-    validation: groups.filter((_, j) => j % k === i).flat(),
-  }));
-}
-
 // The independent test set is not an argument to any of the development routines.
 export function crossValidate(runs, design, nested = false, timings = []) {
   const { training: { folds: k, objective }, seeds } = design;
-  const blocks = components(runs);
-  const extra = blocks.filter(b => b.some(r => r.sampling.source !== "natural" || r.sampling.weight !== 1)).flat();
-  const natural = runs.filter(r => !extra.includes(r));
-  if (extra.some(r => r.sampling.source === "ood")) throw new Error("OOD leakage in development folds");
-  const outer = folds(natural, k, seeds.split).map(({ training, validation }, i) => {
+  const folds = developmentFolds(runs, design, seeds.split, nested);
+  if (!folds.length) throw new Error("Insufficient groups for cross-validation");
+  const finalRound = stagesFor(design, configurations(design).length);
+  const membership = f => ({ training: f.training.map(r => r.id), heldOut: f.validation.map(r => r.id), excluded: f.excluded.map(r => r.id) });
+  const fit = f => search(decisions(f.training), decisions(f.validation), design, timings);
+  const outer = folds.map((f, i) => {
+    const info = { fold: i, ...membership(f) };
     if (!nested) {
-      const result = search(decisions([...training, ...extra]), decisions(validation), design, timings);
-      return { fold: i, heldOut: validation.map(r => r.id), score: result.winner?.score ?? null, ...result };
+      const result = fit(f);
+      return { ...info, score: result.winner?.score ?? null, ...result };
     }
-    const inner = folds(training, k, `${seeds.split}:${i}`).map(f =>
-      search(decisions([...f.training, ...extra]), decisions(f.validation), design, timings));
-    const scores = group(inner.flatMap(r => r.attempts.filter(a => !("error" in a))), a => a.i, a => a);
-    const ranked = Object.values(scores).map(entries => {
-      const last = entries.filter(e => e.round === Math.max(...entries.map(a => a.round)));
-      return { entries: last, score: mean(last.map(a => a.score)) };
-    }).filter(s => s.entries.length === k * seeds.training.length).sort((a, b) => b.score - a.score);
-    if (!ranked.length) return { fold: i, inner, score: null, error: "No candidate completed every inner fold" };
+    const inner = developmentFolds(f.training, design, `${seeds.split}:${i}`).map(g => ({ ...membership(g), ...fit(g) }));
+    const inconclusive = error => ({ ...info, inner, score: null, error });
+    if (!inner.length) return inconclusive("Insufficient groups for inner validation");
+    // Early eliminations can have a full set of first-round scores, but are not finalists.
+    const scores = group(inner.flatMap(r => r.attempts.filter(a => a.round === finalRound && Number.isFinite(a.score))), a => a.i, a => a);
+    const ranked = Object.values(scores).filter(entries => entries.length === k * seeds.training.length)
+      .map(entries => ({ entries, score: mean(entries.map(a => a.score)) })).sort((a, b) => b.score - a.score);
+    if (!ranked.length) return inconclusive("No candidate completed every inner fold at the final budget");
+    const validation = decisions(f.validation);
+    if (!validation.length) return inconclusive("No decisions for outer validation");
     const choice = ranked[0].entries[0];
     // Freeze duration on the inner validation folds before the outer score is measured.
     const epochs = Math.max(1, Math.round(mean(ranked[0].entries.map(a => a.bestEpoch))));
-    const refit = train(decisions([...training, ...extra]), null, { ...choice.params, epochs }, seeds.training[0], timings);
-    const metrics = evaluate(decisions(validation), refit.model, design.cohort);
-    return { fold: i, inner, epochs, heldOut: validation.map(r => r.id), score: selectionScore(metrics, objective), metrics };
+    const refit = train(decisions(f.training), null, { ...choice.params, epochs }, seeds.training[0], timings);
+    const metrics = evaluate(validation, refit.model, design.cohort), score = observedScore(metrics, objective);
+    if (score === null) return inconclusive(`No validation evidence for ${objective}`);
+    return { ...info, inner, epochs, configuration: choice.i, score, metrics };
   });
   return { version: 1, nested, outer, scores: describe(outer.map(f => f.score)) };
 }
