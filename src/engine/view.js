@@ -17,18 +17,19 @@ import { town, repository, economy, polling, entities, minimapState, eventState 
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld, GAME_SECONDS_PER_SECOND } from "./world.js";
 import { DAY } from "./economy.js";
+import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam } from "./render/mesh.js";
+import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { drawSignals } from "./render/layers.js";
-import { placed, seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
+import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
@@ -788,7 +789,7 @@ function view(container, input, options = {}, surface = {}) {
   // ----- scene -----
   const lotOf = id => voyages.get(id)?.at ?? plan.lots.get(id), entityOf = id => model.byId.get(id);
   const hallName = () => plan.lots.get(HALL).hall.name;
-  const airportId = () => world.model.entities.find(e => e.kind === "deployment")?.id;
+  const airportId = (town = world) => town.model.entities.find(e => e.kind === "deployment")?.id;
   let actionLots = [];
   function rebuildDistricts() {
     if (lotAction) actionLots = [...vacantLots()];
@@ -997,6 +998,11 @@ function view(container, input, options = {}, surface = {}) {
       for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
     }
   }
+  function airportTraffic(town) {
+    const production = town.production;
+    return { production, airport: production && airportId(town),
+      flight: production && flightAt(production, (town.time + town.alpha * town.game.step) * 24 / DAY) };
+  }
   function buildDynamic(time, still) {
     for (const buf of [dynSolid, dynAlpha, sprites]) ranges.get(buf).length = 0;
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
@@ -1005,10 +1011,9 @@ function view(container, input, options = {}, surface = {}) {
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
-    const production = world.production;
     if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
     const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(), arrival: progress,
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, ...airportTraffic(world), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
@@ -1017,9 +1022,8 @@ function view(container, input, options = {}, surface = {}) {
         if (rank >= islands.budget.limit) break;
         if (tile.slot === islands.current) continue;
         const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
-        const production = viewer.world.production;
         const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
-          production, airport: production && viewer.model.entities.find(e => e.kind === "deployment")?.id, arrival: 0,
+          ...airportTraffic(viewer.world), arrival: 0,
           sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
         for (const e of viewer.model.entities) {
           const lot = viewer.layout.lots.get(e.id);
@@ -1043,7 +1047,7 @@ function view(container, input, options = {}, surface = {}) {
       const t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
       if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
-        const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
+        const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(fx.production.owner)?.avatar);
         if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
       }
       if (!islands?.overview && sign && e.kind !== "agent" && !(arrival && e.kind === "portal")) {

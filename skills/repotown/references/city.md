@@ -872,7 +872,11 @@ for how deployment jobs differ from production traffic.
 
 Each deployment environment gets a 6×2 airport. The front row is one 6×1
 runway. Behind it are a one-tile control tower, two 2×1 gate buildings and
-one aircraft parking tile. Select any part to inspect the same deployment.
+one aircraft parking tile. A plane taxis out, pitches up and banks over
+the tower before landing and returning to its parking spot. Two short
+trails of engine smoke fade behind it. The airport represents
+the deployment; the plane represents traffic. Flights continue regardless
+of deployment status. Select any part of the airport to inspect the same deployment.
 Choose **Deployments** to find one. Hover over an airport with an HTTPS site URL to preview it in a read-only
 frame. Previews require a secure browser context with credentialless iframe
 support. The sandbox allows no exceptions. The browser contacts the site
@@ -897,12 +901,14 @@ Without a known site, a linked repository opens its Deployments page instead.
 
 In a town with simulated production, inspect the first airport to see
 service health and version separately from the latest deployment status.
-The tower lights and floating icon show deployment status. Plane movement
-tracks successful requests; a cross on the runway means service is unavailable.
+The tower lights and floating icon show deployment status. At this airport,
+successful requests set the pace of flights. Zero throughput or an outage
+grounds the plane; a cross on the runway means service is unavailable.
+Other airports keep their regular flights.
 Rain shows weather, waiting planes show retry backlog and a pause mark on a gate
 means ordinary deployments are frozen. Zoom in for the on-call developer’s
-avatar above the tower. With reduced motion, the plane stays
-on the runway and rain stands still.
+avatar above the tower. With reduced motion, planes stay parked and
+rain stands still.
 
 Use **Buildings** → **Deployments** → **Alt+Enter** for the same information
 without relying on animation or colour. Check the incident stage, error budget

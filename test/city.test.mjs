@@ -3,13 +3,13 @@ import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
 import { architecture } from "../src/engine/render/architecture.js";
-import { STRUCTURES, EFFECTS, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
+import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
 import { KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
-import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
+import { AIRPORT, heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
 import { visibleTowns } from "../src/engine/render/islands.js";
 
@@ -268,26 +268,67 @@ test("the airport mesh has a full-width runway, one tower and two distinct gates
   assert.ok(tower.length && tower.every(s => s.x >= -3 && s.x + s.width <= -2 && s.z >= -1 && s.z + s.depth <= 0));
 });
 
-test("only the production airport flies with throughput, and outages ground its plane", () => {
+test("aircraft taxi from the apron, take off, turn above the tower and land back at the stand", () => {
+  const parked = airportFlight(0), taxi = airportFlight(0.1), roll = airportFlight(0.23);
+  assert.ok(parked.x > 2 && parked.z < 0 && taxi.z > parked.z && taxi.x < parked.x);
+  assert.ok(roll.z === 0.5 && roll.y === parked.y && Math.cos(roll.angle) < 0);
+  const climb = airportFlight(0.35), turn = airportFlight(0.45), approach = airportFlight(0.55);
+  assert.ok(climb.x < roll.x && climb.y > roll.y && turn.y > AIRPORT.height);
+  assert.ok(approach.x > turn.x && approach.y < turn.y && Math.cos(approach.angle) > 0);
+  assert.ok(climb.pitch > 0 && turn.bank > 0 && approach.pitch < 0);
+  const landed = airportFlight(0.7);
+  assert.ok(landed.y === parked.y && landed.z === 0.5 && Math.cos(landed.angle) > 0);
+  assert.deepEqual(airportFlight(0.99), parked);
+  let prev = parked;
+  for (let i = 1; i <= 1000; i++) {
+    const p = airportFlight(i / 1000);
+    assert.ok(Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) < 0.04);
+    assert.ok(Math.cos(p.angle - prev.angle) > 0.99);
+    if (p.y === parked.y) assert.ok(Math.hypot(p.pitch, p.bank) < 1e-10);
+    assert.ok(Math.abs(p.x) + 0.47 <= AIRPORT.width / 2 && Math.abs(p.z) + 0.47 <= AIRPORT.depth / 2);
+    if (Math.hypot(p.x - AIRPORT.towerX, p.z - AIRPORT.towerZ) < 0.95) assert.ok(p.y > AIRPORT.height);
+    prev = p;
+  }
+});
+
+test("airport traffic ignores deployment status and uses throughput only at the simulated airport", () => {
   const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
-  function draw(flight, { id = "prod", still = false, at = 0, time = 0, health = "healthy", weather = "clear", freeze = null, backlog = 0 } = {}) {
-    const solid = buffer(), production = { at, flight, health, weather, freeze, telemetry: { backlog, throughput: 1 } };
-    const ctx = { T, solid, c: rgb => rgb, airport: "prod", production, still, time };
-    EFFECTS.deployment(ctx, { id }, { x: 0, z: 0 }, 0);
+  function draw(flight, { id = "prod", state = "success", simulated = true, still = false, at = 0, time = 0, alpha = buffer(),
+    health = "healthy", weather = "clear", freeze = null, backlog = 0, throughput = 1 } = {}) {
+    const solid = buffer(), production = simulated ? { at, health, weather, freeze, telemetry: { backlog, throughput } } : null;
+    const ctx = { T, solid, alpha, c: (rgb, opacity = 1) => [...rgb, opacity], airport: production && "prod", production, flight, still, time };
+    EFFECTS.deployment(ctx, { id, state }, { x: 0, z: 0 }, 0);
     assert.ok(solid.view().every(Number.isFinite));
     return solid.view();
   }
-  assert.notDeepEqual(draw(0.25), draw(0.75));
-  const aircraft = draw(0.5);
-  assert.ok(draw(0.99)[0] - draw(0)[0] > 5, "flights traverse the expanded runway");
-  const parked = [];
-  for (let i = 0; i < aircraft.length; i += STRIDE) if (aircraft[i + 2] < 0) parked.push(aircraft[i]);
-  assert.ok(parked.length && parked.every(x => x >= 2 && x <= 3), "parking occupies the last tile behind the runway");
-  assert.deepEqual(draw(0.25), draw(0.25, { time: 100 }));
-  assert.deepEqual(draw(0, { id: "test" }), draw(0.75, { id: "test" }));
+  const ambient = { simulated: false };
+  assert.notDeepEqual(draw(0, ambient), draw(0, { ...ambient, time: 2 }));
+  for (const state of ["failure", "running", "inactive", "unknown"]) {
+    assert.deepEqual(draw(0, { ...ambient, state, time: 2 }), draw(0, { ...ambient, time: 2 }));
+  }
+  assert.deepEqual(draw(0, { ...ambient, still: true, time: 3 }), draw(0));
+  assert.notDeepEqual(draw(0, { id: "test", throughput: 0 }), draw(0, { id: "test", throughput: 0, time: 2 }));
+  assert.notDeepEqual(draw(2, { freeze: {} }), draw(5, { freeze: {} }));
+  assert.deepEqual(draw(2), draw(2, { time: 100, state: "failure" }));
+  const runway = draw(2), parked = draw(0);
+  for (let i = 0; i < parked.length; i += STRIDE) {
+    assert.ok(parked[i] >= 2 && parked[i] <= 3 && parked[i + 2] < 0);
+    assert.ok(runway[i + 2] > 0, "no duplicate aircraft remains on the apron");
+  }
+  assert.deepEqual(draw(4, { throughput: 0 }), parked);
   const outage = { health: "unavailable" };
-  assert.deepEqual(draw(0.1, outage), draw(0.7, outage));
+  assert.deepEqual(draw(2, outage), draw(5, outage));
   assert.ok(draw(0, outage).length > draw(0).length);
+  const alpha = buffer();
+  for (const stop of [outage, { throughput: 0 }, { still: true }, { ...ambient, still: true }]) draw(3, { ...stop, alpha });
+  assert.equal(alpha.count, 0, "grounded engines emit no smoke");
+  draw(2.3, { alpha });
+  const smoke = alpha.view(), sides = new Set(), roll = airportFlight(0.23);
+  for (let i = 0; i < smoke.length; i += STRIDE) {
+    assert.ok(smoke[i] > roll.x && smoke[i + 9] > 0 && smoke[i + 9] < 1);
+    sides.add(Math.sign(smoke[i + 2] - roll.z));
+  }
+  assert.deepEqual(sides, new Set([-1, 1]), "both engines trail translucent smoke behind the plane");
   const storm = { weather: "storm", still: true, freeze: {}, backlog: 100 };
   assert.deepEqual(draw(0.25, storm), draw(0.75, { ...storm, at: 103.25 }));
   const rain = { weather: "rain" };
