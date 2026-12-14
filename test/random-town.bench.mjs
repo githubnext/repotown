@@ -4,6 +4,7 @@ import { mock } from "node:test";
 import { parseArgs } from "node:util";
 import City from "../public/engine/city.js";
 import { enableStarters, randomWorld } from "../public/random-world.js";
+import { checkApprovals } from "../scripts/check-approvals.mjs";
 
 const policies = {
   standard: { requiredReviewers: 1 },
@@ -63,20 +64,6 @@ function summary(samples) {
   const sorted = samples.toSorted((a, b) => a - b);
   const at = p => round3(sorted[Math.ceil(p * sorted.length) - 1]);
   return { p50: at(.5), p95: at(.95), max: at(1) };
-}
-
-function checkApprovals(world) {
-  const votes = new Map();
-  world.on("pull:reviewed", ({ id, by, verdict }) => {
-    if (verdict !== "approved") return;
-    if (!votes.has(id)) votes.set(id, new Set());
-    votes.get(id).add(by);
-  });
-  world.on("pull:repaired", ({ id }) => votes.delete(id));
-  world.on("pull:merged", ({ id }) => {
-    assert.ok(votes.get(id)?.size >= world.game.simulation.requiredReviewers, `${id} merged without required reviews`);
-    votes.delete(id);
-  });
 }
 
 function playbookResults(servers) {

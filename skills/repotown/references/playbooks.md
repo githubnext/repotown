@@ -950,7 +950,7 @@ absolute path `TLA_JAR`:
 
 ```sh
 npm run build
-node --test test/playbooks.test.mjs test/serve.test.mjs
+node --test test/playbooks.test.mjs test/playbook-study.test.mjs test/serve.test.mjs
 node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
 node scripts/playbook-study.mjs
 node scripts/playbook-study.mjs --bursts
@@ -966,7 +966,7 @@ node scripts/playbook-study.mjs --bursts
 ### Read a paired study
 
 `scripts/playbook-study.mjs` runs the production engine with ten fictional
-developers, 20 initial PRs (14 by agents), 24 issues, 12 scenarios and the
+developers, 20 initial PRs (14 by agents), 24 issues, 14 scenarios and the
 same 16 seeds per scenario. The window is Monday 09:00 to Saturday 09:00.
 These are means per run except the last column, which pools defects over
 merges. The baseline uses one coin per review before bonuses, 140 weekly
@@ -988,6 +988,68 @@ observed escapes here but left 38 PRs open. Stronger tests increased actual
 removals from 3.81 to 5.94 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
+
+The JSON includes scenario overrides (`cases`), individual `runs`, `means`
+and paired `comparisons` against baseline. `interaction` is the effect of
+raising review pay at 350 weekly coins minus its effect at 140. For merges
+that difference is +11.06 per week (95% bootstrap interval +10.00 to +12.19).
+Each of 1,000 deterministic resamples draws whole seed blocks across policies
+and recomputes the pooled escape rate. `n` counts matched seeds, not PRs.
+Missing durations are excluded, not zero. A rate without merges is `null`;
+intervals are `null` with fewer than two observations or an undefined draw.
+
+- `medianHours` and `p95Hours` measure elapsed time from Monday 09:00 to
+  the first completed review of each **initial** PR, including nights and
+  time blocked. They exclude `unreviewed` PRs; `cappedHours` instead
+  averages all 20, counting each unserved PR as 120 hours. Later submissions
+  contribute to weekly throughput, not this cohort.
+- `busiestShare` is the largest share of all completed reviews by one
+  resident. `revisits` counts personal claims A–B–A within one hour, excluding
+  delegated work; inspect the trace before calling a return a mistake.
+  `cancelled` counts abandoned claims, not completed tasks.
+- `exhaustedHours` measures time until available payroll first hits zero,
+  including reservations. `payrollBlocked` and `idleWithOffers` count idle
+  residents with insufficient funds or a selectable offer at noon each
+  workday (50 observations). Expensive offers can be blocked before zero.
+- `noBudget` checks starvation. In `delayedReviewers` only Ada can take
+  reviews until Tuesday 09:00; `recoveryHours` measures time from then to
+  the first completed review by a returning teammate.
+
+Replay an individual case with `node scripts/playbook-study.mjs --trace review-0 --case higherPay`.
+Match the checkout and local changes. Inspect the claim's score components,
+sampled alternatives and rejections, available coins and eventual settlement.
+The trace follows events throughout the week, not just the inspector's tail.
+
+### Search review policies
+
+For the game AI literature, metric definitions and three follow-up studies,
+see `spec/npc-tuning.md` in the source checkout. Run
+`node scripts/experiments.mjs list` before starting a new study. See
+`spec/experiments/README.md` to compare, replay or record a study.
+
+Run `node scripts/tune-playbooks.mjs` for an offline search. Policy IDs are
+`weeklyCoins-reviewCoins-reviewPriority`. Each method evaluates ten policies
+on the same eight training seeds. They share five starting policies including
+the baseline. Random search samples without replacement; evolutionary search
+changes one setting of a current non-dominated policy at a time.
+
+The frontier keeps policies where no other candidate delivers at least as
+many merges with no higher `cappedHours`, `escapesPer100` or `paid` and
+improves at least one of those measures. Missing objectives disqualify a
+candidate. Approval, accounting and claim violations stop the experiment.
+The combined frontier and baseline are frozen before `validation` runs on
+eight new seeds per workload: standard, no delegation, delayed reviewers
+and slow, flaky CI with more conflicts. Inspect each workload separately.
+The intervals describe sampling variation, not a guarantee after searching
+many policies. Use fresh seeds if you tune again using these results.
+
+No search result changes player towns. Before adopting a setting, compare
+it with the baseline in synthetic play sessions, alternating which comes
+first. Ask players to predict the next task, explain the choice, and redirect
+the resident. Record successful redirections, perceived control and enjoyment
+separately from simulated throughput.
+
+### Study change bursts
 
 Use `--bursts` for a separate seven-day warm-up and five-day experiment.
 Compare `stats.defectiveMerges / stats.managedMerges` (fraction of modeled

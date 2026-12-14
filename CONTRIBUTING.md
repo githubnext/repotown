@@ -43,7 +43,9 @@ data, and NPCs. For resident behavior, start with the
 shared rules on their tiles and personal assignments on the resident's
 crafting table. Run
 `node scripts/playbook-study.mjs` to compare incentives and constraints on
-the same synthetic workloads. For new mechanics, rendering or scripts, follow the
+the same synthetic workloads, or `node scripts/tune-playbooks.mjs` to
+[search review policies](skills/repotown/references/playbooks.md#search-review-policies)
+and check finalists on new seeds. For new mechanics, rendering or scripts, follow the
 [engine development workflow](skills/repotown/references/design.md#modify-the-engine).
 
 ## Build and test
