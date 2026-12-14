@@ -1,7 +1,7 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
-import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS } from "./catalog.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
@@ -60,6 +60,31 @@ const root = globalThis;
 const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Copilot"]];
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
+const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating" };
+const WORK_PHASE = { preparing: "Preparing", traveling: "Heading to", recovering: "Refocusing on", validating: "Validating",
+  brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
+const BADGE_RADIUS = 9;
+const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];
+
+// Prefer the lower corners, keeping the space above the avatar free for speech and names.
+function badgePosition(p, radius, obstacles, width, height) {
+  let best, lowest = Infinity;
+  for (const [dx, dy] of BADGE_OFFSETS) {
+    const x = p.x + dx * radius, y = p.y + dy * radius;
+    let cost = Math.max(0, BADGE_RADIUS - Math.min(x, width - x, y, height - y)) * 4;
+    for (const o of obstacles) {
+      if (o === p) continue;
+      const overlap = Math.min(o.r + BADGE_RADIUS - Math.abs(x - o.x),
+        y - o.top + BADGE_RADIUS, o.bottom - y + BADGE_RADIUS);
+      if (overlap > 0) cost += overlap * o.weight;
+      if (cost >= lowest) break;
+    }
+    if (cost < lowest) { best = { x, y }; lowest = cost; }
+    if (!cost) break;
+  }
+  return best;
+}
+
 let tooltipId = 0;
 function view(container, input, options = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
@@ -1116,26 +1141,35 @@ function view(container, input, options = {}) {
     }
     if (islands?.overview) return;
     const T = theme, fg = hex(T.fg), bg = hex(T.bg);
+    const radius = Math.max(11, camera.k * 0.26), obstacles = [];
+    for (const at of npcAt.values()) {
+      const p = project(b, at.x, at.y, at.z);
+      at.screen = { ...p, top: p.y - radius, bottom: p.y + radius, r: radius, weight: 3 };
+      obstacles.push(at.screen);
+    }
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
     if (camera.k >= 20) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
-      ctx.save(); ctx.fillStyle = hex(T.muted);
       const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
       const text = name.toUpperCase().split("").join("\u2009");
+      const reach = radius * 1.15 + BADGE_RADIUS, half = ctx.measureText(text).width / 2;
+      if (obstacles.some(o => Math.abs(o.x - p.x) < half + reach && Math.abs(o.y - p.y) < reach + 6)) continue;
+      ctx.save(); ctx.fillStyle = hex(T.muted);
       ctx.strokeStyle = bg; ctx.lineWidth = 3; ctx.strokeText(text, p.x, p.y);
       ctx.fillText(text, p.x, p.y); ctx.restore();
     }
+    const drawIcon = (icon, x, y, size, color) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24); ctx.fillStyle = color;
+      for (const d of OCTICONS[icon]) ctx.fill(new root.Path2D(d));
+      ctx.restore();
+    };
     const tag = (text, x, y, color, strong, icon) => {
       ctx.font = `${strong ? 700 : 600} ${strong ? 13 : 11}px ${strong ? T.sans : T.mono}`;
       const g = icon ? 18 : 0, w = ctx.measureText(text).width + 14 + g;
       ctx.fillStyle = bg; roundRect(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = strong ? fg : color; ctx.fillText(text, x + g / 2, y + 0.5);
-      if (icon) {
-        ctx.save(); ctx.translate(x - w / 2 + 7, y - 7); ctx.scale(14 / 24, 14 / 24); ctx.fillStyle = color;
-        for (const d of OCTICONS[icon]) ctx.fill(new root.Path2D(d));
-        ctx.restore();
-      }
+      if (icon) drawIcon(icon, x - w / 2 + 7, y - 7, 14, color);
     };
     const signSize = clamp(camera.k * 0.2, 9, 16);
     const values = hud.cityBars(model);
@@ -1162,6 +1196,16 @@ function view(container, input, options = {}) {
     }
     for (const e of model.entities) {
       const lot = lotOf(e.id);
+      if (npcAt.size) {
+        const base = project(b, lot.x, 0, lot.z);
+        const r = camera.k * (lot.hall ? lot.hall.width * 0.5 : 0.48);
+        const top = base.y - heightOf(e, lot) * b.up[1] * camera.k;
+        if (base.x + r >= 0 && base.x - r <= width && base.y + r >= 0 && top - r <= height) {
+          obstacles.push({ x: base.x, top, bottom: base.y - r * b.forward[1], r, weight: 1 });
+          const sign = project(b, lot.x + signShift(e), signHeight(e, lot), lot.z);
+          obstacles.push({ x: sign.x, top: sign.y - signSize, bottom: sign.y + signSize, r: signSize, weight: 2 });
+        }
+      }
       if (e.kind !== "hall" && failing(e) && e.state !== "failure") {
         // Failing checks on a PR add a "!" beside its sign, so colour is never the only cue (failed runs already show x-circle).
         const r = clamp(camera.k * 0.12, 6, 10), top = project(b, lot.x + signShift(e), signHeight(e), lot.z), x = top.x + signSize;
@@ -1201,24 +1245,41 @@ function view(container, input, options = {}) {
     let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
-      if (!at || arrival?.id === n.id) continue;
-      if (n.person.photo) {
+      if (!at) continue;
+      const p = at.screen;
+      if (n.person.photo && arrival?.id !== n.id) {
         if (!portraits.has(n)) portraits.set(n, loadPhoto(n.person.photo));
-        portrait(ctx, portraits.get(n), project(b, at.x, at.y, at.z), hex(T.accent), Math.max(11, camera.k * 0.26), n.person.label.slice(1, 2).toUpperCase());
+        portrait(ctx, portraits.get(n), p, hex(T.accent), radius, n.person.label.slice(1, 2).toUpperCase());
       }
       const hasBar = values.has(n.id);
-      if (hasBar) drawBar(n.id, project(b, at.x, at.y, at.z), Math.max(11, camera.k * 0.26) + (n.carrying ? 32 : 0));
+      if (hasBar && arrival?.id !== n.id) drawBar(n.id, p, radius + (n.carrying ? 32 : 0));
       let line = n.speech?.text;
+      const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
+      const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
+        { action: "code", phase: "working", target: n.lot } : null);
+      const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : n.carrying ? "package" : n.walking ? "arrow-right" : "clock";
+      const { x, y } = badgePosition(p, radius, obstacles, width, height);
+      obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
+      ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+      drawIcon(icon, x - 6, y - 6, 12, hex(n.error ? T.fail : work ? T.run : T.muted));
+      if (arrival?.id === n.id) continue;
       if (AVATARS.includes(n.person.avatar) && model.byId.has(n.id)) {
         const turn = (world.time + speaker++ * 4) % 13 < 3;
         if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
-        else if (!line && turn && n.target) {
+        else if (!line && !work && turn && n.target) {
           const dest = model.byId.get(n.target);
           if (dest) line = dest.kind === "hall" ? `Back to ${hallName()}!` :
             `${n.script === "reviewer" && dest.kind === "pull" ? "Off to review" : "Heading to"} ${dest.ref || dest.label}`;
         }
       }
       if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
+      else if (work && !n.error && (hovered === n.id || selected === n.id)) {
+        const target = model.byId.get(work.target);
+        if (target?.kind !== "pull" && target?.kind !== "issue") continue;
+        const verb = WORK_PHASE[work.phase] ?? WORK_ACTION[work.action];
+        const text = `${verb} ${target.kind === "pull" ? "PR" : "issue"} ${target.ref || target.label}`;
+        tag(short(text, 32), p.x, p.y - radius - 40 - (hasBar ? 12 : 0), hex(T.run), true);
+      }
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
     if (overReleaseBoat(b, hoverPoint)) {

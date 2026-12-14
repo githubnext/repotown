@@ -557,8 +557,27 @@ test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permi
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("plan").workflow, wf);
 });
 
+test("merging completes only open issues with closing links in the same update", () => {
+  const world = C.createWorld(state({
+    issues: [{ id: "i1" }, { id: "i2", related: [{ relation: "closedBy", ref: "p1" }] },
+      { id: "i3", state: "closed", closeReason: "not planned" }, { id: "i4" }],
+    pulls: [{ id: "p1", number: 5, state: "open", checks: "success", closes: "i1",
+      related: [{ relation: "closes", ref: "i3" }, { relation: "mentions", ref: "i4" }] }],
+  }));
+  assert.equal(world.merge("p1"), false);
+  assert.equal(world.model.byId.get("i1").state, "open");
+  world.approve("p1");
+  assert.ok(world.merge("p1"));
+  const atMerge = C.toState(world.model).issues;
+  assert.deepEqual(atMerge.map(i => [i.state, i.closeReason]), [
+    ["closed", "completed"], ["closed", "completed"], ["closed", "not planned"], ["open", undefined],
+  ]);
+  assert.match(atMerge[0].timeline.at(-1).text, /#5/);
+  assert.equal(atMerge[2].timeline, undefined);
+});
+
 test("review and CI completion trigger workflows, and pull request outputs act on the pull request", () => {
-  const world = C.createWorld(state({ agents: [
+  const world = C.createWorld(state({ pulls: [{ id: "p1", state: "open", closes: "i1" }], agents: [
     { id: "rev", name: "Reviewer", engine: "copilot", workflow: { on: "pull_request_review", outputs: ["close-pull-request"] } },
     { id: "doc", name: "CI doctor", engine: "copilot", workflow: { on: "workflow_run", outputs: ["add-comment"] } },
   ] }), { seed: 3, economy: false });
@@ -571,6 +590,7 @@ test("review and CI completion trigger workflows, and pull request outputs act o
   run(world, 10);
   assert.deepEqual(fired.sort(), ["doc:workflow_run", "rev:pull_request_review"]);
   assert.equal(world.model.byId.get("p1").state, "closed", "close-pull-request closed the reviewed pull request");
+  assert.deepEqual(C.toState(world.model).issues[0], next.issues[0]);
 });
 
 test("safe outputs travel as separate NPC cargo before becoming buildings or waiting work", () => {
@@ -871,6 +891,7 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   approve(world);
   const pr = find(world);
   assert.ok(["merged", "closed"].includes(pr.state), "maintainers decide on the agent's pull request");
+  assert.equal(world.model.byId.get("i1").state, pr.state === "merged" ? "closed" : "open");
   assert.equal(world.economy().value, pr.state === "merged" ? 11 : 1);
   assert.deepEqual(world.economy().targetValue, { i1: 1, ...(pr.state === "merged" ? { [pr.id]: 10 } : {}) });
   assert.equal(world.economy().factories.p.value, world.economy().value);

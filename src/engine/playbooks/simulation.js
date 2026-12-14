@@ -661,17 +661,25 @@ export function createPlaybooks(host, saved) {
     catalogVersion++;
     record("disabled", { id });
   }
+  const activity = job => ({ action: job.action, target: job.target, phase: job.recovery ? "recovering" : job.phase });
+  const paused = id => !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" : null;
+  // The map needs current work without ranking offers or copying the inspector history each frame.
+  function currentWork(id) {
+    if (!ctx?.jobs.size || paused(id)) return null;
+    const job = attention(ctx, id);
+    return job ? activity(job) : null;
+  }
   function status(id) {
     if (!ctx || !host.roster().includes(id) || !ctx.last.has(id) && !ctx.held.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
     const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
-    const activity = job => ({ rule: job.rule, action: job.action, target: job.target, phase: job.recovery ? "recovering" : job.phase,
+    const details = job => ({ rule: job.rule, ...activity(job),
       score: job.score, flow: job.flow, uninterruptedSeconds: job.streak, pay: job.pay });
     return structuredClone({
-      doing: !preempted && doing ? activity(doing) : null,
-      interrupted: preempted && doing ? activity(doing) : personal && personal !== doing ? activity(personal) : null,
-      awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(activity),
-      paused: !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" : null,
+      doing: !preempted && doing ? details(doing) : null,
+      interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : null,
+      awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(details),
+      paused: paused(id),
       reason: result.reason, todo: result.todo.map(describe), rejected: result.reasons, last: ctx.last.get(id),
     });
   }
@@ -729,7 +737,7 @@ export function createPlaybooks(host, saved) {
     return structuredClone({ meetings: (ctx?.config ?? host.game.simulation).meetings, now: ctx?.now ?? null,
       session: m ? { end: m.end, people: m.people, present: Object.keys(m.room?.seats ?? {}) } : null });
   }
-  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, status, inspect, snapshot, save, room,
+  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, save, room,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
     coverage: () => structuredClone(ctx?.suites ?? suites(host.game.simulation)),
