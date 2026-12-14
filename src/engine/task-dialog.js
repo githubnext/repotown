@@ -166,6 +166,18 @@ function initialPrompt(item, live = null) {
       item.message ? `Message: ${item.message}` : "",
     ].filter(Boolean).join("\n");
   }
+  if (kind === "advisory") {
+    const request = state === "draft" ? "Fix the vulnerability in the security advisory's temporary private fork for"
+      : state === "triage" ? "Assess the reported vulnerability" : `Review the ${state} security advisory`;
+    return [
+      `${request} ${JSON.stringify(label)} in ${repo}. Keep it private until the advisory is published.`,
+      item.url ? `Advisory: ${item.url}` : item.ghsa ? `Advisory: ${item.ghsa}` : "",
+      item.cve ? `CVE: ${item.cve}` : "",
+      item.severity ? `Severity: ${item.severity}` : "",
+      item.package ? `Affected package: ${item.package}${item.ecosystem ? ` (${item.ecosystem})` : ""}` : "",
+      item.description ? `Description: ${item.description}` : "",
+    ].filter(Boolean).join("\n");
+  }
   if (kind === "issue" || kind === "pull") {
     const ref = number ? `${repo}#${number}` : `${JSON.stringify(label)} in ${repo}`;
     return `Work on ${kind === "issue" ? "issue" : "pull request"} ${ref}.`;
@@ -259,7 +271,7 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
   }
   return { el, refresh, setContext, setPrompts, open(at, existing, { item = null, facts = null, draft = "", intent = null } = {}) {
     lot = at; id = existing; busy = false;
-    source = facts && { facts, intent, url: (item?.kind === "dependency" || item?.kind === "scan") && item.url };
+    source = facts && { facts, intent, url: (item?.kind === "dependency" || item?.kind === "scan" || item?.kind === "advisory") && item.url };
     error.textContent = "";
     showContext(source);
     prompt.value = item ? (existing ? initialPrompt(item, live) : prefill(item, intent, live)) : draft;

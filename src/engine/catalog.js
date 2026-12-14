@@ -10,6 +10,10 @@ const STATES = {
   dependency: ["healthy", "outdated", "alert"],
   // A code scanning alert is a hazard plot in the Issues district: open until fixed in code or dismissed.
   scan: ["open", "fixed", "dismissed"],
+  // A repository security advisory, as GitHub models it: a private vulnerability report waits in triage until a
+  // maintainer accepts it as a draft or closes it; a draft is published or closed; a closed one reopens as a draft.
+  // Only GitHub withdraws a published advisory.
+  advisory: ["triage", "draft", "published", "closed", "withdrawn"],
   // A repo-memory branch's data center, derived: empty, stored (it holds files) or writing (a workflow using it runs).
   memory: ["empty", "stored", "writing"],
   planetarium: ["installed"],
@@ -28,6 +32,8 @@ const BRANCH_STATES = ["success", "failure", "running", "pending"];
 const SEVERITIES = ["low", "moderate", "high", "critical"];
 // Code scanning alert severities, mildest first: rule severities (note to error), then security severities.
 const SCAN_SEVERITIES = ["note", "warning", "error", "low", "medium", "high", "critical"];
+// An advisory's CVE: requested from GitHub (the CNA), reserved after GitHub's review, published once the advisory is.
+const CVE_STATES = ["requested", "reserved", "published"];
 // Offline catalog of import-based engines from github/gh-aw/.github/aw/engines.json.
 const DECLARATIVE_ENGINES = {
   aider: "Aider", crush: "Crush", cursor: "Cursor", "deepseek-harness": "DeepSeek Harness", factory: "Factory Droid",
@@ -50,12 +56,12 @@ const MEETING_ROOM = "meeting:room";
 // Keep the dependency district for existing maps; boats and release docks ignore land zoning.
 const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
-const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue", planetarium: "agent" };
+const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue", advisory: "issue", planetarium: "agent" };
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
-const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", advisory: "Security advisory", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
+const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", advisory: "quarantine plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent",
   createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", meeting: "calendar", standup: "comment-discussion", chat: "comment" };
@@ -76,7 +82,9 @@ const SIGNS = {
   "release:published": ["tag", "ok"], "release:prerelease": ["hourglass", "run"],
   "agent:idle": ["agent", "idle"], "agent:pending": ["clock", "idle"], "agent:running": ["agent", "agent"], "agent:success": ["check-circle", "ok"], "agent:failure": ["x-circle", "fail"],
   "dependency:healthy": ["package", "ok"], "dependency:outdated": ["hourglass", "warn"], "dependency:alert": ["zap", "fail"],
-  "scan:open": ["shield", "fail"], "scan:fixed": ["shield-check", "done"], "scan:dismissed": ["shield-x", "idle"],
+  "scan:open": ["shield", "warn"], "scan:fixed": ["shield-check", "done"], "scan:dismissed": ["shield-x", "idle"],
+  "advisory:triage": ["shield", "fail"], "advisory:draft": ["shield-lock", "fail"], "advisory:published": ["megaphone", "done"],
+  "advisory:closed": ["shield-x", "idle"], "advisory:withdrawn": ["circle-slash", "idle"],
   "memory:empty": ["database", "idle"], "memory:stored": ["database", "info"], "memory:writing": ["sync", "agent"],
   "queue:waiting": ["stack", "warn"], "queue:empty": ["stack", "idle"],
   "planetarium:installed": ["star-fill", "ok"],
@@ -136,7 +144,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
 export {
-  STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, ZONE_OF, zoneOf, ZONES,
+  STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,
 };

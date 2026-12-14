@@ -3,7 +3,7 @@
 import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { planName, safeSlug } from "./safe-names.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
-import { COST, guardrail, createEconomy } from "./economy.js";
+import { COST, DAY, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
@@ -15,7 +15,9 @@ import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
 import { publishSource, sameRefs } from "./townbyte/history.js";
 
-const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", memory: "memories", queue: "queues", person: "people", planetarium: "planetariums" });
+// A deterministic year for simulated CVE ids, and GitHub's ~72 hour CNA review in game seconds.
+const CVE_YEAR = 2026, CVE_REVIEW = 3 * DAY;
+const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", advisory: "advisories", memory: "memories", queue: "queues", person: "people", planetarium: "planetariums" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
 const CODER = "coder", NEAR = 3;
 const copilotTask = npc => npc?.person.avatar === "copilot" &&
@@ -157,7 +159,7 @@ function toState(model, includeDebt = true) {
     ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,
-    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (includeDebt && (model.debt || model.savedDebt)) {
     const { config, seed, entries } = model.debt ?? model.savedDebt;
@@ -183,6 +185,7 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "queue") out.queues.push({ id: e.id, name: e.label, ...pick(e, ["agent"]), items: e.items.map(item => ({ ...item })) });
     else if (e.kind === "dependency") out.dependencies.push({ id: e.id, name: e.label, state: e.state,
       ...pick(e, ["ecosystem", "upstream", "upstreamOwnerId", "version", "latest", "severity"]), ...base });
+    else if (e.kind === "advisory") out.advisories.push({ id: e.id, title: e.label, state: e.state, ...pick(e, ["ghsa", "cve", "cveState", "cveRequestedAt", "severity", "ecosystem", "package", "reporter", "description"]), ...base });
     else if (e.kind === "scan") out.codeScanning.push({ id: e.id, title: e.label, state: e.state, ...pick(e, ["severity", "tool", "rule", "path", "line", "message"]), ...base });
   }
   for (const p of model.people) out.people.push({ id: p.id, avatar: p.avatar, label: p.label, visits: [...p.visits], ...(p.script ? { script: p.script } : {}) });
@@ -651,8 +654,9 @@ function createRunner(host) {
     if (economy.clock(now) && broken) { broken = false; refill(); }
     if (economy.pending) adopt();
     const { factories, sessions } = agents();
+    reviewCves(now, model);
     if (!factories.length && !sessions.length && !taskAgents.size && !broken && model === host.model &&
-        !model.entities.some(e => e.kind === "run")) clockOnly = model;
+        !model.entities.some(e => e.kind === "run" || e.cveState === "requested")) clockOnly = model;
     for (const a of factories) {
       const s = slot(a.id);
       if (a.workflow.on === "schedule") {
@@ -818,6 +822,51 @@ function createRunner(host) {
       say(state, `${by ? `${by} ` : ""}updated ${dep.label}${o.version ? ` to ${o.version}` : ""}`);
     });
     host.emit("dependency:upgraded", { id: dep.id, by });
+    return true;
+  }
+  // GitHub is the CVE Numbering Authority for repository advisories. It reviews a request within about 72 hours and
+  // reserves an id; the CVE is published to the CVE List when (or as soon as) the advisory is published. A withdrawn
+  // advisory was published first, so its CVE is published too.
+  function reviewCves(now, model) {
+    const due = model.entities.filter(e => e.cveState === "requested" && now >= e.cveRequestedAt + CVE_REVIEW);
+    if (!due.length) return;
+    edit(state => {
+      for (const e of due) {
+        const o = state.advisories.find(x => x.id === e.id);
+        if (!o || o.cveState !== "requested") continue;
+        o.cve = `CVE-${CVE_YEAR}-${10000 + Math.floor(hash(`${host.model.repo}:${o.id}`) * 90000)}`;
+        o.cveState = o.state === "published" || o.state === "withdrawn" ? "published" : "reserved";
+        delete o.cveRequestedAt;
+        say(state, `GitHub ${o.cveState} ${o.cve} for ${o.ghsa || o.title}`);
+      }
+    });
+    for (const e of due) host.emit("advisory:changed", { id: e.id, action: "assignCve", by: "GitHub" });
+  }
+  // Repository security advisory transitions a maintainer can take on GitHub. Withdrawal is GitHub's alone.
+  const ADVISORY_ACTIONS = {
+    accept: { from: ["triage"], to: "draft", verb: "accepted" },
+    close: { from: ["triage", "draft"], to: "closed", verb: "closed" },
+    reopen: { from: ["closed"], to: "draft", verb: "reopened" },
+    publish: { from: ["draft"], to: "published", verb: "published" },
+    requestCve: { from: ["draft", "published"], verb: "requested a CVE for" },
+  };
+  /** A maintainer moves a repository security advisory: accept, close, reopen, publish or request a CVE. */
+  function advisory(id, action, by = "") {
+    if (host.replicated) fail("advisory: security advisories are private and unavailable in multiplayer");
+    const item = host.model.byId.get(String(id));
+    if (item?.kind !== "advisory") fail(`advisory: unknown security advisory ${id}`);
+    const step = ADVISORY_ACTIONS[action];
+    if (!step || !Object.hasOwn(ADVISORY_ACTIONS, action)) fail(`advisory: unknown action ${action}`);
+    if (!step.from.includes(item.state)) return false;
+    if (action === "requestCve" && (item.cve || item.cveState)) return false;
+    edit(state => {
+      const o = state.advisories.find(x => x.id === item.id);
+      if (step.to) o.state = step.to;
+      if (action === "requestCve") { o.cveState = "requested"; o.cveRequestedAt = host.time; }
+      if (action === "publish" && o.cveState === "reserved") o.cveState = "published";
+      say(state, `${by ? `${by} ` : ""}${step.verb} ${o.ghsa || o.title}`);
+    });
+    host.emit("advisory:changed", { id: item.id, action, by });
     return true;
   }
   function mergePull(state, pull) {
@@ -1097,7 +1146,7 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
@@ -1105,7 +1154,7 @@ function createRunner(host) {
     },
     canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, merge, resolveTownByte, markReady, comment, steer, build, code, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

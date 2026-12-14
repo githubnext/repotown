@@ -131,7 +131,7 @@ function checkPickerFilter(filter, path) {
   }
   checkFilterState(filter, path);
   if (severity !== undefined) {
-    check(kind === "dependency" || kind === "scan", `${path}.severity: requires kind dependency or scan`);
+    check(kind === "dependency" || kind === "scan" || kind === "advisory", `${path}.severity: requires kind dependency, scan or advisory`);
     const allowed = kind === "scan" ? SCAN_SEVERITIES : SEVERITIES;
     check([severity].flat().every(s => allowed.includes(s)), `${path}.severity: expected one of ${allowed.join(", ")}`);
   }
@@ -140,7 +140,7 @@ function checkPickerFilter(filter, path) {
   }
   for (const [field, value, allowed] of [["review", review, REVIEWS], ["checks", checks, CHECKS]]) {
     if (value === undefined) continue;
-    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" || kind === "scan" ? "kind, state and severity" : "kind and state"}`);
+    check(kind === "pull", `${path}.${field}: requires kind pull; ${kind} allows only ${kind === "dependency" || kind === "scan" || kind === "advisory" ? "kind, state and severity" : "kind and state"}`);
     // Pulls without a review or checks use the empty string in the model.
     check([value].flat().every(v => v === "" || allowed.includes(v)), `${path}.${field}: expected one of ${allowed.join(", ")}, ""`);
   }
@@ -259,7 +259,7 @@ function validateManifest(input, picks) {
       if (view.secondary?.template) {
         checkItemTemplate(view.secondary.template, `${path}.view.secondary.template`, point);
       } else if (view.secondary) {
-        const kinds = view.secondary === "severity" ? ["dependency", "scan"] : ["pull"];
+        const kinds = view.secondary === "severity" ? ["dependency", "scan", "advisory"] : ["pull"];
         check(kinds.includes(view.filter.kind), `${path}.view.secondary: ${view.secondary} requires kind ${kinds.join(" or ")}`);
       }
       views.set(id, view);

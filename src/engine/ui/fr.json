@@ -83,6 +83,7 @@
           "settings.feature.agents": "Workflows agentiques",
           "settings.feature.dependencies": "Dépendances",
           "settings.feature.codeScanning": "Analyse du code",
+          "settings.feature.advisories": "Avis de sécurité",
           "settings.feature.queues": "Files de travail",
           "settings.feature.deployments": "Déploiements",
           "settings.feature.releases": "Versions",
