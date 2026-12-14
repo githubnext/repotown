@@ -28,7 +28,7 @@ const env = {
   REPOTOWN_CLOVER_MODEL: process.env.REPOTOWN_CLOVER_MODEL,
 };
 delete process.env.COPILOT_GITHUB_TOKEN;
-if (!env.COPILOT_GITHUB_TOKEN) throw new Error("Set the CLOVER_COPILOT_TOKEN Actions secret to run Clover.");
+if (!env.COPILOT_GITHUB_TOKEN) throw new Error("Clover requires the Actions job token in COPILOT_GITHUB_TOKEN.");
 if (!findChrome()) throw new Error("Chrome is required for the Clover experiment.");
 const observations = [];
 for (const task of tasks) exercise(task, env, true, observations);

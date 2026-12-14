@@ -24,7 +24,7 @@ steps:
   - run: npm ci && node scripts/build.mjs
   - name: Exercise Clover in Chrome
     env:
-      COPILOT_GITHUB_TOKEN: ${{ secrets.CLOVER_COPILOT_TOKEN }}
+      COPILOT_GITHUB_TOKEN: ${{ github.token }}
       REPOTOWN_CLOVER_MODEL: ${{ vars.REPOTOWN_CLOVER_MODEL }}
     run: node scripts/clover-authoring.mjs
 tools:
