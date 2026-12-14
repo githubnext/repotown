@@ -1089,9 +1089,11 @@ ten developers can review the 20 existing PRs while they wait for new work.
 | Placed by Waypoint | 8.75 | 5.00 | 24.00 | 27.00 |
 
 The staged backlog shifted the first day toward reviews. Both groups
-submitted all 24 changes by Saturday, but the staged towns merged more PRs
-on average. Merges include the initial PRs. This compares when work becomes
-available, not having a PM versus having none.
+submitted all 24 changes by Saturday. The difference in merges, including
+initial PRs, averaged +1.56, but the paired 95% bootstrap interval includes
+zero (-0.25 to +3.38). This compares when work becomes available, not
+having a PM versus having none. Inspect the paired estimates with
+`node scripts/experiments.mjs show 2026-12-14-waypoint-placement`.
 
 ### Search review policies
 
