@@ -67,7 +67,7 @@ test("normalize validates the state and keeps the town hall reserved", () => {
 
 test("summarize counts what the HUD shows", () => {
   assert.deepEqual(C.summarize(C.normalize(state())), {
-    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, releases: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, memories: 0,
+    openIssues: 2, closedIssues: 1, openPulls: 1, drafts: 1, merged: 1, running: 1, failing: 1, queued: 1, deployments: 0, releases: 0, activeAgents: 1, agents: 2, people: 2, blocked: 1, features: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, advisories: 0, openAdvisories: 0, memories: 0,
   });
 });
 
@@ -749,4 +749,69 @@ test("routes run along the roads between lot centres", () => {
     }
   }
   assert.throws(() => C.route(p, "branch", "nope"), /unknown lot nope/);
+});
+
+const ADVISORY = "GHSA-2222-3333-4444";
+const advisoryWorld = (advisories, options) => C.createWorld({ name: "octo/app", advisories }, undefined, options);
+const advanceGame = (world, seconds) => { const end = world.time + seconds; while (world.time < end) world.advance(0.1); };
+
+test("security advisories validate GitHub ids and keep CVE state consistent with publication", () => {
+  const model = C.normalize({ name: "octo/app", advisories: [
+    { id: ADVISORY, title: "RCE", severity: "critical", reporter: "mona" },
+    { id: "a2", state: "published", cve: "CVE-2025-12345" },
+  ] });
+  const draft = model.byId.get(ADVISORY), published = model.byId.get("a2");
+  assert.deepEqual([draft.state, draft.ghsa, draft.ref, draft.url], ["draft", ADVISORY, ADVISORY, `https://github.com/octo/app/security/advisories/${ADVISORY}`]);
+  assert.equal(C.resolveRef(model, `https://github.com/octo/app/security/advisories/${ADVISORY.toLowerCase()}`), draft);
+  assert.equal(published.cveState, "published");
+  assert.deepEqual([C.summarize(model).advisories, C.summarize(model).openAdvisories], [2, 1]);
+  const bad = advisory => assert.throws(() => C.normalize({ advisories: [{ id: "a", ...advisory }] }));
+  bad({ ghsa: "GHSA-aaaa-bbbb-cccc" });
+  bad({ cve: "CVE-25-1" });
+  bad({ cveState: "requested", cve: "CVE-2025-12345" });
+  bad({ cveState: "reserved" });
+  bad({ state: "draft", cveState: "published", cve: "CVE-2025-12345" });
+  bad({ state: "published", cveState: "reserved", cve: "CVE-2025-12345" });
+  bad({ reporter: "not a login" });
+});
+
+test("CityAdvisory: maintainer transitions follow GitHub's state machine", () => {
+  // The ADVISORY_ACTIONS table checked in spec/CityAdvisory.tla.
+  const allowed = { accept: ["triage"], close: ["triage", "draft"], reopen: ["closed"], publish: ["draft"], requestCve: ["draft", "published"] };
+  const next = { accept: "draft", close: "closed", reopen: "draft", publish: "published" };
+  for (const [action, from] of Object.entries(allowed)) {
+    for (const state of ["triage", "draft", "published", "closed", "withdrawn"]) {
+      const world = advisoryWorld([{ id: ADVISORY, state }]);
+      assert.equal(world.advisory(ADVISORY, action, "You"), from.includes(state), `${action} from ${state}`);
+      const e = world.model.byId.get(ADVISORY);
+      assert.equal(e.state, from.includes(state) ? next[action] ?? state : state, `${action} from ${state}`);
+    }
+  }
+  const world = advisoryWorld([{ id: ADVISORY }]);
+  assert.throws(() => world.advisory(ADVISORY, "withdraw"), /unknown action/);
+  assert.throws(() => world.advisory("nope", "publish"), /unknown security advisory/);
+});
+
+test("CityAdvisory: GitHub reserves a requested CVE after its review and publishes it with the advisory", () => {
+  const world = advisoryWorld([{ id: ADVISORY }, { id: "a2", state: "published" }]);
+  assert.equal(world.advisory(ADVISORY, "requestCve", "You"), true);
+  assert.equal(world.advisory(ADVISORY, "requestCve", "You"), false);
+  assert.equal(world.advisory("a2", "requestCve", "You"), true);
+  advanceGame(world, 50);
+  assert.equal(world.model.byId.get(ADVISORY).cveState, "requested");
+  advanceGame(world, 20);
+  const draft = world.model.byId.get(ADVISORY), published = world.model.byId.get("a2");
+  assert.match(draft.cve, /^CVE-2026-\d{5}$/);
+  assert.equal(draft.cveState, "reserved");
+  assert.equal(published.cveState, "published");
+  assert.equal(world.advisory(ADVISORY, "publish", "You"), true);
+  assert.deepEqual([world.model.byId.get(ADVISORY).state, world.model.byId.get(ADVISORY).cveState], ["published", "published"]);
+  assert.equal(advisoryWorld([{ id: ADVISORY }]).model.byId.get(ADVISORY).cve, "", "ids come only from GitHub's review");
+});
+
+test("CityAdvisory: shared and live cities never change private advisories", () => {
+  assert.throws(() => advisoryWorld([{ id: ADVISORY }], { replicated: true }).advisory(ADVISORY, "publish"), /unavailable in multiplayer/);
+  assert.throws(() => advisoryWorld([{ id: ADVISORY }], { live: true }).advisory(ADVISORY, "publish"), /live city/);
+  const server = C.createServer({ name: "octo/app", advisories: [{ id: ADVISORY }] });
+  try { assert.equal(server.world.model.byId.has(ADVISORY), false); } finally { server.close(); }
 });

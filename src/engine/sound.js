@@ -56,6 +56,9 @@ const DEFAULT_SOUND = {
       // A siren for a new code scanning alert, and a short alarm for a sinking dependency boat.
       { when: { kind: "scan", state: "open" }, voice: "hat", notes: [0, 6, 0, 6], every: 0.06, dur: 0.04, vol: 0.2, gap: 0.3, pan: true },
       { when: { kind: "dependency", state: "alert" }, voice: "hat", notes: [0, 0, 0, 0], every: 0.04, dur: 0.03, vol: 0.2, gap: 0.3, pan: true },
+      // A low klaxon when a security advisory is reported or accepted, and a fanfare when it is published.
+      { when: { kind: "advisory", state: "triage" }, voice: "bass", notes: [0, 6, 0], every: 0.1, dur: 0.12, vol: 0.25, gap: 0.3, pan: true },
+      { when: { kind: "advisory", state: "published" }, voice: "bell", notes: [0, 4, 7, 12], octave: 1, every: 0.06, dur: 0.4, vol: 0.2, gap: 0.3, pan: true },
     ],
     "dependency:upgraded": { voice: "bell", notes: [0, 4, 7], octave: 1, every: 0.06, dur: 0.4, vol: 0.2, gap: 0.2, pan: true },
     "npc:arrived": { voice: "hat", notes: [0], dur: 0.03, vol: 0.08, gap: 0.25, pan: true },

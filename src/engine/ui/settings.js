@@ -6,7 +6,7 @@ const lightingKey = "repotown-lighting";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
   { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
-  { id: "delivery", icon: OCTICONS.rocket, keys: ["runs", "editor", "dependencies", "codeScanning", "deployments", "releases"] },
+  { id: "delivery", icon: OCTICONS.rocket, keys: ["runs", "editor", "dependencies", "codeScanning", "advisories", "deployments", "releases"] },
   { id: "agents", icon: OCTICONS.cpu, keys: ["agents", "sessions", "memories", "clover", "economy"] },
 ];
 
