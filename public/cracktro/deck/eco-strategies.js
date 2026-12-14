@@ -61,7 +61,7 @@ window.CracktroDeck.slide({
         people: PEOPLE,
         agents: st.agents,
       },
-      game: { game: "town", seed: "eco-strategies", economy: { budget: BUDGET } },
+      game: { game: "town", seed: "eco-strategies", closedIssueRetentionDays: 0, economy: { budget: BUDGET } },
       playbooks: st.books.map(manifest => ({ manifest, developers: DEVS })),
     });
     for (const st of STRATS) st.town = town({ title: st.label, config: configOf(st), flags: ["cityTime"], hint: st.hint });
