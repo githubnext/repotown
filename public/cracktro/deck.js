@@ -85,6 +85,12 @@
     .rt-idle[hidden] { display: none; }
     .rt-hint { padding: 6px 12px; color: var(--rt-muted); font: 500 18px/1.3 var(--sans); border-top: 2px solid var(--rt-line); background: var(--rt-panel); }
     .rt-town.rt-has-hint { grid-template-rows: auto 1fr auto; }
+    .rt-town.rt-minimal { position: relative; grid-template-rows: 1fr; }
+    .rt-tools { position: absolute; z-index: 1; top: 10px; right: 10px; max-width: calc(100% - 20px); }
+    .rt-tools > button { display: flex; margin-left: auto; }
+    .rt-tools > button[aria-expanded="false"] ~ * { display: none; }
+    .rt-tools .rt-bar { margin-top: 6px; border: 2px solid var(--rt-line); border-radius: 12px 12px 0 0; flex-wrap: wrap; }
+    .rt-tools .rt-hint { border: 2px solid var(--rt-line); border-top: 0; border-radius: 0 0 12px 12px; }
 
     /* Status labels never rely on colour alone: each has an icon and a word. */
     .rt-tag { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border: 2px solid currentColor; border-radius: 999px;
@@ -176,6 +182,7 @@
   };
 
   const ICON = {
+    more: "M1 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m5.5 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M12 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",
     play: "M4 2.5v11l9-5.5z",
     reset: "M8 2.5a5.5 5.5 0 1 1-5.2 3.7l1.4.5A4 4 0 1 0 8 4v2L4.5 3.2 8 .5z",
     open: "M9 2h5v5h-1.5V4.6L7.6 9.5 6.5 8.4l4.9-4.9H9zM3 4h4v1.5H3.5v7h7V9H12v4.5H2V4z",
@@ -254,26 +261,33 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], hint, delay }
+     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay }
      * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
-      const variants = opts.variants ?? [opts];
+      const variants = (opts.variants ?? [opts]).map(v => opts.minimal ? { ...v, flags: [...(v.flags ?? []), "minimal"] } : v);
       let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
       let generation = 0, invited = false;
+      const toggle = opts.minimal && button("", "more", { "aria-label": `Town controls for ${opts.title}`, title: "Town controls",
+        "aria-expanded": "false", onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")) });
+      function closeTools() {
+        if (toggle) { toggle.setAttribute("aria-expanded", "false"); toggle.focus({ preventScroll: true }); }
+      }
       const name = h("span", { class: "rt-name" }, opts.title);
       const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
         button("Load town", "play", { onclick: () => load() }));
       const box = h("div", { class: "rt-frame" }, idle);
       const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
-        title: "Focus the town (Shift+Esc returns here)", onclick: focusTown });
-      const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => load() });
+        title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
+      const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => opts.minimal ? show(index) : load() });
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
         variants.map((v, i) => button(v.label, null, { "aria-pressed": String(i === index), onclick: () => show(i) }))) : null;
-      const bar = h("div", { class: "rt-bar" }, name, seg, play, reset, open);
+      const bar = h("div", { class: "rt-bar" }, opts.minimal ? null : name, seg, play, reset, open);
       const hint = h("div", { class: "rt-hint" }, opts.hint ?? "Play focuses the town. Shift+Esc or Tab returns to the slides.");
-      const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
+      const el = h("div", { class: `rt-town ${opts.minimal ? "rt-minimal" : "rt-has-hint"}`, ...(opts.style && { style: opts.style }) });
+      if (toggle) el.append(h("div", { class: "rt-tools" }, toggle, bar, hint), box);
+      else el.append(bar, box, hint);
 
       const src = () => url(variants[index]);
       const visible = () => !document.body.classList.contains("cracktro-reading");
@@ -316,7 +330,7 @@
         // Keep the stable toolbar Play button (some slides add their own focus targets).
         activate.classList.add("cr-live");
         activate.tabIndex = -1;
-        activate.addEventListener("focus", () => { invited = false; play.focus({ preventScroll: true }); });
+        activate.addEventListener("focus", () => { invited = false; (toggle || play).focus({ preventScroll: true }); });
         idle.hidden = true;
         const f = frame = box.querySelector("iframe");
         f.allow = "fullscreen";
@@ -345,6 +359,7 @@
         activate.click();
       }
       function show(i) {
+        closeTools();
         index = i;
         if (seg) for (const [j, b] of [...seg.children].entries()) b.setAttribute("aria-pressed", String(i === j));
         opts.onVariant?.(i);

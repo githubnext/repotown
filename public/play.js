@@ -18,6 +18,8 @@ window.citySim = citySim;
   let theme = "night";
   const params = new URLSearchParams(location.search);
   const practice = params.has("practice");
+  const minimal = practice && window !== window.parent && params.has("minimal");
+  document.querySelector("main").classList.toggle("minimal", minimal);
   let stageVisible = true;
   if (practice && window !== window.parent) {
     window.addEventListener("cracktro:stage-visibility", event => {
@@ -465,7 +467,7 @@ window.citySim = citySim;
     }
     function showTrace(viewer) {
       bindSettings(viewer);
-      trace.hidden = !!viewer.world.live || !(configured && !generated || params.has("debug"));
+      trace.hidden = !!viewer.world.live || !(configured && !generated && !minimal || params.has("debug"));
       output.textContent = "";
     }
     const start = () => {

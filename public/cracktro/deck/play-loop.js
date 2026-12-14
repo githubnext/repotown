@@ -30,6 +30,8 @@ window.CracktroDeck.slide({
       { id: "dev02", avatar: "ducky", label: "Bo", script: "idle" },
     ];
     const base = playbooks => ({
+      // The clock starts paused, so buildings must not wait for an entrance animation.
+      view: { motion: false },
       data: {
         name: "demo/lighthouse",
         branch: { name: "main", status: "success" },
@@ -47,8 +49,7 @@ window.CracktroDeck.slide({
       { label: "Resident codes", flags: ["cityTime"], config: base([{ manifest: "town.code", developers: ["dev01"] }, { manifest: "town.review", developers: ["dev02"] }]) },
     ];
     let copilot = true;
-    const t = town({ title: "demo/lighthouse", variants: VARIANTS,
-      hint: "Clock paused. → or Next stage advances simulated time until the next stage; ← replays from the start.",
+    const t = town({ title: "demo/lighthouse", variants: VARIANTS, minimal: true,
       onVariant: i => { copilot = i === 0; setTimeout(boot); } });
 
     const STAGES = [
@@ -159,7 +160,8 @@ window.CracktroDeck.slide({
       await t.run((v, w) => {
         if (g !== gen) return;
         const id = focusOf(shown, v, w);
-        if (id) { v.select(id); v.focus(id); }
+        if (id) v.select(id);
+        v.fitEntities(["branch", "i1", "dev01", "dev02", pullOf(v)?.id, id].filter(Boolean));
         readout(v, w);
       });
       keep(before); setTimeout(() => keep(before), 300);
@@ -174,7 +176,6 @@ window.CracktroDeck.slide({
             else {
               state.textContent = "Replaying from the open issue…";
               t.reset(); shown = 0;
-              await t.run(v => v.zoom(1.6));
               for (let i = 1; i <= target && g === gen; i++) { await reach(i, g, true); shown = i; }
             }
             await show(g, before);
@@ -187,8 +188,7 @@ window.CracktroDeck.slide({
     function boot() {
       gen++; target = shown = 0; busy = null; render();
       state.textContent = "Loading the town…";
-      const g = gen, before = document.activeElement;
-      t.run(v => { if (g === gen) v.zoom(1.6); }).then(() => show(g, before));
+      show(gen);
     }
     function onNext() { if (target >= TOTAL) return false; target++; render(); work(); return true; }
     function onPrev() { if (target <= 0) return false; target--; render(); work(); return true; }
