@@ -1432,6 +1432,53 @@ cityTest("card steps reveal the matching tab, town variant and trailing cast sec
   assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
 });
 
+cityTest("presentation dialogs leave text focus and navigation with the deck until the player enters the town", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-oversight" });
+  await loaded;
+  await evaluate(`(async () => {
+    window.deck = CracktroDeck.deck();
+    window.frame = null;
+    for (let i = 0; i < 150; i++) {
+      frame = document.querySelector(".s-play-oversight iframe");
+      if (frame?.contentWindow.town?.viewer && !frame.parentElement.inert) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (!frame?.contentWindow.town?.viewer) throw Error("Town did not mount");
+    window.child = frame.contentWindow;
+    window.textFocus = [];
+    child.document.addEventListener("focusin", event => {
+      if (event.target.matches("input, textarea, [contenteditable]")) textFocus.push(event.target.localName);
+    });
+    window.card = document.querySelector(".s-play-oversight .rt-card");
+    document.activeElement.blur(); card.click();
+    await new Promise(resolve => setTimeout(resolve, 100));
+  })()`);
+  assert.deepEqual(await evaluate(`[
+    document.activeElement === document.body,
+    child.document.querySelector(".ccity-chat").open,
+    child.document.activeElement.matches("input, textarea, [contenteditable]"),
+    textFocus
+  ]`), [true, true, false, []]);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
+  assert.equal(await evaluate(`document.querySelectorAll('.s-play-oversight .rt-card')[1].getAttribute("aria-pressed")`), "true");
+  assert.deepEqual(await evaluate(`(async () => {
+    card.focus(); card.click(); await new Promise(resolve => setTimeout(resolve, 100));
+    return [document.activeElement === card, textFocus];
+  })()`), [true, []]);
+  await evaluate(`(() => {
+    frame.closest(".rt-town").querySelector(".rt-primary").click();
+    child.document.querySelector(".ccity-chat textarea").focus();
+  })()`);
+  assert.deepEqual(await evaluate(`[
+    document.activeElement === frame,
+    child.document.activeElement.matches(".ccity-chat textarea")
+  ]`), [true, true]);
+  await send("Input.insertText", { text: " Keep edits intentional." });
+  assert.ok(await evaluate(`child.document.querySelector(".ccity-chat textarea").value.endsWith(" Keep edits intentional.")`));
+});
+
 cityTest("Cracktro steps follow town variants, nested inspectors and live offer rows", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate("location.origin + '/cracktro/index.html#world-portal'");
   const loaded = waitForNavigation();
