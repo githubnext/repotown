@@ -147,9 +147,9 @@ window.CracktroDeck.slide({
           " in the Playbooks district: the book opens in the issue-style form; pick residents under ", h("b", {}, "Assignees"),
           " and choose ", h("b", {}, "Enable playbook"), ". Or select a resident and drop books into their grid, then ", h("b", {}, "Apply changes"), "."),
         h("div", { class: "s-da-row" },
-          button("Open Mona's crafting grid", null, { "aria-label": "Open Mona's playbook crafting grid in the town", onclick: () =>
+          button("Open Mona's crafting grid", null, { "data-town-step": "", "aria-label": "Open Mona's playbook crafting grid in the town", onclick: () =>
             t.run(v => { v.select("mona"); v.focus("mona"); v.editPlaybooks("mona"); }) }),
-          button("Open town.review table", null, { "aria-label": "Open the town.review crafting table form in the town", onclick: () =>
+          button("Open town.review table", null, { "data-town-step": "", "aria-label": "Open the town.review crafting table form in the town", onclick: () =>
             t.run(v => { if (!v.editPlaybooks("playbook:town.review")) log("No town.review table in this town yet."); }) })),
         h("p", { class: "s-da-note" }, tag("implemented"), " Levels can lock it: ", h("code", {}, "game.features.npcEditor"),
           " off hides the tables, and ", h("code", {}, "pin"), ", ", h("code", {}, "enable"), ", ", h("code", {}, "setAssignments"),
@@ -161,11 +161,10 @@ window.CracktroDeck.slide({
       t.run((v, w) => { bookPre.replaceChildren(...json(starter(w, id)).childNodes); });
     }
     const order = ["run", "json", "book", "game"], labels = { run: "Run", json: "Assignment JSON", book: "Manifest", game: "In game" };
-    let pane = 0;
     const tabBtns = order.map((key, i) => button(labels[key], null, { "aria-pressed": String(!i), "aria-controls": `s-da-${key}`,
       "aria-label": `Show ${labels[key]}`, onclick: () => show(i) }));
     function show(i) {
-      pane = i;
+      if (i !== order.length - 1) t.run(v => v.closeEditor());
       order.forEach((key, j) => { panes[key].hidden = j !== i; tabBtns[j].setAttribute("aria-pressed", String(j === i)); });
     }
     // The kit reloads the frame on variant change or Reset; restart the local clock when a fresh frame appears.
@@ -190,14 +189,11 @@ window.CracktroDeck.slide({
         panes.run, panes.json, panes.book, panes.game,
       ],
       towns: [t],
+      stateTabs: tabBtns,
+      statePanels: order.map(key => panes[key]),
       enter: () => { show(0); frameWin = null; poll = setInterval(watch, 500); },
       leave: () => { clearInterval(poll); poll = 0; },
       notes: "Synthetic town demo/assign: four open issues, two green pull requests by Copilot, and two idle residents, Mona and Ducky, with UI and API skills. The four variants share the same data and seed and differ only in config.playbooks: none, Mona on town.review, Ducky on town.code, or both. The clock is paused at Monday 09:00; Play runs it at one simulated day every four seconds until Pause. Advancing it with no playbook changes nothing. With town.review, Mona claims and approves both pull requests and they merge. With town.code, Ducky claims issues and opens one pull request per issue, which wait for review. With both, Ducky's pull requests are reviewed by Mona and merge too. The board buttons show the public API: pin saves a disabled book and nothing happens; setAssignments and enable activate work live. The JSON tab shows the URL seed and the live board entries; the Manifest tab shows the starter declarations. In game, players do the same at the crafting tables, and levels can lock this with the npcEditor feature. All work and counts are simulated.",
-      extra: {
-        onNext: () => { if (pane >= order.length - 1) return false; show(pane + 1); return true; },
-        onPrev: () => { if (pane <= 0) return false; show(pane - 1); return true; },
-        stepNav: true,
-      },
     });
     sl.el.classList.add("s-dev-assign");
     return sl;

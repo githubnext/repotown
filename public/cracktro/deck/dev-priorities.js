@@ -210,6 +210,8 @@ window.CracktroDeck.slide({
         h("div", { class: "s-dp-row" }, button("Let Ducky choose (+1 h)", "play", { "aria-label": "Advance the town one simulated hour so Ducky claims its top offer", onclick: claim }), logEl),
       ],
       towns: [t],
+      stateButtons: () => rank.querySelectorAll("button"),
+      restoreOverview: () => { picked = null; read(); },
       enter: () => { picked = null; read(); },
       leave: () => { clearTimeout(timer); },
       notes: "Synthetic town demo/priorities with seed dev-priorities: two open issues (a security fix on the API and a UX dark theme) and two green pull requests (a small UI change by Mona and a 640-line billing API rewrite by Copilot). Ducky holds the town.review and town.code starter playbooks. The sliders set Ducky's personal priority for each playbook, the minimum score, the affinity for the UI and API domains and the risk aversion; the checkbox makes Mona a buddy. Each change rebuilds the URL configuration and reloads the town with the same seed, then reads the board's status for Ducky: the ranked offers and the engine's score parts. The formula is base priority plus preference plus affinity plus relationship plus urgency minus risk minus switching cost plus maintenance plus 600 times coins over expected occupied minutes. With defaults both issues score about 15, reviewing Mona's PR about 11 and the large API rewrite about 2. Raising the review priority, adding UI affinity or keeping Mona as buddy moves the review up; raising the minimum score can leave Ducky idle. Let Ducky choose advances one simulated hour and reads the claim from the engine trace. All values are simulated.",

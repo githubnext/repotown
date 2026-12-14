@@ -327,6 +327,7 @@ function createWorld(state, gameInput, options = {}) {
     return {
       get active() { return npcs.get(id) === n; },
       get arrived() { return n.lot === target; },
+      set phase(value) { n.memory.phase = value; },
       release() { if (npcs.get(id) === n) despawn(id); },
     };
   }

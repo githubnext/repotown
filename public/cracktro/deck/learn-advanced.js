@@ -56,6 +56,8 @@ window.CracktroDeck.slide({
           "Choose Explore Creative mode to edit workflows and resident playbooks in a separate town."),
       ],
       towns: [t], enter: sync, extra: { tick: sync },
+      stateButtons: () => [change, result],
+      restoreOverview: () => t.run(v => v.closeInspector()),
       notes: "In this simulated lesson, assign the task and wait for Mona’s merge. Inspect the merged PR, then the idle workflow. Compare its manual trigger with its proposed output. Explore Creative mode opens another town, not an editable copy of this one.",
     });
     sl.el.classList.add("s-learn-advanced");

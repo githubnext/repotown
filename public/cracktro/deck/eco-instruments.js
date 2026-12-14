@@ -89,7 +89,7 @@ window.CracktroDeck.slide({
     const LAYERS = [["status", "Status"], ["activity", "Activity"], ["health-map", "Health"], ["attention", "Attention"], ["debt", "Debt"], ["checks", "PR checks"]];
     const layerBtns = LAYERS.map(([id, name]) => button(name, null, {
       "data-layer": id, "aria-pressed": String(id === "attention"), "aria-label": `Show the ${name} layer on the minimap`,
-      onclick: () => t.run(v => { v.minimap(true); v.minimapLayer(id); refresh(); }) }));
+      onclick: () => { showTab(0); t.run(v => { v.minimap(true); v.minimapLayer(id); refresh(); }); } }));
     const paint = button("Paint town", null, { "aria-pressed": "false",
       "aria-label": "Paint town: apply the minimap layer to the town's buildings (the Map panel's Apply layer to town checkbox)",
       onclick: () => t.run((v, w) => {
@@ -329,6 +329,7 @@ window.CracktroDeck.slide({
         inventoryPane,
       ],
       towns: [t],
+      afterCards: [...layerBtns, tabs[1]],
       cardPanel: () => showTab(0),
       cardOverview: () => showTab(0),
       enter: start,

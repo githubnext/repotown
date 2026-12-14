@@ -101,6 +101,7 @@ window.CracktroDeck.slide({
         h("p", {}, h("b", {}, "Try Same team. "), "No meetings are scheduled. Does the review appear on Bea’s to-do list? Check whether the blocked count changes."),
       ],
       towns: [t],
+      stateTabs: controls,
       enter: () => { result.textContent = "Loading town…"; },
       notes: "Synthetic, paused example. Read the metric, then the pull request, then the reviewer. One open pull request is blocked. The checks succeeded but review is pending. The pull request and Bea’s rejected offer both say Waiting for a team briefing. Cross-team review needs a current briefing. Switch only Bea’s team and query the reviewer again. Review now appears on the to-do list, but there is no approval yet. The blocked count is still one. The inspector uses the page’s JavaScript diagnostics, not a conversation with Clover or an invocation of WebMCP.",
     });

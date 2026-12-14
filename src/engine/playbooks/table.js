@@ -11,6 +11,16 @@ import { declaration, projectPlaybook, specs } from "./language.js";
 import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
+export const DEV_STATE = {
+  think: { label: "Thinking", icon: "comment-discussion" },
+  edit: { label: "Editing", icon: "pencil" },
+  writeTests: { label: "Writing tests", icon: "file-code" },
+  build: { label: "Building", icon: "tools" },
+  test: { label: "Running automated tests", icon: "check-circle" },
+  use: { label: "Testing manually", icon: "browser" },
+  debug: { label: "Debugging", icon: "search" },
+};
+const phaseLabel = phase => DEV_STATE[phase]?.label ?? phase;
 const ref = (world, id) => world.model.byId.get(id)?.ref || id;
 function clock(now) {
   const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(now / DAY) % 7];
@@ -28,7 +38,7 @@ const nameOf = person => {
 function choiceText(world, { id, pick, reason }) {
   if (pick) return `${pick.action} ${ref(world, pick.target)} \u00b7 ${pick.pay} coins \u00b7 score ${+pick.score.toFixed(2)}`;
   const doing = world.playbooks.status(id)?.doing;
-  return doing ? `${doing.phase}: ${doing.action} ${ref(world, doing.target)}` : reason;
+  return doing ? `${phaseLabel(doing.phase)}: ${doing.action} ${ref(world, doing.target)}` : reason;
 }
 /** Each table edits one shared definition. The empty table always starts a separate design. */
 export function playbookProfile(env, show, close) {
@@ -466,14 +476,14 @@ export function workDetails(world, item) {
     if (!status) return [];
     const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last } = status;
     return [
-      ["Doing", [paused, doing && `${task(doing)} (${doing.phase}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ["Doing", [paused, doing && `${task(doing)} (${phaseLabel(doing.phase)}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
       ...(doing?.failure ? [["Local failure", `${doing.failure.check}: ${doing.failure.path}`]] : []),
       ...(doing ? [["Playbook", `${doing.rule} \u00b7 ${doing.pay} coins \u00b7 score ${+doing.score.toFixed(2)}`]] : []),
       ["To do", todo.length ? todo.slice(0, 5).map(task).join(", ") : reason || "None"],
       ...(interrupted ? [["Paused work", task(interrupted)]] : []),
       ...(awaitingCI ? [["Waiting for CI", ref(world, awaitingCI)]] : []),
       ...(["working", "edit"].includes(doing?.phase) ? [["Uninterrupted", `${Math.floor(doing.uninterruptedSeconds / 60)} min`]] : []),
-      ...sessions.map(job => ["Agent session", `${ref(world, job.target)}: ${job.phase}`]),
+      ...sessions.map(job => ["Agent session", `${ref(world, job.target)}: ${phaseLabel(job.phase)}`]),
       ["Last outcome", last ? `${last.result} (${ref(world, last.target)}) \u00b7 ${last.earned} coins earned` : "None yet"],
     ];
   }

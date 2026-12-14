@@ -1682,7 +1682,9 @@ Copilot work without filing an issue. Enter a prompt and select **Start
 session** to place a pending lab on that lot. The lab and its chat show
 its position in the repository's first-in, first-out queue. Up to two
 task agents per repository walk from the plaza to labs and work there.
-Travel occupies a slot; work starts on arrival. Set `game.maxTaskAgents`
+Travel occupies a slot; work starts on arrival. Simulated coding agents
+show Thinking, Editing, Writing tests, Building and Running automated tests
+on their badges. They never test manually. Set `game.maxTaskAgents`
 to change the limit. Agentic workflows use separate capacity and credits.
 With the economy enabled, each completed lab job costs the simulated Copilot
 median (4 AIC), separate from the workflow budget. The lab tooltip, details
@@ -1717,12 +1719,12 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
 1. It walks from the central plaza to the issue's plot and sits on it: it is
    now the agent working on that task, drawn on a cushion in the middle of the
    tile. The issue's tooltip names it, and its own tooltip names the issue.
-2. From its seat, it opens a draft pull request that closes the issue. The pull request
+2. From its seat, it thinks, edits and opens a draft pull request that closes the issue. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.
-3. It builds the pull request and marks it ready for review, still seated.
+3. It writes tests, builds, runs automated tests and marks the pull request ready for review, still seated.
 4. It stands up, walks back to the plaza and leaves the city.
 
 If the issue is closed, removed or reassigned before the pull request is open,
