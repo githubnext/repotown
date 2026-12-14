@@ -1161,6 +1161,31 @@ cityTest("Play GitHub card steps follow clicks and focus the matching town item"
   assert.equal(await evaluate("cards[3].ariaPressed"), "true");
 });
 
+cityTest("card steps reveal the matching tab, town variant and trailing cast sections", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.activeCards = () => [...document.querySelectorAll(".slide.active button.rt-card")];
+    window.selectedCard = async id => {
+      for (let i = 0; i < 150; i++) {
+        const w = document.querySelector(".slide.active .rt-frame iframe")?.contentWindow;
+        if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === id)
+          return activeCards().filter(b => b.ariaPressed === "true" && b.getClientRects().length).map(b => b.querySelector("b").textContent);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Expected selected town item " + id);
+    }`);
+  assert.deepEqual(await evaluate(`activeCards()[5].click(); deck.step(1); selectedCard("p-draft")`), ["Wireframe"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("cs-dismissed")`), ["Dismissed hazard"]);
+  assert.deepEqual(await evaluate(`deck.go("world-links"); activeCards()[3].click(); deck.step(1); selectedCard("dev01")`), ["Walker on a route"]);
+  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("p-c3")`), ["Stacked floor"]);
+  assert.deepEqual(await evaluate(`deck.go("dev-cast"); activeCards().at(-1).click(); deck.step(1); deck.step(1);
+    [location.hash, document.querySelector("#s-dc-attrs").hidden]`), ["#dev-cast", false]);
+  assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();

@@ -109,6 +109,7 @@ window.CracktroDeck.slide({
           h("li", {}, h("b", {}, "Also"), " ", h("code", {}, "coder"), " agents summoned by assigning an engine; room players ", tag("live"))),
       ],
       towns: [t],
+      clearCard: () => { current = "dev01"; read(); },
       enter: () => {
         current = "dev01";
         t.run(v => { v.select("dev01"); return read(); });

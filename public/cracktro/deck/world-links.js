@@ -234,6 +234,8 @@ window.CracktroDeck.slide({
       lede: "Layers wire related work along the roads; boats carry dependencies and releases.",
       side: [tags("implemented", "simulated"), ...panes],
       towns: [t],
+      cardPanel: i => { if (mode !== i) t.show(i); },
+      cardOverview: () => { if (mode !== 0) t.show(0); },
       enter: () => { setTimeout(applyLayers, 400); },
       notes: "Three synthetic towns. Related work (demo/offline-mode): an epic with two sub-issues, a blocked issue, closing PRs, a mention, a three-floor feature stack, a CI run and a triage agent; slide toggles drive the town's built-in Layers checkboxes. Streets & river (demo/harbor): residents patrol fixed routes, boats show healthy, outdated and alert dependencies, the Shipyard docks releases, airports show deployments, and a URL-installed extension draws deploy and publish flows as wires. Islands: this custom harbour adds a simulated neighbour on the repository map. A boat carries the home release to that neighbour. A world recipe URL instead generates up to eight islands per map, including home. All data is simulated. Related work does not support duplicate-of links.",
     });

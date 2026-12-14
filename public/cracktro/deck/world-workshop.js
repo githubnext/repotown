@@ -59,10 +59,11 @@ window.CracktroDeck.slide({
     const { playbooks: _seeded, ...unseeded } = config;
     const locked = { ...unseeded, game: { ...config.game, features: { npcEditor: false } } };
 
+    const announceMode = i => say(i ? "Locked: every playbook table and personal grid is gone." : "Editable: residents and playbooks can be changed.");
     const t = town({ title: "demo/workshop", flags: ["cityTime"],
       variants: [{ label: "Editable", config, flags: ["cityTime"] }, { label: "Locked · npcEditor off", config: locked, flags: ["cityTime"] }],
       hint: "Clock paused. Pick a workshop, then open its real table; press Play to work inside it.",
-      onVariant: i => say(i ? "Locked: every playbook table and personal grid is gone." : "Editable: residents and playbooks can be changed.") });
+      onVariant: announceMode });
 
     const closeAll = (v, w) => {
       v.closeEditor(); v.closeIssue();
@@ -194,9 +195,6 @@ window.CracktroDeck.slide({
       });
     }
 
-    show(current);
-    say("Editable: residents and playbooks can be changed.");
-
     const out = slide({
       group: "world",
       kicker: "The world of RepoTown",
@@ -211,7 +209,11 @@ window.CracktroDeck.slide({
         live,
       ],
       towns: [t],
-      enter: () => t.run(v => { if (v.model.byId.has(current.id)) v.select(current.id); }),
+      cardOverview: () => {
+        show(ENTRIES[1]);
+        announceMode(t.index);
+      },
+      clearCard: closeAll,
       notes: "Synthetic town demo/workshop on a paused clock. Two playbooks are enabled from the URL (the starter Review open PRs for two residents and a custom team.docs book for a third), the other starters sit on disabled tables, and the empty + table starts new designs. An Issue triage agent factory has a workflow crafting table, a Triage Planetarium is seeded from data.planetariums, and an extension renames the empty-lot Issue choice to Plan work and themes the Playbooks district. Cards select each workshop; Open calls the viewer's own editPlaybooks, editWorkflow, buildMenu and inspect. The Locked variant sets game.features.npcEditor to false: playbook tables and personal grids disappear and the board refuses changes. In a locked town existing assignments keep running, but the URL cannot seed them, so this variant has none. Disabling team.docs keeps it pinned. All work and coins are simulated. Clover editing of a Planetarium needs the local Copilot SDK preview.",
     });
     out.el.classList.add("s-world-workshop");

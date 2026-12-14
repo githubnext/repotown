@@ -51,17 +51,6 @@ window.CracktroDeck.slide({
       { name: "Person → resident", glyph: "●", text: "walks to the work they touch", id: "dev01" },
     ];
     const cards = inventory(t, items);
-    const buttons = [...cards.children];
-    const step = () => buttons.findIndex(b => b.getAttribute("aria-pressed") === "true") + 1;
-    function show(n, entering = false) {
-      if (n < 0 || n > items.length) return false;
-      if (n) buttons[n - 1].click();
-      else {
-        for (const b of buttons) b.setAttribute("aria-pressed", "false");
-        if (!entering) t.run(v => { v.select(null); v.fit(); });
-      }
-      return true;
-    }
 
     const tryBar = h("div", { class: "s-pg-try", role: "group", "aria-label": "Try the camera and inspector" },
       button("Rotate", "reset", { "aria-label": "Rotate the town camera right", onclick: () => t.run(v => v.rotate(1)) }),
@@ -69,7 +58,8 @@ window.CracktroDeck.slide({
       button("Fit", null, { "aria-label": "Fit the whole town in view", onclick: () => t.run(v => v.fit()) }),
       button("Inspect", null, { class: "rt-btn rt-primary", "aria-label": "Inspect the chosen card's item in the town",
         onclick: () => t.run(v => {
-          const { id } = items[Math.max(0, step() - 1)];
+          const picked = [...cards.children].findIndex(b => b.getAttribute("aria-pressed") === "true");
+          const { id } = items[Math.max(0, picked)];
           v.select(id); v.focus(id); v.inspect(id);
         }) }));
 
@@ -96,14 +86,6 @@ window.CracktroDeck.slide({
         tryBar,
       ],
       towns: [t],
-      enter: dir => show(dir < 0 ? items.length : 0, true),
-      extra: {
-        stepNav: true,
-        steps: () => [step(), items.length],
-        onNext: () => show(step() + 1),
-        onPrev: () => show(step() - 1),
-        describe: n => n ? `${items[n - 1].name}: ${items[n - 1].text}.` : "The whole town is in view.",
-      },
       notes: "A small synthetic town, demo/lighthouse, with three issues, two pull requests, one CI run and two residents and no playbooks, so the basic mechanics stay clear: explore the camera, select an item to centre it, then inspect it for details.",
     });
     out.el.classList.add("s-play-github");

@@ -107,6 +107,7 @@ window.CracktroDeck.slide({
         status,
       ],
       towns: [t],
+      clearCard: clear,
       enter: () => { start(); },
       notes: "Synthetic town demo/ferry on a paused clock: a simulated Copilot pull request sponsored by Ada, two open issues, a scheduled agentic workflow capped at 20 AI Credits a day under a 300 AIC monthly budget, and two residents bound to the review playbook. Cards open the real task dialog, issue form, pull request inspector, workflow limits and playbook editor. Advancing time lets Bo, not the sponsor, approve the pull request. Approvals and costs are simulated; live writes are not shown.",
     });

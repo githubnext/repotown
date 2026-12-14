@@ -323,15 +323,10 @@ window.CracktroDeck.slide({
     function sync() { for (const b of [b2, bd, bw]) b.disabled = busy || st.steps >= MAX_H; }
 
     const mix = h("div", { class: "s-cp-mix", role: "group", "aria-label": "Playbook mixes; select one to show a member in the town" },
-      ARCH.map(a => {
-        const b = h("button", { type: "button", "aria-pressed": "false",
+      ARCH.map(a => h("button", { type: "button", "data-town-card": "", "aria-pressed": "false",
           "aria-label": `${a.n} ${a.label}, playbooks ${a.books.join(" and ")}: show ${NAMES[IDS.indexOf(MEMBERS[a.key][0])]} in the town`,
-          onclick: () => {
-            for (const c of mix.querySelectorAll("button")) c.setAttribute("aria-pressed", String(c === b));
-            t.run(v => { v.select(MEMBERS[a.key][0]); v.focus(MEMBERS[a.key][0]); });
-          } }, `${a.n} ${a.label}`, h("small", {}, a.books.join("·")));
-        return b;
-      }));
+          onclick: () => t.run(v => { v.select(MEMBERS[a.key][0]); v.focus(MEMBERS[a.key][0]); }) },
+        `${a.n} ${a.label}`, h("small", {}, a.books.join("·")))));
 
     function start() {
       const g = ++gen;
