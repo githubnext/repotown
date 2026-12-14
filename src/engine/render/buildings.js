@@ -143,12 +143,13 @@ const STRUCTURES = {
     const { x, z, hall = HALLS.capital } = lot;
     const stone = c(mix(T.building, T.light ? T.bg : T.fg, 0.78)), trim = c(T.roof);
     const recess = c(mix(T.building, T.light ? T.fg : T.bg, 0.72)), copper = c(mix(T.accent, T.roof, 0.28));
+    const windows = c(recess, 1, -0.8);
     const { width, depth, height, eaves, tower } = hall, scale = tower / HALLS.capital.tower;
     const tier = (r, bottom, top, color, d = r) => box(g, x - r, bottom, z - d, x + r, top, z + d, color, t0);
     tier(width * 0.455, 0.01, 0.08 * scale, trim, depth * 0.455);
     tier(width * 0.41, 0.08 * scale, 0.16 * scale, stone, depth * 0.41);
     if (depth === 2) {
-      tier(0.55, 0.16, 0.78, recess);
+      tier(0.55, 0.16, 0.78, windows);
       tier(0.76, 0.78, eaves, stone);
       pyramid(g, x, z, 0.82, eaves, 1.22, copper, t0);
     } else {
@@ -173,9 +174,9 @@ const STRUCTURES = {
         panel(0.13, 0.16 * scale, eaves - 0.08, 0.33, trim);
         panel(0.09, 0.16 * scale, eaves - 0.12, 0.34, copper);
         for (const side of [-1, 1]) for (const u of width === 1 ? [0.24] : [0.24, 0.44, 0.64]) {
-          panel(0.055, 0.2, eaves - 0.12, 0.33, recess, side * u);
+          panel(0.055, 0.2, eaves - 0.12, 0.33, windows, side * u);
         }
-      } else panel(0.14, 0.2, eaves - 0.12, width * 0.41 - 0.05, recess);
+      } else panel(0.14, 0.2, eaves - 0.12, width * 0.41 - 0.05, windows);
       panel(0.15 * scale, clock - 0.15 * scale, clock + 0.15 * scale, 0.26 * scale, stone);
       const hand = (u, v) => at(u * scale, clock + v * scale, 0.27 * scale);
       beam(g, hand(0, 0.11), hand(0, 0), 0.03 * scale, recess, t0);

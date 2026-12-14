@@ -1058,10 +1058,10 @@ cityTest("Settings tabs filter by category and search returns one list across ta
 cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
   const samples = await evaluate(`(() => {
     document.querySelector("button.settings").click();
-    const select = document.querySelector("#lighting"), v = town.viewer;
+    const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
     function brightness(mode) {
-      if (mode) { select.value = mode; select.dispatchEvent(new Event("change")); }
+      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]').closest("label").click();
       v.snapshot();
       ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
       const pixels = ctx.getImageData(0, 0, 300, 150).data;
@@ -1083,7 +1083,7 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
     else assert.equal(solar, i === 2 ? day : night);
   }
   await navigate("?demo&cityTime");
-  assert.equal(await evaluate(`document.querySelector("#lighting").value`), "day");
+  assert.equal(await evaluate(`document.querySelector("#lighting :checked").value`), "day");
 });
 
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {

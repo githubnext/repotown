@@ -4,12 +4,15 @@ import { heightOf } from "../layout.js";
 
 const VERTEX = `
 attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
-uniform mat4 uMVP;uniform vec3 uLight;uniform vec3 uSunlight;uniform float uTime;varying vec4 vCol;
+uniform mat4 uMVP;uniform vec3 uLight;uniform float uNight;uniform vec3 uLamp;uniform float uTime;varying vec4 vCol;
 void main(){
 float g=aBorn<-100.0?1.0:clamp((uTime-aBorn)/0.8,0.0,1.0);
 g=1.0-pow(1.0-g,3.0);
 float d=max(dot(normalize(aNor),uLight),0.0);
-vCol=vec4(mix(aCol.rgb*uSunlight*(0.56+0.44*d),aCol.rgb,aGlow),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+vec3 sunlight=vec3(1.0)+uNight*vec3(-0.14,-0.04,0.14);
+vec3 lit=mix(aCol.rgb*sunlight*(0.56+0.44*d),aCol.rgb,max(0.0,aGlow));
+// Negative glow marks lamps and their falloff, not always-on status lights.
+vCol=vec4(mix(lit,uLamp,max(0.0,-aGlow)*uNight),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
 gl_Position=uMVP*vec4(aPos.x,aPos.y*g,aPos.z,1.0);
 }`;
 const FRAGMENT = `precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}`;

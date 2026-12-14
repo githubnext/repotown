@@ -38,9 +38,10 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
-Under **Preferences → Town lighting**, **Solar cycles** (the default) gradually
-cools and dims the town from noon to midnight and brightens it again over
-each 20-second game day. **Day** and **Night** hold the lighting steady.
+Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
+default) to follow each 20-second game day. As evening falls, streets take
+on a cooler tint and the streetlamps and Town Hall windows light up.
+The **Day** and **Night** tiles hold the lighting steady.
 The browser remembers your choice. Lighting changes neither the interface
 theme nor the simulation clock. Embeds can call `viewer.setLighting("day")`,
 `viewer.setLighting("night")` or `viewer.setLighting("solar")`.

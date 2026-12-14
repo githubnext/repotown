@@ -580,7 +580,7 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uSunlight", "uTime"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uTime"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -788,8 +788,22 @@ function view(container, input, options = {}) {
     if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     const ground = { water: c(mix(T.road, T.info, 0.18)), plaza: c(mix(T.road, T.fg, 0.065)) };
+    const post = c(T.roof), bulb = c(T.building, 1, -1), pool = c(T.road, 1, -0.32), edge = c(T.road);
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
+      if (block ? !block.slots.some(id => plan.lots.get(id)?.airport) : (bx + bz) % 2 === 0) {
+        const x = roadAt(bx) + 0.32, z = roadAt(bz) + 0.32;
+        box(staticSolid, x - 0.025, 0, z - 0.025, x + 0.025, 0.38, z + 0.025, post, ALWAYS);
+        box(staticSolid, x - 0.07, 0.38, z - 0.07, x + 0.07, 0.52, z + 0.07, bulb, ALWAYS);
+        // Fade the light to the road color at the edge of each intersection.
+        for (let i = 0; i < 12; i++) {
+          staticSolid.v(x, 0.002, z, 0, 1, 0, pool, ALWAYS);
+          for (const a of [i, i + 1]) {
+            const angle = a * Math.PI / 6;
+            staticSolid.v(x - 0.2 + 0.52 * Math.cos(angle), 0.002, z - 0.2 + 0.52 * Math.sin(angle), 0, 1, 0, edge, ALWAYS);
+          }
+        }
+      }
       if (block?.kind === "hall") {
         flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS);
         if (islands && local) {
@@ -1062,8 +1076,8 @@ function view(container, input, options = {}) {
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
       const time = world.time + world.alpha * world.game.step;
       const night = lighting === "day" ? 0 : lighting === "night" ? 1 : (1 + Math.cos(2 * Math.PI * time / DAY)) / 2;
-      // Shift temperature more than brightness so short game days never pulse.
-      gl.uniform3f(prog.u.uSunlight, 1 - 0.06 * night, 1 - 0.02 * night, 1 + 0.02 * night);
+      gl.uniform1f(prog.u.uNight, night);
+      gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, staticSolid.count);
