@@ -24,7 +24,7 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed } from "./render/mesh.js";
+import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -606,7 +606,7 @@ function view(container, input, options = {}, surface = {}) {
     try { gl = canvas.getContext("webgl", { antialias: !surface.lowPower, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || gl.isContextLost() || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uNightTint", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -626,7 +626,8 @@ function view(container, input, options = {}, surface = {}) {
       if (SIGNS[slot]) {
         // A GitHub state badge: white Octicon on the state's emphasis colour, ringed in the city background.
         const [icon, tone] = SIGNS[slot];
-        ctx.fillStyle = hex(mix(theme[tone], [0, 0, 0], theme.light ? 0 : 0.2)); ctx.fill();
+        const fill = mix(theme[tone], [0, 0, 0], theme.light ? 0 : 0.2);
+        ctx.fillStyle = hex(layered() ? mix(fill, grayscale(fill), 0.8) : fill); ctx.fill();
         ctx.lineWidth = 7; ctx.strokeStyle = hex(theme.bg); ctx.stroke();
         const size = r * (slot === "playbook:empty" ? 1.75 : 1.12);
         ctx.translate(cx - size / 2, cy - size / 2); ctx.scale(size / 24, size / 24); ctx.fillStyle = "#ffffff";
@@ -879,7 +880,8 @@ function view(container, input, options = {}, surface = {}) {
     }
     flush(buf.count);
   }
-  let townLayer = null;
+  let townLayer = null, baseColor = packColor;
+  const layered = () => baseColor !== packColor;
   const signals = [];
   let inView = [], localVisible = true;
   function cullTowns() {
@@ -893,7 +895,10 @@ function view(container, input, options = {}, surface = {}) {
     buildingRanges.clear();
     for (const buf of [staticSolid, staticLines, staticAlpha]) ranges.get(buf).length = 0;
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
-    const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
+    const wasLayered = layered();
+    baseColor = townLayer?.background ?? (!islands?.overview && cityLayers.active ? grayscale : packColor);
+    if (wasLayered !== layered()) uploadAtlas();
+    const c = baseColor;
     if (islands) {
       drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
       for (const [rank, t] of inView.entries()) {
@@ -915,7 +920,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
+    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c: packColor }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -969,7 +974,7 @@ function view(container, input, options = {}, surface = {}) {
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
         // The slot leads the key: the hash mixes early characters further, so a block's lots differ.
         const r = hash(`${slot}:${bx},${bz}`);
-        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T, c);
+        if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T);
         const owner = track && block?.slots[slot];
         if (owner) mark(staticSolid, owner);
         if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
@@ -982,7 +987,7 @@ function view(container, input, options = {}, surface = {}) {
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       if (!lot) continue;
-      const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      const color = local && townLayer ? townLayer.color(entity.id, T) : c;
       const start = staticSolid.count;
       if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); }
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
@@ -992,8 +997,8 @@ function view(container, input, options = {}, surface = {}) {
       const marker = local && townLayer?.marker(entity.id, T);
       if (marker) {
         const { x, z } = lot, y = heightOf(entity, lot) + 0.12;
-        flat(staticSolid, x - 0.29, z - 0.29, x + 0.29, z + 0.29, y, c(INK, 1, 1), ALWAYS);
-        flat(staticSolid, x - 0.21, z - 0.21, x + 0.21, z + 0.21, y + 0.005, c(readable(marker, INK, 3), 1, 1), ALWAYS);
+        flat(staticSolid, x - 0.29, z - 0.29, x + 0.29, z + 0.29, y, packColor(INK, 1, 1), ALWAYS);
+        flat(staticSolid, x - 0.21, z - 0.21, x + 0.21, z + 0.21, y + 0.005, packColor(readable(marker, INK, 3), 1, 1), ALWAYS);
       }
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
@@ -1017,11 +1022,11 @@ function view(container, input, options = {}, surface = {}) {
     boatMarkers.length = 0;
     npcAt.clear();
     const T = theme, ALWAYS = -1000, b = basis();
-    const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
+    const c = packColor;
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
     const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
-    const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, ...airportTraffic(world), arrival: progress,
+    const fx = { T, solid: dynSolid, alpha: dynAlpha, c: baseColor, stateColor, ...airportTraffic(world), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
@@ -1042,12 +1047,17 @@ function view(container, input, options = {}, surface = {}) {
           }
           EFFECTS[e.kind]?.(neighbor, e, lot, ALWAYS);
         }
+        neighbor.c = c;
         drawResidents(neighbor, viewer.world, viewer.model, false);
       }
       if (!localVisible) { boat = null; return; }
     }
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
-    if (boat) { markDynamic(boat.id); drawBoat(fx, entityOf(boat.id), boat); }
+    if (boat) {
+      markDynamic(boat.id);
+      if (townLayer) fx.c = townLayer.color(boat.id, T);
+      drawBoat(fx, entityOf(boat.id), boat);
+    }
     for (const e of model.entities) {
       const lot = lotOf(e.id);
       if (!lot) continue;
@@ -1065,7 +1075,7 @@ function view(container, input, options = {}, surface = {}) {
           boatMarkers.push({ e, img, p: project(b, x, y, z), r: ownerRadius(), alpha: growthAlpha(t0) });
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
-      if (townLayer) fx.c = townLayer.color(e.id, T, c);
+      fx.c = townLayer ? townLayer.color(e.id, T) : baseColor;
       EFFECTS[e.kind]?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
@@ -1298,7 +1308,7 @@ function view(container, input, options = {}, surface = {}) {
     if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
-      const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
+      const background = islands ? baseColor(seaColor(theme)).slice(0, 3).map(channel => channel * waterLight) : theme.bg;
       const sky = strength ? mix(background, Array(3).fill(dot(background, [0.2126, 0.7152, 0.0722])), strength) : background;
       gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
@@ -1306,8 +1316,9 @@ function view(container, input, options = {}, surface = {}) {
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
       gl.uniform1f(prog.u.uNight, night);
+      gl.uniform3fv(prog.u.uNightTint, layered() ? [-0.05, -0.05, -0.05] : [-0.14, -0.04, 0.14]);
       gl.uniform1f(prog.u.uWaterLight, waterLight);
-      gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
+      gl.uniform3fv(prog.u.uLamp, baseColor(mix(theme.run, [1, 1, 1], 0.35)).slice(0, 3));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
