@@ -33,6 +33,7 @@ import { createCityDatabase, createMinimap } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
+import { hallTabs } from "./ui/team.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -340,7 +341,7 @@ function view(container, input, options = {}) {
     realNo.focus({ preventScroll: true });
     const confirmed = await new Promise(resolve => { realAnswer = resolve; });
     if (fromHall && active && !destroyed) {
-      showDetails(model.branch);
+      showDetails(model.branch)?.showCode();
       starButton.focus({ preventScroll: true });
     }
     return confirmed;
@@ -1896,7 +1897,7 @@ function view(container, input, options = {}) {
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
     };
-    let icon;
+    let icon, hall;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
@@ -1915,6 +1916,7 @@ function view(container, input, options = {}) {
       if (back) back.hidden = !source();
       if (work) renderRelated(item);
       hud.inspect(itemFacts(item));
+      hall?.refresh();
       refreshWork?.();
       inspectorActions.replaceChildren(...actionButtons("inspector", item));
       if (focused?.dataset.action) {
@@ -1925,11 +1927,12 @@ function view(container, input, options = {}) {
       else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
     details.replaceChildren(
-      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, title.metrics, summary.card] : [bar, title.heading, title.metrics]),
-      detailFields, ...(work ? [related] : []), sections,
-      ...(e.kind === "memory" ? [memoryFiles(e)] : []));
+      ...(summary ? [h("div", { class: "ccity-work-head" }, title.heading, bar), summary.meta, title.metrics, summary.card] : [bar, title.heading, title.metrics]));
+    const content = e.kind === "hall" && features.people !== false ? h("section") : details;
+    content.append(detailFields, ...(work ? [related] : []), sections);
+    if (e.kind === "memory") details.append(memoryFiles(e));
     if (activity) details.append(activity);
-    if (e.kind === "hall") details.append(starButton);
+    if (e.kind === "hall") content.append(starButton);
     if (extension) {
       const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
@@ -1943,10 +1946,14 @@ function view(container, input, options = {}) {
       open.addEventListener("click", () => editPlaybooks(e.id));
       details.append(open);
     }
-    if (islands) details.append(...islands.links(e, () => details.close()));
-    details.append(inspectorActions, actions);
+    if (islands) content.append(...islands.links(e, () => details.close()));
+    content.append(inspectorActions, actions);
+    if (content !== details) {
+      hall = hallTabs({ ...tableEnv, prefix: tooltip.id, editable: !!residentTable, editPlaybooks, sync, pickIcon, who }, content);
+      details.append(hall.tabs, ...hall.panels);
+    }
     refreshDetails();
-    if (chat || simChat) hud.command("session.create", {
+    if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
         const item = model.byId.get(e.id);
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
@@ -1957,6 +1964,7 @@ function view(container, input, options = {}) {
     navigate("inspect", inspected);
     (back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
+    return hall;
   }
   function canEditPlaybooks(e) {
     return !!playbookTable && (e?.kind === "playbook" || e?.kind === "person" && residentTable.canEdit(e.id));

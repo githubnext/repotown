@@ -117,6 +117,7 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
     await client.refresh();
     const v = RepoTown.view(box, null, { live: client, renderer: "none", sound: false });
     box.querySelector('[data-id="branch"]').click();
+    box.querySelector('.ccity-details[open] [role=tab]:last-child').click();
     const button = box.querySelector(".ccity-stars");
     const settled = async () => {
       for (let i = 0; i < 100 && button.getAttribute("aria-disabled") === "true"; i++) await frames2();
@@ -153,6 +154,7 @@ cityTest("Town Hall opens from the fallback list and follows stars and default-b
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
     v.el.querySelector('.ccity-sr [data-id="branch"]').click();
     const dialog = v.el.querySelector(".ccity-details[open]");
+    dialog.querySelector('[role=tab]:last-child').click();
     const states = ["pending", "running", "failure", "success"].map((status, stars) => {
       v.update({ name: "octo/repo", stars, branch: { name: "Release", status } });
       return [dialog.querySelector(".ccity-stars").textContent, dialog.querySelector("dl").textContent];
@@ -170,6 +172,7 @@ cityTest("Town Hall browses nested source as text and keeps the file open across
     const branch = { name: "dev", files: [{ path: "src/app.js", content: "<b>text</b>" }] };
     const v = RepoTown.view(box, { branch }, { renderer: "none", sound: false });
     box.querySelector('[data-id="branch"]').click();
+    box.querySelector('.ccity-details[open] [role=tab]:last-child').click();
     const pane = box.querySelector(".ccity-source");
     const entry = () => pane.querySelector("[aria-live] button");
     entry().click(); entry().click();
@@ -211,6 +214,7 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
   await mouse("mousePressed"); await mouse("mouseReleased");
   assert.deepEqual(await evaluate(`(() => {
     const dialog = town.viewer.el.querySelector(".ccity-details[open]"), button = dialog.querySelector(".ccity-stars");
+    dialog.querySelector('[role=tab]:last-child').click();
     button.click();
     return [dialog.querySelector("h2").textContent, button.getAttribute("aria-pressed")];
   })()`), ["octo-org/hello-city main", "true"]);

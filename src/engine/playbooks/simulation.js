@@ -554,7 +554,7 @@ export function createPlaybooks(host, saved) {
   }
   // A resident edits just their column of the board. Pinned rules and other residents' bindings
   // come from the current board, never from the editor's snapshot.
-  function withAssignments(view, id, assignments) {
+  function withAssignments(view, id, assignments, leaving = false) {
     if (!host.roster().includes(id)) fail(`Not an available resident: ${id}`);
     if (!Array.isArray(assignments) || assignments.length > MAX_BOOKS) fail(`Expected up to ${MAX_BOOKS} playbook assignments`);
     const selected = new Set(), changes = [];
@@ -577,10 +577,10 @@ export function createPlaybooks(host, saved) {
       if (!prior || prior.priority !== person.priority) changes.push({ ...current, enabled: true, developers });
     }
     for (const book of view.books.values()) {
-      if (!book.enabled || selected.has(book.manifest.id)) continue;
+      if ((!book.enabled && !leaving) || selected.has(book.manifest.id)) continue;
       const developers = book.developers.filter(d => d.id !== id);
       if (developers.length === book.developers.length) continue;
-      changes.push({ ...book, developers, enabled: developers.length > 0 });
+      changes.push({ ...book, developers, enabled: book.enabled && developers.length > 0 });
     }
     return bind(view, ...changes);
   }
@@ -745,6 +745,9 @@ export function createPlaybooks(host, saved) {
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
   return { api, tick, observe, holds: id => ctx?.held.has(id),
+    removeResident(id) {
+      if (ctx) apply(ctx, withAssignments(ctx, id, [], true));
+    },
     busy: id => ctx && (ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {

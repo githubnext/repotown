@@ -1,7 +1,7 @@
 import { PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { textBox } from "../dictation/control.js";
-import { dialogForm, stateBadge } from "../ui/dialog.js";
+import { bindTabs, dialogForm, stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { createUserPicker } from "../ui/users.js";
 import { ACTIONS, compare, definePlaybook, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
@@ -66,7 +66,7 @@ export function createPlaybookTable(env) {
   const assignments = h("div", { class: "ccity-is-fields" }, assignees.nodes);
   const sections = [["Query", "Queries", "git-branch"], ["Metric", "Metrics", "workflow"], ["Rule", "Rules", "book"]];
   const panels = sections.map((_, i) => h("div", {
-    role: "tabpanel", id: `${prefix}-panel-${i}`, "aria-labelledby": `${prefix}-tab-${i}`,
+    role: "tabpanel", id: `${prefix}-panel-${i}`,
   }));
   const canvas = h("div", {}, panels);
   const undo = button("undo", "Undo"), redo = button("redo", "Redo");
@@ -326,26 +326,10 @@ export function createPlaybookTable(env) {
     for (const control of tabs.children) control.disabled = !draft.book;
     refresh();
   }
-  function select(tab, focus) {
-    panels.forEach((panel, i) => {
-      panel.hidden = i !== tab;
-      tabs.children[i].setAttribute("aria-selected", String(!panel.hidden));
-      tabs.children[i].tabIndex = panel.hidden ? -1 : 0;
-    });
-    if (focus) tabs.children[tab].focus();
-  }
   sections.forEach(([, text, icon], i) => {
-    const control = button(text.toLowerCase(), [octicon(icon, "currentColor"), text],
-      { id: `${prefix}-tab-${i}`, role: "tab", "aria-controls": panels[i].id });
-    control.addEventListener("click", () => select(i, true));
-    control.addEventListener("keydown", event => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      const step = event.key === "ArrowLeft" ? -1 : 1;
-      select(event.key === "Home" ? 0 : event.key === "End" ? panels.length - 1 : (i + step + panels.length) % panels.length, true);
-    });
-    tabs.append(control);
+    tabs.append(button(text.toLowerCase(), [octicon(icon, "currentColor"), text], { id: `${prefix}-tab-${i}`, role: "tab" }));
   });
+  const select = bindTabs(tabs, panels);
   function showDraft(next) {
     draft = { ...next, undo: [], redo: [] };
     fields.after(validation);

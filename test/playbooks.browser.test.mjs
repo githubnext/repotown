@@ -39,6 +39,57 @@ async function fixture({ navigate, evaluate }, data = rows) {
   })()`);
 }
 
+cityTest("Town Hall crafts a team from inventory and opens a resident's personal editor", async browser => {
+  const { evaluate } = browser;
+  await fixture(browser, { ...rows, people: [] });
+  assert.deepEqual(await evaluate(`(() => {
+    window.openTeam = () => {
+      v.inspect("branch");
+      const hall = v.el.querySelector(".ccity-details[open]");
+      return hall.querySelector('[role=tabpanel]:not([hidden])');
+    };
+    const team = openTeam();
+    const empty = team.querySelectorAll(".ccity-wf-empty").length;
+    team.querySelector('[data-inv][aria-label$="Ducky"]').click();
+    team.querySelector('[data-slot="5"]').click();
+    const staged = board.roster().length;
+    team.querySelector(".ccity-wf-result").click();
+    const [id] = board.roster();
+    team.querySelector('[data-slot="5"][data-block]').click();
+    team.querySelector(".ccity-wf-result").click();
+    return [empty, staged, v.world.npc(id).person.avatar, v.editing() === id, board.snapshot(), tables().length > 0];
+  })()`), [9, 0, "ducky", true, null, true]);
+  assert.deepEqual(await evaluate(`(() => {
+    v.closeEditor();
+    const team = openTeam();
+    const transfer = new DataTransfer();
+    const drag = (selector,type) => team.querySelector(selector).dispatchEvent(new DragEvent(type,{bubbles:true,dataTransfer:transfer}));
+    drag('[data-slot][data-block]', "dragstart");
+    drag('[data-zone="inv"]', "drop");
+    const before = board.roster().length;
+    team.querySelector(".ccity-wf-save").click();
+    const empty = [before, v.model.people.length, v.world.npcs.length, tables().length];
+    drag('[data-inv][aria-label$="Mona"]', "dragstart");
+    drag('[data-slot="7"]', "drop");
+    team.querySelector('[data-inv][aria-label$="Ducky"]').dispatchEvent(new MouseEvent("click",{bubbles:true,shiftKey:true}));
+    team.querySelector(".ccity-wf-result").click();
+    return [empty, ...[...team.querySelectorAll("[data-slot][data-block]")].map(tile => [tile.dataset.slot, tile.querySelector("img").src.split("/").pop()])];
+  })()`), [[1, 0, 0, 0], ["0", "ducky.jpg"], ["7", "mona.jpg"]]);
+  await fixture(browser, { ...rows, people: [...rows.people, { id: "robot", avatar: "copilot" }] });
+  assert.deepEqual(await evaluate(`(() => {
+    v.inspect("branch");
+    const hall = v.el.querySelector(".ccity-details[open]");
+    const [team, code] = hall.querySelectorAll("[role=tab]");
+    const initial = [team.textContent, code.textContent, team.getAttribute("aria-selected")];
+    const panel = hall.querySelector("[data-table=team]");
+    const counts = [...panel.querySelectorAll("[data-slot][data-block]")].map(tile => tile.disabled);
+    const icons = [...panel.querySelectorAll("[data-inv]")].every(tile => tile.querySelector("img") && !tile.textContent);
+    const names = /Mona|Ducky/.test(panel.innerText);
+    team.dispatchEvent(new KeyboardEvent("keydown", { key:"ArrowRight" }));
+    return [initial, counts, icons, names, panel.hidden, document.activeElement === code];
+  })()`), [["Team", "Code", "true"], [false, false, true], true, false, true, true]);
+});
+
 cityTest("resident Octicons persist through hover and idle while PR details appear on hover", async browser => {
   const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
   await fixture(browser, { ...rows, pulls: [pull] });
@@ -755,10 +806,16 @@ cityTest("lessons opt into NPC crafting independently of workflows and locked re
       RepoTown.advanceTime("lesson", { game:140 });
       const done = activity();
       v.inspect(target);
-      return { edits, actions, picker, locked, doing, done, pull:activity(), errors:v.world.errors };
+      const pull = activity();
+      v.inspect("branch");
+      const hall = box.querySelector(".ccity-details[open]");
+      const team = hall.querySelector('[data-table=team]');
+      const readOnly = team.querySelectorAll("[data-block]").length > 0 && !team.querySelector("[data-block]:enabled, [data-inv]");
+      return { edits, actions, picker, locked, doing, done, pull, readOnly, errors:v.world.errors };
     } finally { app.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result.edits, [false, false, true, true]);
+  assert.ok(result.readOnly);
   assert.equal(result.actions, true);
   assert.equal(result.picker, null);
   assert.deepEqual(result.locked, [false, false, false, false, false]);

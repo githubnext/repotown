@@ -3,6 +3,31 @@ import { SIGNS } from "../catalog.js";
 import { withImages } from "./images.js";
 import hud from "./hud.json" with { type: "json" };
 
+export function bindTabs(tabs, panels, changed = () => {}) {
+  function select(index, focus = false) {
+    panels.forEach((panel, i) => {
+      panel.hidden = i !== index;
+      tabs.children[i].setAttribute("aria-selected", String(!panel.hidden));
+      tabs.children[i].tabIndex = panel.hidden ? -1 : 0;
+    });
+    if (focus) tabs.children[index].focus();
+    changed();
+  }
+  panels.forEach((panel, i) => {
+    const tab = tabs.children[i];
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", () => select(i, true));
+    tab.addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const step = event.key === "ArrowLeft" ? -1 : 1;
+      select(event.key === "Home" ? 0 : event.key === "End" ? panels.length - 1 : (i + step + panels.length) % panels.length, true);
+    });
+  });
+  return select;
+}
+
 export function stateBadge(h, octicon, label, icon, tone) {
   return h("span", { class: "ccity-work-state", "data-tone": tone }, octicon(icon, "currentColor"), label);
 }
