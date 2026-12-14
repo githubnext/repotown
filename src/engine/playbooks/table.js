@@ -491,6 +491,9 @@ export function workDetails(world, item) {
   if (!work) return [];
   const rows = work.reason ? [["Playbook", work.reason]] : [];
   if (work.files) rows.push(["Branch files", work.files.map(f => f.path).join(", ")]);
+  for (const { region, recent, prior } of work.history ?? []) {
+    if (recent >= 2) rows.push([`Merges at opening: ${region}`, `${recent} in the last day, ${prior} in the previous 6 days`]);
+  }
   if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
   if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {

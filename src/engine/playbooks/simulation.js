@@ -8,7 +8,7 @@ import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, mate
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, ciSeconds, flakyAttempt, green, interval, meeting, onDuty, scheduledMeetings, startBuild, testFlakePercent, transition } from "./attention.js";
-import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
+import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { agentCodingPhases, coding, codingPhases, fork, mergeFiles, pathsOf, startThinking, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
 
@@ -46,7 +46,8 @@ function item(ctx, e) {
   return {
     id: e.id, kind: e.kind, key: JSON.stringify([e.repo || ctx.model.name, e.id, episode, head]), episode, head, opened: ctx.now,
     domain, priority: e.work?.priority ?? "maintenance", regions,
-    ...(e.kind === "pull" && { files: e.work?.files ?? fork(ctx.main, domain, regions) }),
+    ...(e.kind === "pull" && { files: e.work?.files ?? fork(ctx.main, domain, regions),
+      history: changeHistory(ctx, e.repo || ctx.model.name, domain, regions) }),
     author, sponsor, contributors: [author, sponsor].filter(Boolean), required: e.work?.requiredReviewers ?? ctx.config.requiredReviewers,
     votes: [], reviewers: [], bugs: [], revision: 0, conflicts: 0, extra: 0,
   };
@@ -65,7 +66,8 @@ function fresh(host, step) {
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
-    stats: { calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
+    observingSince: now, merges: [],
+    stats: { managedMerges: 0, defectiveMerges: 0, calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
       retries: 0, ciDebtSeconds: 0, mainFlakes: 0, collisions: 0, rerouted: 0, flowBreaks: 0,
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(),
@@ -193,7 +195,7 @@ function validRoom(room, end) {
 
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step);
-  if (saved.version !== 2 || saved.repo !== ctx.model.name || saved.step !== step ||
+  if (saved.version !== 3 || saved.repo !== ctx.model.name || saved.step !== step ||
       !Array.isArray(saved.books) || !saved.books.length || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
@@ -204,6 +206,12 @@ function restore(host, step, input) {
   ctx.main.clear();
   mergeFiles(ctx.main, saved.main);
   ctx.now = whole(saved.now, 0, Number.MAX_SAFE_INTEGER - WEEK, "saved clock");
+  ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
+  if (!Array.isArray(saved.merges) || saved.merges.some(m =>
+    !Number.isSafeInteger(m?.time) || m.time < Math.max(ctx.observingSince, ctx.now - WEEK) || m.time > ctx.now ||
+    typeof m.repo !== "string" || !DOMAINS.includes(m.domain) || !Array.isArray(m.regions) ||
+    !m.regions.length || m.regions.length > 8 || m.regions.some(r => typeof r !== "string"))) fail("Invalid saved merge history");
+  ctx.merges = saved.merges;
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
   for (const entry of saved.books) {
     if (ctx.books.has(entry.manifest.id) || typeof entry.enabled !== "boolean") fail("Invalid saved playbook");
@@ -218,6 +226,8 @@ function restore(host, step, input) {
   const counts = (row, template) => Object.keys(template).every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
   saved.stats = { travelSeconds: 0, ...saved.stats };
   if (!counts(saved.stats, ctx.stats) || !counts(saved.payroll, ctx.payroll)) fail("Invalid saved playbook counters");
+  if (saved.stats.defectiveMerges > saved.stats.managedMerges || saved.stats.managedMerges > saved.stats.merges)
+    fail("Invalid saved merge counts");
   for (const [type, fields] of Object.entries(ctx.ledger)) {
     const row = saved.ledger?.[type];
     if (!counts(row, fields) || row.initial + row.regressions !== row.removed + row.escaped + row.pending ||
@@ -259,6 +269,9 @@ function restore(host, step, input) {
         p.ci && (!p.managed || p.tested || !validBuild(p.ci))) fail("Stale saved playbook item");
     if (p.kind === "pull") {
       validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e)), "saved pull");
+      if (!Array.isArray(p.history) || p.history.length && p.history.length !== p.regions.length ||
+          p.history.some((row, i) => row?.region !== p.regions[i] || !counts(row, { recent: 0, prior: 0 })))
+        fail("Invalid saved pull history");
       if (e.work?.files && JSON.stringify(e.work.files) !== JSON.stringify(p.files)) fail("Stale saved branch");
     }
   }
@@ -380,6 +393,8 @@ export function createPlaybooks(host, saved) {
         if (p) retire(ctx, p, e?.state === "merged");
         if (p && e?.state === "merged") {
           if (p.kind === "pull") {
+            ctx.merges = ctx.merges.filter(m => m.time >= ctx.now - WEEK);
+            ctx.merges.push({ time: ctx.now, repo: old.repo || before.name, domain: p.domain, regions: p.regions });
             mergeFiles(ctx.main, e.work?.files ?? p.files);
             const push = !host.history && workflowCI(model, "push");
             // Only the latest merged head can update Town Hall.
@@ -792,7 +807,7 @@ export function createPlaybooks(host, saved) {
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
     const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
-      failedCheck: p.failedCheck,
+      failedCheck: p.failedCheck, history: p.history,
       findings: known(p).map(b => ({ type: b.type, source: b.found })), conflicts: p.conflicts, alert: p.alert });
   }
   function waiting(p) {
@@ -828,7 +843,8 @@ export function createPlaybooks(host, saved) {
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
-    return structuredClone({ version: 2, repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+    return structuredClone({ version: 3, repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+      observingSince: ctx.observingSince, merges: ctx.merges.filter(m => m.time >= now - WEEK),
       quality: ctx.quality, nextChoice: ctx.nextChoice, work: host.saveWork(),
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
       jobs: [...ctx.jobs], cooldowns: [...ctx.cooldowns], last: [...ctx.last] });

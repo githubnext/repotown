@@ -783,9 +783,18 @@ External red checks alone are not a diagnosed defect.
    rounded mean of sponsor competency and engine health. External human
    authors get a separate seeded ability. `Q` is not the floor's `health`.
 2. **Introduce.** Each new behavior (initially one per region) independently
-   faults with probability `(100 - Q) / 200`. Only then draw **one** type
+   starts at probability `(100 - Q) / 200`. After seven simulated days
+   on an active board, repeated merges to the same repository, domain and
+   region can increase those odds. The PR inspector shows counts at opening
+   for regions with at least two merges in the preceding day. Compare with
+   the daily average over the previous six days. Steady traffic adds no risk.
+   `game.simulation.burstStrengthPercent` (integer 0-100, default 50) sets
+   the maximum odds multiplier to `2^(percent/100)`; zero disables the effect.
+   The history stays fixed through review. Each repair uses the average
+   burst score across the original regions for its one new edit.
+   Only after a fault draw **one** type
    from the domain mixture in `src/engine/playbooks/defects.json`. At Q=80,
-   four regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
+   four quiet regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
    five chances per region. A UX improvement can introduce a security defect.
 3. **Observe.** Test detection needs both behavioral reach and an effective
    assertion. Override either percentage under `coverage[type]`. Review
@@ -944,6 +953,7 @@ npm run build
 node --test test/playbooks.test.mjs test/playbook-study.test.mjs test/serve.test.mjs
 node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
 node scripts/playbook-study.mjs
+node scripts/playbook-study.mjs --bursts
 (
   set -e
   cd spec
@@ -1033,6 +1043,15 @@ it with the baseline in synthetic play sessions, alternating which comes
 first. Ask players to predict the next task, explain the choice, and redirect
 the resident. Record successful redirections, perceived control and enjoyment
 separately from simulated throughput.
+
+### Study change bursts
+
+Use `--bursts` for a separate seven-day warm-up and five-day experiment.
+Compare `stats.defectiveMerges / stats.managedMerges` (fraction of modeled
+merges with any surviving defect) with ledger escapes per 100 modeled
+merges (counts every surviving defect). Neither measures outages. The
+study reports null for rates without exposure. See `spec/change-risk.md`
+in the source checkout for the research, formula and paired comparisons.
 
 ### Why these mechanisms
 

@@ -6,6 +6,7 @@ import RepoTown from "../src/engine/index.js";
 import { DAY } from "../src/engine/economy.js";
 import { HOUR } from "../src/engine/playbooks/settings.js";
 import { random } from "../src/engine/util.js";
+import { burst, faultTickets } from "../src/engine/playbooks/quality.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 import { summarize } from "./production-study.mjs";
 import { checkApprovals } from "./check-approvals.mjs";
@@ -41,16 +42,33 @@ const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
 const initial = new Set(pulls.map(p => p.id));
 
 export function run(seed, options = {}, trace = null) {
-  const { fixed, agents = true, reviewPriority, delayedReviewers, ...policy } = options;
-  const issues = Array.from({ length: 24 }, (_, i) => {
+  const { fixed, agents = true, reviewPriority, delayedReviewers, experiment, distributed, ...policy } = options;
+  const issues = Array.from({ length: experiment === "scheduled" ? 0 : 24 }, (_, i) => {
     const work = scope(i + pulls.length);
     return { id: `i${i}`, work: fixed ? work : { ...work, alternatives: [work.regions.map(r => `${r}-${i % 4}`)] } };
   });
-  const world = RepoTown.createWorld({ name: "sample/review", host: false, people, pulls, issues, runs: [{ id: "ci", status: "success" }] }, {
+  const input = { name: "sample/review", host: false, people, pulls: structuredClone(pulls), issues, runs: [{ id: "ci", status: "success" }] };
+  const warm = [...new Set(domains)].flatMap(domain => [0, 1].map(i => ({
+    id: `warm-${domain}-${i}`, checks: "success", work: { domain, regions: ["shared", "form", "state", "edge"] },
+  })));
+  const world = RepoTown.createWorld(experiment ? { ...input, pulls: warm, issues: [] } : input, {
     seed, step: 0.25, simulation: { developers, weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy },
   });
   const board = world.playbooks;
-  checkApprovals(world);
+  const day = DAY / world.game.step;
+  if (experiment) {
+    // Observe identical unmanaged merges half a day before the measurement week.
+    board.enable(books.get("town.triage"), board.roster());
+    for (let i = 0; i < 6.5 * day; i++) world.step();
+    world.update({ ...input, issues: [], pulls: warm.map(p => ({ ...p, state: "merged" })) });
+    for (let i = 0; i < 0.5 * day; i++) world.step();
+    board.disable("town.triage");
+    if (distributed) for (const [i, item] of [...input.pulls, ...issues].entries()) {
+      item.work = { ...item.work, regions: item.work.regions.map(r => `${r}-${i}`) };
+    }
+    world.update(input);
+  }
+  if (experiment !== "scheduled") checkApprovals(world);
   const roster = board.roster();
   const enableReviews = ids => board.enable(books.get("town.review"), reviewPriority == null ?
     ids : ids.map(id => ({ id, priority: reviewPriority })));
@@ -93,11 +111,29 @@ export function run(seed, options = {}, trace = null) {
     if (event.type.startsWith("playbook:")) trace.push({ ...event, availableCoins });
   });
   // Monday 09:00 through Saturday 09:00, including unattended work at night.
-  const day = DAY / world.game.step;
+  const episodes = new Map();
+  let version = -1;
+  function sampleEpisodes() {
+    if (version === world.version) return;
+    version = world.version;
+    for (const [, p] of board.save().items) {
+      if (p.quality == null || episodes.has(p.key)) continue;
+      assert.equal(p.revision, 0);
+      const scores = p.history.map(burst);
+      const clean = scores.reduce((v, score) => v * (1 - faultTickets(p.quality, score, board.settings.burstStrengthPercent) / 200), 1);
+      episodes.set(p.key, { key: p.key, quality: p.quality, breadth: p.regions.length, scores, predicted: 1 - clean, defects: p.bugs.length });
+    }
+  }
   let firstDayReviews, idleWithOffers = 0, payrollBlocked = 0;
   for (let d = 0; d < 5; d++) {
     for (let i = 0; i < day; i++) {
       world.step();
+      if (experiment) {
+        sampleEpisodes();
+        // Force the same external merge schedule before reviewers can change any heads.
+        if (experiment === "scheduled" && !d && !i) world.update({ ...input, pulls: input.pulls.map(p => ({ ...p, state: "merged" })) });
+        continue;
+      }
       if (i + 1 !== day / 8) continue;
       // One noon sample per resident per workday, not a count of every rejected offer.
       for (const id of roster) {
@@ -122,7 +158,8 @@ export function run(seed, options = {}, trace = null) {
     assert.equal(row.test + row.review, row.removed + row.knownPending + row.knownEscaped);
   }
   const open = world.model.entities.filter(e => e.kind === "pull" && e.state === "open").length;
-  const { reviews, repairs, submissions, merges, collisions, rerouted, calls } = stats;
+  const { reviews, repairs, submissions, collisions, rerouted, calls, managedMerges, defectiveMerges } = stats;
+  const merges = stats.merges - (experiment ? warm.length : 0);
   assert.equal(merges + open, pulls.length + submissions);
   // World events are delivered at the start of the following step. Freeze all
   // counters above before draining the final tick's events.
@@ -130,9 +167,23 @@ export function run(seed, options = {}, trace = null) {
   assert.deepEqual(world.errors, []);
   assert.equal(availableCoins, available);
   assert.equal([...byReviewer.values()].reduce((a, b) => a + b, 0), reviews);
+  const total = key => Object.values(ledger).reduce((n, row) => n + row[key], 0);
+  if (experiment) {
+    const samples = [...episodes.values()];
+    assert.equal(samples.length, pulls.length + submissions);
+    assert.equal(samples.reduce((sum, p) => sum + p.defects, 0), total("initial"));
+    const perMerge = n => managedMerges ? n / managedMerges : null;
+    return { samples, metrics: {
+      initialRisk: samples.filter(p => p.defects).length / samples.length,
+      regressionsPerRevision: repairs ? total("regressions") / repairs : null,
+      defectiveShare: perMerge(defectiveMerges), escapesPer100: perMerge(100 * total("escaped")),
+      reviewsPerMerge: perMerge(reviews), repairsPerMerge: perMerge(repairs),
+      merges, managedMerges, defectiveMerges, open, unsubmitted: issues.length - submissions, collisions,
+      ...Object.fromEntries(Object.keys(Object.values(ledger)[0]).map(k => [k, total(k)])),
+    } };
+  }
   const waits = [...first.values()], served = summarize(waits), unreviewed = pulls.length - first.size;
   const horizon = (now - start) / HOUR;
-  const total = key => Object.values(ledger).reduce((n, row) => n + row[key], 0);
   return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
     paid, reserved, available, exhaustedHours, collisions, rerouted, calls, cancelled, revisits, flowBreaks: stats.flowBreaks,
     reviewers: byReviewer.size, busiestShare: reviews ? Math.max(...byReviewer.values()) / reviews : null, recoveryHours,
@@ -208,9 +259,47 @@ export function report(data) {
   console.log(JSON.stringify({ commit, node: process.version, ...data }));
 }
 
+function burstStudy() {
+  const seeds = Array.from({ length: 16 }, (_, i) => `review-${i}`);
+  const rng = random("burst-bootstrap");
+  const mean = rows => rows.reduce((sum, x) => sum + x, 0) / rows.length;
+  function paired(rows, control) {
+    return Object.fromEntries(Object.keys(rows[0].metrics).map(key => {
+      const differences = rows.flatMap(({ metrics }, i) => {
+        const a = metrics[key], b = control[i].metrics[key];
+        return a == null || b == null ? [] : [a - b];
+      });
+      if (!differences.length) return [key, null];
+      const draws = Array.from({ length: 1000 }, () =>
+        mean(differences.map(() => differences[Math.floor(rng() * differences.length)]))).sort((a, b) => a - b);
+      return [key, { pairs: differences.length, delta: mean(differences), interval95: [draws[24], draws[974]] }];
+    }));
+  }
+  const results = {};
+  for (const experiment of ["scheduled", "live"]) {
+    const arms = { control: { burstStrengthPercent: 0 }, half: { burstStrengthPercent: 50 }, full: { burstStrengthPercent: 100 },
+      distributedControl: { distributed: true, burstStrengthPercent: 0 }, distributed: { distributed: true }, strongerTests: { coverage } };
+    const runs = Object.fromEntries(Object.entries(arms).map(([name, options]) => [name, seeds.map(seed =>
+      run(seed, { experiment, fixed: true, burstStrengthPercent: 100, ...options }))]));
+    if (experiment === "scheduled") {
+      assert.deepEqual(runs.full.map(r => r.samples), runs.strongerTests.map(r => r.samples));
+      // Region names key the fault draws, so compare each layout to its own control.
+      assert.deepEqual(runs.distributedControl, runs.distributed);
+    }
+    results[experiment] = Object.fromEntries(Object.entries(runs).map(([name, rows]) => {
+      const reference = name === "strongerTests" ? "full" : name === "distributed" ? "distributedControl" : "control";
+      return [name, { reference, paired: paired(rows, runs[reference]), rows }];
+    }));
+  }
+  console.log(JSON.stringify({ seeds, results }));
+}
+
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { trace: { type: "string" }, case: { type: "string" } } });
-  if (values.trace !== undefined) {
+  const { values } = parseArgs({ options: { bursts: { type: "boolean" }, trace: { type: "string" }, case: { type: "string" } } });
+  if (values.bursts) {
+    assert(values.trace === undefined && values.case === undefined, "--bursts cannot be combined with --trace or --case");
+    burstStudy();
+  } else if (values.trace !== undefined) {
     const name = values.case ?? "baseline", trace = [];
     assert(values.trace && Object.hasOwn(cases, name), "Expected --trace SEED and a known --case");
     report({ name, options: cases[name], ...run(values.trace, cases[name], trace), trace });

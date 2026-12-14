@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**PR change bursts.** Active playbook saves now use version 3 to preserve
+recent merges and each pull's history at opening. Start a fresh simulation
+for older active boards. Unassigned playbooks are unchanged. Set
+`game.simulation.burstStrengthPercent` to `0` for the previous fault odds.
+
 **TownByte Simulator.** In simulated towns, `main.tb` in branch or PR files
 now opens a playable preview. Keep `branch.townbyte` in saves to preserve
 fork bases and source history. Use one `main.tb` per snapshot, at most
