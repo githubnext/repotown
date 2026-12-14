@@ -259,14 +259,14 @@
      */
     function town(opts) {
       const variants = opts.variants ?? [opts];
-      const focusTimers = [];
-      let index = opts.initial ?? 0, frame = null, timer = 0, active = false, waiters = [], invited = false;
+      let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
+      let generation = 0, invited = false;
       const name = h("span", { class: "rt-name" }, opts.title);
       const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
         button("Load town", "play", { onclick: () => load() }));
       const box = h("div", { class: "rt-frame" }, idle);
       const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
-        title: "Focus the town (Shift+Esc returns here)", onclick: () => { if (!frame) load(); invited = true; focusTown(); } });
+        title: "Focus the town (Shift+Esc returns here)", onclick: focusTown });
       const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => load() });
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
@@ -276,96 +276,116 @@
       const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
 
       const src = () => url(variants[index]);
-      const syncOpen = () => {
-        if (!active) return;
-        open.href = src();
-        const variant = variants[index];
-        link(variant).then(u => { if (active && variants[index] === variant) open.href = u; });
-      };
+      const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {
-        const w = frame?.contentWindow;
-        frame?.focus();
-        try { w?.document.querySelector(".ccity-gl")?.focus({ preventScroll: true }); } catch { /* not ready */ }
+        if (!frame) return load(true);
+        invited = true;
+        box.inert = false;
+        box.querySelector(".cr-interactive-frame-activate").click();
+        frame.contentDocument?.querySelector(".ccity-gl")?.focus({ preventScroll: true });
       }
-      // The game focuses its canvas when it mounts or selects; keep keyboard focus on the slides unless the
-      // viewer entered the town (Play or a click inside it), so arrow keys keep driving the deck.
-      function guard(before = document.activeElement) {
-        if (invited || !frame || document.activeElement !== frame) return;
-        if (before && before !== frame && before !== document.body && before.isConnected) before.focus({ preventScroll: true });
-        else frame.blur();
+      function startPreview() {
+        if (!visible()) { invited = false; return; }
+        if (!controller && !timer) load();
+        else if (frame && !box.inert) flushWaiters();
+      }
+      function flushWaiters() {
+        const viewer = frame?.contentWindow?.town?.viewer;
+        if (!viewer || !visible()) return;
+        for (const resolve of waiters.splice(0)) resolve(viewer);
       }
       function unload() {
+        generation++;
         clearTimeout(timer); timer = 0;
-        for (const id of focusTimers) clearTimeout(id);
-        focusTimers.length = 0;
-        if (frame) {
-          frame.contentDocument?.defaultView?.town?.destroy();
-          frame.remove();
-          frame = null;
-        }
+        controller?.leave();
+        controller = frame = null;
+        box.inert = false;
         idle.hidden = false;
       }
-      function load() {
+      async function load(focus = false) {
         if (!active) return;
         unload();
-        invited = false;
+        const token = generation;
+        open.href = src();
+        const href = await link(variants[index]);
+        if (generation !== token || !visible()) return;
+        open.href = href;
+        controller = window.CracktroDeck.interactiveFrame(box, { src: href, title: `${opts.title}: interactive RepoTown`, label: "Play" });
+        controller.enter();
+        const activate = box.querySelector(".cr-interactive-frame-activate");
+        // Keep the stable toolbar Play button (some slides add their own focus targets).
+        activate.classList.add("cr-live");
+        activate.tabIndex = -1;
+        activate.addEventListener("focus", () => { invited = false; play.focus({ preventScroll: true }); });
         idle.hidden = true;
-        const before = document.activeElement;
-        frame = h("iframe", { title: `${opts.title}: interactive RepoTown`, loading: "eager",
-          allow: "fullscreen", referrerpolicy: "no-referrer" });
-        frame.addEventListener("load", () => {
-          let w;
-          try { w = frame?.contentWindow; w.document; } catch { return; }
-          if (!w || w.location.href === "about:blank") return;
+        const f = frame = box.querySelector("iframe");
+        f.allow = "fullscreen";
+        f.referrerPolicy = "no-referrer";
+        f.style.removeProperty("width");
+        f.style.removeProperty("height");
+        // Start the live preview for slide controls without letting child autofocus take the keyboard.
+        box.inert = !focus;
+        invited = focus;
+        f.addEventListener("load", () => {
+          const w = f.contentWindow;
+          if (frame !== f || !w || w.location.href === "about:blank") return;
           w.addEventListener("pointerdown", () => { invited = true; }, true);
-          for (const ms of [0, 200, 600, 1500, 3000]) focusTimers.push(setTimeout(() => guard(before), ms));
-          w.addEventListener("keydown", e => {
-            if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); e.stopPropagation(); invited = false; play.focus(); }
-          }, true);
           const settle = () => {
             if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
             const v = w.town?.viewer;
-            if (!v) return void setTimeout(settle, 120);
+            if (!v) { timer = setTimeout(settle, 120); return; }
             Promise.resolve(v.ui?.ready).then(() => {
               if (frame !== f) return;
-              guard(before);
-              const ws = waiters; waiters = [];
-              for (const resolve of ws) resolve(v);
+              box.inert = false;
+              flushWaiters();
             });
           };
           settle();
         });
-        box.append(frame);
-        const f = frame;
-        link(variants[index]).then(u => { if (frame === f) f.src = u; });
+        activate.click();
       }
       function show(i) {
         index = i;
         if (seg) for (const [j, b] of [...seg.children].entries()) b.setAttribute("aria-pressed", String(i === j));
-        syncOpen();
         opts.onVariant?.(i);
         if (active) load();
       }
       return {
         el,
         get index() { return index; },
-        enter() { active = true; syncOpen(); clearTimeout(timer); timer = setTimeout(() => { if (active && !frame) load(); }, opts.delay ?? 350); },
-        leave() { active = false; waiters = []; unload(); },
-        reset: load, show,
+        enter() {
+          if (active) return;
+          active = true;
+          open.href = src();
+          window.addEventListener("cracktro:stage-visibility", startPreview);
+          timer = setTimeout(() => { timer = 0; startPreview(); }, opts.delay ?? 350);
+        },
+        leave() {
+          active = false;
+          window.removeEventListener("cracktro:stage-visibility", startPreview);
+          waiters = [];
+          unload();
+        },
+        reset: () => load(), show,
         win: () => frame?.contentWindow ?? null,
         /** Resolves with the live viewer once the town is mounted (waits for the slide to load it). */
         viewer() {
           const v = frame?.contentWindow?.town?.viewer;
-          return v && !waiters.length ? Promise.resolve(v.ui?.ready).then(() => v) : new Promise(r => waiters.push(r));
+          return v && !box.inert && !waiters.length ? Promise.resolve(v.ui?.ready).then(() => v) : new Promise(r => waiters.push(r));
         },
         /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control. */
         async run(fn) {
           const v = await this.viewer(), w = this.win();
-          if (w?.town?.viewer !== v) return;
+          if (!visible() || w?.town?.viewer !== v) return;
           const before = document.activeElement;
-          try { return await fn(v, w); } finally { setTimeout(() => guard(before)); }
+          try { return await fn(v, w); } finally {
+            if (!invited && frame && document.activeElement === frame && before !== frame) {
+              if (before === document.body) frame.blur();
+              else before?.focus({ preventScroll: true });
+            }
+          }
         },
-        setVariant(config) { variants[index] = { ...variants[index], ...config }; syncOpen(); if (active) load(); },
+        setVariant(config) { variants[index] = { ...variants[index], ...config }; if (active) load(); },
       };
     }
 

@@ -1,6 +1,12 @@
 /** Public API of the classic-script cracktro runtime. */
 interface Window {
   CracktroReading?: CracktroDeck.ReadingIndex;
+  cracktroDispose?: (reason: "leave") => void;
+}
+
+interface WindowEventMap {
+  "cracktro:stage-visibility": CustomEvent<CracktroDeck.StageVisibility>;
+  "cracktro:frame-command": CustomEvent<{ source: "cracktro"; command: CracktroDeck.InteractiveFrameCommand }>;
 }
 
 declare namespace CracktroDeck {
@@ -37,6 +43,15 @@ declare namespace CracktroDeck {
   }
   /** `steps[k - 1]` describes in-slide step k (slides.md `#### Steps`), announced when the step settles. */
   type ReadingIndex = Record<string, ReadingSlide & { heading: string; needsDetail?: boolean; captions?: string[]; steps?: string[] }>;
+  interface StageVisibility { source: "cracktro"; visible: boolean }
+  interface InteractiveFrameOptions { src: string; title: string; label?: string }
+  type InteractiveFrameCommand = "next-step" | "previous-step";
+  interface InteractiveFrame {
+    enter(): void;
+    leave(): void;
+    /** Send a command to the loaded child while the stage is visible. Returns true if the child consumed it with preventDefault(). Commands are not queued. */
+    send(command: InteractiveFrameCommand): boolean;
+  }
 
   /** A presentation gate, not access control. When both fields are set, both must be satisfied. */
   type SlideLock = { tour?: string; notBefore?: string; afterSlides?: readonly string[] } &
@@ -62,6 +77,7 @@ declare namespace CracktroDeck {
     under?: string;
     /** Built-in techno bed level, 0..1 (tempo 128 → 146 BPM and layers); it rolls across slides until one without it. */
     techno?: number;
+    /** May be called consecutively without leave when a peer reconnects or a lobby replays the entrance; keep entry idempotent. */
     enter?(direction: number): void;
     /** Called on the slide being left, before the next slide enters (also on restart); stop timers and simulators here. The window then fires `cracktro:slide` with `detail: { index, id, previous, previousId, total, exporting }` (`exporting` is true while a PDF, capture or video steps through the deck). */
     leave?(direction: number): void;
@@ -1374,6 +1390,8 @@ declare namespace CracktroDeck {
     card(label: Child, title: Child, ...body: Child[]): HTMLElement;
     /** Manage descendant data-step items (integer 0..n) with cr-reveal-item and exactly one cr-reveal-future/current/previous class, and toggle cr-reveal-lit on descendants whose data-lit lists the current step ("1 3"). Mirrors the step on `el.dataset.step` and calls `options.onStep(step, n)` after every change. n is the consumable press count; omitted/0 keeps every item current and visible. Items are captured at construction. Throws on invalid counts, markers or onStep. */
     reveal(el: HTMLElement, n?: number, options?: RevealOptions): Reveal;
+    /** Create one inert same-origin iframe on enter and load src only after activation; repeated entry is idempotent. leave invokes window.cracktroDispose once before removal. Shift+Esc returns focus to the deck. */
+    interactiveFrame(host: HTMLElement, options: InteractiveFrameOptions): InteractiveFrame;
     /** Agentic source highlighting: renders code the agent coloured with terminal ANSI SGR escape codes (`\x1b[…m`: bold 1, dim 2, italic 3, underline 4, inverse 7, strike 9, their resets, colours 30-37/90-97 and backgrounds 40-47/100-107, `38;5;n` and `38;2;r;g;b`, 39/49 defaults, 0 reset) as a `pre.cr-ansi` of `.cr-ansi-l` lines of styled spans (never markup). Other escape sequences are dropped; SGR state carries across lines. Colours 0-15 use the `--cr-ansi-0`…`--cr-ansi-15` CSS variables (GitHub dark terminal palette). Throws on invalid `src`, `first` or `mark`. `ansi.strip(text)` removes the codes. */
     ansi: ((src: string | readonly string[], options?: AnsiOptions) => HTMLPreElement) & { strip(text: string): string };
     /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
