@@ -45,39 +45,59 @@ credentials, or live repository events.
 
 ## Explore developer and agent work
 
-Both GitHub Actions workflows run the production simulator locally on the
-runner. Neither uses an LLM, live repository work, write access or a token
-for agent sessions. They compare **simulated** developers doing new coding
-themselves with developers who may also delegate. The starting PRs include
-agent-authored work in both arms. Delegation is optional, so `calls` counts
-simulated calls, not completed tasks or real human participants.
+Both workflows run the production simulator on synthetic data. They compare
+developers coding new issues themselves with developers who may also delegate.
+Both start with agent-authored PRs. `calls` counts simulated calls, not real
+agent sessions, completed tasks or human participants. Neither workflow
+changes gameplay defaults.
 
-- [NPC delegation experiment](../../.github/workflows/npc-experiment.yml):
-  choose the workload and review priority (5, 12 or 16) in **Run workflow**.
-- [Explore NPC delegation](../../.github/workflows/npc-exploration.yml):
-  run on Tuesdays at 06:23 UTC or on demand. A deterministic selector
-  counts archived seed pairs for each exact policy pair. It picks a least
-  sampled combination and rotates ties by workflow run number. It never
-  uses observed outcomes to pick a winner.
-
-Each run publishes a paired summary and a 30-day JSON artifact. To retain
-it, download the artifact, inspect the question, settings and results,
-place its JSON in `spec/experiments/`, run `show` and `replay`, then submit
-the record for review. Only committed files count on the next scheduled
-run. Neither workflow changes gameplay defaults or pushes to a branch.
-
-For the same paths locally, use a unique alphanumeric batch name:
+**Human-directed:** In [NPC delegation experiment](../../.github/workflows/npc-experiment.yml),
+choose a workload and review priority (5, 12 or 16) in **Run workflow**.
+This read-only Action needs no inference. It publishes a paired summary and
+a 30-day JSON artifact. To retain the record, put it in `spec/experiments/`,
+run `show` and `replay`, then submit it for review. Locally, use a unique
+alphanumeric batch name:
 
 ```sh
 node scripts/explore-delegation.mjs trial1 slow-ci 12
-node scripts/explore-delegation.mjs trial2 auto 7
 ```
 
-The first command fixes the workload and priority. The second uses 7
-as the tie-break rotation. Each writes one dated archive record. All
-workloads start with one coin per review, 140 coins per week and 90%
+Workloads start with one coin per review, 140 coins per week and 90%
 reach and assertion for all test profiles unless overridden by the
 [workload definition](../../scripts/explore-delegation.mjs).
+
+### Agent-directed behavior exploration
+
+[Explore NPC behavior](../../.github/workflows/npc-exploration.md) runs on
+the default branch on Tuesdays at 06:23 UTC or on demand. It uses Copilot
+inference to choose a hypothesis and interpret the evidence. It waits while
+a previous result PR is open and serializes runs to protect shared memory.
+
+The [runner](../../scripts/explore-behaviors.mjs) crosses ten workloads at
+priority 12 with five single changes: focus chance 45% to 75%, recovery
+10 to 0 minutes, age bonus after 12 to 4 hours, code pay 5 to 3 coins, or
+repair pay 4 to 8 coins. A stable workload/change key identifies each of
+the 50 comparisons. The runner excludes archived policy sets and keys in
+`attempts.json` on the `memory/npc-exploration` repo-memory branch. It
+offers the untried combinations with the fewest prior attempts across
+their workload and behavior. The agent picks one, states a prediction and
+tests it once. When coverage is complete the workflow stops with `noop`.
+
+Each attempt uses **128 matched seed blocks × four arms = 512 simulated
+weeks**. Both teams run with usual and changed settings on every seed.
+Subtract the change in developer-only merges from the change in mixed
+merges to estimate whether delegation modifies the response. Resample
+all four observations together. The nominal 95% bootstrap intervals are
+exploratory: the power analysis below is not for these interactions.
+
+The runner records the key and result ID before measuring and adds the
+merge interaction on completion. A missing interaction means an unfinished
+attempt, not zero. Memory survives a closed, unmerged PR and does not imply
+successful replay or publication. Inspect failed runs before deliberately
+removing a failed key from memory. After replay, the workflow proposes one
+new `*-behavior-*.json` file in a draft PR, including negative or inconclusive
+findings. Only the separate safe-output and repo-memory jobs publish changes.
+Recompile workflow edits with `gh aw compile npc-exploration`.
 
 ### Statistical review and fixed sample plan
 

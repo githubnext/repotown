@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-import { archive, measure, saveExperiment, unpack } from "./experiments.mjs";
+import { measure, saveExperiment, unpack } from "./experiments.mjs";
 import { contrast, scorecard } from "./playbook-study.mjs";
 import { summarize } from "./production-study.mjs";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
 const coverage = Object.fromEntries(Object.keys(defects.profiles).map(type => [type, { reach: 90, assertion: 90 }]));
-const workloads = {
+export const workloads = {
   standard: {},
   constrained: { weeklyCoins: 80 },
   expanded: { weeklyCoins: 350 },
@@ -22,32 +21,21 @@ const workloads = {
 const priorities = [5, 12, 16];
 const pairs = 128;
 
-function policies(workload, reviewPriority) {
+export function policies(workload, reviewPriority) {
   assert(Object.hasOwn(workloads, workload) && priorities.includes(reviewPriority), "Unknown workload or review priority");
   const common = { weeklyCoins: 140, reviewCoins: 1, reviewPriority, coverage, ...workloads[workload] };
   return { developers: { ...common, agents: false }, mixed: { ...common, agents: true } };
-}
-
-// Prefer the least sampled pairing, rotating ties even if nobody has
-// incorporated the last scheduled artifact into the archive yet.
-export function nextScenario(records, rotation) {
-  const candidates = Object.keys(workloads).flatMap(workload => priorities.map(priority =>
-    ({ workload, priority, policies: policies(workload, priority), pairs: 0 })));
-  for (const record of records) {
-    const match = candidates.find(c => isDeepStrictEqual(record.policies, c.policies));
-    if (match) match.pairs += record.seeds.length;
-  }
-  const minimum = Math.min(...candidates.map(c => c.pairs));
-  const tied = candidates.filter(c => c.pairs === minimum);
-  return tied[rotation % tied.length];
 }
 
 export function recipe(date, batch, workload, priority) {
   assert(/^\d{4}-\d\d-\d\d$/.test(date) && /^[a-z0-9]+$/.test(batch), "Expected a date and alphanumeric batch");
   const id = `${date}-delegation-${workload}-p${priority}-${batch}`;
   return { id, question: `What changes when developers can delegate new issues (${workload}, review priority ${priority})?`,
-    policies: policies(workload, priority), reference: "developers",
-    seeds: Array.from({ length: pairs }, (_, i) => `${id}-${i}`) };
+    policies: policies(workload, priority), reference: "developers", seeds: pairedSeeds(id) };
+}
+
+export function pairedSeeds(id) {
+  return Array.from({ length: pairs }, (_, i) => `${id}-${i}`);
 }
 
 const format = n => n == null ? "n/a" : n.toFixed(2);
@@ -85,12 +73,9 @@ export function summarizeDelegation(record) {
 }
 
 if (import.meta.main) {
-  const [batch, mode, value, ...extra] = process.argv.slice(2);
-  assert(batch && mode && value && !extra.length, "Expected BATCH WORKLOAD PRIORITY or BATCH auto ROTATION");
-  const rotation = Number(value);
-  assert(Number.isSafeInteger(rotation) && rotation >= 0, "Expected a nonnegative integer");
-  const choice = mode === "auto" ? nextScenario(archive(), rotation) : { workload: mode, priority: rotation };
-  const record = measure(recipe(new Date().toISOString().slice(0, 10), batch, choice.workload, choice.priority));
+  const [batch, workload, priority, ...extra] = process.argv.slice(2);
+  assert(batch && workload && priority && !extra.length, "Expected BATCH WORKLOAD PRIORITY");
+  const record = measure(recipe(new Date().toISOString().slice(0, 10), batch, workload, Number(priority)));
   const { finding, markdown } = summarizeDelegation(record);
   saveExperiment({ ...record, finding });
   console.log(markdown);

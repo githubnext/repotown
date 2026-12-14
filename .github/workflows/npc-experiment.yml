@@ -13,7 +13,6 @@ on:
         required: true
         default: '12'
         options: ['5', '12', '16']
-  workflow_call:
 
 permissions:
   contents: read
@@ -33,9 +32,9 @@ jobs:
       - name: Compare 128 matched pairs
         id: study
         env:
-          MODE: ${{ inputs.workload || 'auto' }}
-          VALUE: ${{ inputs.priority || github.run_number }}
-        run: node scripts/explore-delegation.mjs "$GITHUB_RUN_ID" "$MODE" "$VALUE" >> "$GITHUB_STEP_SUMMARY"
+          WORKLOAD: ${{ inputs.workload }}
+          PRIORITY: ${{ inputs.priority }}
+        run: node scripts/explore-delegation.mjs "$GITHUB_RUN_ID" "$WORKLOAD" "$PRIORITY" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.study.outputs.id }}
