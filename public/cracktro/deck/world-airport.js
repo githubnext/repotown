@@ -99,8 +99,8 @@ window.CracktroDeck.slide({
         }
         if (w !== t.win()) return;
         v.select("airport");
-        v.focus("airport");
-        if (start) v.zoom(92 / v.camera().zoom);
+        if (start) v.fitEntities(["airport"]);
+        else v.focus("airport");
         const { production } = w.RepoTown.query("town", "production");
         render(v, production);
         const after = checkpoints.find(hour => hour > production.at);

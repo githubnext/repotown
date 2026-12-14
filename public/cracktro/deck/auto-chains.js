@@ -84,7 +84,6 @@ window.CracktroDeck.slide({
       if (!frame || frame !== t.win() || frame.location.href === "about:blank") return;
       t.run(v => {
         if (v !== frame.town?.viewer) return;
-        v.zoom(1.8);
         render(v.world);
       });
     }, true);

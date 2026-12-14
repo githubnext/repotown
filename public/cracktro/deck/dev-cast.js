@@ -220,7 +220,7 @@ window.CracktroDeck.slide({
       towns: [t],
       enter: () => {
         show(0); current = "dev01";
-        start().then(() => t.run(v => { v.select("dev01"); v.focus("dev01"); v.zoom(2.2); return read(); }));
+        start().then(() => t.run(v => { v.select("dev01"); v.fitEntities(config.data.people.map(p => p.id)); return read(); }));
         poll = setInterval(() => t.win()?.town?.viewer && start(), 1000);
       },
       leave: () => { clearInterval(poll); poll = 0; },

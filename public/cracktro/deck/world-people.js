@@ -111,7 +111,7 @@ window.CracktroDeck.slide({
       towns: [t],
       enter: () => {
         current = "dev01";
-        t.run(v => { v.select("dev01"); v.zoom(1.6); return read(); });
+        t.run(v => { v.select("dev01"); return read(); });
         poll = setInterval(() => { if (t.win()?.town?.viewer) read(); }, 600);
       },
       leave: () => { clearInterval(poll); poll = 0; },

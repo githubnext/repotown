@@ -34,7 +34,6 @@ window.CracktroDeck.slide({
       lede: "Actions jobs follow fixed steps. An agentic workflow gives Copilot a goal and limits what it can do.",
       layout: "narrow",
       towns: [t],
-      enter: () => t.run(v => v.zoom(1.5)),
       side: [
         tags("implemented", "simulated"),
         inventory(t, [

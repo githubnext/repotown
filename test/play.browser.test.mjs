@@ -986,7 +986,9 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
           const v = w.town.viewer;
           await v.ui.ready;
           const canvas = w.document.querySelector(".ccity-gl"), yaw = v.camera().yaw;
-          frame.closest(".rt-town").querySelector(".rt-primary").click();
+          const panel = frame.closest(".rt-town");
+          panel.querySelector(".rt-tools > button").click();
+          panel.querySelector(".rt-primary").click();
           canvas.dispatchEvent(new w.KeyboardEvent("keydown", { key: "r", bubbles: true }));
           if (location.hash === "#world-industry") {
             v.el.querySelector('[data-pick="running"]').click();
@@ -1021,13 +1023,14 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     readyTowns(1)`);
   assert.deepEqual(await evaluate(`window.first = framesOnSlide()[0];
     window.viewer = first.contentWindow.town.viewer;
+    window.more = first.closest(".rt-town").querySelector(".rt-tools > button");
     window.play = first.closest(".rt-town").querySelector(".rt-primary");
     [first === document.activeElement, new URL(first.src).searchParams.has("practice"), first.contentWindow.errors]`), [false, true, []]);
-  await evaluate(`play.click()`);
+  await evaluate(`more.click(); play.click()`);
   assert.ok(await evaluate(`document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")`));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === play && first.inert`));
+  assert.ok(await evaluate(`document.activeElement === more && first.inert`));
   const paused = await evaluate(`deck.setView("reading"); viewer.world.frame`);
   await evaluate(`new Promise(resolve => setTimeout(resolve, 300))`);
   assert.equal(await evaluate(`viewer.world.frame`), paused);
@@ -1040,7 +1043,12 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   assert.deepEqual(await evaluate(`window.pair = framesOnSlide();
     window.originals = pair.map(f => f.contentWindow.town);
     [first.isConnected, viewer.el.isConnected, ...pair.map(f => f.contentWindow.errors)]`), [false, false, [], []]);
-  await evaluate(`pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); readyTowns(2)`);
+  assert.deepEqual(await evaluate(`pair.map(f => {
+    const panel = f.closest(".rt-town"), name = panel.querySelector(".rt-name");
+    return [name.offsetHeight > 0 && name.textContent, panel.querySelector(".rt-bar").offsetHeight];
+  })`), [["A · 1 required review", 0], ["B · 2 required reviews", 0]]);
+  await evaluate(`pair[0].closest(".rt-town").querySelector(".rt-tools > button").click();
+    pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); readyTowns(2)`);
   assert.ok(await evaluate(`!pair[0].isConnected && !originals[0].el.isConnected &&
     pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src`));
   await evaluate(`deck.go("play-loop"); deck.setView("reading"); new Promise(resolve => setTimeout(resolve, 500))`);
@@ -1066,6 +1074,15 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   await evaluate(`panel.querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
   assert.ok(await evaluate(`!oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
     framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href`));
+  await evaluate(`deck.go("ext-hud"); readyTowns(1)`);
+  assert.ok(await evaluate(`framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0`));
+  await evaluate(`deck.go("auto-factory"); readyTowns(1)`);
+  assert.ok(await evaluate(`(() => {
+    const v = framesOnSlide()[0].contentWindow.town.viewer;
+    const before = v.camera();
+    const { camera } = v.fitEntities(["checks", "review", "search"]);
+    return ["x", "z", "zoom"].every(key => Math.abs(camera[key] - before[key]) < 1e-6);
+  })()`), "The two factories and their shared pull request should already be framed");
 });
 
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {

@@ -16,12 +16,26 @@ preview on slide entry. **Play** hands the keyboard to the town; Shift+Esc
 returns it to **Play**. Reading view pauses the town without resetting it.
 Reset, switching variants and leaving the slide dispose of the old town.
 
-Set `minimal: true` on `town()` to give the frame the whole panel, as on
-`play-loop`. The **•••** disclosure holds variants, Play, Reset, Open and the
-keyboard hint. Shift+Esc returns to **•••**. The embedded practice page keeps the slide's counters and
-selection labels but hides its toolbar, bottom HUD, footer and automatic trace.
-**Open** restores the normal standalone page chrome. Omit `minimal` when
-teaching controls such as layers, settings or the map.
+Choose the town presentation by slide ID in `deck.js`:
+
+- `minimalSlides`: slide controls drive the demo. **•••** holds variants,
+  Play, Reset, Open and the hint. Shift+Esc returns to **•••**.
+- `comparisonSlides`: same menu, with each town's label always visible.
+- `guidedSlides`: leave the slide toolbar and hint visible for primary
+  choices or instructions. Shift+Esc returns to Play.
+- Unlisted slides keep the full game UI. Use this for lessons about maps,
+  layers, the legend, contributed controls, Clover chat or level navigation.
+
+The first three profiles keep counters and selection labels but hide the
+game toolbar, bottom HUD, footer and automatic trace. **Open** restores
+standalone chrome. Override an individual `town()` with `minimal: true`
+or `false` for minimal or full UI. Add a slide to `pausedStarts` if its
+clock waits at zero and buildings need to appear before the first step.
+
+On load, these profiles fit the placed town lots once. Set `cameraSubjects`
+to a list of IDs to frame a particular group instead. Scripted demos such
+as `play-loop` fit after stepping to their subject. Don't refit on polling:
+players should be able to pan and zoom without fighting the camera.
 
 ## Update Cracktro
 

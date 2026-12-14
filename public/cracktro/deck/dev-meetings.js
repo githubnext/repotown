@@ -138,7 +138,7 @@ window.CracktroDeck.slide({
       if (details) v.inspect("meeting:room"); else v.closeInspector?.();
     }
     function init() {
-      return t.run(v => { inspectRoom(v); v.zoom?.(1.5); read(v); labelSteps(); });
+      return t.run(v => { inspectRoom(v); read(v); labelSteps(); });
     }
     async function go(i) {
       if (busy) return;

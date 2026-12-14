@@ -49,7 +49,7 @@ window.CracktroDeck.slide({
       { label: "Resident codes", flags: ["cityTime"], config: base([{ manifest: "town.code", developers: ["dev01"] }, { manifest: "town.review", developers: ["dev02"] }]) },
     ];
     let copilot = true;
-    const t = town({ title: "demo/lighthouse", variants: VARIANTS, minimal: true,
+    const t = town({ title: "demo/lighthouse", variants: VARIANTS,
       onVariant: i => { copilot = i === 0; setTimeout(boot); } });
 
     const STAGES = [

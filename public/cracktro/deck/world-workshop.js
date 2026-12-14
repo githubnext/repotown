@@ -211,7 +211,7 @@ window.CracktroDeck.slide({
         live,
       ],
       towns: [t],
-      enter: () => { t.run(v => { v.zoom(1.4); if (v.model.byId.has(current.id)) { v.select(current.id); v.focus(current.id); } }); },
+      enter: () => t.run(v => { if (v.model.byId.has(current.id)) v.select(current.id); }),
       notes: "Synthetic town demo/workshop on a paused clock. Two playbooks are enabled from the URL (the starter Review open PRs for two residents and a custom team.docs book for a third), the other starters sit on disabled tables, and the empty + table starts new designs. An Issue triage agent factory has a workflow crafting table, a Triage Planetarium is seeded from data.planetariums, and an extension renames the empty-lot Issue choice to Plan work and themes the Playbooks district. Cards select each workshop; Open calls the viewer's own editPlaybooks, editWorkflow, buildMenu and inspect. The Locked variant sets game.features.npcEditor to false: playbook tables and personal grids disappear and the board refuses changes. In a locked town existing assignments keep running, but the URL cannot seed them, so this variant has none. Disabling team.docs keeps it pinned. All work and coins are simulated. Clover editing of a Planetarium needs the local Copilot SDK preview.",
     });
     out.el.classList.add("s-world-workshop");
