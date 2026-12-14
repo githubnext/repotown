@@ -85,7 +85,9 @@ description** above the ID, then choose **Generate with Copilot**. For example,
 “Investigate failing pull requests when more than 25% of open PRs fail.”
 Only that button sends the description and current definition to Copilot.
 The text updates locally from the generated rules, tile edits, undo and redo.
-Review the preview before saving. Generation never assigns or enables work.
+While Copilot is generating, you cannot save, enable or disable the playbook.
+Editing the description or tiles discards the pending reply. Review the
+preview before saving. Generation never assigns or enables work.
 
 - **+ Query** starts from an entity or another query (`@name`). **+ Metric**
   starts a ratio; choose the numerator and denominator from the same kind.

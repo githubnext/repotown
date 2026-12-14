@@ -52,11 +52,22 @@ cityTest("Copilot generates a validated, undoable draft and descriptions follow 
     };
     return description.value.includes("open issues") && control("generate").disabled;
   })()`));
+  assert.ok(await evaluate(`(() => {
+    const id = find('[aria-label="Playbook ID"]');
+    input(description, "Review open PRs");
+    input(id, "");
+    if (description.value !== "Review open PRs" || !control("generate").disabled) return false;
+    input(id, "my.reviews");
+    return description.value === "Review open PRs" && !control("generate").disabled;
+  })()`), "Replacing an ID should preserve the unsent description");
   assert.ok(await evaluate(`(async () => {
-    await generateBook("Review open PRs");
+    const pending = control("generate").onclick();
+    const blocked = control("save").disabled;
+    act("save");
+    await pending;
     act("rules");
-    return description.value.includes("Review open pull requests") && find('[aria-label="work offer"]').value === "review" &&
-      !tables().some(t => t.playbookId === "my.playbook") && board.save() === null;
+    return blocked && !control("save").disabled && description.value.includes("Review open pull requests") &&
+      find('[aria-label="work offer"]').value === "review" && board.save() === null;
   })()`));
   assert.ok(await evaluate(`(async () => {
     act("undo");
@@ -66,7 +77,7 @@ cityTest("Copilot generates a validated, undoable draft and descriptions follow 
     if (!description.value.includes("Priority 42")) return false;
     await generateBook("Invalid output");
     return pb.textContent.includes("invalid playbook") && description.value === "Invalid output" &&
-      find('[aria-label="work priority"]').value === "42" && !control("generate").disabled;
+      find('[aria-label="work priority"]').value === "42" && !control("generate").disabled && !control("save").disabled;
   })()`));
   assert.ok(await evaluate(`(async () => {
     input(description, "Review open PRs");
@@ -75,6 +86,18 @@ cityTest("Copilot generates a validated, undoable draft and descriptions follow 
     await pending;
     return description.value.includes("Priority 13") && find('[aria-label="work priority"]').value === "13";
   })()`));
+  assert.ok(await evaluate(`(async () => {
+    v.editPlaybooks("playbook:town.code");
+    if (control("enable").hidden || control("enable").disabled) return false;
+    input(description, "Review open PRs");
+    const pending = control("generate").onclick();
+    const blocked = control("enable").disabled;
+    act("enable");
+    input(description, "Review only passing PRs");
+    const restored = !control("enable").disabled;
+    await pending;
+    return blocked && restored && board.save() === null && description.value === "Review only passing PRs";
+  })()`), "Generation should block activation until canceled or complete");
   await fixture(browser, rows, { clover: false });
   assert.ok(await evaluate(`(() => {
     v.editPlaybooks("playbook:+");

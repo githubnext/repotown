@@ -100,16 +100,18 @@ export function createPlaybookTable(env) {
   function syncDescription() {
     if (!env.generatePlaybook) return;
     const summary = draft.book && describePlaybook(draft.book);
-    if (summary !== draft.summary) {
+    if (draft.book && summary !== draft.summary) {
       draft.summary = summary;
-      description.value = summary ?? "";
+      description.value = summary;
       description.scrollTop = 0;
     }
     resetGeneration();
   }
   function resetGeneration() {
     if (!draft) return;
+    const pending = draft.request;
     draft.request = null;
+    if (pending) refresh();
     const tooLong = description.value.length > SESSION_PROMPT_LIMIT;
     feedback.textContent = tooLong ? `Shorten the description to ${SESSION_PROMPT_LIMIT} characters to generate.` : "";
     generate.disabled = !draft.book || !description.value.trim() || description.value === draft.summary || tooLong;
@@ -119,6 +121,7 @@ export function createPlaybookTable(env) {
     const request = draft.request = {};
     generate.disabled = true;
     feedback.textContent = "Generating playbook…";
+    refresh();
     try {
       const result = await env.generatePlaybook(draft.book, description.value.trim());
       if (draft?.request !== request) return;
@@ -291,12 +294,13 @@ export function createPlaybookTable(env) {
 
     // Enabling work requires its own button, never an implicit Enter in a text field.
     enable.hidden = !!installed?.enabled || !bindings.length;
-    enable.disabled = enable.hidden || !!error;
+    const pending = !!draft.request;
+    enable.disabled = enable.hidden || pending || !!error;
     disable.hidden = !draft.book || !installed?.enabled;
-    disable.disabled = !same || !!bindings.length && !matches;
+    disable.disabled = pending || !same || !!bindings.length && !matches;
     disable.title = disable.disabled ? "Save or cancel your edits before disabling" : "Stop new claims. Accepted work will finish.";
     save.hidden = !enable.hidden;
-    save.disabled = save.hidden || !!error || (installed?.enabled ? !bindings.length || matches : !!same);
+    save.disabled = save.hidden || pending || !!error || (installed?.enabled ? !bindings.length || matches : !!same);
     const caption = creating ? "Create playbook" : "Save playbook";
     if (save.textContent !== caption) save.replaceChildren(octicon(creating ? "plus" : "pencil", "currentColor"), caption);
     download.disabled = !draft.book;
@@ -413,6 +417,7 @@ export function createPlaybookTable(env) {
     name.select();
   }
   function commit(action) {
+    if (draft.request) return;
     const book = draft.book;
     try {
       if (action === "disable") board.disable(key);
