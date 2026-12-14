@@ -568,7 +568,9 @@ prompt or checking the game contents.
 
 When the pull request merges, the issue closes. Finishing the lesson triggers
 confetti (a static message with reduced motion). Follow **Next** or select
-the completed level button to choose a level. Only the current level's task
+the completed level button to choose a level. Campaign links use URL fragments
+to switch towns without reloading the page; browser Back and Forward revisit
+the selected lessons. Existing `?level=` links still work. Only the current level's task
 counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 

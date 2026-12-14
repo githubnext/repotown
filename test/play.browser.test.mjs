@@ -1756,12 +1756,76 @@ cityTest("practice links start a fresh lesson independently of saved campaign pr
   assert.deepEqual(await evaluate(`(() => {
     const levels = document.querySelector("#levels");
     return [document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
-      levels.querySelector("[aria-current]").textContent, levels.querySelector("a").search,
+      levels.querySelector("[aria-current]").textContent, levels.querySelector("a").hash,
       document.querySelector("#creative").search, localStorage.getItem("repotown-level:pages-action")];
-  })()`), [false, 2, "3. Add an Agentic Workflow0/1", "?level=poem-generator&practice=", "?creative&practice", null]);
+  })()`), [false, 2, "3. Add an Agentic Workflow0/1", "#level=poem-generator&theme=night", "?creative&practice", null]);
   await evaluate(`localStorage.setItem("repotown-level:poem-generator", "1")`);
   await navigate("?practice&level=poem-generator");
   assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 7);
+});
+
+cityTest("campaign navigation changes towns without reloading and supports browser history", async ({ evaluate, navigate, send, waitForNavigation }) => {
+  await navigate("?practice&level=poem-generator&cityTime&theme=daylight");
+  assert.deepEqual(await evaluate(`(async () => {
+    window.pageMarker = {};
+    window.firstTown = town;
+    RepoTown.advanceTime("town", { wall: 4.2 });
+    document.querySelector(".ccity-goal button").click();
+    document.querySelector("#mission [type=submit]").click();
+    RepoTown.advanceTime("town", { game: 30 });
+    document.querySelector(".ccity-goal button").click();
+    document.querySelector("#mission [type=submit]").click();
+    RepoTown.advanceTime("town", { game: 20 });
+    document.querySelector(".ccity-goal button").click();
+    for (let i = 0; i < 100 && !document.querySelector(".ccity-goal a"); i++) {
+      RepoTown.advanceTime("town", { game: 0.1 });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    town.viewer.closeInspector();
+    const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+    document.querySelector(".ccity-goal a").click();
+    await changed;
+    return [!!window.pageMarker, firstTown !== town, firstTown.el.isConnected,
+      location.hash, town.viewer.world.model.name, document.querySelector("#levels [aria-current]").textContent,
+      document.documentElement.dataset.scheme, localStorage.getItem("repotown-level:poem-generator")];
+  })()`), [true, true, false, "#level=pages-action&theme=daylight", "octo/three-in-a-row", "2. Add an Action for Pages0/1", "light", null]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+    history.back();
+    await changed;
+    return [!!window.pageMarker, location.hash, document.querySelector("#levels [aria-current]").textContent];
+  })()`), [true, "", "1. Draw a paddleComplete · 1/1"]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+    history.forward();
+    await changed;
+    return [!!window.pageMarker, location.hash, document.querySelector("#levels [aria-current]").textContent];
+  })()`), [true, "#level=pages-action&theme=daylight", "2. Add an Action for Pages0/1"]);
+  const loaded = waitForNavigation();
+  await send("Page.reload");
+  await loaded;
+  assert.deepEqual(await evaluate(`[
+    document.querySelector("#levels [aria-current]").textContent,
+    document.documentElement.dataset.scheme, localStorage.getItem("repotown-level:poem-generator")
+  ]`), ["2. Add an Action for Pages0/1", "light", null]);
+});
+
+cityTest("the level picker enters a lesson and returns to the picker without reloading", async ({ evaluate, navigate }) => {
+  await navigate();
+  assert.deepEqual(await evaluate(`(async () => {
+    window.pageMarker = {};
+    const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+    document.querySelector("#levels a").click();
+    await changed;
+    return [!!window.pageMarker, location.hash, document.querySelector("#menu").open,
+      document.querySelector("main").inert, document.querySelector("#levels [aria-current]").textContent];
+  })()`), [true, "#level=poem-generator&theme=night", false, false, "1. Draw a paddle0/1"]);
+  assert.deepEqual(await evaluate(`(async () => {
+    const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+    history.back();
+    await changed;
+    return [!!window.pageMarker, location.hash, document.querySelector("#menu").open, document.querySelector("main").inert];
+  })()`), [true, "", true, true]);
 });
 
 cityTest("the campaign teaches review and Mona merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
@@ -1774,7 +1838,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
   })()`), [true, true, 8, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     if (n === 3) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-    await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search + "&cityTime"`));
+    await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
@@ -1845,13 +1909,13 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
       if (!progress.innerText.includes("Complete") || card.querySelector("button")) throw new Error("Goal did not finish");
       goal.click();
-      return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").search,
+      return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").hash,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,
         items.some(e => e.kind === "run" && e.workflow.jobs.some(j => j.steps.includes("deploy-pages"))),
         items.some(e => e.kind === "agent" && e.workflow.outputs.includes("create-pull-request")),
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
     })()`);
-    const next = ["?level=pages-action", "?level=poem-workflow", "?level=agent-scope"][n - 1];
+    const next = ["#level=pages-action", "#level=poem-workflow", "#level=agent-scope"][n - 1];
     assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, true, n === 3, `${next}&theme=daylight`, 1, n >= 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
