@@ -228,7 +228,7 @@ Use `1` to turn off the map, even with `?islands`. Omit the option to keep
 the scenario's default: free play and custom scenarios have no limit.
 
 The map draws the current town and its nearest neighbors in detail. Other
-towns remain selectable as labeled islands. Configure this separately from
+towns remain selectable as labeled silhouettes. Configure this separately from
 `game.maxRepos` with `{"view":{"renderBudget":{"minFps":30,"minRepos":1,"maxRepos":4}}}`
 in standalone config, or pass `renderBudget` directly to `RepoTown.mount`.
 These defaults start at up to four detailed towns, including the current one.
@@ -243,7 +243,9 @@ Select a town to enter it. **E** cycles forward from the starting town
 through the initial tiles clockwise at the starting camera angle, then
 through new tiles in the order they appeared. **Q** goes back. Both
 skip empty tiles and wrap around. **G** toggles the map;
-**Escape** returns to the current town. Only the active town runs or polls.
+**Escape** returns to the current town. Detailed simulated towns run together:
+their residents move and work even before you visit. Towns outside the detail
+budget pause until they return to detail. Only the selected town polls GitHub.
 Switching keeps each town's work, lots and simulation state separate, even
 when two towns use the same issue numbers. The island arrangement and
 additional towns last until reload or a new picker selection. Only the

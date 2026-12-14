@@ -801,6 +801,11 @@ function view(container, input, options = {}) {
         if (t.slot === islands.current) continue;
         if (t.rank >= islands.budget.limit) {
           flat(staticSolid, t.x - t.w, t.z - t.h, t.x + t.w, t.z + t.h, -0.02, c(theme.ground), -1000);
+          for (const lot of t.viewer.layout.lots.values()) {
+            const x = lot.x + t.x - t.cx, z = lot.z + t.z - t.cz;
+            const r = lot.hall ? 1 : 0.4;
+            box(staticSolid, x - r, 0, z - r, x + r, r, z + r, c(theme.road), -1000, c(theme.roof));
+          }
           continue;
         }
         const offset = g => placed(g, t.x - t.cx, t.z - t.cz);
@@ -903,7 +908,28 @@ function view(container, input, options = {}) {
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c, stateColor, production, airport: production && airportId(), arrival: progress,
       sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
     if (!still && signals.length) drawSignals(fx, signals);
-    if (islands) drawShipping(fx, islands.lanes, camera.k);
+    if (islands) {
+      drawShipping(fx, islands.lanes, camera.k);
+      for (const tile of islands.towns) {
+        if (tile.rank >= islands.budget.limit) break;
+        if (tile.slot === islands.current) continue;
+        const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
+        const production = viewer.world.production;
+        const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
+          production, airport: production && viewer.model.entities.find(e => e.kind === "deployment")?.id, arrival: 0,
+          sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
+        for (const e of viewer.model.entities) {
+          const lot = viewer.layout.lots.get(e.id);
+          if (!lot) continue;
+          const sign = signOf(e);
+          if (!islands.overview && sign && e.kind !== "agent") {
+            neighbor.sprite(ATLAS_SLOTS.indexOf(sign), lot.x + signShift(e), signHeight(e, lot), lot.z, Math.max(0.2, 9 / camera.k), ALWAYS);
+          }
+          EFFECTS[e.kind]?.(neighbor, e, lot, ALWAYS);
+        }
+        drawResidents(neighbor, viewer.world, viewer.model, false);
+      }
+    }
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
@@ -975,11 +1001,16 @@ function view(container, input, options = {}) {
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
-    if (islands?.overview) return;
-    const t = still ? 1 : world.alpha, walkers = visibleNpcs();
+    drawResidents(fx, world, model, !islands?.overview);
+  }
+  function drawResidents(fx, world, model, interactive) {
+    if (world.plan.features?.people === false) return;
+    const { still, time, basis: b, T, c, solid: dynSolid, alpha: dynAlpha, sprite, arrival: progress } = fx;
+    const ALWAYS = -1000, t = still ? 1 : world.alpha, walkers = world.npcs;
+    const radius = islands?.overview ? Math.min(7, camera.k * 0.52) : 11;
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (board) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
+    if (world.playbooks) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
@@ -989,14 +1020,14 @@ function view(container, input, options = {}) {
       const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
       const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
       const offset = index >= 0 && group.length > 1 ?
-        (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 22 / camera.k)) : 0;
+        (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 2 * radius / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
-      const spot = n === greeting?.npc ? greeting.spot : null;
+      const spot = interactive && n === greeting?.npc ? greeting.spot : null;
       let x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
       let z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
-      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, 11 / camera.k);
-      if (arrival?.id === n.id) {
+      let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, radius / camera.k);
+      if (interactive && arrival?.id === n.id) {
         // Catch up to the actual walker without ever holding back simulation time.
         const gate = lotOf(world.portal.id), p = clamp((progress - 0.3) / 0.7, 0, 1);
         const arc = Math.sin(Math.PI * p), weight = 1 - p * p * (3 - 2 * p);
@@ -1007,8 +1038,8 @@ function view(container, input, options = {}) {
       }
       if (n.seated && !n.error) flat(dynAlpha, x - 0.16, z - 0.16, x + 0.16, z + 0.16, 0.035, c(T.agent, 0.55), ALWAYS);
       else flat(dynAlpha, x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0.03, c(n.error ? T.fail : [0, 0, 0], 0.3), ALWAYS);
-      if (!n.person.photo) addSprite(b, ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
-      if (n.carrying) {
+      if (!n.person.photo || !interactive) sprite(ATLAS_SLOTS.indexOf(n.person.avatar), x, y, z, size, ALWAYS);
+      if (n.carrying && !islands?.overview) {
         const { output } = n.carrying, h = y + Math.max(0.41, 17 / camera.k);
         const memory = MEMORY_TOOLS.includes(output);
         if (memory) {
@@ -1016,9 +1047,9 @@ function view(container, input, options = {}) {
           flat(dynSolid, x - 0.09, z + 0.06, x + 0.09, z + 0.1, h + 0.082, c(T.info, 1, 1), ALWAYS);
         } else box(dynSolid, x - 0.13, h - 0.13, z - 0.13, x + 0.13, h + 0.13, z + 0.13, c(output === "session" ? T.agent : T[OUTPUTS[output][2]], 1, 1), ALWAYS);
         const badge = output === "session" ? "copilot" : `${memory ? "do" : "out"}:${output}`;
-        addSprite(b, ATLAS_SLOTS.indexOf(badge), x, h + Math.max(0.29, 12 / camera.k), z, Math.max(0.22, 10 / camera.k), ALWAYS);
+        sprite(ATLAS_SLOTS.indexOf(badge), x, h + Math.max(0.29, 12 / camera.k), z, Math.max(0.22, 10 / camera.k), ALWAYS);
       }
-      npcAt.set(n.id, { x, y, z });
+      if (interactive) npcAt.set(n.id, { x, y, z });
     }
   }
   const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
@@ -1056,6 +1087,17 @@ function view(container, input, options = {}) {
     staticDirty = false;
   }
   let previewFrame = -1, boardAt = 0;
+  function advanceTowns(dt) {
+    world.advance(dt);
+    if (!islands) return;
+    let changed = false;
+    for (const tile of islands.towns) {
+      if (tile.rank >= islands.budget.limit) break;
+      if (tile.slot === islands.current || tile.viewer.world.live) continue;
+      if (tile.viewer.advanceNeighbor(dt)) changed = true;
+    }
+    if (changed) islands.refresh();
+  }
   function render() {
     frame = 0;
     if (destroyed || (!active && host.hidden)) return;
@@ -1069,7 +1111,7 @@ function view(container, input, options = {}) {
       if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, islands.towns.length)) staticDirty = true;
       const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
       simTime += dt;
-      world.advance(dt);
+      advanceTowns(dt);
     }
     lastTick = now;
     draw(now, still);
@@ -1097,7 +1139,7 @@ function view(container, input, options = {}) {
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
       wall = from + next / GAME_SECONDS_PER_SECOND;
-      world.advance(next - elapsed);
+      advanceTowns(next - elapsed);
       elapsed = next;
     }
     simTime += seconds;
@@ -3061,6 +3103,7 @@ function view(container, input, options = {}) {
     },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
+      if (!scene) greeting = null;
       host.classList.toggle("ccity-overview", !!scene?.overview);
       staticDirty = true;
       if (frame) {
@@ -3077,6 +3120,14 @@ function view(container, input, options = {}) {
     },
     get model() { return model; },
     get layout() { return plan; },
+    advanceNeighbor(dt) {
+      const before = model;
+      simTime += dt;
+      if (manual) wall += dt / GAME_SECONDS_PER_SECOND;
+      world.advance(dt);
+      if (world.version !== seenVersion || catalog?.dirty) sync();
+      return model !== before;
+    },
     get islandRendering() {
       if (!islands) return null;
       const { towns, budget } = islands;

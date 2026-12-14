@@ -159,6 +159,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     return b;
   };
   const layer = h("div", { class: "ccity-islands" });
+  let labels = [], ships = [];
   const input = h("input", { placeholder: "owner/name or repository URL", required: true, autocomplete: "off", "aria-label": "Public GitHub repository" });
   const status = h("p", { role: "status" });
   const submit = h("button", { type: "submit" }, "Add repository");
@@ -304,25 +305,42 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     const layout = islandLayout(viewers, current, slots);
     const tiles = full() ? layout.filter(t => t.viewer) : layout;
     const here = layout[current];
-    const distance = t => Math.hypot(t.x - here.x, t.z - here.z);
+    // Growing a town changes its footprint, not which neighbors should keep running.
+    const distance = t => Math.hypot(t.dx - here.dx, t.dz - here.dz);
     const towns = tiles.filter(t => t.viewer).sort((a, b) => distance(a) - distance(b));
     towns.forEach((t, rank) => { t.rank = rank; });
     const lanes = shippingLanes(tiles);
-    const labels = tiles.map(t => {
-      const name = t.viewer?.model.name;
-      const title = name ? `Visit ${name}` : `Add repository on island ${t.slot}`;
+    // Simulation updates can refresh the layout after drawing. Keep positioned labels
+    // attached so they never flash at the origin or lose keyboard focus between frames.
+    const nextLabels = tiles.map(({ slot, viewer }, i) => {
+      const name = viewer?.model.name;
+      const title = name ? `Visit ${name}` : `Add repository on island ${slot}`;
+      const existing = labels[i];
+      if (existing?.dataset.island === String(slot) && existing.title === title) return existing;
       const slash = name?.indexOf("/");
       const label = slash > 0 ? [h("span", {}, name.slice(0, slash + 1)), name.slice(slash + 1)] : name;
-      const b = button(label, title, () => choose(t));
-      b.dataset.island = t.slot;
-      if (current === t.slot) b.setAttribute("aria-current", "location");
+      const b = button(label, title, () => choose({ slot }));
+      b.hidden = true;
+      b.dataset.island = slot;
       if (!name) {
         // The canvas handles the entire tile. Keep a tab stop for keyboard placement.
         b.className = "ccity-empty-island";
       }
       return b;
     });
-    const ships = lanes.map(({ from, to, release, dependency }) => {
+    if (labels.length !== nextLabels.length || nextLabels.some((b, i) => b !== labels[i])) {
+      labels = nextLabels;
+      layer.replaceChildren(...labels);
+    }
+    labels.forEach((b, i) => {
+      if (tiles[i].slot !== current) b.removeAttribute("aria-current");
+      else {
+        b.setAttribute("aria-current", "location");
+        if (!overview) b.hidden = true;
+      }
+    });
+    for (const ship of ships) ship.remove();
+    ships = lanes.map(({ from, to, release, dependency }) => {
       const cargo = [release?.tag, dependency && `${dependency.label} ${dependency.version}`].filter(Boolean).join(" / ");
       const title = `${from.viewer.model.name} \u2192 ${to.viewer.model.name}: ${cargo}`;
       const b = button(h("span", {}, release?.tag || dependency.label), title, () => {
@@ -330,16 +348,18 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         else visit(from.slot, release);
       });
       b.className = "ccity-cargo";
+      b.hidden = true;
       return b;
     });
-    layer.replaceChildren(...labels, ...ships);
+    layer.append(...ships);
     function drop(tile, e) {
       e.preventDefault();
       const uri = e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find(s => s && !s.startsWith("#"));
       if (tile && !tile.viewer) choose(tile, uri || e.dataTransfer.getData("text/plain"));
     }
     function position(b, p, width, height) {
-      b.hidden = p.x < 0 || p.x > width || p.y < 0 || p.y > height;
+      const hidden = p.x < 0 || p.x > width || p.y < 0 || p.y > height;
+      if (b.hidden !== hidden) b.hidden = hidden;
       if (!b.hidden) b.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-50%)`;
     }
     viewers[current].setIslands({
@@ -353,9 +373,9 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         layer.classList.toggle("ccity-distant-map", distant);
         for (const [i, t] of tiles.entries()) {
           const b = labels[i];
-          if (!overview && t.slot === current) { b.hidden = true; continue; }
+          if (!overview && t.slot === current) continue;
           const p = project(t.x, t.z);
-          if (t.viewer && t.rank < budget.limit && !distant) {
+          if (t.viewer && !distant) {
             p.y += Math.abs(project(t.x + t.w, t.z).y - p.y) + Math.abs(project(t.x, t.z + t.h).y - p.y);
           }
           position(b, p, width, height);

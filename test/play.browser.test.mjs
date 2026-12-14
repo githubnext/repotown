@@ -130,7 +130,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
     const w = town.viewer.world;
     w.playbooks.disable("town.delegate");
     return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
-      w.model.name, w.model.people.length, w.playbooks.save().now < ${now}];
+      w.model.name, w.model.people.length, w.playbooks.save().now === ${now}];
   })()`), [0, `synthetic-${world.seed}/repo-2`, 5, true]);
   await navigate();
   const previous = await evaluate(`(async () => {
@@ -484,6 +484,15 @@ cityTest("render budgets keep every island reachable and promote the visited tow
   const play = view => navigate("?practice&cityTime&config=" + encodeURIComponent(JSON.stringify({ world, view })));
   await play();
   assert.deepEqual(await evaluate("town.viewer.islandRendering"), { fps: null, slots: [0, 1, 2, 3] });
+  assert.deepEqual(await evaluate(`(() => {
+    const labels = [...document.querySelectorAll("[data-island]")];
+    RepoTown.advanceTime("town", { game: 5 });
+    const frames = RepoTown.diagnostics().cities.map(c => c.frame);
+    const stable = labels.every(b => b.isConnected && b.style.transform && !b.hidden);
+    labels[1].click();
+    const current = document.querySelector('[data-island][aria-current]');
+    return [frames, stable, current.dataset.island, current.hidden];
+  })()`), [[150, 150, 150, 150, 0, 0], true, "1", true]);
   await play({ renderBudget: { minRepos: 2, maxRepos: 2 } });
   assert.deepEqual(await evaluate(`(() => {
     const before = town.viewer.islandRendering.slots;
