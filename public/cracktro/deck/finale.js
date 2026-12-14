@@ -36,7 +36,7 @@ window.CracktroDeck.slide({
       title: repo.name,
       variants: [variant("Investigate #101", "town.triage"), variant("Review #102", "town.review")],
       hint: [
-        button("Inspect Ada", null, { onclick: () => t.run(v => v.inspect("ada")) }),
+        button("Inspect Ada", null, { "data-town-step": "", onclick: () => t.run(v => v.inspect("ada")) }),
         "Check Ada’s task or last outcome. Switching playbooks restarts the same seed. Shift+Esc returns here.",
       ],
     });
@@ -57,6 +57,7 @@ window.CracktroDeck.slide({
           h("p", {}, tag("live"), " Live Clover chat requires the Copilot SDK.")),
       ],
       towns: [t],
+      restoreOverview: () => t.run(v => v.closeInspector()),
       notes: "Switch Ada’s playbook in this synthetic town. Investigation reports the failure without fixing it; review targets the other pull request. Ask what still needs attention in each run. Use the links to revisit the tour.",
     });
     finale.el.classList.add("s-finale");

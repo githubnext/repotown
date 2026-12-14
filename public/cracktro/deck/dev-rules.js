@@ -228,6 +228,8 @@ window.CracktroDeck.slide({
         grammar,
       ],
       towns: [t],
+      stateButtons: () => tbody.querySelectorAll("button"),
+      restoreOverview: () => t.run(v => { v.select("ducky"); v.focus("ducky"); }),
       stage,
       enter: () => { last = null; read(); },
       leave: () => { clearTimeout(timer); },

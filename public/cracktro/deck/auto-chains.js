@@ -93,6 +93,9 @@ window.CracktroDeck.slide({
       title: "Dispatch a crate to start the worker",
       lede: "The arrow shows which worker Intake can reach. It doesn’t start a run.",
       towns: [t],
+      stateButtons: () => [inspect],
+      enter() { inspect.disabled = true; },
+      restoreOverview: () => t.run(v => v.closeInspector()),
       side: [
         tags("implemented", "simulated"),
         h("div", { class: "rt-card" },

@@ -1432,6 +1432,76 @@ cityTest("card steps reveal the matching tab, town variant and trailing cast sec
   assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
 });
 
+cityTest("Cracktro steps follow town variants, nested inspectors and live offer rows", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate("location.origin + '/cracktro/index.html#world-portal'");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.active = selector => document.querySelector(".slide.active " + selector);
+    window.until = async check => {
+      for (let i = 0; i < 160; i++) {
+        const frame = active("iframe");
+        if (frame && !frame.parentElement.inert && frame.contentWindow.town?.viewer && check(frame.contentWindow))
+          return deck.state().steps;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Missing state: " + check);
+    }`);
+  assert.deepEqual(await evaluate(`active(".rt-bar .rt-seg button:last-child").click();
+    deck.step(1); until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"))`), [4, 5]);
+  assert.deepEqual(await evaluate(`deck.step(1); until(() => active(".wp-check").textContent.includes("dev-7 · synthetic-42/"))`), [5, 5]);
+  assert.deepEqual(await evaluate(`deck.step(-1); until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"))`), [4, 5]);
+  await evaluate(`deck.go("dev-priorities"); until(() => active(".s-dp-rank button"))`);
+  assert.deepEqual(await evaluate(`active(".s-dp-rank li:nth-child(2) button").click();
+    const total = document.querySelectorAll(".slide.active .s-dp-rank button").length;
+    const picked = deck.state().steps[0];
+    deck.step(-1);
+    [picked, deck.state().steps[0], deck.state().steps[1] === total, active(".s-dp-rank button").ariaPressed]`), [2, 1, true, "true"]);
+  assert.deepEqual(await evaluate(`deck.go("auto-mixed"); until(() => active(".rt-side .rt-primary:not(:disabled)"))`), [0, 1]);
+  assert.deepEqual(await evaluate(`deck.step(1); until(w => w.RepoTown.query("town", "navigation").inspected === "patch")`), [1, 1]);
+  assert.equal(await evaluate(`active(".rt-side .rt-primary").textContent`), "File issue");
+  await evaluate(`deck.go("ext-hud"); active('[aria-label="Show the settings.controls contribution"]').click();
+    until(() => true)`);
+  assert.equal(await evaluate(`(async () => {
+    deck.step(1);
+    deck.step(1);
+    deck.step(1);
+    await new Promise(requestAnimationFrame);
+    deck.step(1);
+    await until(() => true);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return active(".s-eh-tabs [aria-pressed=true]").textContent;
+  })()`), "notifications.filters");
+});
+
+cityTest("Cracktro playbook examples select real editor states without saving a playbook", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate("location.origin + '/cracktro/index.html#dev-editing'");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const states = await evaluate(`(async () => {
+    const deck = CracktroDeck.deck();
+    const feedback = () => document.querySelector(".s-de-live p").textContent;
+    for (let i = 0; i < 150 && !feedback().includes("my.triage"); i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    const viewer = document.querySelector(".slide.active iframe").contentWindow.town.viewer;
+    const states = [];
+    for (const button of document.querySelectorAll(".s-de-steps button")) {
+      if (!deck.step(1)) throw Error("Skipped " + button.textContent);
+      await new Promise(requestAnimationFrame);
+      states.push(feedback());
+    }
+    return [states, viewer.world.playbooks.entries().length];
+  })()`);
+  assert.equal(states[1], 0);
+  assert.match(states[0][0], /Choose a template/);
+  assert.match(states[0][2], /Metrics/);
+  assert.match(states[0][3], /40% is not above 40%/);
+  assert.match(states[0][5], /weights must total 100/);
+  assert.match(states[0][7], /team.triage/);
+});
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
@@ -1448,7 +1518,8 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
       throw Error("Expected " + count + " ready towns");
     };
     readyTowns(1)`);
-  for (const hash of ["#band-world", "#world-guide"]) {
+  // Two size choices, then Cracktro nudges once before crossing the band.
+  for (const hash of ["#play-big", "#play-big", "#play-big", "#band-world", "#world-guide"]) {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
     assert.equal(await evaluate("location.hash"), hash);
   }

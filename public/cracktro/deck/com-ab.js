@@ -300,6 +300,7 @@ window.CracktroDeck.slide({
         h("p", { class: "s-ab-note" }, "Simulated observations from RepoTown's models, not evidence about real communities. Chart: A solid line, filled circles; B dashed line, hollow squares."),
       ],
       towns: [T.a, T.b],
+      stateSelect: select,
       stage,
       enter: start,
       leave: () => { gen++; busy = false; },

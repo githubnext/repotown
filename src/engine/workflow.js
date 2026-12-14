@@ -7,6 +7,7 @@ import { COST, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
+import { agentLoop } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
@@ -515,7 +516,10 @@ function createRunner(host) {
       if (session.status !== "running") session.status = "pending";
     });
     const worker = taskAgents.get(id);
-    if (worker?.until != null) worker.until = host.time + SESSION_SECONDS;
+    if (worker?.until != null) {
+      worker.until = host.time + SESSION_SECONDS;
+      worker.agent.phase = agentLoop[0];
+    }
   }
   function tickSessions(now) {
     const { sessions } = agents();
@@ -548,6 +552,10 @@ function createRunner(host) {
     for (const e of waiting.sort((a, b) => a.queuePosition - b.queuePosition)) {
       if (taskAgents.size >= host.maxTaskAgents) break;
       taskAgents.set(e.id, { agent: host.taskAgent(e.id, false), until: null });
+    }
+    for (const worker of taskAgents.values()) if (worker.until != null) {
+      const progress = 1 - (worker.until - now) / SESSION_SECONDS;
+      worker.agent.phase = agentLoop[Math.max(0, Math.floor(progress * agentLoop.length))];
     }
     if (changes.size) edit(state => {
       for (const session of state.agents) if (changes.has(session.id)) {

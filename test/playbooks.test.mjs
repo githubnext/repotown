@@ -960,7 +960,7 @@ test("personal edits debug one build break, replay the retry and carry the remai
   const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: ["7", "14"] } }] }), options);
   const b = w.playbooks;
   b.enable(short(code, 2), ["ducky"]);
-  ticks(w, 65);
+  ticks(w, 66);
   assert.equal(b.currentWork("ducky").phase, "build");
   assert.deepEqual(b.inspect("x").files.map(f => f.build), [false, false]);
   w.step();
@@ -971,7 +971,7 @@ test("personal edits debug one build break, replay the retry and carry the remai
   assert.throws(() => restore(saved, options), /coding state/);
   for (const world of [w, copy]) {
     const board = world.playbooks;
-    for (const phase of ["edit", "build", undefined]) {
+    for (const phase of ["think", "edit", "build", undefined]) {
       world.step();
       assert.equal(board.currentWork("ducky")?.phase, phase);
     }
@@ -1000,7 +1000,29 @@ test("a failed automated test returns through edit and build before manual use",
     const phase = w.playbooks.currentWork("ducky")?.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
-  assert.deepEqual(phases, ["preparing", "traveling", "edit", "build", "test", "debug", "edit", "build", "test", "use"]);
+  assert.deepEqual(phases, ["preparing", "traveling", "think", "edit", "build", "test", "debug", "think", "edit", "build", "test", "use"]);
+});
+
+test("a delegated agent writes and runs automated tests independently of a manual-only supervisor", () => {
+  const options = game({ manualMinutes: 2, developers: { ducky: { localChecks: "use" } } });
+  let w = C.createWorld(data({ issues: [{ id: "x", work: { regions: [..."abcdefgh"] } }] }), options);
+  w.playbooks.enable(short(delegate, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 60; i++) {
+    w.step();
+    const { doing, sessions } = w.playbooks.status("ducky");
+    const phase = sessions[0]?.phase;
+    if (!phase) break;
+    if (phase === phases.at(-1)) continue;
+    phases.push(phase);
+    if (phase !== "brief" && phase !== "verify") assert.equal(doing, null);
+    if (phase === "think" || phase === "writeTests") w = restore(json(saveOf(w)), options);
+  }
+  const loop = ["think", "edit", "writeTests", "build", "test"];
+  assert.deepEqual(phases, ["brief", ...loop, "debug", ...loop, "verify"]);
+  const pull = w.model.entities.find(e => e.closes === "x");
+  assert.ok(pull.work.files.every(f => f.test));
+  assert.ok(pull.work.files.some(f => !f.use));
 });
 
 test("manual-only developers skip automated failures across a retry and reload", () => {
@@ -1017,7 +1039,7 @@ test("manual-only developers skip automated failures across a retry and reload",
     phases.push(phase);
     if (phase === "use") w = restore(json(saveOf(w)), options);
   }
-  assert.deepEqual(phases.slice(phases.indexOf("edit")), ["edit", "build", "use", "debug", "edit", "build", "use"]);
+  assert.deepEqual(phases.slice(phases.indexOf("think")), ["think", "edit", "build", "use", "debug", "think", "edit", "build", "use"]);
   assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);
   assert.throws(() => C.createWorld(input, game({ developers: { ducky: { localChecks: "use" } } })), /manualMinutes/);
 });
@@ -1030,7 +1052,7 @@ test("manual use can diagnose a repair without mutating the published head until
   board.enable(short(repair, 2), ["ducky"]);
   for (let i = 0; i < 80 && board.currentWork("ducky")?.phase !== "debug"; i++) w.step();
   assert.deepEqual(board.status("ducky").doing.failure, { check: "use", path: "ui:form" });
-  ticks(w, 2);
+  ticks(w, 3);
   assert.equal(board.inspect("p").files[0].use, true);
   assert.equal(w.model.byId.get("p").work.files[0].use, false);
   ticks(w, 4);
@@ -1200,7 +1222,7 @@ test("personal CI releases attention but not the coding slot until its actual co
   const options = game({ buildMinutes: 14 });
   const w = C.createWorld(input, options);
   w.playbooks.enable(short(code, 2), ["ducky"]);
-  ticks(w, 67);
+  ticks(w, 68);
   const status = w.playbooks.status("ducky");
   assert.ok(!status.doing && status.awaitingCI);
   assert.match(status.reason, /Waiting for CI/);

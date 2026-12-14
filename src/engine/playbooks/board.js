@@ -3,12 +3,12 @@ import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } f
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
 import { isEpic, planningBlocker } from "./planning.js";
-import { coding } from "./coding.js";
+import { agentCodingPhases, coding } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
 
 export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
-export const suspended = job => job.phase === "autonomous" || job.phase === "ci";
+export const suspended = job => job.action === "delegate" && (job.phase === "ci" || agentCodingPhases.includes(job.phase));
 export const sessions = (ctx, id) => [...ctx.jobs.values()].filter(j => j.owner === id && j.action === "delegate");
 export const assigned = (ctx, id) => [...ctx.jobs.values()].find(j => j.owner === id && j.action !== "delegate");
 export function awaitingCI(ctx, id) {
@@ -87,8 +87,8 @@ function price(ctx, d, binding, rule, p, preference) {
   const model = rule.model;
   const delay = expected(minutes(model, "startDelay")), work = expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
-  const checks = coding(action) ? preference : null;
-  const localMinutes = checks === "use" ? 1 : checks ? 2 : 0;
+  const checks = agent ? "test" : coding(action) ? preference : null;
+  const localMinutes = checks === "use" ? 2 : checks ? 3 : 0;
   const overhead = triage ? 0 : config.setupMinutes + localMinutes + (checks === "test" ? 0 : config.manualMinutes);
   const e = ctx.model.byId.get(p.id);
   const strategy = (agent || action === "code") && ctx.model.debt ?

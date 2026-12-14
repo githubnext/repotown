@@ -34,7 +34,7 @@ import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
-import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
+import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { hallTabs } from "./ui/team.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
@@ -66,6 +66,7 @@ const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair:
   assign: "Assigning", place: "Placing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
+  think: "Thinking about", writeTests: "Writing tests for",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
 const BADGE_RADIUS = 9;
@@ -507,7 +508,7 @@ function view(container, input, options = {}, surface = {}) {
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let lighting = "solar";
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [], tooltipDevState;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -1228,6 +1229,8 @@ function view(container, input, options = {}, surface = {}) {
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
+    if (tooltipTarget && model.byId.get(tooltipItem)?.kind === "person" && developerState(tooltipItem) !== tooltipDevState)
+      showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
     if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
@@ -1468,12 +1471,10 @@ function view(container, input, options = {}, surface = {}) {
       }
       const hasBar = values.has(n.id);
       if (hasBar && arrival?.id !== n.id) drawBar(n.id, p, radius + (n.carrying ? 32 : 0));
-      const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
-      const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
-        { action: "code", phase: "working", target: n.lot } : null);
+      const work = board?.currentWork(n.id) ?? agentWork(n);
       const stationary = !n.carrying && !n.walking && work?.phase !== "traveling";
       if (stationary || n.error) {
-        const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : "clock";
+        const icon = n.error ? "x-circle" : work ? DEV_STATE[work.phase]?.icon ?? PLAYBOOK_ICONS[work.action] : "clock";
         const { x, y } = badgePosition(p, radius, obstacles, width, height);
         obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
         ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
@@ -2210,6 +2211,15 @@ function view(container, input, options = {}, surface = {}) {
     hud.inspect(null);
     hud.command("session.create", null);
   });
+  function agentWork(n) {
+    if (!n?.lot || n.lot === HALL) return null;
+    const phase = n.memory?.phase;
+    if (!phase && n.script !== "agent" && !(n.script === "coder" && n.memory.coding)) return null;
+    return { action: "code", phase: phase ?? "working", target: n.lot };
+  }
+  function developerState(id) {
+    return DEV_STATE[(board?.currentWork(id) ?? agentWork(world.npc(id)))?.phase];
+  }
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);
     if (!e) { hideTooltip(); return; }
@@ -2217,6 +2227,8 @@ function view(container, input, options = {}, surface = {}) {
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     tooltipItem = id;
     const fields = tooltipFields(itemFacts(e), tooltipWidgets);
+    tooltipDevState = e.kind === "person" ? developerState(id) : undefined;
+    if (tooltipDevState) fields.push(["Developer state", tooltipDevState.label]);
     if (e.playbookId) fields.push(["Playbook ID", e.playbookId]);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);

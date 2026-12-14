@@ -3,7 +3,14 @@ import { draw, fields } from "./manifest.js";
 
 export const coding = action => action === "code" || action === "repair";
 const checks = ["build", "test", "use"];
-export const codingPhases = ["edit", ...checks, "debug"];
+export const codingPhases = ["think", "edit", ...checks, "debug"];
+export const agentLoop = ["think", "edit", "writeTests", "build", "test"];
+export const agentCodingPhases = [...agentLoop, "debug"];
+
+export function startThinking(job) {
+  job.phase = "think";
+  job.left = 60;
+}
 
 export function validateFiles(files, paths, at) {
   if (!Array.isArray(files) || paths && files.length !== paths.length) fail(`Invalid ${at} files`);
@@ -49,7 +56,7 @@ export function validateCoding(job, item) {
       phase === "use" && (!job.after || !manualOnly && files.some(file => !file.test))) fail("Invalid saved coding phase");
 }
 
-export function editFiles(job) {
+function editFiles(job) {
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
     if (roll < checks.length) file[checks[roll]] = false;
@@ -60,13 +67,20 @@ export function editFiles(job) {
 // Remote CI samples independent coverage; it need not catch a remaining break.
 export function advanceCoding(job, overhead) {
   const { phase, files } = job;
-  if (phase === "edit") {
+  if (phase === "think") {
+    job.phase = "edit";
+    // Personal edits consume focus-adjusted work units; agents and retries use elapsed time.
+    job.left = job.units ? 0 : job.retry ? 60 : job.effort;
+    return;
+  } else if (phase === "edit") {
     if (job.retry) files[job.fault.index][job.fault.check] = true;
     else editFiles(job);
+    job.phase = job.action === "delegate" ? "writeTests" : "build";
+  } else if (phase === "writeTests") {
     job.phase = "build";
   } else if (phase === "debug") {
     job.retry = true;
-    job.phase = "edit";
+    return startThinking(job);
   } else {
     const index = files.findIndex(file => !file[phase]);
     if (index >= 0) {

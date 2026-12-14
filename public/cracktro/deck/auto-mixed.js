@@ -136,6 +136,9 @@ window.CracktroDeck.slide({
       title: "Give the factory’s fix a second reviewer",
       lede: "Only Jo has the review playbook. Will waiting another day help?",
       towns: [t],
+      stateButtons: () => [factory, report, proposal],
+      enter() { report.disabled = proposal.disabled = true; },
+      restoreOverview: () => t.run(v => v.closeInspector()),
       side: [
         tags("implemented", "simulated"),
         h("div", { class: "rt-card" }, h("div", { role: "status", "aria-atomic": "true" }, heading, prompt),

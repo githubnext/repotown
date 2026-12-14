@@ -50,7 +50,7 @@ window.CracktroDeck.slide({
     ];
     let copilot = true;
     const t = town({ title: "demo/lighthouse", variants: VARIANTS,
-      onVariant: i => { copilot = i === 0; setTimeout(boot); } });
+      onVariant: i => { copilot = i === 0; boot(); } });
 
     const STAGES = [
       { name: "Issue", sub: "zoned plot",
@@ -188,10 +188,16 @@ window.CracktroDeck.slide({
     function boot() {
       gen++; target = shown = 0; busy = null; render();
       state.textContent = "Loading the town…";
-      show(gen);
+      const g = gen;
+      queueMicrotask(() => { if (g === gen) show(g); });
     }
     function onNext() { if (target >= TOTAL) return false; target++; render(); work(); return true; }
     function onPrev() { if (target <= 0) return false; target--; render(); work(); return true; }
+    function switchRoute(i) {
+      t.show(i);
+      if (!i) { target = TOTAL; render(); work(); }
+      return true;
+    }
 
     const out = slide({
       group: "play",
@@ -209,13 +215,20 @@ window.CracktroDeck.slide({
         h("p", { class: "s-pl-gap" }, tag("gap"), "Merging closes #7 as completed but ships no release."),
       ],
       towns: [t],
-      enter: () => boot(),
+      enter(dir) {
+        const route = dir < 0 ? 1 : 0;
+        if (route !== t.index) t.show(route);
+        else boot();
+        if (dir < 0) { target = TOTAL; render(); work(); }
+      },
       leave: () => { gen++; busy = null; },
       notes: "Synthetic town demo/lighthouse starts with issue #7 (Add a dark theme) on a paused clock. Copilot opens a draft and marks it ready for review, or Ada edits simulated files on a branch and opens a PR. By default, checks must pass if present. This town has no PR workflow, so a resident can review without waiting for CI. Approval triggers a merge that closes #7 as completed but ships no release. Nothing is sent to GitHub.",
       extra: {
-        onNext, onPrev, stepNav: true,
-        steps: () => [target, TOTAL],
-        describe: step => `Stage ${step + 1} of ${STAGES.length}, ${STAGES[step]?.name}: ${STAGES[step]?.what()}`,
+        onNext: () => onNext() || (copilot && switchRoute(1)),
+        onPrev: () => onPrev() || (!copilot && switchRoute(0)),
+        stepNav: true,
+        steps: () => [t.index * STAGES.length + target, VARIANTS.length * STAGES.length - 1],
+        describe: () => `${VARIANTS[t.index].label}. Stage ${target + 1} of ${STAGES.length}, ${STAGES[target].name}: ${STAGES[target].what()}`,
       },
     });
     out.el.classList.add("s-play-loop");

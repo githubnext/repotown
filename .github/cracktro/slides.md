@@ -2251,11 +2251,11 @@ illustrative
 
 #### Summary
 
-Compose queries, metrics and rules in the town, check the statistical model and preview residents’ choices before enabling a playbook.
+Compose queries, metrics and rules in the town, check the statistical model and preview matching targets before assigning a playbook.
 
 #### Keywords
 
-playbook editor, New playbook, + table, Start from scratch, Templates, Tile catalog and examples, Investigate failing PRs, town.triage, my.triage, check status, ratio of counts, Above, priority, cooldown, Statistical model, weighted choices, outcome, validation, Undo, Redo, Import, Export, JSON, team.triage, Assignees, Create playbook, Enable playbook, keyboard, npcEditor
+playbook editor, New playbook, + table, Start from scratch, Templates, Tile catalog and examples, Investigate failing PRs, town.triage, my.triage, check status, ratio of counts, Above, priority, cooldown, Statistical model, weighted choices, outcome, validation, Undo, Copy, team.triage, Create playbook, resident crafting grid, keyboard, npcEditor
 
 #### Captions
 
@@ -2266,21 +2266,21 @@ playbook editor, New playbook, + table, Start from scratch, Templates, Tile cata
 - Can an investigation end without an answer?
 - Yes. The model gives each outcome a weight. If we take ten points from one outcome, we have to give those points to another before we can save.
 - How do I try the rule without putting anyone to work?
-- Choose residents and check the preview. It predicts their picks without reserving a job. You can also export the rule and import it in another town without carrying over assignments.
+- Check the preview for matching targets. Give the draft a new ID to create a separate tile. Nobody takes work until you assign the playbook in a resident’s crafting grid.
 
 #### Reading
 
 [
   {"type":"text","text":"The paused synthetic town has two residents and five open pull requests. Checks fail on #11 and #12. Each example reopens the editor, replacing unsaved edits. The Locked variant turns off playbook editing and resident grids."},
   {"type":"table","caption":"Try the investigation starter","columns":["Example","What to look for"],"rows":[
-    ["Templates","At the + table, start with a blank design, choose one of nine starters (five developer and four planning) or browse the gallery of tiles and examples."],
+    ["Templates","At the + table, start with a blank design, choose a starter or browse the gallery of tiles and examples."],
     ["Queries","Investigate failing PRs opens as my.triage. The open query selects open pull requests. The red query filters @open to failures."],
     ["Metrics","The risk metric divides the count of @red by the count of @open. The two operands must have the same entity type."],
     ["Rules","Offer investigation on @red with priority 10 and a 100-minute cooldown. The starter requires risk above 25%. Raising it to 40% excludes an exact match of 2/5."],
     ["+ Choice","Statistical model contains preference, start delay, work duration and investigation outcomes. Adding a duration splits the largest weight, 50%, into two 25% choices."],
-    ["Validate","Change investigated from 80% to 70%, leaving inconclusive at 15% and blocked at 5%. A total of 90% prevents creation and export. Raise inconclusive to 25% or choose Undo."],
-    ["Preview","The town.triage starter suggests two residents. Change Assignees to see predictions. Enable playbook starts offering work. For a new copy, choose Create playbook first, then reopen its tile to assign residents."],
-    ["Import JSON","The game imports a copy of the starter named team.triage as an unassigned draft. Export downloads the declaration, not assignments."]
+    ["Validate","Change investigated from 80% to 70%, leaving inconclusive at 15% and blocked at 5%. A total of 90% prevents creation. Raise inconclusive to 25% or choose Undo."],
+    ["Preview","At 25%, town.triage matches two targets. Previewing them does not reserve work."],
+    ["Copy","The draft ID changes to team.triage. Create the tile before assigning the playbook in a resident’s crafting grid."]
   ]},
   {"type":"text","text":"Play moves focus into the town. Tab to controls, use left and right arrows on tabs and Space on buttons or disclosures. Escape cancels an edit. Shift+Escape returns to the slides."}
 ]
