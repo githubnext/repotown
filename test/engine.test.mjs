@@ -891,9 +891,9 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   approve(world);
   const pr = find(world);
   assert.ok(["merged", "closed"].includes(pr.state), "maintainers decide on the agent's pull request");
-  assert.equal(world.model.byId.get("i1").state, pr.state === "merged" ? "closed" : "open");
+  assert.equal(world.model.byId.get("i1")?.state, pr.state === "merged" ? undefined : "open");
   assert.equal(world.economy().value, pr.state === "merged" ? 11 : 1);
-  assert.deepEqual(world.economy().targetValue, { i1: 1, ...(pr.state === "merged" ? { [pr.id]: 10 } : {}) });
+  assert.deepEqual(world.economy().targetValue, pr.state === "merged" ? { [pr.id]: 10 } : { i1: 1 });
   assert.equal(world.economy().factories.p.value, world.economy().value);
   const again = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
   again.dispatch("p", "i1");
@@ -1150,6 +1150,50 @@ test("a coding agent gives up and leaves when its issue is closed first", () => 
   run(world, 30);
   assert.equal(world.model.entities.some(e => e.kind === "pull" && e.closes === id), false);
   assert.equal(world.model.people.some(p => p.avatar === "codex"), false);
+});
+
+test("closed issues expire after a full game day and release their lots and references", () => {
+  const world = C.createWorld(state({
+    pulls: [{ id: "p1", closes: "i1" }], flows: [{ from: "i1", to: "p1" }],
+  }), { economy: false });
+  run(world, 5);
+  world.editIssue("i1", { state: "closed" });
+  run(world, 10);
+  world.comment("i1", "Thanks");
+  run(world, 10).step();
+  assert.equal(world.model.byId.has("i1"), false);
+  assert.equal(world.plan.lots.has("i1"), false);
+  assert.equal(world.model.byId.get("p1").closes, "");
+  assert.deepEqual(world.model.flows, []);
+  assert.deepEqual(world.model.byId.get("d").visits, ["r1"]);
+  assert.ok(world.model.byId.has("i2"));
+});
+
+test("reopening cancels expiry and closing again starts a fresh world-specific interval", () => {
+  const world = C.createWorld({}, { closedIssueRetentionDays: 2 });
+  const id = world.fileIssue({ title: "Fix CI" });
+  world.editIssue(id, { state: "closed" });
+  run(world, 30);
+  world.editIssue(id, { state: "open" });
+  run(world, 11);
+  world.editIssue(id, { state: "closed" });
+  run(world, 39);
+  assert.ok(world.model.byId.has(id));
+  run(world, 1);
+  assert.equal(world.model.byId.has(id), false);
+  world.update({});
+  assert.equal(world.model.byId.has(id), false);
+});
+
+test("initially closed issues age only in simulations with retention enabled", () => {
+  const data = { issues: [{ id: "done", state: "closed" }] };
+  for (const [game, options] of [[{ closedIssueRetentionDays: 0 }, {}], [{}, { live: true }], [{}, { history: true }]]) {
+    assert.ok(run(C.createWorld(data, game, options), 21).model.byId.has("done"));
+  }
+  const world = run(C.createWorld(data), 19);
+  assert.ok(world.model.byId.has("done"));
+  assert.equal(run(world, 1).model.byId.has("done"), false);
+  assert.throws(() => C.defineGame({ closedIssueRetentionDays: -1 }), /closedIssueRetentionDays/);
 });
 
 test("people edit issues: title, labels, assignee, about and state change in place and survive updates", () => {

@@ -362,7 +362,10 @@ function normalize(input) {
 /** Project a validated model without disabled kinds or dangling relationships. */
 function withFeatures(model, features) {
   if (!features || Object.values(KIND_FEATURE).every(key => features[key] !== false)) return model;
-  const enabled = e => features[KIND_FEATURE[e.kind]] !== false;
+  return filterModel(model, e => features[KIND_FEATURE[e.kind]] !== false);
+}
+
+export function filterModel(model, enabled) {
   const entities = model.entities.filter(enabled).map(e => ({ ...e }));
   const people = model.people.filter(enabled).map(p => ({ ...p }));
   const byId = new Map([...entities, ...people].map(e => [e.id, e]));
