@@ -65,6 +65,13 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
   assign: "Assigning", place: "Placing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
+const DEV_STATE = {
+  edit: { label: "Editing", icon: "pencil" },
+  build: { label: "Building", icon: "tools" },
+  test: { label: "Running automated tests", icon: "check-circle" },
+  use: { label: "Testing manually", icon: "browser" },
+  debug: { label: "Debugging", icon: "search" },
+};
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
@@ -507,7 +514,7 @@ function view(container, input, options = {}, surface = {}) {
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
   let lighting = "solar";
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
-  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
+  let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [], tooltipDevState;
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
   let yawStep = 0;
   let boat = null, launchAt = 0, firstDock = 0;
@@ -1228,6 +1235,8 @@ function view(container, input, options = {}, surface = {}) {
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
+    if (tooltipTarget && model.byId.get(tooltipItem)?.kind === "person" && developerState(tooltipItem) !== tooltipDevState)
+      showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
     if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
@@ -1473,7 +1482,7 @@ function view(container, input, options = {}, surface = {}) {
         { action: "code", phase: "working", target: n.lot } : null);
       const stationary = !n.carrying && !n.walking && work?.phase !== "traveling";
       if (stationary || n.error) {
-        const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : "clock";
+        const icon = n.error ? "x-circle" : work ? DEV_STATE[work.phase]?.icon ?? PLAYBOOK_ICONS[work.action] : "clock";
         const { x, y } = badgePosition(p, radius, obstacles, width, height);
         obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
         ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
@@ -2210,6 +2219,9 @@ function view(container, input, options = {}, surface = {}) {
     hud.inspect(null);
     hud.command("session.create", null);
   });
+  function developerState(id) {
+    return DEV_STATE[board?.currentWork(id)?.phase];
+  }
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);
     if (!e) { hideTooltip(); return; }
@@ -2217,6 +2229,8 @@ function view(container, input, options = {}, surface = {}) {
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     tooltipItem = id;
     const fields = tooltipFields(itemFacts(e), tooltipWidgets);
+    tooltipDevState = e.kind === "person" ? developerState(id) : undefined;
+    if (tooltipDevState) fields.push(["Developer state", tooltipDevState.label]);
     if (e.playbookId) fields.push(["Playbook ID", e.playbookId]);
     if (e.kind === "hall" && model.stars != null) fields.push(["Stars", starCount().toLocaleString()]);
     const gh = itemLink(e);

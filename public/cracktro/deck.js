@@ -256,6 +256,7 @@
   const ICON = {
     more: "M1 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m5.5 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M12 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",
     play: "M4 2.5v11l9-5.5z",
+    pause: "M4 2.5h3v11H4zm5 0h3v11H9z",
     reset: "M8 2.5a5.5 5.5 0 1 1-5.2 3.7l1.4.5A4 4 0 1 0 8 4v2L4.5 3.2 8 .5z",
     open: "M9 2h5v5h-1.5V4.6L7.6 9.5 6.5 8.4l4.9-4.9H9zM3 4h4v1.5H3.5v7h7V9H12v4.5H2V4z",
     code: "M5.2 4.2 1.4 8l3.8 3.8 1-1L3.5 8l2.7-2.8zm5.6 0-1 1L12.5 8l-2.7 2.8 1 1L14.6 8z",
@@ -334,13 +335,13 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay }
+     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay, onPlay(playing) }
      * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
       const variants = opts.variants ?? [opts];
       let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
-      let generation = 0, invited = false;
+      let generation = 0;
       let toggle, quiet;
       function closeTools() {
         if (toggle) { toggle.setAttribute("aria-expanded", "false"); toggle.focus({ preventScroll: true }); }
@@ -349,8 +350,21 @@
       const idle = h("div", { class: "rt-idle" }, h("span", {}, "This town starts when its slide is shown."),
         button("Load town", "play", { onclick: () => load() }));
       const box = h("div", { class: "rt-frame" }, idle);
-      const play = button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
-        title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
+      // opts.onPlay(playing) turns Play into a Play/Pause toggle for towns on a paused (?cityTime) clock.
+      let playing = false;
+      const play = opts.onPlay
+        ? button("Play", "play", { class: "rt-btn rt-primary", "aria-pressed": "false", "aria-label": `Play: run the clock of ${opts.title}`,
+          title: "Run or pause the town clock", onclick: () => { closeTools(); setPlaying(!playing); } })
+        : button("Play", "play", { class: "rt-btn rt-primary", "aria-label": `Play: move keyboard focus into ${opts.title}`,
+          title: "Focus the town (Shift+Esc returns here)", onclick: () => { closeTools(); focusTown(); } });
+      function setPlaying(on) {
+        if (!opts.onPlay || playing === on) return;
+        playing = on;
+        play.replaceChildren(svg(ICON[on ? "pause" : "play"]), on ? "Pause" : "Play");
+        play.setAttribute("aria-pressed", String(on));
+        play.setAttribute("aria-label", `${on ? "Pause" : "Play"}: ${on ? "stop" : "run"} the clock of ${opts.title}`);
+        opts.onPlay(on);
+      }
       const reset = button("Reset", "reset", { "aria-label": `Reset ${opts.title} to its starting configuration`, onclick: () => toggle ? show(index) : load() });
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
@@ -381,13 +395,12 @@
       const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {
         if (!frame) return load(true);
-        invited = true;
         box.inert = false;
         box.querySelector(".cr-interactive-frame-activate").click();
         frame.contentDocument?.querySelector(".ccity-gl")?.focus({ preventScroll: true });
       }
       function startPreview() {
-        if (!visible()) { invited = false; return; }
+        if (!visible()) return;
         if (!controller && !timer) load();
         else if (frame && !box.inert) flushWaiters();
       }
@@ -397,6 +410,7 @@
         for (const resolve of waiters.splice(0)) resolve(viewer);
       }
       function unload() {
+        setPlaying(false);
         generation++;
         clearTimeout(timer); timer = 0;
         controller?.leave();
@@ -419,7 +433,7 @@
         // Keep the stable toolbar Play button (some slides add their own focus targets).
         activate.classList.add("cr-live");
         activate.tabIndex = -1;
-        activate.addEventListener("focus", () => { invited = false; (toggle || play).focus({ preventScroll: true }); });
+        activate.addEventListener("focus", () => { (toggle || play).focus({ preventScroll: true }); });
         idle.hidden = true;
         const f = frame = box.querySelector("iframe");
         f.dataset.repotownSilent = "";
@@ -429,13 +443,11 @@
         f.style.removeProperty("height");
         // Start the live preview for slide controls without letting child autofocus take the keyboard.
         box.inert = !focus;
-        invited = focus;
         f.addEventListener("load", () => {
           const w = f.contentWindow;
           if (frame !== f || !w || w.location.href === "about:blank") return;
           w.addEventListener("click", sound.unlock, true);
           w.addEventListener("keydown", sound.unlock, true);
-          w.addEventListener("pointerdown", () => { invited = true; }, true);
           const settle = () => {
             if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
             const v = w.town?.viewer;
@@ -486,13 +498,14 @@
           const v = frame?.contentWindow?.town?.viewer;
           return v && !box.inert && !waiters.length ? Promise.resolve(v.ui?.ready).then(() => v) : new Promise(r => waiters.push(r));
         },
-        /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control. */
+        /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control.
+         * Focus that started in the deck stays there, so a town dialog cannot take the deck's keys. */
         async run(fn) {
           const v = await this.viewer(), w = this.win();
           if (!visible() || w?.town?.viewer !== v) return;
           const before = document.activeElement;
           try { return await fn(v, w); } finally {
-            if (!invited && frame && document.activeElement === frame && before !== frame) {
+            if (frame && document.activeElement === frame && before !== frame) {
               if (before === document.body) frame.blur();
               else before?.focus({ preventScroll: true });
             }
@@ -554,13 +567,18 @@
         for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
       }
       // Capture so the step is marked before the card's own handler checks aria-pressed: a real click
-      // runs microtasks between listeners, unlike b.click() from the keyboard path.
+      // runs microtasks between listeners, unlike b.click() from the keyboard path. A pointer click
+      // leaves no focus behind, so Space and Enter keep stepping the deck instead of re-clicking it.
       el.addEventListener("click", event => {
         const b = event.target.closest("button");
         if (!b) return;
-        if (b === initial || b === tabs[0]) return mark(0);
-        const i = stops().indexOf(b);
-        if (i >= 0) mark(i + 1);
+        if (b === initial || b === tabs[0]) mark(0);
+        else {
+          const i = stops().indexOf(b);
+          if (i < 0) return;
+          mark(i + 1);
+        }
+        if (event.detail) b.blur();
       }, true);
       opts.overviewButton?.addEventListener("click", () => show(0));
       function show(n, entering = false) {

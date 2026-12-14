@@ -191,6 +191,40 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
   assert.deepEqual(labels, [true, [[], false, true], [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
 });
 
+for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge follow local retries in ${theme}`, async browser => {
+  await fixture(browser, { ...rows, people: rows.people.slice(0, 1), pulls: [],
+    issues: [{ id: "x", number: 1, work: { regions: ["a"] } }] },
+  { setupMinutes: 0, manualMinutes: 2, developers: { ducky: { localChecks: "both" } } }, theme);
+  const states = await browser.evaluate(`(() => {
+    const book = structuredClone(RepoTown.playbooks.find(p => p.id === "town.code"));
+    const model = book.contributes.at(-1).rule.model;
+    delete model.workHours;
+    model.workMinutes = [[2, 50], [3, 50]];
+    board.enable(book, ["ducky"]);
+    const tick = () => RepoTown.advanceTime("town", { game: 1/72 });
+    for (let i = 0; i < 100 && board.currentWork("ducky")?.phase !== "edit"; i++) tick();
+    const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("ducky");
+    canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
+    const tip = v.el.querySelector(".ccity-tip"), Path = window.Path2D, paths = [], result = [];
+    const icons = ${JSON.stringify(Object.fromEntries(["pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])))};
+    window.Path2D = class extends Path { constructor(d) { super(d); if (icons[d]) paths.push(icons[d]); } };
+    try {
+      for (let i = 0; i < 20; i++) {
+        paths.length = 0;
+        tick();
+        const phase = board.currentWork("ducky")?.phase;
+        const field = [...tip.querySelectorAll("dt")].find(dt => dt.textContent === "Developer state");
+        if (phase !== result.at(-1)?.[0]) result.push([phase, tip.hidden ? "hidden" : field?.nextElementSibling.textContent, paths.at(-1)]);
+        if (!phase) break;
+      }
+      return result;
+    } finally { window.Path2D = Path; }
+  })()`);
+  const edit = ["edit", "Editing", "pencil"], build = ["build", "Building", "tools"], test = ["test", "Running automated tests", "check-circle"];
+  assert.deepEqual(states, [edit, build, test, ["debug", "Debugging", "search"], edit, build, test,
+    ["use", "Testing manually", "browser"], [null, null, "clock"]]);
+});
+
 cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {
   const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
   await fixture(browser, { ...rows, pulls: [pull] });
