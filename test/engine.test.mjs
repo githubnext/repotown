@@ -133,6 +133,29 @@ test("worlds step deterministically from a seed", () => {
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
 });
 
+test("portal travel keeps one active reviewer, local work and a restorable home roster", () => {
+  const home = C.createWorld(state(), { cast: { m: "reviewer" } });
+  const other = C.createWorld(state({ name: "octo-org/other", people: [], issues: [{ id: "portal" }] }));
+  home.enablePortal(true);
+  other.enablePortal(false);
+  assert.notEqual(other.portal.id, "portal");
+  assert.equal(home.teleport("m", other), null);
+  assert.match(home.teleport("m", other), /unavailable/);
+  home.fileIssue({ title: "While away" });
+  assert.equal(home.npc("m"), null);
+  assert.deepEqual(home.playbooks.roster(), ["d"]);
+  const save = P.saveOf(home);
+  assert.ok(C.createWorld(save.data).npc("m"));
+  assert.ok(!Object.hasOwn(save.lots, home.portal.id));
+  assert.equal(other.npc("m").z, other.plan.lots.get(other.portal.id).z);
+  run(other, 30);
+  assert.equal(other.resolve("p1").review, "approved");
+  assert.notEqual(home.resolve("p1").review, "approved");
+  assert.equal(other.teleport("m", home), null);
+  assert.deepEqual(home.npc("m").person.visits, ["p1"]);
+  assert.equal(other.npc("m"), null);
+});
+
 test("world feature switches filter kinds and relationships across updates without mutating input", () => {
   const data = state({
     features: [{ id: "feature" }],

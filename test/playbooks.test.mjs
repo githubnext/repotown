@@ -255,6 +255,20 @@ test("swapping identities exposes simultaneous ID bias without overriding person
   }
 });
 
+test("a portal cannot move a developer away from an active playbook claim", () => {
+  const w = C.createWorld(five(), game()), other = C.createWorld(data({ people: [] }), game());
+  w.enablePortal(true);
+  other.enablePortal(false);
+  w.playbooks.enable(triage, both);
+  w.step();
+  const [{ owner }] = claims(w.playbooks);
+  const jobs = w.playbooks.save().jobs;
+  assert.match(w.teleport(owner, other), /unavailable/);
+  assert.deepEqual(w.playbooks.save().jobs, jobs);
+  assert.ok(w.npc(owner));
+  assert.equal(other.npc(owner), null);
+});
+
 test("preview is inert, strict at 40%, and duplicate playbooks share tickets and exclusive resident claims", () => {
   const w = C.createWorld(five(), game()), b = w.playbooks;
   const baseline = C.createWorld(five(), game(), { playbooks: false });

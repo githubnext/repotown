@@ -720,6 +720,7 @@ export function createPlaybooks(host, saved) {
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
   return { api, tick, observe, holds: id => ctx?.held.has(id),
+    busy: id => ctx && (ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);

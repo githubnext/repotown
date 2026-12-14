@@ -17,6 +17,7 @@ const STATES = {
   playbook: ["empty", "disabled", "enabled"],
   // The playbook simulation's meeting room: idle between briefings, in session while residents attend one.
   meeting: ["idle", "active"],
+  portal: ["open"],
   // Derived from a feature's floors (its pull requests), never set in data.
   feature: ["planned", "building", "blocked", "shipped"],
 };
@@ -48,7 +49,7 @@ const ZONE_OF = { feature: "pull", memory: "agent", scan: "issue", planetarium: 
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room" };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
 const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent" };
@@ -74,6 +75,7 @@ const SIGNS = {
   "queue:waiting": ["stack", "warn"], "queue:empty": ["stack", "idle"],
   "planetarium:installed": ["star-fill", "ok"],
   "meeting:idle": ["calendar", "idle"], "meeting:active": ["comment-discussion", "run"],
+  "portal:open": ["sync", "accent"],
   "playbook:empty": ["plus", "accent"], "playbook:enabled": ["check-circle", "ok"],
   ...Object.fromEntries(Object.entries(PLAYBOOK_ICONS).map(([action, icon]) => [`playbook:${action}`, [icon, "idle"]])),
 };
