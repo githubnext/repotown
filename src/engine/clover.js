@@ -13,6 +13,25 @@ import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
+const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
+
+function describeLesson(city, command, argument) {
+  if (command === "levels") {
+    const result = query(city, { what: "levels", match: argument });
+    if (!("items" in result) || !result.items.length) return "No matching levels. Try /levels.";
+    return result.items.map(row => {
+      const status = row.progress?.blockedBy ? ` · needs ${row.progress.blockedBy}` : row.progress?.complete ? " · complete" : "";
+      return `${row.number}. ${row.goal} (${row.id}${status})`;
+    }).join("\n");
+  }
+  const result = query(city, { what: "level", ref: argument });
+  if (!("level" in result)) throw new Error("Level details unavailable.");
+  const { level, attempt } = result;
+  return [level.goal, level.brief, attempt && `Now: ${attempt.action ?? "Complete"}`,
+    level.townbyte && `TownByte: ${level.townbyte.base} → ${level.townbyte.head}`,
+    ...(level.reviewCriteria ?? []).map(text => `- ${text}`),
+    `Practice: ?practice&level=${result.id}`].filter(Boolean).join("\n");
+}
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
 const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|${githubUrl.source}|:([a-z][a-z0-9-]*):`, "gi");
@@ -69,7 +88,7 @@ export async function cloverConsole(viewer, key, footer) {
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
-  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.`;
+  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
   const builtins = new Map([
     ["/help", key
       ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
@@ -77,13 +96,14 @@ export async function cloverConsole(viewer, key, footer) {
     ["/controls", controls],
     ["/skills", [
       `On-device skill: ${GUIDE} ${GUIDE_SKILL}`,
+      "Local campaign commands: /levels [search] · /level [id]",
       key && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
       key && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
       "Type a command or skill followed by your request, then press Enter.",
     ].filter(Boolean).join("\n")],
   ]);
-  const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills])];
+  const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
@@ -270,7 +290,7 @@ export async function cloverConsole(viewer, key, footer) {
       const { chat, queryId, ui: { what = "ui", ref, panel, match, customOnly, limit, offset } } = result;
       try {
         const inspection = await query(viewer.debugId, what === "ui" ? { what, match, customOnly, limit, offset } :
-          { what, ref, panel, limit, ...(what === "dashboardSnapshot" && { offset: offset ?? 0 }) });
+          { what, ref, panel, limit, match, ...(["levels", "dashboardSnapshot"].includes(what) && { offset: offset ?? 0 }) });
         body = { chat, queryId, result: what === "ui" ?
           { ...inspection, points: viewer.ui.points, approved: planetariums.manifest(tileId), projection: viewer.ui.cloverProjection } : inspection };
       } catch (error) {
@@ -346,6 +366,14 @@ export async function cloverConsole(viewer, key, footer) {
     if (history.length > 100) history.shift();
     if (local) {
       message("Clover", local);
+      return;
+    }
+    const lesson = levelCommand.exec(text);
+    if (lesson) {
+      guiding = false;
+      message("You", text);
+      try { message("Clover", describeLesson(viewer.debugId, lesson[1], lesson[2])); }
+      catch (error) { message("Clover", `${error.message}. Try /levels.`); }
       return;
     }
     const request = guideRequest(text);
