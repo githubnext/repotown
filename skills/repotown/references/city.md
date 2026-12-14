@@ -70,6 +70,9 @@ commit SHA when available. **Source** in that menu opens the game's commit
 on GitHub, or the repository for an unversioned build. Use `?picker` for saved cities.
 
 **Random town** generates one synthetic town per repository without connecting to GitHub.
+Repository slugs, generated work branches, and random issue and pull request titles
+use a fixed English vocabulary. Numeric suffixes distinguish repositories and branches
+even when the words repeat. Player-written and imported titles are not filtered.
 Choose a developer count, agentic affinity (the percentage who delegate issues to
 Copilot instead of coding manually), experience among delegators, and one or two
 issues per resident. The nearest whole number of residents gets each role.

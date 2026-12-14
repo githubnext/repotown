@@ -2,6 +2,7 @@ import { DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks
 import { PER_REPO, readRecipe, recipe } from "./engine/modules/random-recipe.js";
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
+import { issueName, pullName, safeSlug } from "./engine/modules/safe-names.js";
 import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
@@ -43,14 +44,15 @@ function repository(config, number, maxRepos) {
     return { id, label, avatar: pick(["mona", "ducky"]), script: "idle" };
   });
   const issues = Array.from({ length: profile?.issues ?? count * workload }, (_, i) => {
-    const domain = pick(DOMAINS), area = pick(["search", "billing", "reports", "profiles", "notifications"]);
-    return { id: `issue-${i + 1}`, number: i + 1, title: `${pick(["Improve", "Fix", "Test"])} ${area} · ${domain}`,
+    const domain = pick(DOMAINS), { area, title } = issueName(rng, domain);
+    return { id: `issue-${i + 1}`, number: i + 1, title,
       work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]), unplaced: true } };
   });
-  const data = { name: `synthetic-${root}/repo-${number}`, host: false, people, issues };
+  const data = { name: `synthetic-${root}/${safeSlug(root, number)}`, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
     const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
-    return { id: `pull-${number}`, number, title: `${pick(["Update", "Refactor", "Test"])} ${domain} · ${number}`,
+    return { id: `pull-${number}`, number, title: `${pullName(rng, domain)} (${number})`,
+      branch: `review/${safeSlug(seed, number)}`, base: "main",
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
   });
   for (let i = 0; i < teams; i++) {
