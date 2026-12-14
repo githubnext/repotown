@@ -480,8 +480,11 @@ This loop models the developer's local checkout only. Submission ends it.
 The board simulates remote CI, review and merge separately.
 
 `code` and `repair` each reserve one developer for the whole loop, not
-one claim per phase. Inspect the developer or read `board.currentWork(id)`
-to see the current phase. A meeting, recovery or steering can pause the
+one claim per phase. Hover the resident or focus them in the list to see
+**Developer state** update in the tooltip. Their badge changes from a pencil
+(edit) to tools (build), a check circle (automated tests), a browser (manual
+testing) or a magnifying glass (debug). Read `board.currentWork(id)` for the
+current phase. A meeting, recovery or steering can pause the
 loop; it cannot run a second coding action in parallel.
 
 Set `game.simulation.developers.ducky.localChecks` to `"use"` for manual
