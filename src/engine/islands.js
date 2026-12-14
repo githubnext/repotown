@@ -1,4 +1,4 @@
-import { roadAt } from "./layout.js";
+import { heightOf, roadAt } from "./layout.js";
 import { AVATARS } from "./catalog.js";
 import { shortcutHint } from "./ui/shortcuts.js";
 import { textBox } from "./dictation/control.js";
@@ -107,7 +107,7 @@ function renderBudget(options = {}) {
   for (const key of Object.keys(options)) {
     if (!["minFps", "minRepos", "maxRepos"].includes(key)) fail(`Unknown renderBudget option: ${key}`);
   }
-  const { minFps = 30, minRepos = 1, maxRepos = 16 } = options;
+  const { minFps = 30, minRepos = 1, maxRepos = 9 } = options;
   if (!Number.isFinite(minFps) || minFps <= 0) fail("renderBudget.minFps must be positive");
   if (!Number.isSafeInteger(minRepos) || minRepos < 1) fail("renderBudget.minRepos must be a positive integer");
   if (!Number.isSafeInteger(maxRepos) || maxRepos < minRepos) fail("renderBudget.maxRepos must be an integer >= minRepos");
@@ -274,8 +274,8 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       old.cancel();
       current = slot;
       viewer.el.hidden = false;
-      if (overlay) viewer.fullscreen(true);
       viewer.resume();
+      if (overlay) viewer.fullscreen(true);
     }
     show(map, origin);
     if (old !== viewer) onIsland?.(viewer);
@@ -308,7 +308,10 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     // Growing a town changes its footprint, not which neighbors should keep running.
     const distance = t => Math.hypot(t.dx - here.dx, t.dz - here.dz);
     const towns = tiles.filter(t => t.viewer).sort((a, b) => distance(a) - distance(b));
-    towns.forEach((t, rank) => { t.rank = rank; });
+    for (const t of towns) {
+      const { model, layout } = t.viewer;
+      t.roof = model.entities.reduce((top, e) => Math.max(top, heightOf(e, layout.lots.get(e.id)) + 0.9), 2.5);
+    }
     const lanes = shippingLanes(tiles);
     // Simulation updates can refresh the layout after drawing. Keep positioned labels
     // attached so they never flash at the origin or lose keyboard focus between frames.

@@ -4,6 +4,23 @@ import { flat, WATER } from "./mesh.js";
 import { drawBoat } from "./buildings.js";
 import { hex, mix } from "./style.js";
 
+// Project the viewport onto the ground and extend its far edge to include
+// rooftops. Test both the camera axes and the island axes after rotation.
+function visibleTowns(towns, camera, width, height) {
+  const { x, z, yaw, pitch, k } = camera;
+  const cos = Math.cos(yaw), sin = Math.sin(yaw), c = Math.abs(cos), s = Math.abs(sin);
+  const halfWidth = (width / 2 + 12) / k, halfDepth = (height / 2 + 12) / (k * Math.sin(pitch));
+  const lift = 0.5 / Math.tan(pitch);
+  return towns.filter(t => {
+    const extra = t.roof * lift, depth = halfDepth + extra;
+    const dx = t.x - x - sin * extra, dz = t.z - z - cos * extra;
+    return Math.abs(dx) <= t.w + c * halfWidth + s * depth &&
+      Math.abs(dz) <= t.h + s * halfWidth + c * depth &&
+      Math.abs(cos * dx - sin * dz) <= halfWidth + c * t.w + s * t.h &&
+      Math.abs(sin * dx + cos * dz) <= depth + s * t.w + c * t.h;
+  });
+}
+
 function placed(g, x, z, angle = 0, scale = 1) {
   const a = Math.cos(angle), b = Math.sin(angle);
   return {
@@ -84,4 +101,4 @@ function drawShipping(fx, lanes, zoom) {
   });
 }
 
-export { placed, seaColor, drawSea, drawSlots, drawShipping };
+export { placed, seaColor, drawSea, drawSlots, drawShipping, visibleTowns };

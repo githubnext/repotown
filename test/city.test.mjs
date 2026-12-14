@@ -11,6 +11,7 @@ import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { signOf } from "../src/engine/render/atlas.js";
 import { heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
+import { visibleTowns } from "../src/engine/render/islands.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -83,6 +84,15 @@ test("the river spans the town and the Shipyard stays on land outside buildable 
   }
   assert.equal(small.blocks.size, 1);
   assert.ok(grown.river.bank < small.river.bank);
+});
+
+test("town culling retains edge and rooftop intersections but rejects rotated empty corners", () => {
+  const camera = { x: 0, z: 0, yaw: 0, pitch: Math.PI / 4, k: 100 };
+  const tile = { w: 1, h: 1, x: 0, z: 0, roof: 3 };
+  const edge = { ...tile, x: 5.9 }, roof = { ...tile, z: 10 }, behind = { ...tile, z: -10 };
+  assert.deepEqual(visibleTowns([edge, roof, behind], camera, 1000, 1000), [edge, roof]);
+  camera.yaw = Math.PI / 4;
+  assert.deepEqual(visibleTowns([{ ...tile, x: -10 }, tile], camera, 1000, 1000), [tile]);
 });
 
 test("island detail responds to frame cadence, not isolated fast frames or suspended tabs", () => {

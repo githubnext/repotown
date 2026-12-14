@@ -22,8 +22,9 @@ function mount(container, options = {}) {
   const el = h("div", { class: "ccity-root", style: "position:relative;width:100%;height:100%;" });
   let viewer = null, islands = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
   const show = (data, client, lots, playbookState = options.playbookState) => {
+    const surface = {};
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
-      label: options.title ?? options.label, lots: lots ?? options.lots, playbookState });
+      label: options.title ?? options.label, lots: lots ?? options.lots, playbookState }, surface);
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
     const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
@@ -38,7 +39,7 @@ function mount(container, options = {}) {
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
           editor: options.editor, playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
           onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
-        });
+        }, surface);
         options.onReady?.(neighbor);
         return neighbor;
       }, picker || {}, { maxRepos, budget, startOnMap: options.islands === "map", onIsland: options.onIsland, neighbors: options.neighbors });

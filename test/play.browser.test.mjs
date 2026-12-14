@@ -487,7 +487,27 @@ cityTest("render budgets keep every island reachable and promote the visited tow
     RepoTown.advanceTime("town", { game: 1 });
     return [town.viewer.islandRendering.slots.length, RepoTown.diagnostics().cities.filter(c => c.frame === 30).length,
       town.viewer.stats().triangles > 0];
-  })()`), [16, 16, true]);
+  })()`), [9, 9, true]);
+  assert.deepEqual(await evaluate(`(() => {
+    const canvas = town.viewer.el.querySelector(".ccity-gl"), gl = canvas.getContext("webgl");
+    const overview = town.viewer.stats().triangles;
+    for (let i = 1; i <= 9; i++) {
+      document.querySelector('[data-island="' + i % 9 + '"]').click();
+      if (!town.viewer.el.contains(canvas) || gl.isContextLost()) throw Error("Lost renderer at island " + i);
+      town.viewer.zoom(100);
+      RepoTown.advanceTime(town.viewer.debugId, { game: 0.1 });
+      if (town.viewer.islandRendering.slots.length !== 1) throw Error("Unculled towns at island " + i);
+    }
+    const focused = town.viewer.stats().triangles;
+    const frames = () => RepoTown.diagnostics().cities.map(c => c.frame);
+    const before = frames();
+    RepoTown.advanceTime("town", { game: 1 });
+    const after = frames();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "g", bubbles: true }));
+    RepoTown.advanceTime("town", { game: 1 });
+    return [document.querySelectorAll(".ccity-gl").length, gl.getError(), focused > 0 && focused < overview,
+      after.map((n, i) => n - before[i]), frames().map((n, i) => n - after[i])];
+  })()`), [1, 0, true, [30, ...Array(8).fill(0)], Array(9).fill(30)]);
   await play({ renderBudget: { maxRepos: 4 } });
   assert.deepEqual(await evaluate("town.viewer.islandRendering"), { fps: null, slots: [0, 1, 2, 3] });
   assert.deepEqual(await evaluate(`(() => {
@@ -517,6 +537,28 @@ cityTest("render budgets keep every island reachable and promote the visited tow
   assert.ok(fps > 0 && fps < view.renderBudget.minFps);
   assert.equal(slots.length, 2);
   assert.equal(slots[0], 0);
+});
+
+cityTest("a lost map context recovers without resetting the selected town or camera", async ({ evaluate, navigate }) => {
+  await navigate("?islands&cityTime");
+  assert.deepEqual(await evaluate(`(async () => {
+    document.querySelector('.ccity-empty-island[data-island="1"]').click();
+    document.querySelector('.ccity-island-form > button').click();
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
+    v.zoom(100);
+    RepoTown.advanceTime(v.debugId, { game: 1 });
+    const camera = v.camera(), frame = v.world.frame;
+    canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext();
+    const start = performance.now();
+    while (canvas.isConnected && performance.now() - start < 5000) await new Promise(requestAnimationFrame);
+    const replacement = v.el.querySelector(".ccity-gl");
+    RepoTown.advanceTime(v.debugId, { game: 1 });
+    const gl = replacement.getContext("webgl");
+    const restored = [town.viewer === v, JSON.stringify(camera) === JSON.stringify(v.camera()),
+      v.world.frame - frame, !gl.isContextLost(), gl.getError(), !v.el.querySelector(".ccity-nogl-msg")];
+    document.querySelector('[data-island="0"]').click();
+    return [...restored, town.viewer.el.contains(replacement)];
+  })()`), [true, true, 30, true, 0, true, true]);
 });
 
 cityTest("world repository limits disable islands or cap occupied towns without restricting placement", async ({ evaluate, navigate }) => {

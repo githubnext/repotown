@@ -28,7 +28,7 @@ import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COL
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { drawSignals } from "./render/layers.js";
-import { placed, seaColor, drawSea, drawSlots, drawShipping } from "./render/islands.js";
+import { placed, seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
@@ -91,7 +91,7 @@ function badgePosition(p, radius, obstacles, width, height) {
 }
 
 let tooltipId = 0;
-function view(container, input, options = {}) {
+function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   const locale = canonicalLocale(options.locale ?? win.navigator?.language ?? "en");
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
@@ -129,9 +129,11 @@ function view(container, input, options = {}) {
   });
   if (!doc.getElementById("repotown-city-css")) doc.head.appendChild(h("style", { id: "repotown-city-css", textContent: CSS }));
   const label = options.label || `${model.name} repository city`;
-  const canvas = h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.` });
+  const canvasLabel = `${label}. Drag to pan, wheel to zoom, ${canvasControls}. Use the building list to navigate with a keyboard.`;
+  let canvas = surface.canvas ??= h("canvas", { class: "ccity-gl", tabIndex: 0, role: "img", "aria-label": canvasLabel });
   // Let the browser handle modified clicks and context menus on the underlying item link.
-  const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 }, canvas);
+  const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 });
+  if (!surface.release) cover.append(canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const stats = h("div", { class: "ccity-stats", role: "list" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar" });
@@ -404,8 +406,14 @@ function view(container, input, options = {}) {
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
   container.append(host, themeProbe);
 
-  const listeners = [dictation(host)];
-  const on = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); listeners.push(() => el.removeEventListener(event, fn, opts)); };
+  const listeners = [dictation(host)], canvasListeners = [];
+  const on = (el, event, fn, opts) => {
+    if (el === canvas) canvasListeners.push({ event, fn, opts });
+    else {
+      el.addEventListener(event, fn, opts);
+      listeners.push(() => el.removeEventListener(event, fn, opts));
+    }
+  };
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
@@ -564,10 +572,12 @@ function view(container, input, options = {}) {
 
   // ----- WebGL -----
   let gl = null, prog = null, sprite = null, atlasTexture = null, glBuffers = null;
-  const atlas = doc.createElement("canvas"); atlas.width = ATLAS_CELL * ATLAS_COLS; atlas.height = ATLAS_CELL * ATLAS_ROWS;
+  const atlas = surface.atlas ??= h("canvas", { width: ATLAS_CELL * ATLAS_COLS, height: ATLAS_CELL * ATLAS_ROWS });
   const images = {};
   const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL("../", import.meta.url).href;
-  const staticSolid = buffer(), staticAlpha = buffer(), staticLines = buffer(), dynSolid = buffer(), dynAlpha = buffer();
+  const { staticSolid, staticAlpha, staticLines, dynSolid, dynAlpha } = surface.meshes ??= {
+    staticSolid: buffer(), staticAlpha: buffer(), staticLines: buffer(), dynSolid: buffer(), dynAlpha: buffer(),
+  };
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
   function compile(type, source) {
     const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
@@ -581,9 +591,9 @@ function view(container, input, options = {}) {
     return { p, a: Object.fromEntries(attributes.map(n => [n, gl.getAttribLocation(p, n)])), u: Object.fromEntries(uniforms.map(n => [n, gl.getUniformLocation(p, n)])) };
   }
   function initGL() {
-    try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
+    try { gl = canvas.getContext("webgl", { antialias: !surface.lowPower, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
-    if (!gl || options.renderer === "none") { gl = null; return false; }
+    if (!gl || gl.isContextLost() || options.renderer === "none") { gl = null; return false; }
     prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
@@ -634,7 +644,7 @@ function view(container, input, options = {}) {
     });
   }
   function uploadAtlas() {
-    if (!gl) return;
+    if (!gl || gl.isContextLost()) return;
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
     try { drawAtlas(true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); }
     catch {
@@ -792,14 +802,22 @@ function view(container, input, options = {}) {
   }
   let townLayer = null;
   const signals = [];
+  let inView = [], localVisible = true;
+  function cullTowns() {
+    if (!islands) return;
+    const next = visibleTowns(islands.towns, camera, width, height);
+    if (next.length !== inView.length || next.some((t, i) => t !== inView[i])) staticDirty = true;
+    inView = next;
+    localVisible = inView[0]?.slot === islands.current;
+  }
   function buildStatic() {
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
     if (islands) {
       drawSea({ T: theme, solid: staticSolid, c, born: -1000 }, islands);
-      for (const t of islands.towns) {
+      for (const [rank, t] of inView.entries()) {
         if (t.slot === islands.current) continue;
-        if (t.rank >= islands.budget.limit) {
+        if (rank >= islands.budget.limit) {
           flat(staticSolid, t.x - t.w, t.z - t.h, t.x + t.w, t.z + t.h, -0.02, c(theme.ground), -1000);
           for (const lot of t.viewer.layout.lots.values()) {
             const x = lot.x + t.x - t.cx, z = lot.z + t.z - t.cz;
@@ -812,8 +830,9 @@ function view(container, input, options = {}) {
         buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, false);
       }
     }
-    buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     signals.length = 0;
+    if (!localVisible) return;
+    buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c }, model, plan, selected, signals);
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
@@ -899,6 +918,7 @@ function view(container, input, options = {}) {
   function buildDynamic(time, still) {
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
     boatMarkers.length = 0;
+    npcAt.clear();
     const T = theme, ALWAYS = -1000, b = basis();
     const c = (v, a = 1, glow = 0) => [v[0], v[1], v[2], a, glow];
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
@@ -910,8 +930,8 @@ function view(container, input, options = {}) {
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
       drawShipping(fx, islands.lanes, camera.k);
-      for (const tile of islands.towns) {
-        if (tile.rank >= islands.budget.limit) break;
+      for (const [rank, tile] of inView.entries()) {
+        if (rank >= islands.budget.limit) break;
         if (tile.slot === islands.current) continue;
         const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
         const production = viewer.world.production;
@@ -929,6 +949,7 @@ function view(container, input, options = {}) {
         }
         drawResidents(neighbor, viewer.world, viewer.model, false);
       }
+      if (!localVisible) { boat = null; return; }
     }
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
@@ -1000,7 +1021,6 @@ function view(container, input, options = {}) {
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
-    npcAt.clear();
     drawResidents(fx, world, model, !islands?.overview);
   }
   function drawResidents(fx, world, model, interactive) {
@@ -1091,8 +1111,8 @@ function view(container, input, options = {}) {
     world.advance(dt);
     if (!islands) return;
     let changed = false;
-    for (const tile of islands.towns) {
-      if (tile.rank >= islands.budget.limit) break;
+    for (const [rank, tile] of inView.entries()) {
+      if (rank >= islands.budget.limit) break;
       if (tile.slot === islands.current || tile.viewer.world.live) continue;
       if (tile.viewer.advanceNeighbor(dt)) changed = true;
     }
@@ -1100,15 +1120,16 @@ function view(container, input, options = {}) {
   }
   function render() {
     frame = 0;
-    if (destroyed || (!active && host.hidden)) return;
+    if (destroyed || canvas.parentNode !== cover || (!active && host.hidden)) return;
     const now = clock(), still = reducedMotion();
     if (motion) {
       const p = still ? 1 : clamp((now - motion.at) / motion.duration, 0, 1), s = p * p * (3 - 2 * p);
       for (const key of ["x", "z", "k", "yaw"]) camera[key] = motion.from[key] + (motion.to[key] - motion.from[key]) * s;
       if (p >= 1) motion = null;
     }
+    cullTowns();
     if (!manual && active) {
-      if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, islands.towns.length)) staticDirty = true;
+      if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, inView.length)) staticDirty = true;
       const dt = Math.min(0.1, now - (lastTick || now)) * GAME_SECONDS_PER_SECOND;
       simTime += dt;
       advanceTowns(dt);
@@ -1132,6 +1153,7 @@ function view(container, input, options = {}) {
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
+    cullTowns();
     const seconds = unit === "wall" ? amount * GAME_SECONDS_PER_SECOND : amount;
     // Feed at most one tick at a time: advance() drops long frames, and events stamp their effects with clock().
     const step = world.game.step, from = wall, fraction = world.alpha;
@@ -1164,11 +1186,11 @@ function view(container, input, options = {}) {
       trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
-    if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
+    if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
     buildDynamic(simTime, still);
     const night = updateLighting();
     const b = basis();
-    if (gl) {
+    if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
       const background = islands ? seaColor(theme).map(channel => channel * waterLight) : theme.bg;
@@ -1252,7 +1274,7 @@ function view(container, input, options = {}) {
       canvas.classList.toggle("ccity-island-hit", !!tile);
       drawSlots(ctx, (x, z) => project(b, x, 0, z), theme, islands.tiles, islands.focused() || tile);
     }
-    if (islands?.overview) return;
+    if (islands?.overview || !localVisible) return;
     const T = theme, fg = hex(T.fg), bg = hex(T.bg);
     const radius = Math.max(11, camera.k * 0.26), obstacles = [];
     for (const at of npcAt.values()) {
@@ -2812,26 +2834,31 @@ function view(container, input, options = {}) {
   });
   // Keep wheel and pointer input local to the game.
   for (const event of ["wheel", "pointerdown", "pointerup", "touchstart", "touchmove", "touchend"]) on(host, event, e => e.stopPropagation());
-  on(canvas, "webglcontextlost", e => { e.preventDefault(); win.cancelAnimationFrame(frame); frame = 0; });
-  on(canvas, "webglcontextrestored", () => { initGL(); uploadAtlas(); staticDirty = true; schedule(); });
+  on(canvas, "webglcontextlost", e => { e.preventDefault(); rendererStatus(); });
+  on(canvas, "webglcontextrestored", () => { initGL(); rendererStatus(); schedule(); });
 
   function resize() {
+    if (canvas.parentNode !== cover) return;
     const r = canvas.getBoundingClientRect();
     width = Math.max(1, canvas.clientWidth || r.width); height = Math.max(1, canvas.clientHeight || r.height);
-    ratio = Math.min(2, win.devicePixelRatio || 1);
-    for (const c of [canvas, labels]) { c.width = Math.round(width * ratio); c.height = Math.round(height * ratio); }
+    ratio = Math.min(surface.lowPower ? 1 : 2, win.devicePixelRatio || 1);
+    for (const c of [canvas, labels]) {
+      if (c.width !== Math.round(width * ratio)) c.width = Math.round(width * ratio);
+      if (c.height !== Math.round(height * ratio)) c.height = Math.round(height * ratio);
+    }
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
     if (minimap) minimap.el.hidden = width < 560 || height < 420;
     if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
-    if (host.hidden) return;
-    const fresh = !width || width === 1;
+    if (host.hidden || canvas.parentNode !== cover) return;
+    const previousWidth = width, previousHeight = height;
     resize();
-    if ((fresh || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
+    const changed = width !== previousWidth || height !== previousHeight;
+    if (changed && (previousWidth === 1 || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
   });
-  observer.observe(canvas);
+  observer.observe(labels);
   function applyTheme(next) {
     theme = next;
     host.classList.toggle("ccity-light", theme.light);
@@ -2992,11 +3019,69 @@ function view(container, input, options = {}) {
     ledger = live || world.live ? null : world.economy?.();
     hud.update(economy(ledger));
   }
-  const hasGL = initGL();
-  if (!hasGL) {
-    host.classList.add("ccity-nogl"); canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
-    map.appendChild(h("p", { class: "ccity-nogl-msg" }, "WebGL is unavailable, so the city is shown as a list."));
-  } else uploadAtlas();
+  // All islands draw into one context. Move its canvas and GPU resources together
+  // so visiting a town never evicts another context or retains a second map mesh.
+  let recovery;
+  function detachCanvas() {
+    win.clearTimeout(recovery);
+    for (const { event, fn, opts } of canvasListeners) canvas.removeEventListener(event, fn, opts);
+    pointers.clear();
+  }
+  listeners.push(detachCanvas);
+  function attachCanvas() {
+    canvas = surface.canvas;
+    cover.append(canvas);
+    canvas.className = "ccity-gl";
+    for (const { event, fn, opts } of canvasListeners) canvas.addEventListener(event, fn, opts);
+  }
+  function claimSurface() {
+    if (surface.release) {
+      ({ gl, prog, sprite, atlasTexture, glBuffers } = surface.release());
+    } else initGL();
+    attachCanvas();
+    surface.release = () => {
+      detachCanvas();
+      const resources = { gl, prog, sprite, atlasTexture, glBuffers };
+      gl = prog = sprite = atlasTexture = glBuffers = null;
+      labels.width = labels.height = 1;
+      return resources;
+    };
+    rendererStatus();
+  }
+  // Some browsers never restore an evicted context. Retry once without MSAA
+  // or Retina scaling, retaining the camera and all simulation state.
+  function recoverCanvas() {
+    if (!gl?.isContextLost() || canvas.parentNode !== cover) return;
+    const focused = doc.activeElement === canvas;
+    detachCanvas();
+    surface.lowPower = true;
+    surface.canvas = canvas.cloneNode(false);
+    canvas.remove();
+    attachCanvas();
+    resize();
+    initGL();
+    rendererStatus();
+    if (focused) canvas.focus({ preventScroll: true });
+  }
+  function rendererStatus() {
+    win.clearTimeout(recovery);
+    if (gl && !gl.isContextLost()) {
+      host.classList.remove("ccity-nogl");
+      map.querySelector(".ccity-nogl-msg")?.remove();
+      canvas.setAttribute("aria-label", canvasLabel);
+      uploadAtlas();
+      syncOwnerPhotos();
+    } else {
+      if (gl && !surface.lowPower) recovery = win.setTimeout(recoverCanvas, 1000);
+      canvas.setAttribute("aria-label", `${label}. WebGL is unavailable; use the building list.`);
+      if (!host.classList.contains("ccity-nogl")) {
+        host.classList.add("ccity-nogl");
+        map.appendChild(h("p", { class: "ccity-nogl-msg" }, "WebGL is unavailable, so the city is shown as a list."));
+      }
+    }
+    staticDirty = true;
+  }
+  if (!surface.release) claimSurface();
   function seedBirths(previous) {
     const now = clock();
     for (const e of model.entities) if (!previous || !previous.has(e.id) || previous.get(e.id).work?.unplaced) {
@@ -3103,7 +3188,7 @@ function view(container, input, options = {}) {
     },
     setIslands(scene, frame = false, origin = null) {
       islands = scene;
-      if (!scene) greeting = null;
+      if (!scene) { greeting = null; inView = []; localVisible = true; }
       host.classList.toggle("ccity-overview", !!scene?.overview);
       staticDirty = true;
       if (frame) {
@@ -3116,6 +3201,7 @@ function view(container, input, options = {}) {
         }
         moveTo(fitCamera(), origin || scene?.overview ? 420 : 0);
       }
+      cullTowns();
       schedule();
     },
     get model() { return model; },
@@ -3130,8 +3216,8 @@ function view(container, input, options = {}) {
     },
     get islandRendering() {
       if (!islands) return null;
-      const { towns, budget } = islands;
-      return { fps: budget.fps, slots: towns.slice(0, budget.limit).map(t => t.slot) };
+      const { budget } = islands;
+      return { fps: budget.fps, slots: inView.slice(0, budget.limit).map(t => t.slot) };
     },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
@@ -3241,12 +3327,17 @@ function view(container, input, options = {}) {
     stats: () => ({ entities: model.entities.length, people: model.people.length, flows: model.flows.length, blocks: plan.blocks.size, triangles: Math.round(triangles), renderer: gl ? "webgl" : "none" }),
     /** Renders now and returns a PNG data URL of the map, labels included. */
     snapshot() {
+      if (canvas.parentNode !== cover) fail("snapshot requires the current island");
+      cullTowns();
       if (!destroyed) draw(clock(), reducedMotion());
       const out = doc.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
       const ctx = out.getContext("2d"); if (gl) ctx.drawImage(canvas, 0, 0); ctx.drawImage(labels, 0, 0);
       return out.toDataURL("image/png");
     },
-    resume() { active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule(); },
+    resume() {
+      if (canvas.parentNode !== cover) claimSurface();
+      active = true; syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
+    },
     cancel() { active = false; syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
