@@ -1,7 +1,7 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
-import { ENGINE_NAMES, AVATARS, AVATAR_FILES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, AVATAR_NAMES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
@@ -61,7 +61,9 @@ const root = globalThis;
 const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Copilot"]];
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
-const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating" };
+const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
+  assign: "Assigning", place: "Placing" };
+const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
@@ -813,6 +815,7 @@ function view(container, input, options = {}) {
     const still = !local || reducedMotion();
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
+      if (!lot) continue;
       const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
       // A fully lit, opaque key above the roof stays legible even at zero tint
@@ -850,7 +853,9 @@ function view(container, input, options = {}) {
     boat = plan.river && releaseBoat(plan.river, still ? 0 : time - launchAt, firstDock);
     if (boat) drawBoat(fx, entityOf(boat.id), boat);
     for (const e of model.entities) {
-      const lot = lotOf(e.id), t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
+      const lot = lotOf(e.id);
+      if (!lot) continue;
+      const t0 = still ? ALWAYS : (born.get(e.id) ?? ALWAYS), x = lot.x, z = lot.z, seed = hash(e.id);
       const sign = signOf(e);
       if (!islands?.overview && e.id === fx.airport && camera.k >= 45) {
         const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(production.owner)?.avatar);
@@ -1188,6 +1193,7 @@ function view(container, input, options = {}) {
     }
     for (const e of model.entities) {
       const lot = lotOf(e.id);
+      if (!lot) continue;
       if (npcAt.size) {
         const base = project(b, lot.x, 0, lot.z);
         const r = camera.k * (lot.hall ? lot.hall.width * 0.5 : 0.48);
@@ -1256,13 +1262,15 @@ function view(container, input, options = {}) {
       }
       if (arrival?.id === n.id) continue;
       let line = n.speech?.text;
-      if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
+      if (n === greeting?.npc) line = n.person.avatar === "ducky" ? "Quack! What's up?" : "Hi! What's up?";
       if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
       else if (stationary && work && !n.error && (hovered === n.id || selected === n.id)) {
         const target = model.byId.get(work.target);
-        if (target?.kind !== "pull" && target?.kind !== "issue") continue;
         const verb = WORK_PHASE[work.phase] ?? WORK_ACTION[work.action];
-        const text = `${verb} ${target.kind === "pull" ? "PR" : "issue"} ${target.ref || target.label}`;
+        const text = target?.kind === "hall" ? PLANNING_ACTIVITY[work.action] :
+          (target?.kind === "pull" || target?.kind === "issue") && verb ?
+            `${verb} ${target.kind === "pull" ? "PR" : "issue"} ${target.ref || target.label}` : "";
+        if (!text) continue;
         tag(short(text, 32), p.x, p.y - radius - 40 - (hasBar ? 12 : 0), hex(T.run), true);
       }
     }
@@ -1286,7 +1294,9 @@ function view(container, input, options = {}) {
         }
         continue;
       }
-      const lot = lotOf(id), top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      const lot = lotOf(id);
+      if (!lot) continue;
+      const top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       if (id === airport) {
         const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
         const label = `${short(e.label, 18)} · ${production.health} · ${state}`;
@@ -1351,6 +1361,7 @@ function view(container, input, options = {}) {
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
       const lot = lotOf(e.id);
+      if (!lot) continue;
       if (e.kind === "hall" || e.kind === "playbook" || e.kind === "portal") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
       if (lot.airport) {
@@ -1380,8 +1391,8 @@ function view(container, input, options = {}) {
   const swatch = color => h("span", { class: "ccity-dot", style: `background:${color}` });
   // The mascot photo in a ring of its role colour (Mona maintainer blue, Ducky contributor green), as in the aw kit.
   const face = name => h("img", { class: "ccity-face", alt: "", src: new URL(AVATAR_FILES[name], assetBase).href, style: `border-color:${hex(name === "mona" ? theme.info : theme.ok)}` });
-  // A mascot (Mona, Ducky) or a coding agent's engine (Copilot, Claude, ...) by name.
-  const who = name => ENGINE_NAMES[name] || (name === "mona" ? "Mona" : "Ducky");
+  // A mascot or a coding agent's engine by name.
+  const who = name => ENGINE_NAMES[name] || AVATAR_NAMES[name];
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
   const stateText = e => e.kind === "hall" ? STATE_TEXT[e.state] : e.closeReason ? `closed as ${e.closeReason}` : e.state;
   function describe(e) {
@@ -2108,7 +2119,7 @@ function view(container, input, options = {}) {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
     }
-    announceText(e ? describe(e) : `${model.name}: ${model.entities.length - 1} buildings.`);
+    announceText(e ? describe(e) : `${model.name}: ${plan.lots.size - 1} buildings.`);
     if (e) sound?.ui("select", { id: e.id, kind: e.kind });
     if (e && center) focus(id);
     schedule(); options.onSelect?.(e || null);
@@ -2117,6 +2128,7 @@ function view(container, input, options = {}) {
   function focus(id) {
     const e = resolveRef(model, id);
     if (!e) fail(`focus: unknown id ${id}`);
+    if (e.work?.unplaced) return;
     const at = focusPosition(e) ?? { x: 0, z: 0 };
     // Land the item where it shows: the view's centre, or beside an open crafting table or permit.
     const saved = { ...camera }, spot = clearSpot();
@@ -2863,13 +2875,14 @@ function view(container, input, options = {}) {
   } else uploadAtlas();
   function seedBirths(previous) {
     const now = clock();
-    for (const e of model.entities) if (!previous || !previous.has(e.id)) {
+    for (const e of model.entities) if (!previous || !previous.has(e.id) || previous.get(e.id).work?.unplaced) {
       const lot = plan.lots.get(e.id);
+      if (!lot) continue;
       born.set(e.id, previous ? now : now + 0.15 + Math.min(1.4, Math.hypot(lot.x, lot.z) * 0.06));
     }
   }
   seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud();
-  announceText(`${model.name}: ${model.entities.length - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`);
+  announceText(`${model.name}: ${plan.lots.size - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`);
   resize(); Object.assign(camera, fitCamera());
 
   function update(state) {

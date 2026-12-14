@@ -1,4 +1,4 @@
-import { DOMAINS, whole, STARTERS } from "./engine/modules/playbooks/manifest.js";
+import { DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks/manifest.js";
 import { PER_REPO, readRecipe, recipe } from "./engine/modules/random-recipe.js";
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
@@ -22,6 +22,8 @@ function repository(config, number, maxRepos) {
   const rng = random(seed), pick = array => array[Math.floor(rng() * array.length)];
   const base = Math.floor(size / repos), extra = size % repos;
   const count = base + Number(number <= extra);
+  const teams = Math.ceil(count / 6);
+  const teamName = index => `Team ${index + 1}`;
   const offset = (number - 1) * base + Math.min(number - 1, extra);
   const developers = {};
   // Round cumulative totals so small repositories don't skew the overall mix.
@@ -29,7 +31,7 @@ function repository(config, number, maxRepos) {
   const before = share(offset, affinity), after = share(offset + count, affinity);
   let delegates = after - before, experts = share(after, experience) - share(before, experience);
   const people = Array.from({ length: count }, (_, i) => {
-    const id = `dev-${offset + i + 1}`, team = `Team ${1 + i % Math.ceil(count / 6)}`;
+    const id = `dev-${offset + i + 1}`, team = teamName(i % teams);
     const agent = rng() * (count - i) < delegates;
     const expert = agent && rng() * delegates < experts;
     if (agent) delegates--;
@@ -43,7 +45,7 @@ function repository(config, number, maxRepos) {
   const issues = Array.from({ length: profile?.issues ?? count * workload }, (_, i) => {
     const domain = pick(DOMAINS), area = pick(["search", "billing", "reports", "profiles", "notifications"]);
     return { id: `issue-${i + 1}`, number: i + 1, title: `${pick(["Improve", "Fix", "Test"])} ${area} · ${domain}`,
-      work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]) } };
+      work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]), unplaced: true } };
   });
   const data = { name: `synthetic-${root}/repo-${number}`, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
@@ -51,16 +53,25 @@ function repository(config, number, maxRepos) {
     return { id: `pull-${number}`, number, title: `${pick(["Update", "Refactor", "Test"])} ${domain} · ${number}`,
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
   });
+  for (let i = 0; i < teams; i++) {
+    const id = i === 0 ? `pm-${number}` : `pm-${number}-${i + 1}`, team = teamName(i);
+    developers[id] = { role: "pm", sessionLimit: 0, team };
+    people.push({ id, label: `Program manager · ${team}`, avatar: "waypoint", script: "idle" });
+  }
   const game = { seed, maxRepos, simulation: { developers, weeklyCoins: count * 50 }, features: { clover: false } };
   return { data, game };
 }
 
 export function enableStarters(world, profile = undefined) {
-  const roster = world.playbooks.roster();
+  const roster = world.playbooks.roster(), { developers } = world.game.simulation;
+  const staff = roster.filter(id => developers[id]?.role !== "pm");
+  const managers = roster.filter(id => developers[id]?.role === "pm");
   for (const book of STARTERS) {
-    const ids = roster.filter((id, index) => {
+    if (book.id === "town.assign") continue;
+    const planning = PM_ACTIONS.includes(book.contributes.find(row => row.rule).rule.action.id);
+    const ids = planning ? managers : staff.filter((id, index) => {
       if (profile && book.id === "town.review") return index < profile.reviewers;
-      const agent = world.game.simulation.developers[id].sessionLimit > 0;
+      const agent = developers[id]?.sessionLimit > 0;
       return book.id === "town.delegate" ? agent : book.id === "town.code" ? !agent : true;
     });
     if (ids.length) world.playbooks.enable(book, ids);

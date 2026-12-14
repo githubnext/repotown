@@ -3,6 +3,7 @@ import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./s
 import { quoteDebt } from "../debt.js";
 import { draw, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended } from "./board.js";
+import { destination } from "./planning.js";
 import { advanceCoding, coding, editFiles, startCoding } from "./coding.js";
 
 const WINDOW = 30 * 60, TTL = 5 * 60;
@@ -182,14 +183,14 @@ export function transition(ctx, job, host) {
   if (job.action === "delegate") return agentPhase(ctx, job);
   if (job.phase === "preparing") {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
-    const travel = host.travel(job.owner, job.target);
+    const travel = host.travel(job.owner, destination(job));
     if (travel === false) return "route unavailable";
     job.phase = "traveling";
     job.left = travel;
     if (travel) return;
   }
   if (job.phase === "traveling") {
-    if (!host.arrived(job.owner, job.target)) return "route unavailable";
+    if (!host.arrived(job.owner, destination(job))) return "route unavailable";
     job.phase = coding(job.action) ? "edit" : "working";
   }
   if (job.phase === "working" || job.phase === "edit") {

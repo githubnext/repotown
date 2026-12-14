@@ -6,10 +6,14 @@ export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const ACTIONS = Object.freeze({
   investigate: "Investigate failing PRs", review: "Review open PRs", repair: "Repair findings",
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
+  createIssue: "Plan a new issue", createEpic: "Plan an epic with child issues", assign: "Assign issues to developers",
+  place: "Place backlog issues in town",
 });
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
-export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue" };
+export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue" };
+export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
 const points = { "simulation.queries": "query", "simulation.metrics": "metric", "simulation.rules": "rule" };
 const identifier = (id, at) => {
   if (typeof id !== "string" || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(id)) fail(`${at} needs an identifier of up to 64 characters`);
@@ -63,10 +67,10 @@ function distribution(rows, at, check) {
 }
 
 function profile(action, input, at) {
-  const investigating = action === "investigate", agent = action === "delegate";
+  const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(agent ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: [[30, 25], [60, 50], [120, 25]] } :
+    ...(agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
   };
@@ -101,7 +105,9 @@ function graph(rows) {
     if (query) {
       fields(query, ["kind", "from", "state", "checks", "domain", "priority", "minDebt", "minForecast"], id);
       if (("from" in query) === ("kind" in query)) fail(`${id} needs either kind or from`);
-      kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue"], `${id}.kind`);
+      kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
+      if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
+        fail(`${id}: town hall queries do not support work filters`);
       if ("state" in query) oneOf(query.state, ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
@@ -173,9 +179,9 @@ export function bindings(input) {
 }
 
 export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
-  const triage = action === "investigate";
+  const triage = action === "investigate", planning = ACTION_TARGETS[action] === "hall";
   return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}`, contributes: [
-    { id: "open", point: "simulation.queries", query: { kind: ACTION_TARGETS[action], state: "open" } },
+    { id: "open", point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state: "open" }) } },
     ...(triage ? [
       { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
       { id: "risk", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
@@ -183,7 +189,8 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
       action: { id: action, targets: triage ? "red" : "open" },
-      priority: triage ? 10 : action === "review" ? 5 : 7, cooldownMinutes: triage ? 100 : 0,
+      priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
+      cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
   ] });
 }));
@@ -216,6 +223,6 @@ export function materialize(manifest, model) {
     }
     return changed;
   }
-  for (const e of model.entities) if (e.kind === "issue" || e.kind === "pull") update(e.id, e);
+  for (const e of model.entities) if (["issue", "pull", "hall"].includes(e.kind)) update(e.id, e);
   return { rules, update };
 }

@@ -59,7 +59,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 ### Choose what to edit
 
 **New behavior:** click **+** and choose **Start from scratch** or one of
-the five starters. Expand **Tile catalog and examples** to browse the
+the eight starters. Expand **Tile catalog and examples** to browse the
 vocabulary, starters and ten additional designs. **Use template** opens a
 draft; it never schedules work. The blank design starts with open issues.
 Hover over a crafting slot or focus it with **Tab** to see the Octicon's
@@ -223,8 +223,9 @@ it closes, even if you don't save them.
   `.` or `-`, up to 64 characters total. Contribution IDs are unique within
   the book. References stay in that book. Forward references work; cycles,
   unknown fields and executable expressions do not.
-- `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull` or
-  `issue`) or `from` another query, not both. Optional filters are
+- `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull`,
+  `issue` or `hall`) or `from` another query, not both. Town hall queries
+  have one target and accept no work filters; they allow planning in an empty town. Optional work filters are
   `state: "open"`, `domain`, `priority`, `minDebt`, `minForecast` and, for pulls, `checks` (`success`, `failure`,
   `pending` or `running`). Use open targets for actionable work.
 - `simulation.metrics` accepts `ratioOfCounts: [numerator, denominator]`
@@ -254,6 +255,55 @@ it closes, even if you don't save them.
 | `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
 | `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
 | `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
+| `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
+| `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
+| `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
+| `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
+
+### Program managers
+
+Set a resident's `game.simulation.developers[id].role` to `"pm"` (the
+default role is `"developer"`), then explicitly enable PM
+starters for that resident. PMs plan and release work rather than implement
+or review it. Generated towns add one **Program manager** per developer team
+in addition to the requested developer count, with creation and placement
+enabled. Enable `town.assign` separately when PMs should hand work to a
+specific developer instead of letting developers choose.
+The PM uses **Waypoint**, the elephant matriarch mascot (`avatar: "waypoint"`);
+the developer delegation and experience percentages remain unchanged.
+
+Planning uses the same workday, meetings, movement and sampled effort as
+other personal work, with no coin reward. Creation starters have a
+1,440-minute cooldown per rule. `game.simulation.planningLimit` (default
+32, range 0-1000) bounds the total open issue backlog, including epic
+parents and children. Creation also respects the town's building capacity
+and `issues` feature. A full backlog is a visible blocker, not a reason to
+drop issues or create substitute workers.
+
+Generated issues and those created by PMs start in the backlog
+(`issue.work.unplaced: true`), without a lot. At the town hall, PMs rank
+backlog issues using their placement rules. Placing an issue gives it a
+lot and lets developers claim it; placement does not assign it. Issues
+filed by players or authored without this flag still appear immediately.
+
+An epic is an issue with ordinary `parent`/`subIssue` relationships, not a
+new building kind. PMs place the parent and children independently, and
+implementation and assignment playbooks skip the parent. PM-created parents
+keep their `epic` label after closed children expire, so they remain
+coordination issues for the player to track and close.
+Assignment chooses a qualified developer with an enabled, matching
+`code` or `delegate` playbook, preferring fewer open assigned issues and
+then resident ID. Without one, the PM reports a blocker. An assignment
+persists in `issue.work.assigneeId`; `issue.assignee` also retains the
+resident's avatar for display. Implementation checks the exact ID when
+present, so two developers with the same avatar cannot take each other's
+assigned work. Existing avatar-only assignments retain their meaning.
+Changing the assignee in the issue editor clears the exact resident binding.
+
+Pinning or previewing a PM starter is inert, just like other playbooks.
+Claims, cooldowns, relationships and assignments survive ordinary town
+saves and deterministic replay. These actions only change the synthetic
+town; they never create or assign real GitHub issues.
 
 These are **not** UI `extensions` or workflow `craft.recipes`. To change
 when a person offers to review, edit the playbook. To change the cost of a

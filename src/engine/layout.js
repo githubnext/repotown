@@ -45,7 +45,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
-      if (!e || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (!e || e.work?.unplaced || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
       if (e.kind === "deployment") {
         if (airportPins.has(e.id)) continue;
         airportPins.set(e.id, { bx, bz });
@@ -58,6 +58,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   }
   const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [], airports = [];
   for (const e of model.entities) {
+    if (e.work?.unplaced) continue;
     if (e.kind === "meeting") { tables.unshift(e); continue; }
     if (e.kind === "playbook" || e.kind === "portal") { tables.push(e); continue; }
     if (e.kind === "release") { docks.push(e); continue; }

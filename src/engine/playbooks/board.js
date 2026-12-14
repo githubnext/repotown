@@ -1,7 +1,8 @@
-import { compare, draw, expected, minutes, quantile } from "./manifest.js";
+import { compare, draw, expected, minutes, PM_ACTIONS, quantile } from "./manifest.js";
 import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
+import { isEpic, planningBlocker } from "./planning.js";
 import { coding } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
 
@@ -42,7 +43,9 @@ export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || 
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
-  if (!e || e.state !== "open") return "No longer open";
+  if (!e || e.kind !== "hall" && e.state !== "open") return "No longer open";
+  const planning = planningBlocker(ctx, d, p, action);
+  if (planning || PM_ACTIONS.includes(action)) return planning;
   // Generated skills always qualify; draw the actual skill only when its value matters.
   if (d.skills && d.skills[p.domain] == null) return `Not qualified for ${p.domain}`;
   if (action === "investigate") {
@@ -50,8 +53,11 @@ export function eligible(ctx, d, p, action) {
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
   }
   if (action === "code" || action === "delegate") {
+    if (e.work?.unplaced) return "Waiting for placement";
     if (!ctx.canSubmit()) return "Town capacity reached";
-    if (e.assignee && e.assignee !== ctx.model.byId.get(d.id)?.avatar) return "Already assigned";
+    if (isEpic(e)) return "Implement the child issues";
+    if (e.work?.assigneeId ? e.work.assigneeId !== d.id :
+      e.assignee && e.assignee !== ctx.model.byId.get(d.id)?.avatar) return "Already assigned";
     if (ctx.linked.has(p.id)) return "Already has a pull request";
     if (action === "delegate" && !ctx.canDelegate) return "Agent sessions disabled";
     return null;

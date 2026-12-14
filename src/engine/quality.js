@@ -16,6 +16,7 @@ const QUALITY = Object.freeze({
   agy: Object.freeze({ mean: 70, spread: 18 }),
   mona: Object.freeze({ mean: 86, spread: 8 }),
   ducky: Object.freeze({ mean: 72, spread: 16 }),
+  waypoint: DEFAULT_QUALITY,
 });
 // Below this a floor is shoddy: developers ask for changes and rework it before they approve it.
 const SHODDY = 50;

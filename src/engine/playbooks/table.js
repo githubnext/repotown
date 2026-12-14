@@ -1,4 +1,4 @@
-import { PLAYBOOK_ICONS } from "../catalog.js";
+import { AVATAR_NAMES, PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { textBox } from "../dictation/control.js";
 import { bindTabs, dialogForm, stateBadge } from "../ui/dialog.js";
@@ -24,7 +24,7 @@ const format = book => {
   return bytes(text) > MAX_BYTES ? JSON.stringify(book) : text;
 };
 const nameOf = person => {
-  const name = person.avatar === "ducky" ? "Ducky" : "Mona";
+  const name = AVATAR_NAMES[person.avatar];
   return person.id === person.avatar ? name : `${name} (${person.id})`;
 };
 function choiceText(world, { id, pick, reason }) {
