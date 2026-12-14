@@ -494,11 +494,12 @@ for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
 Direct scenario links still work.
 
-Each level uses a small, simulated `octo/poem-generator` town. Mona walks
+Each level uses a small, simulated repository town. Mona walks
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
 attempt's current phase and next action, or who is working. In the first
 lesson, you review Copilot's pull request yourself using the visible criteria;
-later lessons show Mona reviewing and merging it.
+the next two show Mona reviewing and merging it, and the five agent lessons
+return the review decision to you.
 Choose an outlined tile (or use **Choose nearest tile** or **B**), select
 **Assign to Copilot**, then follow the work to the review. The level button
 brings the tiles back into view or reopens a canceled task. Nothing is sent to
@@ -510,6 +511,28 @@ GitHub.
    The Action appears when its pull request merges.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that looks for repeated lines.
+4. **Give Copilot a focused task** (`?level=agent-scope`). Review a paddle
+   added to a blank TownByte game.
+5. **Give Copilot context and verify** (`?level=agent-context`). Play the
+   proposed paddle movement and check the screen edges.
+6. **Review an agent's game change** (`?level=agent-review`). Play a PR
+   that adds a drop and check that movement still works.
+7. **Propose a manual triage agent** (`?level=agent-manual-triage`). Review
+   a manually triggered workflow limited to suggesting next steps.
+8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
+   Review a scheduled workflow that proposes an issue.
+
+Each lesson is an independent synthetic town, not a continuation of the
+previous town's files. The five agent lessons supply authored TownByte
+snapshots as the base and simulated pull request head. Select **Play pull
+request** from the review dialog to play and inspect its `main.tb`; return
+to the goal to approve it. Merging publishes that head to the town's main.
+The briefs and PR changes are fixed: the game does not evaluate an edited
+prompt or automatically judge the review criteria.
+The last two add a configured workflow on merge; completion does not mean
+that workflow has run or that its output was reviewed. Simulated workflow
+runs produce their configured safe outputs rather than interpreting the
+prompt or checking the poem contents.
 
 When the pull request merges, the issue closes and the town celebrates with
 confetti (a static message with reduced motion). Follow **Next** or select
@@ -526,6 +549,11 @@ approving. `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
+For a playable lesson, put the base `main.tb` in `config.data.branch.files`
+and the authored head in `townbyte.head`. The matching Copilot PR receives
+that head when built; unrelated PRs do not. This is a scenario-authored
+snapshot, not an edit inferred from the task text. For an automation-only
+change, use the same game source for base and head.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
 Use `town(grid)` for
 a single repository without an economy or extra parkland beyond the minimum

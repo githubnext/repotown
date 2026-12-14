@@ -1647,7 +1647,7 @@ cityTest("practice links start a fresh lesson independently of saved campaign pr
   })()`), [false, 2, "3. Add an Agentic Workflow0/1", "?level=poem-generator&practice=", "?creative&practice", null]);
   await evaluate(`localStorage.setItem("repotown-level:poem-generator", "1")`);
   await navigate("?practice&level=poem-generator");
-  assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 2);
+  assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 7);
 });
 
 cityTest("the poem campaign teaches player review before unlocking creative mode", async ({ evaluate, navigate, send }) => {
@@ -1657,7 +1657,7 @@ cityTest("the poem campaign teaches player review before unlocking creative mode
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  })()`), [true, true, 3, 2, null, false, true]);
+  })()`), [true, true, 8, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     if (n === 3) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await navigate(await evaluate(`document.querySelector("#levels > a:nth-child(${n})").search + "&cityTime"`));
@@ -1717,7 +1717,7 @@ cityTest("the poem campaign teaches player review before unlocking creative mode
         items.some(e => e.kind === "agent" && e.workflow.outputs.includes("create-pull-request")),
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
     })()`);
-    const next = ["?level=pages-action", "?level=poem-workflow", "?creative"][n - 1];
+    const next = ["?level=pages-action", "?level=poem-workflow", "?level=agent-scope"][n - 1];
     assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, true, n === 3, `${next}&theme=daylight`, 1, n === 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
@@ -1729,6 +1729,42 @@ cityTest("the poem campaign teaches player review before unlocking creative mode
     return [!!document.querySelector(".level, .ccity-goal"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
   })()`), [false, true, true, ["issue", "agent", "task"]]);
+});
+
+cityTest("agent lessons present their briefs and require player review", async ({ evaluate, navigate }) => {
+  for (const [index, id] of ["agent-scope", "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"].entries()) {
+    await navigate(`?practice&level=${id}&cityTime&theme=${index % 2 ? "daylight" : "night"}`);
+    const result = await evaluate(`(async () => {
+      RepoTown.advanceTime("town", { wall: 4.2 });
+      document.querySelector(".ccity-goal button").click();
+      const dialog = document.querySelector("#mission");
+      const brief = dialog.querySelector("p").textContent;
+      dialog.querySelector("[type=submit]").click();
+      RepoTown.advanceTime("town", { game: 30 });
+      const action = document.querySelector(".ccity-goal button");
+      if (!action || !action.innerText.includes("Review pull request")) throw Error("Missing player review");
+      action.click();
+      const criteria = [...dialog.querySelectorAll("#review-criteria li")].map(item => item.textContent);
+      const before = town.viewer.world.model.entities.find(item => item.kind === "pull").state;
+      const play = dialog.querySelector("#play-mission");
+      if (play.hidden) throw Error("Missing play pull request action");
+      play.click();
+      const panel = town.viewer.el.querySelector(".ccity-byte");
+      for (let i = 0; i < 100 && panel.querySelector("strong").textContent !== "Playing"; i++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      if (panel.querySelector("strong").textContent !== "Playing") throw Error("Pull request did not start: " + panel.innerText);
+      if (!panel.querySelector("details summary").textContent.includes("main.tb")) throw Error("Missing PR source");
+      town.viewer.el.querySelector('[data-control="inspector.close"]').click();
+      document.querySelector(".ccity-goal button").click();
+      dialog.querySelector("[type=submit]").click();
+      RepoTown.advanceTime("town", { game: 2 });
+      return [brief, criteria.length, before, document.querySelector(".ccity-goal").classList.contains("complete"), town.viewer.world.errors];
+    })()`);
+    assert.ok(result[0].length > 0);
+    assert.equal(result[1], 2);
+    assert.deepEqual(result.slice(2), ["open", true, []]);
+  }
 });
 
 cityTest("menu theme icons switch palettes and carry the choice to levels and Creative", async ({ evaluate, send }) => {

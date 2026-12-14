@@ -396,6 +396,12 @@ window.citySim = citySim;
         return item;
       }));
       criteria.hidden = !list.childElementCount;
+      const play = /** @type {HTMLButtonElement} */ (dialog.querySelector("#play-mission"));
+      play.hidden = !action.play;
+      play.onclick = () => {
+        dialog.close();
+        levelViewer.inspect(action.play);
+      };
       dialog.querySelector("[type=submit]").textContent = action.submit;
       const error = dialog.querySelector("[role=alert]");
       error.textContent = "";

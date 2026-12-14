@@ -1,5 +1,7 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
+import { catchIssues, catchStarter } from "./engine/modules/townbyte/catch.js";
+import { applyPatch, proposePatch } from "./engine/modules/townbyte/rules.js";
 
 const pages = {
   id: "pages", name: "Publish poems to Pages", status: "success",
@@ -16,6 +18,26 @@ const poet = {
     prompt: "Compare sample poems. Propose a pull request that replaces repeated lines with fresh imagery and preserves the chosen theme.",
   },
 };
+const triage = {
+  id: "triage", name: "Suggest issue triage", engine: "copilot",
+  workflow: {
+    on: "workflow_dispatch", tools: ["github"], permissions: ["issues"], outputs: ["add-comment"],
+    prompt: "Review the game issue and suggest a concise summary and reproduction steps in a comment. Leave decisions and labels to a maintainer.",
+  },
+};
+const audit = {
+  id: "game-audit", name: "Suggest game improvements", engine: "copilot",
+  workflow: {
+    on: "schedule", tools: ["github"], permissions: ["contents"], outputs: ["create-issue"],
+    prompt: "Inspect the game for a possible improvement and propose an issue describing the evidence; do not change the game.",
+  },
+};
+const gameStages = [catchStarter];
+for (const issue of catchIssues.slice(0, 3)) {
+  let revision = { id: issue.predecessor, source: gameStages.at(-1) };
+  for (const rule of issue.rules) revision = applyPatch(revision, proposePatch(revision, revision.id, rule), rule.id).revision;
+  gameStages.push(revision.source);
+}
 
 /** @param {"village" | "city" | "capital"} [townHall] */
 function town(grid, townHall) {
@@ -24,6 +46,11 @@ function town(grid, townHall) {
     game: { seed: "poetry", maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
     links: false, islands: false,
   };
+}
+
+function gameTown(stage, grid = "Hi") {
+  const config = town(grid);
+  return { ...config, data: { ...config.data, name: "octo/three-in-a-row", branch: { files: [{ path: "main.tb", content: gameStages[stage] }] } } };
 }
 
 /**
@@ -37,6 +64,7 @@ function town(grid, townHall) {
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
  *   reviewCriteria?: string[], adds?: {runs?: object[], agents?: object[]},
+ *   townbyte?: {head: string},
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
 /** @type {LevelEvent[]} */
@@ -67,6 +95,63 @@ export const levels = [
     changes: "The new workflow compares poems and proposes fresh lines when it spots repetition.", adds: { agents: [poet] },
     events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("aHi"),
   },
+  {
+    id: "agent-scope", icon: "issue-opened", goal: "Give Copilot a focused task", requires: ["poem-workflow"], features: ["task", "merge"],
+    brief: "Ask Copilot to draw a paddle at the bottom of the blank game. Keep the game loop running.",
+    changes: "The proposed main.tb draws a centered paddle. Play the pull request before approving it.",
+    reviewCriteria: [
+      "The paddle appears at the bottom of the game screen.",
+      "The game continues to draw frames.",
+    ],
+    townbyte: { head: gameStages[1] },
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(0),
+  },
+  {
+    id: "agent-context", icon: "code", goal: "Give Copilot context and verify", requires: ["agent-scope"], features: ["task", "merge"],
+    brief: "Ask Copilot to move the existing paddle with the left and right arrows, keeping it on screen.",
+    changes: "The proposed main.tb adds paddle movement. Play the pull request and try both edges.",
+    reviewCriteria: [
+      "Left and right move the paddle in the corresponding direction.",
+      "Holding either direction keeps the paddle on screen.",
+    ],
+    townbyte: { head: gameStages[2] },
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(1),
+  },
+  {
+    id: "agent-review", icon: "eye", goal: "Review an agent's game change", requires: ["agent-context"], features: ["task", "merge"],
+    brief: "Ask Copilot to add a stationary drop above the paddle without changing paddle movement.",
+    changes: "The proposed main.tb draws a drop above the paddle. Play the pull request and check for regressions.",
+    reviewCriteria: [
+      "A drop appears above the paddle.",
+      "The paddle still moves left and right.",
+    ],
+    townbyte: { head: gameStages[3] },
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(2),
+  },
+  {
+    id: "agent-manual-triage", icon: "agent", goal: "Propose a manual triage agent", requires: ["agent-review"], features: ["task", "merge"],
+    brief: "Ask Copilot to add a manually triggered agentic workflow that suggests reproduction steps for game issues in a comment. A maintainer keeps the decisions.",
+    changes: "The proposed workflow uses manual dispatch, reads issues and can add a comment; it does not change labels or close issues.",
+    reviewCriteria: [
+      "The trigger is manual and the output is limited to an issue comment.",
+      "The workflow leaves labels and closing decisions to a maintainer.",
+    ],
+    adds: { agents: [triage] },
+    townbyte: { head: gameStages[3] },
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(3, "aHi"),
+  },
+  {
+    id: "agent-scheduled-audit", icon: "workflow", goal: "Propose a scheduled audit agent", requires: ["agent-manual-triage"], features: ["task", "merge"],
+    brief: "Ask Copilot to add a scheduled agentic workflow that proposes game improvements as issues for a maintainer to review.",
+    changes: "The proposed workflow runs on a schedule and can create an issue about the game; it does not edit main.tb.",
+    reviewCriteria: [
+      "The workflow is scheduled and its permitted output is an issue, not a code change.",
+      "The proposed issue should include evidence for a maintainer to review.",
+    ],
+    adds: { agents: [audit] },
+    townbyte: { head: gameStages[3] },
+    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(3, "aHi"),
+  },
 ];
 
 /** Run one attempt independently of the saved completion count, including on replays.
@@ -84,6 +169,12 @@ export function playLevel(level, world, refresh) {
   world.emit("level:start", {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
     hint: level.events[0] === "tile" ? "You can build on any outlined tile." : "Check the task details before assigning it.",
+  });
+  world.on("pull:built", ({ id, issue: source, producer }) => {
+    if (!level.townbyte || source !== issue || producer !== "copilot") return;
+    const state = RepoTown.toState(world.model);
+    state.pulls.find(pr => pr.id === id).files = [{ path: "main.tb", content: level.townbyte.head }];
+    world.update(state);
   });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);
@@ -119,7 +210,7 @@ export function playLevel(level, world, refresh) {
     if (step() === "mona-merge") return { label: "Mona is reviewing…" };
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
-      criteria: level.reviewCriteria, submit: "Approve and merge",
+      criteria: level.reviewCriteria, submit: "Approve and merge", play: level.townbyte ? pull : null,
       run() {
         if (!world.approve(pull, "You") || !world.merge(pull, "You")) throw new Error("This pull request is not ready to merge.");
       },

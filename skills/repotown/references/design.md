@@ -22,6 +22,17 @@ The [TownByte guide](townbyte-spec.md) includes two small games for the
 worker-hosted Simulator, three-way source merges and deterministic NPC
 edits that build a game across six pull requests.
 
+For a [catalog lesson](city.md#levels), start with a small runnable game in
+`config.data.branch.files` and provide an authored `townbyte.head` for the
+assigned PR. Write the brief and review criteria around observable differences:
+say what input to try and what should happen, including a regression check.
+Players can choose **Play pull request** before approving; merging publishes
+the reviewed head to main. Use the same source on both sides when the lesson
+changes a workflow rather than the game. Scenarios are independent, so seed
+each lesson with its intended starting revision instead of assuming progress
+persists. Fixed snapshots and structural rules are authored examples, not
+proof that Copilot interpreted a prompt or that a workflow ran.
+
 Use the latest verified [runtime](runtime.md) for scenarios supported by
 its existing options. Changing mechanics, adding a built-in game or NPC
 script, or changing the renderer requires modifying the source.
