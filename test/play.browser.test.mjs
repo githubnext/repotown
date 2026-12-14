@@ -989,7 +989,7 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();
-  await send("Page.navigate", { url: base + "/cracktro/index.html#world-people" });
+  await send("Page.navigate", { url: base + "/cracktro/index.html#play-big" });
   await loaded;
   await evaluate(`window.deck = CracktroDeck.deck();
     window.framesOnSlide = () => [...document.querySelectorAll(".rt-frame iframe")];
@@ -1002,6 +1002,13 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
       throw Error("Expected " + count + " ready towns");
     };
     readyTowns(1)`);
+  for (const hash of ["#band-world", "#world-guide"]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
+    assert.equal(await evaluate("location.hash"), hash);
+  }
+  await evaluate("readyTowns(1)");
+  assert.ok(await evaluate("document.activeElement !== framesOnSlide()[0]"));
+  await evaluate(`deck.go("world-people"); readyTowns(1)`);
   assert.deepEqual(await evaluate(`window.first = framesOnSlide()[0];
     window.viewer = first.contentWindow.town.viewer;
     window.play = first.closest(".rt-town").querySelector(".rt-primary");

@@ -12,7 +12,8 @@ by slide ID, then section, falling back to issues and PRs. Set `slideCounters`
 there for a new topic. Camera buttons are hidden unless a scenario variant
 sets `navigationButtons: true`. The iframe and **Open** link carry the same
 settings. Each town uses Cracktro's `interactiveFrame` for a delayed live
-preview on slide entry. **Play** hands the keyboard to the town; Shift+Esc
+preview on slide entry. Arrow keys stay with the slides until you click
+inside the town or choose **Play**. Shift+Esc
 returns it to **Play**. Reading view pauses the town without resetting it.
 Reset, switching variants and leaving the slide dispose of the old town.
 

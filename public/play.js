@@ -455,7 +455,10 @@ window.citySim = citySim;
           else viewer.fit();
         } });
       }
-      viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
+      // A practice preview must not take the deck's keyboard while it loads.
+      if (!practice || window === window.parent || document.hasFocus()) {
+        viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
+      }
       showTrace(viewer);
       if (viewer.debugId === "town" && params.has("cityFit")) {
         try { viewer.fitEntities(params.getAll("cityFit").flatMap(value => value.split(",").map(ref => ref.trim()))); }
