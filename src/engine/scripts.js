@@ -3,6 +3,7 @@
 // Data and clients choose scripts by name and never supply code.
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
+import { agentLoop } from "./playbooks/coding.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -127,11 +128,22 @@ function* coder(npc, api) {
     npc.memory.coding = true;
     api.say("On it!");
     yield api.sit(issueId);
-    yield 1 + api.random();
+    const edit = 0.5 + api.random();
+    npc.memory.phase = "think";
+    yield 0.5;
+    npc.memory.phase = "edit";
+    yield edit;
     const pr = mine() ? api.code(issueId) : "";
     if (pr) {
-      api.say("Building...", 3);
-      yield (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1);
+      const duration = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1);
+      npc.memory.phase = "writeTests";
+      yield 1;
+      npc.memory.phase = "build";
+      api.say("Building...", duration - 2);
+      yield duration - 2;
+      npc.memory.phase = "test";
+      yield 1;
+      delete npc.memory.phase;
       npc.memory.coding = false;
       if (api.get(pr)?.state === "draft") {
         if (npc.memory.guidance) api.repair(pr);
@@ -140,6 +152,7 @@ function* coder(npc, api) {
       yield 1.5;
     }
   }
+  delete npc.memory.phase;
   npc.memory.coding = false;
   yield api.walkTo(HALL);
   api.leave();
@@ -151,10 +164,16 @@ function* coder(npc, api) {
 // data updates change them.
 function* agent(npc, api) {
   api.place(HALL);
-  let at = HALL;
+  let at = HALL, step = 0;
   for (;;) {
     const e = npc.person.visits.map(v => api.get(v)).find(Boolean), id = e?.id ?? HALL;
-    if (id === at) { yield 0.5; continue; }
+    if (id === at) {
+      if (at !== HALL && !api.world.live) npc.memory.phase = agentLoop[step++ % agentLoop.length];
+      yield 0.5;
+      continue;
+    }
+    delete npc.memory.phase;
+    step = 0;
     at = id;
     yield e?.kind === "issue" ? api.sit(id) : api.walkTo(id);
   }

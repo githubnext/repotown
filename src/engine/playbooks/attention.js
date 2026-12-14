@@ -4,7 +4,7 @@ import { quoteDebt } from "../debt.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
-import { advanceCoding, coding, editFiles, startCoding } from "./coding.js";
+import { advanceCoding, coding, startCoding, startThinking } from "./coding.js";
 
 const WINDOW = 30 * 60, TTL = 5 * 60;
 export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
@@ -102,7 +102,7 @@ function plan(ctx, job) {
   const e = ctx.model.byId.get(job.target), person = developer(ctx.config, job.owner);
   job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
   job.effort += (job.debtPlan?.extra ?? 0) * 60;
-  job.units = job.effort * 100;
+  job.units = job.action === "delegate" ? 0 : job.effort * 100;
   startCoding(ctx, job, ctx.items.get(job.target));
 }
 
@@ -165,19 +165,19 @@ function agentPhase(ctx, job) {
   const profile = STEERING[developer(ctx.config, job.owner).proficiency];
   if (job.phase === "brief" || job.phase === "redirect") {
     if (job.phase === "brief") plan(ctx, job);
-    job.left = job.phase === "brief" ? job.effort : 30 * 60;
-    job.phase = "autonomous";
-  } else if (job.phase === "autonomous" && job.clarify) {
+    else job.effort = 30 * 60;
+    startThinking(job);
+  } else if (job.phase === "edit" && job.clarify) {
     job.clarify = false;
     job.phase = "redirect";
     job.left = profile.redirect * 60;
   } else {
     if (job.phase === "verify") return "complete";
-    if (job.phase === "autonomous") {
-      editFiles(job);
+    if (job.phase !== "ci") {
+      if (advanceCoding(job) !== "complete") return;
       charge(ctx, Infinity);
     }
-    if (job.phase === "autonomous" && ctx.ci) {
+    if (job.phase !== "ci" && ctx.ci) {
       job.phase = "ci";
       job.ci = startBuild(ctx);
     } else {
@@ -209,7 +209,8 @@ export function transition(ctx, job, host) {
   }
   if (job.phase === "traveling") {
     if (!host.arrived(job.owner, destination(job))) return "route unavailable";
-    job.phase = coding(job.action) ? "edit" : "working";
+    if (coding(job.action)) return startThinking(job);
+    job.phase = "working";
   }
   if (job.phase === "working" || job.phase === "edit") {
     if (job.units > 0) {

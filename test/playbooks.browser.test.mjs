@@ -202,16 +202,17 @@ for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge foll
     model.workMinutes = [[2, 50], [3, 50]];
     board.enable(book, ["ducky"]);
     const tick = () => RepoTown.advanceTime("town", { game: 1/72 });
-    for (let i = 0; i < 100 && board.currentWork("ducky")?.phase !== "edit"; i++) tick();
+    for (let i = 0; i < 100 && board.currentWork("ducky")?.phase !== "think"; i++) tick();
     const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("ducky");
     canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
     const tip = v.el.querySelector(".ccity-tip"), Path = window.Path2D, paths = [], result = [];
-    const icons = ${JSON.stringify(Object.fromEntries(["pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])))};
+    const icons = ${JSON.stringify(Object.fromEntries(["comment-discussion", "pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])))};
     window.Path2D = class extends Path { constructor(d) { super(d); if (icons[d]) paths.push(icons[d]); } };
     try {
       for (let i = 0; i < 20; i++) {
         paths.length = 0;
-        tick();
+        if (i) tick();
+        else RepoTown.advanceTime("town", { game: 0 });
         const phase = board.currentWork("ducky")?.phase;
         const field = [...tip.querySelectorAll("dt")].find(dt => dt.textContent === "Developer state");
         if (phase !== result.at(-1)?.[0]) result.push([phase, tip.hidden ? "hidden" : field?.nextElementSibling.textContent, paths.at(-1)]);
@@ -221,8 +222,30 @@ for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge foll
     } finally { window.Path2D = Path; }
   })()`);
   const edit = ["edit", "Editing", "pencil"], build = ["build", "Building", "tools"], test = ["test", "Running automated tests", "check-circle"];
-  assert.deepEqual(states, [edit, build, test, ["debug", "Debugging", "search"], edit, build, test,
+  const think = ["think", "Thinking", "comment-discussion"];
+  assert.deepEqual(states, [think, edit, build, test, ["debug", "Debugging", "search"], think, edit, build, test,
     ["use", "Testing manually", "browser"], [null, null, "clock"]]);
+});
+
+cityTest("simulated agent tooltips follow automated work without manual testing", async browser => {
+  await fixture(browser, { ...rows, people: [{ id: "bot", avatar: "copilot", script: "agent", visits: ["x"] }],
+    pulls: [], issues: [{ id: "x", number: 1 }] });
+  const labels = await browser.evaluate(`(() => {
+    const bot = v.world.npc("bot"), tick = () => RepoTown.advanceTime("town", { game: 0.1 });
+    for (let i = 0; i < 300 && !bot.memory.phase; i++) tick();
+    const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("bot");
+    canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
+    const tip = v.el.querySelector(".ccity-tip"), result = [];
+    for (let i = 0; i < 30; i++) {
+      const field = [...tip.querySelectorAll("dt")].find(dt => dt.textContent === "Developer state");
+      const label = field?.nextElementSibling.textContent;
+      if (label !== result.at(-1)) result.push(label);
+      if (result.length === 6) break;
+      tick();
+    }
+    return result;
+  })()`);
+  assert.deepEqual(labels, ["Thinking", "Editing", "Writing tests", "Building", "Running automated tests", "Thinking"]);
 });
 
 cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {

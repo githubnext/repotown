@@ -34,7 +34,7 @@ import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
-import { createPlaybookTable, createResidentTable, workDetails as playbookDetails } from "./playbooks/table.js";
+import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { hallTabs } from "./ui/team.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
@@ -65,14 +65,8 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
   assign: "Assigning", place: "Placing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
-const DEV_STATE = {
-  edit: { label: "Editing", icon: "pencil" },
-  build: { label: "Building", icon: "tools" },
-  test: { label: "Running automated tests", icon: "check-circle" },
-  use: { label: "Testing manually", icon: "browser" },
-  debug: { label: "Debugging", icon: "search" },
-};
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
+  think: "Thinking about", writeTests: "Writing tests for",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
 const BADGE_RADIUS = 9;
@@ -1477,9 +1471,7 @@ function view(container, input, options = {}, surface = {}) {
       }
       const hasBar = values.has(n.id);
       if (hasBar && arrival?.id !== n.id) drawBar(n.id, p, radius + (n.carrying ? 32 : 0));
-      const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
-      const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
-        { action: "code", phase: "working", target: n.lot } : null);
+      const work = board?.currentWork(n.id) ?? agentWork(n);
       const stationary = !n.carrying && !n.walking && work?.phase !== "traveling";
       if (stationary || n.error) {
         const icon = n.error ? "x-circle" : work ? DEV_STATE[work.phase]?.icon ?? PLAYBOOK_ICONS[work.action] : "clock";
@@ -2219,8 +2211,14 @@ function view(container, input, options = {}, surface = {}) {
     hud.inspect(null);
     hud.command("session.create", null);
   });
+  function agentWork(n) {
+    if (!n?.lot || n.lot === HALL) return null;
+    const phase = n.memory?.phase;
+    if (!phase && n.script !== "agent" && !(n.script === "coder" && n.memory.coding)) return null;
+    return { action: "code", phase: phase ?? "working", target: n.lot };
+  }
   function developerState(id) {
-    return DEV_STATE[board?.currentWork(id)?.phase];
+    return DEV_STATE[(board?.currentWork(id) ?? agentWork(world.npc(id)))?.phase];
   }
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);

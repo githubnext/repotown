@@ -10,12 +10,13 @@ Results == {"ok", "build", "test", "use"}
 Init ==
   /\ merged = {}
   /\ main = [i \in Files |-> "ok"]
-  /\ jobs \in [Devs -> [phase : {"edit"}, file : Files, result : {"ok"}, retry : {FALSE},
+  /\ jobs \in [Devs -> [phase : {"think"}, file : Files, result : {"ok"}, retry : {FALSE},
                          checks : {"test", "use", "both"}]]
 
 Advance(j) ==
-  CASE j.phase = "edit" -> "build"
-    [] j.phase = "debug" -> "edit"
+  CASE j.phase = "think" -> "edit"
+    [] j.phase = "edit" -> "build"
+    [] j.phase = "debug" -> "think"
     [] j.phase = j.result -> IF j.retry THEN "submitted" ELSE "debug"
     [] j.phase = "build" -> IF j.checks = "use" THEN "use" ELSE "test"
     [] j.phase = "test" -> IF j.checks = "both" THEN "use" ELSE "submitted"

@@ -26,12 +26,12 @@ pause personal progress. Resume the same job, not a new claim.
 
 ## Local developer state machine
 
-All five actions run in the developer's simulated local checkout. Submission
+All six developer actions run in the simulated local checkout. Submission
 ends this state machine. The [playbook board](../src/engine/playbooks/simulation.js)
 simulates remote CI separately in `checkBatch`. CI, review and merge do not
 advance the local task or have to finish for it to end.
 
-After preparation and travel, `code` and `repair` enter `edit`. Each
+After preparation and travel, `code` and `repair` enter `think`. Each
 developer has a stable `localChecks` preference: `use` (manual only),
 `test` (automated only) or `both` (automated, then manual). Skipping a
 check neither inspects nor fixes its flag. A job
@@ -41,11 +41,17 @@ Each row describes what happens **when the action finishes**.
 
 | Action | Cost | Transition |
 | --- | --- | --- |
+| `think` | One minute | Enter `edit`. |
 | `edit` | Planned effort initially; one minute after debug | Apply the edit, then `build`. |
 | `build` | One minute | If every file builds, enter `use` for manual-only developers or `test` for everyone else; otherwise fail. |
 | `test` | One minute | If all automated tests pass, enter `use` for `both` or submit for `test`; otherwise fail. |
 | `use` | `manualMinutes` | If manual testing passes on every file, submit; otherwise fail. |
-| `debug` | One minute | Set the retry bit and return to `edit`. |
+| `debug` | One minute | Set the retry bit and return to `think`. |
+
+Delegated agents run this loop autonomously with `test` as their fixed
+preference and one additional minute of `writeTests` between each edit
+and build. They never enter `use`. The formal models below cover the
+developer loop; engine tests cover this agent variant.
 
 **Fail:** choose the first file in branch order whose flag for the current
 check is false. On the first failure enter `debug`. The retry edit sets only
