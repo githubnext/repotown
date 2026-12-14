@@ -1,0 +1,17 @@
+{
+  "$schema": "../skills/repotown/scripts/fsm.schema.json",
+  "name": "ReviewGate",
+  "start": "pending",
+  "end": ["merged"],
+  "vars": { "approved": [false, true] },
+  "transitions": [
+    { "from": "pending", "on": "pass", "to": "green" },
+    { "from": "pending", "on": "fail", "to": "red" },
+    { "from": "red", "on": "push", "to": "pending" },
+    { "from": "green", "on": "approve", "to": "green", "when": { "approved": false }, "set": { "approved": true } },
+    { "from": "green", "on": "push", "to": "pending", "set": { "approved": false } },
+    { "from": "green", "on": "merge", "to": "merged", "when": { "approved": true } }
+  ],
+  "never": [{ "state": "pending", "approved": true }, { "state": "merged", "approved": false }],
+  "reach": [{ "state": "merged" }]
+}

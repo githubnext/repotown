@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../skills/repotown/scripts/fsm.schema.json",
+  "name": "AgentSession",
+  "start": "brief",
+  "end": ["complete"],
+  "vars": { "clarify": [false, true], "ranCI": [false, true], "verified": [false, true] },
+  "transitions": [
+    { "from": "brief", "on": "ready", "to": "coding" },
+    { "from": "brief", "on": "question", "to": "coding", "set": { "clarify": true } },
+    { "from": "coding", "on": "clarify", "to": "redirect", "when": { "clarify": true }, "set": { "clarify": false } },
+    { "from": "redirect", "on": "done", "to": "coding" },
+    { "from": "coding", "on": "runCI", "to": "ci", "when": { "clarify": false } },
+    { "from": "coding", "on": "skipCI", "to": "verify", "when": { "clarify": false } },
+    { "from": "ci", "on": "done", "to": "verify", "set": { "ranCI": true } },
+    { "from": "verify", "on": "done", "to": "complete", "set": { "verified": true } }
+  ],
+  "never": [
+    { "state": "ci", "clarify": true },
+    { "state": "verify", "clarify": true },
+    { "state": "complete", "verified": false }
+  ],
+  "reach": [
+    { "state": "redirect" },
+    { "state": "complete", "ranCI": true },
+    { "state": "complete", "ranCI": false }
+  ]
+}

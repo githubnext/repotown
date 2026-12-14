@@ -7,13 +7,12 @@ import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
-import { assignment, buildBand, calendar, ciSeconds, finishAttempt, interval, meeting, onDuty, scheduledMeetings, startBuild, testFlakePercent, transition } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, finishAttempt, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
-import { agentCodingPhases, coding, codingPhases, fork, mergeFiles, pathsOf, startThinking, validateCoding, validateFiles } from "./coding.js";
+import { coding, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
 
 const SCALE = 1000000, TRACE = 100;
-const agentPhases = ["brief", ...agentCodingPhases, "redirect", "ci", "verify"];
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && e.state === "open";
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
@@ -188,13 +187,7 @@ function collide(ctx, p) {
     q.extra += seconds;
     ctx.stats.collisions++;
     const job = ctx.jobs.get(seat("review", q.id));
-    if (job) {
-      if (job.phase === "validating") { job.phase = "working"; job.left = 0; }
-      if (job.action === "repair" && codingPhases.includes(job.phase)) {
-        startThinking(job);
-      }
-      job.units += seconds * 100;
-    }
+    if (job) rework(job, seconds);
   }
 }
 
@@ -302,10 +295,8 @@ function restore(host, step, input) {
     if (job.debtPlan) readQuote(job.debtPlan);
     if (job.action === "chat") validateChat(job.template);
     const p = ctx.items.get(job.target);
-    const phases = job.action === "delegate" ? agentPhases :
-      ["preparing", "traveling", ...(coding(job.action) ? codingPhases : ["working", "validating"])];
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
-        !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !phases.includes(job.phase) ||
+        !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !validTaskPhase(job) ||
         !ctx.books.has(job.rule.split("/")[0]) ||
         !Array.isArray(job.key) || job.phase === "ci" && !job.ci ||
         job.ci && (job.ci.target != null || job.ci.attempt || !validBuild(job.ci, job.phase === "verify")) ||

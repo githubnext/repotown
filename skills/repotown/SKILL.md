@@ -23,6 +23,9 @@ Use Node.js 24+. Choose the path that matches the work:
   and compare early delivery, cumulative interest and outstanding remediation minutes.
   In a source checkout, [validate a neural decision policy](references/policy.md)
   with grouped traces, paired simulations and explicit deployment gates.
+- **Check a behavior spec:** write a [small JSON state machine](references/fsm.md)
+  or inspect the [machines driving playbooks](references/fsm.md#playbook-machines)
+  and get shortest examples or counterexamples before changing the engine.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
   For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).
@@ -35,7 +38,7 @@ Use Node.js 24+. Choose the path that matches the work:
   [reflection guide](references/reflection.md) to send actionable, anonymized
   feedback to RepoTown.
 
-The skill ships these instructions and the downloader, not the engine.
+The skill ships these instructions, the state machine checker and the downloader, not the engine.
 Make engine changes in a source checkout, not in the installed skill or generated files.
 
 ## Run or embed the latest runtime

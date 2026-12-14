@@ -173,8 +173,21 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
   without a room (`--multiplayer`), with the simulation hosted in Node.
 - `test/` holds tests and fixtures; `scripts/` holds the build and
   release-note tools. `skills/repotown/` ships the agent skill, runtime
-  downloader, and the full game design and engine documentation. Keep these
-  files in the skill so the installer copies them.
+  downloader, state machine checker and game manuals. Keep these files in
+  the skill so the installer copies them.
+
+## Small behavior specs
+
+Use a [JSON state machine](skills/repotown/references/fsm.md) for a local
+transition contract. `npm run fsm` and the Node tests check `*.fsm.json`
+under `spec/` and `src/engine/`, plus fenced `json fsm` blocks under `spec/`.
+Try the [review gate](spec/ReviewGate.fsm.json) or the
+[developer task machines](spec/CityCoding.md#executable-task-machines).
+The latter also drive playbooks and are checked at build time. To see the
+shortest traces for each check profile, run
+`npm run --silent fsm -- --json src/engine/playbooks/developer-coding.fsm.json`.
+Keep the [feature bibliography](skills/repotown/references/fsm.md#feature-bibliography)
+current when extending the notation. Use TLA+ for interleavings and fairness.
 
 ## City protocol models
 

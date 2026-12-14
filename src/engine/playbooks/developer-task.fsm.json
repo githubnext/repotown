@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../skills/repotown/scripts/fsm.schema.json",
+  "name": "DeveloperTask",
+  "start": "preparing",
+  "end": ["complete"],
+  "vars": { "result": ["none", "coded", "validated"] },
+  "transitions": [
+    { "from": "preparing", "on": "depart", "to": "traveling" },
+    { "from": "traveling", "on": "code", "to": "coding" },
+    { "from": "traveling", "on": "work", "to": "working" },
+    { "from": "coding", "on": "rework", "to": "coding" },
+    { "from": "coding", "on": "done", "to": "complete", "set": { "result": "coded" } },
+    { "from": "working", "on": "done", "to": "validating" },
+    { "from": "validating", "on": "rework", "to": "working" },
+    { "from": "validating", "on": "done", "to": "complete", "set": { "result": "validated" } }
+  ],
+  "never": [{ "state": "complete", "result": "none" }],
+  "reach": [{ "state": "complete", "result": "coded" }, { "state": "complete", "result": "validated" }]
+}

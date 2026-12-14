@@ -5,9 +5,14 @@ import { quoteDebt } from "../debt.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
-import { advanceCoding, coding, startCoding, startThinking } from "./coding.js";
+import { advanceCoding, coding, inCoding, startCoding, startThinking } from "./coding.js";
+import { machine } from "./fsm.js";
+import developerTask from "./developer-task.fsm.json" with { type: "json" };
+import agentSession from "./agent-session.fsm.json" with { type: "json" };
 
 const WINDOW = 30 * 60, TTL = 5 * 60;
+const personal = machine(developerTask), session = machine(agentSession);
+const taskOf = action => action === "delegate" ? session : personal;
 export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
 export const meeting = (ctx, id) => ctx.meeting?.people.includes(id);
 export const buildBand = minutes => minutes < 5 ? "fast" : minutes > 10 ? "slow" : "standard";
@@ -107,18 +112,39 @@ function plan(ctx, job) {
   startCoding(ctx, job, ctx.items.get(job.target));
 }
 
+// The outer machine sees one coding action. The clock and saves see its current local phase.
+function advanceTask(job, event) {
+  const result = taskOf(job.action).step(job, event, inCoding(job) ? "coding" : job.phase);
+  if (result) return result;
+  if (job.phase === "coding") startThinking(job);
+  else if (job.phase === "working") job.left = 0;
+}
+
+export function validTaskPhase(job) {
+  if (job.action === "delegate" && (typeof job.clarify !== "boolean" ||
+      job.clarify && (job.retry || !["brief", "think", "edit"].includes(job.phase)))) return false;
+  if (inCoding(job)) return true;
+  return job.phase !== "coding" && taskOf(job.action).phases.has(job.phase) &&
+    !(coding(job.action) && (job.phase === "working" || job.phase === "validating"));
+}
+
+export function rework(job, seconds) {
+  if (job.phase === "validating" || job.action === "repair" && inCoding(job)) advanceTask(job, "rework");
+  job.units += seconds * 100;
+}
+
 export function assignment(ctx, offer) {
   const { owner, action, target, model, rule, key, size } = offer;
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
   const effort = sample(minutes(model, "work"), ...samples, "work") * 60 * size;
-  const agent = action === "delegate", cognitive = action !== "investigate";
+  const agent = action === "delegate", cognitive = action !== "investigate", task = taskOf(action);
   const steering = STEERING[person.proficiency];
   const job = {
     owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
-    phase: agent ? "brief" : "preparing", ready: ctx.now,
+    phase: task.start, ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
     effort, after: cognitive && offer.localChecks !== "test" ? ctx.config.manualMinutes * 60 : 0, recovery: 0,
     localChecks: offer.localChecks,
@@ -127,6 +153,7 @@ export function assignment(ctx, offer) {
     entry: !ctx.config.focusPercent ? 0 : clamp(ctx.config.focusPercent + (action === "code" || person.affinity[item.domain] > 0 ? 15 : 0)
       - (size === 4 || item.conflicts ? 15 : 0), 0, 100),
     outcome: cognitive ? null : sample(model.outcome, ...samples, "outcome"),
+    ...task.initial,
   };
   if (agent) {
     interrupt(ctx, assigned(ctx, owner), true);
@@ -185,35 +212,31 @@ function charge(ctx, elapsed) {
   if (warm) ctx.stats.hits++;
 }
 function agentPhase(ctx, job) {
-  const profile = STEERING[developer(ctx.config, job.owner).proficiency];
-  if (job.phase === "brief" || job.phase === "redirect") {
-    if (job.phase === "brief") plan(ctx, job);
-    else job.effort = 30 * 60;
-    startThinking(job);
-  } else if (job.phase === "edit" && job.clarify) {
-    job.clarify = false;
-    job.phase = "redirect";
-    job.left = profile.redirect * 60;
-  } else {
-    if (job.phase === "verify") return "complete";
-    if (job.phase !== "ci") {
+  let event = "done";
+  if (job.phase === "brief") {
+    plan(ctx, job);
+    event = job.clarify ? "question" : "ready";
+  } else if (job.phase === "redirect") job.effort = 30 * 60;
+  else if (job.phase === "ci") {
+    job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
+    charge(ctx, ctx.now - job.ci.start);
+  } else if (inCoding(job)) {
+    if (job.phase === "edit" && job.clarify) event = "clarify";
+    else {
       if (advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
       charge(ctx, Infinity);
-    }
-    if (job.phase !== "ci" && ctx.ci) {
-      job.phase = "ci";
-      job.ci = startBuild(ctx);
-    } else {
-      if (job.phase === "ci") {
-        job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
-        charge(ctx, ctx.now - job.ci.start);
-      }
-      job.phase = "verify";
-      job.left = profile.verify * 60;
+      event = ctx.ci ? "runCI" : "skipCI";
     }
   }
+  const result = advanceTask(job, event);
+  if (result) return result;
+  if (job.phase === "ci") job.ci = startBuild(ctx);
   job.ready = ctx.now;
-  if (!suspended(job)) interrupt(ctx, assigned(ctx, job.owner), true);
+  if (!suspended(job)) {
+    const profile = STEERING[developer(ctx.config, job.owner).proficiency];
+    job.left = profile[job.phase] * 60;
+    interrupt(ctx, assigned(ctx, job.owner), true);
+  }
   ctx.dirty = true;
 }
 
@@ -226,14 +249,14 @@ export function transition(ctx, job, host) {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
     const travel = host.travel(job.owner, destination(job));
     if (travel === false) return "route unavailable";
-    job.phase = "traveling";
+    advanceTask(job, "depart");
     job.left = travel;
     if (travel) return;
   }
   if (job.phase === "traveling") {
     if (!host.arrived(job.owner, destination(job))) return "route unavailable";
-    if (coding(job.action)) return startThinking(job);
-    job.phase = "working";
+    advanceTask(job, coding(job.action) ? "code" : "work");
+    if (job.left) return;
   }
   if (job.phase === "working" || job.phase === "edit") {
     if (job.units > 0) {
@@ -245,12 +268,13 @@ export function transition(ctx, job, host) {
     job.flow = false;
     job.streak = 0;
     if (job.phase === "working") {
-      job.phase = "validating";
+      advanceTask(job, "done");
       job.left = job.after;
       if (job.left) return;
     }
   }
-  return coding(job.action) ? advanceCoding(job, checkOverhead(ctx)) : "complete";
+  if (inCoding(job) && advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
+  return advanceTask(job, "done");
 }
 
 const workRate = (ctx, job) => Math.max(1, Math.round((job.flow ? ctx.config.flowPercent : 100) * ctx.capacity(job.owner)));

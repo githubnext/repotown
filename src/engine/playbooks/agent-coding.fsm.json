@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../skills/repotown/scripts/fsm.schema.json",
+  "name": "AgentCoding",
+  "start": "think",
+  "end": ["complete"],
+  "vars": {
+    "retry": [false, true],
+    "written": [false, true],
+    "built": [false, true],
+    "tested": [false, true]
+  },
+  "transitions": [
+    { "from": "think", "on": "plan", "to": "edit" },
+    { "from": "edit", "on": "edit", "to": "writeTests" },
+    { "from": "writeTests", "on": "write", "to": "build", "set": { "written": true } },
+    { "from": "build", "on": "pass", "to": "test", "set": { "built": true } },
+    { "from": "build", "on": "fail", "to": "debug", "when": { "retry": false } },
+    { "from": "build", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "test", "on": "pass", "to": "complete", "set": { "tested": true } },
+    { "from": "test", "on": "fail", "to": "debug", "when": { "retry": false } },
+    { "from": "test", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "written": false, "built": false } }
+  ],
+  "never": [
+    { "state": "build", "written": false },
+    { "state": "test", "built": false },
+    { "state": "debug", "retry": true },
+    { "state": "complete", "retry": false, "tested": false }
+  ],
+  "reach": [
+    { "state": "complete", "retry": false },
+    { "state": "complete", "retry": true, "built": false }
+  ]
+}
