@@ -927,7 +927,8 @@ A feature stacks these complete constructions on its lot, with corner supports
 and flat platforms between them. The existing `stack.floor`, `base`, `top` and
 `feature.stack.floors` fields still describe their vertical positions. Within
 each feature, **the order in `pulls[]` is the dependency order**, bottom first;
-states never reorder it. A draft is a wireframe of its own architecture, an open
+states never reorder it. A draft shows thick beams along its architectural
+edges without filled faces, triangulation diagonals or window panes. An open
 PR has walls, and a merged PR is occupied with lit windows. Closed PRs lie as
 rubble beside the stack and no longer block it. A crane works on the top
 construction until it merges. A PR without `feature` stands alone with the
