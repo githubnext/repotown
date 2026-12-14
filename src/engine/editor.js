@@ -6,7 +6,7 @@
 // exported markdown. Blocks follow the Minecraft hand: click picks a block up onto the cursor, click a slot to place or
 // swap it, click the inventory to put it back; shift-click quick-moves; drag and drop works too.
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
-// their own table (see actions-table.js) and residents craft playbooks with the same hand, drag and drop and keyboard.
+// their own table (see actions-table.js), and playbooks use the same stations, controls and keyboard navigation.
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
 import { toMarkdown, validModel } from "./workflow.js";
 import { textBox } from "./dictation/control.js";
@@ -197,7 +197,7 @@ const AGENT = {
  *   exporter.kept(entity), the parts of the file kept as
  *   written, and save: { label, title, dirty(entity), run(entity) => promise of a status line } for the Propose button.
  * Returns { el, kind, open(id), close(), cancel() => whether a held block was dropped, refresh(), get id() }.
- * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").residentProfile> | ReturnType<typeof import("./ui/team.js").teamProfile>} [profile]
+ * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").playbookProfile> | ReturnType<typeof import("./playbooks/table.js").residentProfile> | ReturnType<typeof import("./ui/team.js").teamProfile>} [profile]
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
@@ -214,7 +214,7 @@ function createEditor(env, profile = AGENT) {
   const n = ++editors, readOnly = !!env.readOnly;
   // Read only: only the stations that show the workflow, never those that change it.
   const SHOWN = readOnly ? STATIONS.filter(st => st.id !== "recipes" && st.id !== "search") : STATIONS;
-  let orderedTabs = SHOWN;
+  let orderedTabs = SHOWN, visibleTabs = SHOWN;
   let id = null, returnFocus = null, note = "", tab = profile.home, held = null, query = "", job = null;
   // Where each block sits in each station's grid, per building (and per job), so blocks stay where they were placed.
   const layouts = new Map();
@@ -283,21 +283,28 @@ function createEditor(env, profile = AGENT) {
   for (const st of SHOWN) hints[st.id] = h("p", { class: "ccity-wf-hint", hidden: true });
   const panels = Object.fromEntries(SHOWN.map(st => [st.id, h("div", { class: "ccity-wf-panel", role: "tabpanel", id: `ccity-wf-panel-${n}-${st.id}`, "aria-labelledby": `ccity-wf-tab-${n}-${st.id}`, hidden: true },
     ...(!st.groups && st.id !== "search" ? [hints[st.id]] : []),
-    ...(st.groups ? gridPanel(st)
+    ...(custom.stations?.[st.id] ?? (st.groups ? gridPanel(st)
       : st.id === "settings" ? custom.settings
       : st.id === "recipes" ? [recipeList, reviewPanel]
       : st.id === "search" ? [textBox(search), h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
-      : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
-  const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
+      : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown])))]));
+  const el = h(custom.submit ? "form" : "div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
     ...(!env.embedded && { role: "dialog", "aria-modal": "true", "aria-labelledby": header.id }),
+    ...(custom.submit && { noValidate: true }),
     ...(readOnly ? { "data-readonly": "true" } : {}), hidden: true },
-    ...(!env.embedded ? [header.el, tabs] : []), ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), cursor);
+    ...(!env.embedded ? [header.el, tabs] : []), custom.toolbar, ...Object.values(panels), custom.summary,
+    h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), cursor);
+  if (custom.submit) el.addEventListener("submit", event => { event.preventDefault(); if (!readOnly) custom.submit(); });
   if (env.embedded) {
     panels[profile.home].removeAttribute("role");
     panels[profile.home].removeAttribute("aria-labelledby");
   }
 
-  const entity = () => (id && world.model.byId.get(id)?.kind === profile.kind ? world.model.byId.get(id) : null);
+  const findEntity = env.entity ?? (id => world.model.byId.get(id));
+  function entity() {
+    const e = id && findEntity(id);
+    return e?.kind === profile.kind ? e : null;
+  }
   const station = sid => SHOWN.find(st => st.id === sid);
   // The job a per-job station crafts: the chosen one while it is still in the workflow, else the first.
   const jobOf = spec => { const all = profile.jobs?.(spec) || []; if (!all.includes(job)) job = all[0] ?? null; return job; };
@@ -445,7 +452,7 @@ function createEditor(env, profile = AGENT) {
       .finally(() => { saving = false; render(); });
   }
   function select(next, focus) {
-    if (!station(next)) return;
+    if (!visibleTabs.some(st => st.id === next)) return;
     reviewing = null;
     if (next === "recipes") renderRecipes();
     if (held && held.from != null) held = null;
@@ -514,11 +521,13 @@ function createEditor(env, profile = AGENT) {
     const spec = profile.spec(e), doc = el.ownerDocument, focusKey = el.contains(doc.activeElement) ? doc.activeElement.dataset?.key : null;
     addModels([spec.model]);
     jobOf(spec);
-    header.render(e);
+    header.render(e, profile.title?.(e));
     meta.replaceChildren(...profile.meta(e, keyed));
     meta.title = profile.metaTitle?.(e) || "";
     const s = profile.status(world, e.id, held?.key), counts = profile.counts(spec, s, job);
-    tabs.replaceChildren(...orderedTabs.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
+    visibleTabs = orderedTabs.filter(st => !st.visible || st.visible(spec));
+    if (!visibleTabs.some(st => st.id === tab)) tab = visibleTabs[0].id;
+    tabs.replaceChildren(...visibleTabs.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
       "aria-selected": String(tab === st.id), "aria-controls": panels[st.id].id, tabindex: tab === st.id ? "0" : "-1", title: st.title },
     octicon(st.icon, "currentColor"), h("span", {}, st.tab || st.title), ...(counts[st.id] ? [h("span", { class: "ccity-wf-badge" }, String(counts[st.id]))] : []))));
     for (const st of SHOWN) panels[st.id].hidden = st.id !== tab;
@@ -610,10 +619,10 @@ function createEditor(env, profile = AGENT) {
   });
   el.addEventListener("keydown", e => {
     const t = e.target;
-    if (t.getAttribute?.("role") === "tab" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+    if (tabs.contains(t) && t.getAttribute?.("role") === "tab" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       e.preventDefault();
-      const i = orderedTabs.findIndex(st => st.id === tab), last = orderedTabs.length - 1;
-      return select(orderedTabs[e.key === "Home" ? 0 : e.key === "End" ? last : (i + (e.key === "ArrowRight" ? 1 : last)) % orderedTabs.length].id, true);
+      const i = visibleTabs.findIndex(st => st.id === tab), last = visibleTabs.length - 1;
+      return select(visibleTabs[e.key === "Home" ? 0 : e.key === "End" ? last : (i + (e.key === "ArrowRight" ? 1 : last)) % visibleTabs.length].id, true);
     }
     if (e.key === "Enter" && e.shiftKey && t.dataset?.block) { e.preventDefault(); return quickMove(t.dataset.block); }
     const box = t.closest?.(".ccity-wf-grid,.ccity-wf-row");
@@ -681,15 +690,15 @@ function createEditor(env, profile = AGENT) {
       reviewing = null;
       if (!el.hidden && tab === "recipes") renderRecipes();
     },
-    open(next) {
-      const e = world.model.byId.get(String(next));
+    open(next, initialTab = null) {
+      const e = findEntity(String(next));
       if (e?.kind !== profile.kind) return false;
-      const opening = el.hidden;
+      const opening = el.hidden, changing = id !== e.id;
       if (opening) returnFocus = el.ownerDocument.activeElement;
-      if (id !== e.id) { tab = profile.home; job = null; }
+      if (changing || initialTab) { tab = initialTab ?? profile.home; job = null; }
       id = e.id; note = ""; held = null; reviewing = null; el.hidden = false; render();
       if (tab === "recipes") renderRecipes();
-      if (opening) env.onOpen?.(e);
+      if (opening || changing) env.onOpen?.(e);
       if (!env.embedded) (tabs.querySelector("[aria-selected=true]") || closeButton).focus({ preventScroll: true });
       return true;
     },

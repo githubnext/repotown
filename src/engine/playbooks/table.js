@@ -1,10 +1,9 @@
 import { AVATAR_NAMES, PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { textBox } from "../dictation/control.js";
-import { bindTabs, dialogForm, stateBadge } from "../ui/dialog.js";
+import { stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
-import { createUserPicker } from "../ui/users.js";
-import { ACTIONS, compare, definePlaybook, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
+import { ACTIONS, definePlaybook, expected, MAX_BYTES, minutes, STARTERS } from "./manifest.js";
 import { buildBand } from "./attention.js";
 import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
@@ -32,63 +31,40 @@ function choiceText(world, { id, pick, reason }) {
   const doing = world.playbooks.status(id)?.doing;
   return doing ? `${doing.phase}: ${doing.action} ${ref(world, doing.target)}` : reason;
 }
-let tables = 0;
-
 /** Each table edits one shared definition. The empty table always starts a separate design. */
-export function createPlaybookTable(env) {
-  const { world, h, octicon, onOpen, onClose, onChange, catalog, entity, selectTile } = env;
-  const board = world.playbooks, prefix = `ccity-playbooks-${++tables}`;
-  const { el, header, about, form, status, footer, cancel, submit: save } =
-    dialogForm(env, `${prefix}-title`, "playbooks", () => api.close(), () => commit("save"));
-  el.classList.add("ccity-pb");
-  el.dataset.table = "playbooks";
-  save.dataset.control = "playbooks.save";
+export function playbookProfile(env, show, open, close) {
+  const { world, h, octicon, onChange, catalog, selectTile } = env;
+  const board = world.playbooks;
   const button = (name, text, attrs = {}) => h("button", { type: "button", "data-control": `playbooks.${name}`, ...attrs }, text);
+  const about = h("span");
+  const status = h("p", { class: "ccity-is-status", role: "status" });
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
   const load = button("import", "Import"), download = button("export", "Export");
-  const name = h("input", { id: `${prefix}-name`, type: "text", "aria-label": "Playbook ID", required: true,
+  const name = h("input", { type: "text", "aria-label": "Playbook ID", required: true,
     placeholder: "team.triage", spellcheck: false, autocomplete: "off" });
   const templates = h("div", { class: "ccity-wf-recipes", role: "group", "aria-label": "Playbook templates" });
   const gallery = h("details", { class: "ccity-tile-gallery" }, h("summary", {}, "Tile catalog and examples"));
   gallery.addEventListener("toggle", () => {
     if (gallery.open && gallery.childElementCount === 1) gallery.append(renderGallery(h, fromTemplate));
   });
-  const back = button("templates", "Templates");
-  const assignees = createUserPicker(h, "Assignees", id => {
-    if (!id) draft.bindings = [];
-    else if (draft.bindings.some(d => d.id === id)) draft.bindings = draft.bindings.filter(d => d.id !== id);
-    else {
-      const saved = catalog.entries.get(key).developers?.find(d => d.id === id);
-      draft.bindings = [...draft.bindings, saved ?? { id }];
-    }
-    changed();
-  });
-  const assignments = h("div", { class: "ccity-is-fields" }, assignees.nodes);
-  const sections = [["Query", "Queries", "git-branch"], ["Metric", "Metrics", "workflow"], ["Rule", "Rules", "book"]];
-  const panels = sections.map((_, i) => h("div", {
-    role: "tabpanel", id: `${prefix}-panel-${i}`,
-  }));
-  const canvas = h("div", {}, panels);
+  const back = button("templates", "Templates", { onclick: showTemplates });
+  const sections = [["queries", "Query", "Queries", "git-branch"], ["metrics", "Metric", "Metrics", "workflow"], ["rules", "Rule", "Rules", "book"]];
+  const panels = sections.map(() => h("div"));
   const undo = button("undo", "Undo"), redo = button("redo", "Redo");
   const breakdown = h("div");
   const settings = h("div");
   const more = h("details", { "data-explanation": "" }, h("summary", {}, "More"), settings, breakdown);
-  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Playbook editor" });
-  const preview = h("div", { class: "ccity-pb-preview", "data-preview": "playbook" });
+  const preview = h("div", { class: "ccity-wf-table ccity-pb-preview", "data-preview": "playbook" });
   const timeline = createTimeline(h);
-  const diagnostics = h("details", { hidden: true });
-  const validation = h("p", { class: "ccity-is-status", role: "alert", id: `${prefix}-error` });
-  name.setAttribute("aria-errormessage", validation.id);
-  const fields = h("div", { class: "ccity-is-fields ccity-pb-form" },
-    textBox(name), h("div", { class: "ccity-pb-tabs" }, tabs, undo, redo, back),
-    canvas, more, timeline.el, preview, assignments);
-  const enable = button("enable", [octicon("check-circle", "currentColor"), "Enable playbook"], { class: "ccity-is-file" });
-  const disable = button("disable", "Disable playbook", { class: "ccity-is-state" });
-  form.prepend(diagnostics, templates, fields, validation);
-  footer.prepend(h("div", { class: "ccity-pb-files" }, file, load, download));
-  cancel.after(disable);
-  footer.append(enable);
-  let draft, returnFocus, key, reading, id = null, roster = "";
+  const diagnostics = h("details", { class: "ccity-wf-table", hidden: true });
+  const validation = h("p", { class: "ccity-is-status", role: "alert" });
+  const editorTools = h("div", { class: "ccity-wf-foot" }, textBox(name), undo, redo, back);
+  const context = h("div", { class: "ccity-wf-panel" }, validation, preview, more, timeline.el);
+  const save = button("save", "", { class: "ccity-wf-save", type: "submit" });
+  const disable = button("disable", "Disable playbook");
+  const cancel = button("cancel", "Cancel", { onclick: close });
+  const files = h("div", { class: "ccity-wf-foot" }, file, load, download);
+  let draft, tile, key, reading;
 
   function fromTemplate(book) {
     const base = book ? book.id.replace(/^town\./, "my.") : "my.playbook";
@@ -98,19 +74,12 @@ export function createPlaybookTable(env) {
       { id: "open", point: "simulation.queries", query: { kind: "issue", state: "open" } },
       { id: "work", point: "simulation.rules", rule: { action: { id: "code", targets: "open" }, priority: 0, cooldownMinutes: 0 } },
     ] };
-    showDraft({ text: format(data), bindings: [] });
+    prepare(format(data));
+    show(tile.id, "queries");
   }
   function showTemplates() {
-    reading = draft = null;
-    fields.hidden = download.hidden = true;
-    for (const action of [save, enable, disable]) action.hidden = action.disabled = true;
-    templates.hidden = false;
-    el.classList.remove("ccity-work");
-    header.render(null, "New playbook");
-    about.textContent = "Start from scratch or choose a template. Each playbook gets its own tile.";
-    status.textContent = validation.textContent = "";
-    el.scrollTop = 0;
-    templates.firstElementChild.focus({ preventScroll: true });
+    prepare(null);
+    show(tile.id, "templates");
   }
   for (const book of [null, ...STARTERS]) {
     const icon = book ? specs.get(firstRule(book).action.id).icon : "plus";
@@ -123,25 +92,6 @@ export function createPlaybookTable(env) {
     templates.append(card);
   }
   templates.append(gallery);
-  back.addEventListener("click", showTemplates);
-
-  function openBook(entry, imported) {
-    let bindings = entry.developers ?? [];
-    if (!imported && entry.source === "Starter") {
-      const ids = board.roster();
-      bindings = ["ducky", "mona"].map(avatar => ids.find(id => entity(id).avatar === avatar)).filter(Boolean).map(id => ({ id }));
-    }
-    showDraft({ text: imported ?? format(entry.manifest), bindings });
-  }
-
-  function developers() {
-    const choices = board.roster().map(id => [id, nameOf(entity(id))]);
-    const selected = draft.bindings.map(d => d.id);
-    const next = JSON.stringify([choices, selected]);
-    if (roster === next) return;
-    roster = next;
-    assignees.render([["", "Nobody"], ...choices], selected.length ? selected : [""]);
-  }
   function edit(text) {
     if (draft.text === text) return;
     if (draft.book) {
@@ -166,7 +116,7 @@ export function createPlaybookTable(env) {
     edit(format(declaration(draft.graph)));
     if (focus && draft.book) tiles(focus);
     else if (draft.book) explainSettings();
-    for (const control of canvas.querySelectorAll("[data-structure]")) {
+    for (const control of panels.flatMap(panel => [...panel.querySelectorAll("[data-structure]")])) {
       if (!draft.book && !control.disabled) {
         control.dataset.paused = "";
         control.disabled = true;
@@ -177,13 +127,13 @@ export function createPlaybookTable(env) {
     }
   }
   function tiles(focus = "") {
-    const expanded = new Set([...canvas.querySelectorAll("details[open]")].map(d => d.dataset.model));
+    const expanded = new Set(panels.flatMap(panel => [...panel.querySelectorAll("details[open]")].map(d => d.dataset.model)));
     draft.graph = projectPlaybook(JSON.parse(draft.text));
     name.value = draft.book.id;
     const groups = authorTiles(h, draft.graph, updateTiles, message => { status.textContent = message; });
-    sections.forEach(([type], i) => panels[i].replaceChildren(groups[type]));
-    for (const section of canvas.querySelectorAll("details")) section.open = expanded.has(section.dataset.model);
-    if (focus) (canvas.querySelector(`[aria-label="${focus}"]`) ?? name).focus();
+    sections.forEach(([, type], i) => panels[i].replaceChildren(groups[type]));
+    for (const panel of panels) for (const section of panel.querySelectorAll("details")) section.open = expanded.has(section.dataset.model);
+    if (focus) (panels.map(panel => panel.querySelector(`[aria-label="${focus}"]`)).find(Boolean) ?? name).focus();
     explainSettings();
   }
   function explainSettings() {
@@ -205,13 +155,13 @@ export function createPlaybookTable(env) {
           .map(([type, suite]) => `${type} ${suite.reach}% / ${suite.assertion}%`).join(" \u00b7 ")));
     }
   }
-  function explain(choices, snapshot) {
+  function explain(choices, snapshot, assigned) {
     const { weeklyCoins } = board.settings;
     const pay = snapshot?.payroll;
     breakdown.replaceChildren(h("h4", {}, `${draft.book.id} \u00b7 Mon-Fri 9:00-17:00 \u00b7 ${weeklyCoins} coins/week`));
     if (pay) breakdown.append(h("p", {}, `${clock(snapshot.now)}: ${pay.available} available, ${pay.reserved} reserved, ${pay.paid} paid to date.`));
     for (const { id, pick, reasons } of choices) {
-      if (!draft.bindings.some(d => d.id === id)) continue;
+      if (!assigned.has(id)) continue;
       if (pick) {
         const terms = Object.entries(pick.parts).filter(([, n]) => n).map(([key, n]) => `${key === "rewardRate" ? "pay rate" : key} ${+n.toFixed(2)}`);
         breakdown.append(h("p", {}, `${id}: ${pick.rule} \u00b7 ${terms.join(", ")} \u00b7 ${pick.pay} coins for an expected ${pick.expectedMinutes} min.`));
@@ -223,7 +173,10 @@ export function createPlaybookTable(env) {
     }
   }
   function activity(trace) {
-    const who = id => entity(id)?.kind === "person" ? nameOf(entity(id)) : id;
+    const who = id => {
+      const person = world.model.byId.get(id);
+      return person?.kind === "person" ? nameOf(person) : id;
+    };
     const events = trace.filter(e => e?.id === key || typeof e?.rule === "string" && e.rule.startsWith(`${key}/`));
     timeline.render(events.slice(-3).map(e => {
       const text = e.type === "enabled" ? `Enabled for ${e.developers.map(who).join(", ")}` :
@@ -231,26 +184,21 @@ export function createPlaybookTable(env) {
       return { text, time: clock(e.time) };
     }));
   }
-  function controls(creating, installed, bindings, error) {
+  function controls(creating, installed, error) {
     const same = installed && JSON.stringify(draft.book) === JSON.stringify(installed.manifest);
-    const matches = same &&
-      JSON.stringify([...bindings].sort((a, b) => compare(a.id, b.id))) === JSON.stringify(installed.developers);
     const entry = catalog.entries.get(key);
     if (entry) {
       const state = !installed ? "Draft" : installed.enabled ? "Enabled" : installed.developers.length ? "Disabled" : "Unassigned";
-      const source = creating ? "New copy" : installed && !matches ? "Unsaved" : entry.source;
+      const source = creating ? "New copy" : installed && !same ? "Unsaved" : entry.source;
       about.replaceChildren(stateBadge(h, octicon, state, installed?.enabled ? "check-circle" : "book", installed?.enabled ? "open" : "idle"),
         `${source} \u00b7 Local simulation only`);
     } else about.textContent = draft.book ? `${label(draft.book)} \u00b7 Local simulation only` : "Local simulation only";
 
-    // Enabling work requires its own button, never an implicit Enter in a text field.
-    enable.hidden = !!installed?.enabled || !bindings.length;
-    enable.disabled = enable.hidden || !!error;
     disable.hidden = !draft.book || !installed?.enabled;
-    disable.disabled = !same || !!bindings.length && !matches;
+    disable.disabled = !same;
     disable.title = disable.disabled ? "Save or cancel your edits before disabling" : "Stop new claims. Accepted work will finish.";
-    save.hidden = !enable.hidden;
-    save.disabled = save.hidden || !!error || (installed?.enabled ? !bindings.length || matches : !!same);
+    save.hidden = false;
+    save.disabled = !!error || !!same;
     const caption = creating ? "Create playbook" : "Save playbook";
     if (save.textContent !== caption) save.replaceChildren(octicon(creating ? "plus" : "pencil", "currentColor"), caption);
     download.disabled = !draft.book;
@@ -258,8 +206,7 @@ export function createPlaybookTable(env) {
   }
   more.addEventListener("toggle", () => { if (more.open) refresh(); });
   function refresh() {
-    if (!id) return;
-    if (entity(id)?.kind !== "playbook") { api.close(); return; }
+    if (!tile) return;
     const issues = catalog.warnings;
     if (issues.length && diagnostics.hidden) {
       diagnostics.hidden = false;
@@ -270,9 +217,7 @@ export function createPlaybookTable(env) {
     const duplicate = creating && catalog.entries.has(draft.book?.id);
     const entry = catalog.entries.get(key);
     const installed = !creating && entry?.enabled != null ? entry : null;
-    const bindings = creating ? [] : draft.bindings;
-    assignments.hidden = creating;
-    if (!creating) developers();
+    const bindings = installed?.enabled ? installed.developers : [];
     const snapshot = installed || more.open ? board.snapshot() : null;
     timeline.el.hidden = !installed;
     if (installed) activity(snapshot?.trace ?? []);
@@ -281,30 +226,30 @@ export function createPlaybookTable(env) {
       try { result = board.preview(draft.book, bindings); }
       catch (err) { error = err.message; }
     }
-    controls(creating, installed, bindings, error);
+    controls(creating, installed, error);
     name.setAttribute("aria-invalid", String(duplicate || draft.error.includes("playbook.id")));
-    const active = el.ownerDocument.activeElement;
-    const card = error && canvas.contains(active) && active.closest(".ccity-tile-card");
+    const active = name.ownerDocument.activeElement;
+    const card = error && panels.some(panel => panel.contains(active)) && active.closest(".ccity-tile-card");
     if (card && validation.parentNode !== card) card.append(validation);
-    else if (!card && validation.parentNode !== form) fields.after(validation);
+    else if (!card && validation.parentNode !== context) context.prepend(validation);
     breakdown.replaceChildren();
     preview.hidden = !result;
     if (!result) return;
     preview.replaceChildren(h("h3", {}, "Preview"));
-    if (more.open) explain(result.choices, snapshot);
+    const assigned = new Set(bindings.map(d => d.id));
+    if (more.open) explain(result.choices, snapshot, assigned);
     for (const { id, count, counts, reason } of result.rules) {
       const ratio = counts && counts[1] ? `${counts.join("/")} (${Math.round(1000 * counts[0] / counts[1]) / 10}%) \u00b7 ` : "";
       preview.append(h("div", {}, result.rules.length > 1 ? `${id}: ` : "", reason || `${ratio}${count} matching target${count === 1 ? "" : "s"}`));
     }
     for (const choice of result.choices) {
       const person = world.model.byId.get(choice.id);
-      if (!person || !bindings.some(d => d.id === choice.id)) continue;
+      if (!person || !assigned.has(choice.id)) continue;
       preview.append(h("div", {}, h("strong", {}, `${nameOf(person)}: `), choiceText(world, choice)));
     }
     if (!bindings.length) {
       const hint = creating ? key ? "A new ID creates an unassigned copy. The original playbook stays on its tile." : "Create the tile first, then assign a developer." :
-        !board.roster().length ? "No eligible residents in this town." :
-          installed?.enabled ? "Select an assignee to keep this playbook enabled." : "Select an assignee to enable this playbook.";
+        !board.roster().length ? "No eligible residents in this town." : "Assign this playbook in a resident's crafting grid.";
       preview.append(h("div", { class: "ccity-wf-hint" }, hint));
     }
   }
@@ -323,29 +268,27 @@ export function createPlaybookTable(env) {
     }
     undo.disabled = !draft.undo.length;
     redo.disabled = !draft.redo.length;
-    for (const control of tabs.children) control.disabled = !draft.book;
     refresh();
   }
-  sections.forEach(([, text, icon], i) => {
-    tabs.append(button(text.toLowerCase(), [octicon(icon, "currentColor"), text], { id: `${prefix}-tab-${i}`, role: "tab" }));
-  });
-  const select = bindTabs(tabs, panels);
-  function showDraft(next) {
-    draft = { ...next, undo: [], redo: [] };
-    fields.after(validation);
+  function prepare(text) {
+    draft = text == null ? null : { text, undo: [], redo: [] };
+    reading = null;
+    context.prepend(validation);
+    validation.textContent = status.textContent = "";
     for (const panel of panels) panel.replaceChildren();
-    templates.hidden = true;
-    fields.hidden = download.hidden = false;
+    editorTools.hidden = context.hidden = download.hidden = !draft;
     back.hidden = !!key;
-    el.classList.toggle("ccity-work", !!key);
-    if (key) header.render(entity(id), label(catalog.entries.get(key).manifest));
-    else header.render(null, "New playbook");
-    roster = "";
     more.open = false;
+    if (!draft) {
+      for (const action of [save, disable]) action.hidden = action.disabled = true;
+      about.textContent = "Start from scratch or choose a template. Each playbook gets its own tile.";
+      refresh();
+      return;
+    }
     changed();
-    select(0, false);
     tiles();
-    el.scrollTop = 0;
+  }
+  function focusDraft() {
     name.focus({ preventScroll: true });
     name.select();
   }
@@ -353,19 +296,21 @@ export function createPlaybookTable(env) {
     const book = draft.book;
     try {
       if (action === "disable") board.disable(key);
-      else if (action === "enable" || book.id === key && catalog.entries.get(key).enabled) board.enable(book, draft.bindings);
-      else board.pin(book);
+      else {
+        const existing = book.id === key && catalog.entries.get(key);
+        if (existing?.enabled) board.enable(book, existing.developers);
+        else board.pin(book);
+      }
     } catch (error) { status.classList.remove("ccity-is-pending"); status.textContent = error.message; return; }
-    api.close();
+    close();
     onChange();
     selectTile(catalog.tiles.get(book.id).id);
   }
-  enable.addEventListener("click", () => commit("enable"));
   disable.addEventListener("click", () => commit("disable"));
   load.addEventListener("click", () => file.click());
   file.addEventListener("change", async () => {
     const source = file.files[0];
-    if (!source || !id) return;
+    if (!source || !tile) return;
     file.value = "";
     reading = source;
     status.classList.remove("ccity-is-pending");
@@ -380,9 +325,9 @@ export function createPlaybookTable(env) {
       if (reading === source) status.textContent = `Import failed: ${error.message}`;
       return;
     }
-    const tile = catalog.tiles.get(book.id);
-    if (tile.id !== id) selectTile(tile.id);
-    api.open(tile.id, text);
+    const next = catalog.tiles.get(book.id);
+    if (next.id !== tile.id) selectTile(next.id);
+    open(next.id, text);
     status.classList.add("ccity-is-pending");
     status.textContent = `Imported ${book.id} as a draft.`;
   });
@@ -391,28 +336,60 @@ export function createPlaybookTable(env) {
     h("a", { href, download: `${draft.book.id}.json` }).click();
     URL.revokeObjectURL(href);
   });
-  const api = {
-    el, kind: "playbook", get id() { return id; }, refresh, cancel: () => false,
-    open(next, imported = null) {
-      const tile = entity(next);
-      if (tile?.kind !== "playbook") return false;
-      if (!id) returnFocus = el.ownerDocument.activeElement;
-      if (next !== id) onOpen(tile);
-      id = next; key = tile.playbookId;
-      el.hidden = false;
-      if (key) openBook(catalog.entries.get(key), imported);
-      else { showTemplates(); refresh(); }
-      el.scrollTop = 0;
-      return true;
+  return {
+    kind: "playbook", home: "templates", groups: {},
+    stations: [{ id: "templates", title: "Templates", icon: "book", visible: spec => !spec.editing },
+      ...sections.map(([id, , title, icon]) => ({ id, title, icon, visible: spec => spec.editing }))],
+    spec: () => ({ editing: !!draft }), counts: () => ({}), status: () => null, statusText: () => "",
+    title: e => key ? label(catalog.entries.get(key).manifest) : e.label,
+    meta: () => [about],
+    panels({ n }) {
+      validation.id = `ccity-wf-playbook-error-${n}`;
+      name.setAttribute("aria-errormessage", validation.id);
+      return {
+        stations: { templates: [templates], ...Object.fromEntries(sections.map(([id], i) => [id, [panels[i]]])) },
+        settings: [], toolbar: editorTools, summary: [context, diagnostics, status],
+        action: [files, cancel, disable, save],
+        fill() {
+          if (validation.closest("[hidden]") && !context.hidden) context.prepend(validation);
+        },
+        submit() { if (!save.disabled) commit("save"); },
+      };
     },
-    close() {
-      if (!id) return;
-      id = reading = draft = null; el.hidden = true;
-      if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-      returnFocus = null; onClose();
+    load(next, imported) {
+      tile = next; key = tile.playbookId;
+      prepare(key ? imported ?? format(catalog.entries.get(key).manifest) : null);
     },
+    focus() {
+      if (draft) focusDraft();
+      else templates.firstElementChild.focus({ preventScroll: true });
+    },
+    reset() { tile = reading = draft = null; },
+    refresh,
   };
-  return api;
+}
+
+export function createPlaybookTable(env) {
+  const profile = playbookProfile(env, show, open, () => table.close());
+  const table = createEditor({ ...env, readOnly: false, onClose() { profile.reset(); env.onClose(); } }, profile);
+  table.el.classList.add("ccity-pb");
+  function show(id, tab) {
+    if (!table.open(id, tab)) return false;
+    table.el.scrollTop = 0;
+    profile.focus();
+    return true;
+  }
+  function open(id, imported = null) {
+    const tile = env.entity(id);
+    if (tile?.kind !== table.kind) return false;
+    profile.load(tile, imported);
+    return show(id, tile.playbookId ? "queries" : "templates");
+  }
+  return {
+    el: table.el, kind: table.kind, get id() { return table.id; }, open, close: table.close, cancel: table.cancel,
+    refresh() { table.refresh(); profile.refresh(); },
+    refreshPreview: profile.refresh,
+  };
 }
 
 const bookId = key => key.slice("playbook:".length);

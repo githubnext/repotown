@@ -39,7 +39,7 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
    and enter `team.triage` in the ID field above the tabs.
 2. In **Rules**, change the percentage under the eye icon (**Above**) to `40`. Two of five
    open PRs fail. Exactly 40% is **not above** 40%. Lower it to `25` and
-   choose **Create playbook**. The form closes and selects the new tile.
+   choose **Create playbook**. The table closes and selects the new tile.
    The starter is unchanged and the **+** table is still empty. Nobody has a job.
 3. Click **Ducky** in town or choose Ducky under **People**.
    Pick up `team.triage` in **Inventory** and click an empty grid slot.
@@ -72,11 +72,11 @@ returns to the choices without creating anything. **Create playbook** saves
 an unassigned definition. A different ID on an existing tile also creates
 an unassigned copy, never a rename or an overwrite of another tile.
 
-**Shared behavior:** click a book to open the same form used for issues.
+**Shared behavior:** click a book to use the same crafting table as agentic workflows.
 The heading shows the action, the copyable playbook ID and its current
 state. **Queries**, **Metrics** and **Rules** share one draft. **More** shows
 timing and scoring details. Use **Import** and **Export** to exchange JSON
-files. Invalid edits cannot be saved, enabled or exported.
+files. Invalid edits cannot be saved or exported.
 The timeline shows up to three recent events for this book from the board's
 trace. **Preview** predicts choices, not past activity.
 
@@ -100,13 +100,11 @@ trace. **Preview** predicts choices, not past activity.
   for the compact, read-only version. See the [grammar and translation
   rules](playbook-tiles.md) and [research bibliography](playbook-research.md).
 
-Under **Assignees**, select one or more residents by name. A starter may
-suggest Ducky and Mona for preview. Choose **Nobody** and **Save playbook**
-to keep a design inactive, or select residents and choose **Enable playbook**
-to start offering work. On an enabled book, **Save playbook** updates the
-rules and selected assignees, preserving their personal priority overrides.
-**Cancel**, the close button and Escape discard edits. Enter in a single-line
-field can create or save, never enable.
+The shared table edits rules, not assignments. A new playbook stays inactive
+until a resident adds it in their personal grid. On an enabled book,
+**Save playbook** updates the rules and preserves existing assignments
+and personal priorities. **Cancel**, the close button and Escape discard
+edits. Enter in a single-line field can create or save, never assign work.
 
 **One resident:** select the person, not a book. Add several blocks to
 let rules compete. Drag between grid and inventory, or use Shift-click or
@@ -131,7 +129,7 @@ assign a suitable playbook rather than bypassing the requirement.
 Decide whether players should **change the rules** or **observe the results**.
 The `npcEditor` feature controls the whole town, independently of the
 workflow editor. It covers both personal grids and shared books, including
-imports, templates and assignee changes.
+imports, templates and assignments.
 
 - **Catalog lesson:** omit `npcEditor` from `features` to lock behavior.
   Use `features: ["task", "merge", "npcEditor"]` to teach crafting. Add a
@@ -719,8 +717,8 @@ Write a small transition contract before tuning probabilities. For example:
 | Transition | Guard | Atomic effect |
 | --- | --- | --- |
 | Create from template | Valid declaration, unused ID, room in town | Pin one inactive book; no owner, reservation or active board required |
-| Cancel shared edit | Open form | Discard only the draft; do not change rules, assignments, jobs or balances |
-| Save enabled book | Valid definition, same ID, eligible assignees, within limits | Replace this book's rules and bindings together, preserving retained personal priorities and accepted jobs |
+| Cancel shared edit | Open crafting table | Discard only the draft; do not change rules, assignments, jobs or balances |
+| Save enabled book | Valid definition, same ID, eligible residents, within limits | Replace this book's rules while preserving assignments, personal priorities and accepted jobs |
 | Apply personal grid | Eligible resident, distinct books, valid priorities and unchanged shared rules, within limits | Replace just this person's bindings; preserve other people and accepted jobs |
 | Reject a grid | Any assignment fails validation | Leave all definitions, bindings, jobs and balances unchanged |
 | Disable | Pinned book | Stop future offers from this book; keep accepted terms and existing review requirements |
