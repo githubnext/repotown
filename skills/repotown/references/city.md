@@ -39,7 +39,7 @@ in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
-default) to follow each 20-second game day. As evening falls, streets take
+default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
 airport terminals, runway edges and boat lights gradually light up.
 The **Day** and **Night** tiles hold the lighting steady.
@@ -1235,8 +1235,9 @@ The building's 3D model shows the workflow. The intake or silo carries the
 trigger's Octicon, one roof unit stands for each tool, and one loading dock
 per safe output carries that output's Octicon. Each simulated output leaves
 the factory with its own agent NPC, wearing the engine mark and carrying a
-crate with the output's sign. Couriers leave a quarter game second apart
-and normally take 1.6 game seconds to walk the roads to their destinations.
+crate with the output's sign, without a separate activity badge.
+Couriers leave a quarter game second apart
+and normally take 1.6 game seconds (3.2 real seconds) to reach their destinations.
 
 `workflow:output` marks departure, not arrival. While in transit, the
 courier in `world.npcs` and `world.snapshot().npcs` has
@@ -2812,8 +2813,9 @@ RepoTown.advanceTime("town", { game: 2 });
 const shot = RepoTown.query("town", "screenshot");
 ```
 
-`wall` and `game` both advance the viewer clock and simulation by the
-same amount, including with reduced motion. Pass exactly one
+`wall` advances real seconds and `game` advances simulation seconds.
+For example, `{ wall: 4 }` and `{ game: 2 }` both advance the viewer clock
+four seconds and the simulation two seconds, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
 updated summary. State and screenshots include `wallTime` alongside `time`
 (completed game ticks) and `frame`; partial ticks carry over. The city stays
@@ -2831,7 +2833,10 @@ The city is a small simulation engine with a renderer on top. Its design
 follows common sim-game patterns:
 
 - **Fixed-timestep world.** `createWorld(data, game)` steps the simulation at
-  `game.step` seconds (default 1/30). `advance(dt)` adds real time to an
+  `game.step` seconds (default 1/30). Local viewers and room servers run at
+  half speed: two real seconds per game second. This slows walking, deliveries
+  and scheduled work together without slowing camera controls or network
+  broadcasts. `advance(dt)` adds game time to an
   accumulator. It runs at most 8 steps per frame and caps a frame at 0.25 s.
   It returns the interpolation `alpha` that the renderer uses between the
   previous and current positions. A world needs no DOM, so it runs in Node
@@ -2951,7 +2956,7 @@ is either an id or an object of data options:
 | `game` | Game id, from `RepoTown.games` (default `"town"`) |
 | `seed` | Seed for all randomness (default: the repository name) |
 | `step` | Simulation step in seconds, from 1/240 to 0.25 (default 1/30) |
-| `speed` | NPC walking speed in cells per second (default 0.8) |
+| `speed` | Optional fixed walking speed in cells per game second. By default scripted NPCs take 2 game seconds (4 real seconds) per route, 80% of a courier's speed over the same distance. Room players default to 0.8 cells per game second. Task agents use courier pace and playbook trips follow the work calendar. |
 | `cast` | Person id to script name |
 | `defaultScript` | Script for everyone else (default: the game's) |
 | `map` | A [map](#maps) |

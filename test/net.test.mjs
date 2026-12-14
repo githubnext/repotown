@@ -238,10 +238,12 @@ test("the snapshot clock does not drift when the simulation step does not divide
   try {
     server.start();
     for (ms = 30; ms <= 300; ms += 30) {
-      server.world.emit("tick");
+      // Keep every broadcast observable even when no simulation tick is due.
+      server.world.npc("m").x += 0.01;
       t.mock.timers.tick(30);
     }
     assert.deepEqual(times, [60, 120, 150, 210, 270, 300]);
+    assert.equal(server.world.frame, 5);
   } finally { server.close(); }
 });
 
@@ -580,7 +582,7 @@ test("NPCs and predefined game scripts run on the server and stream to clients",
     assert.equal(a.game, "greet");
     assert.equal(b.npc("d").speech.text, "hi a");
     assert.ok(events.includes("wave") && events.includes("npc:said"), JSON.stringify(events));
-    // Snapshot interpolation: drawn 0.05 s in the past, between the last two server positions.
+    // The 50 ms wall delay spans 25 ms of simulation.
     const m = server.world.npc("m");
     const moveOn = () => { const x = m.x; for (let i = 0; i < 3 || (m.x === x && i < 900); i++) server.step(); };
     moveOn();
@@ -591,7 +593,7 @@ test("NPCs and predefined game scripts run on the server and stream to clients",
     server.flush(); await until(() => a.time === t1, "snapshot 2");
     const client = a.npc("m");
     ms = 0; a.advance();
-    const expected = x0 + (x1 - x0) * (t1 - 0.05 - t0) / (t1 - t0);
+    const expected = x0 + (x1 - x0) * (t1 - 0.025 - t0) / (t1 - t0);
     assert.ok(Math.abs(client.x - expected) < 1e-6, `interpolated x ${client.x}, expected ${expected}`);
     ms = 100; a.advance();
     assert.ok(Math.abs(client.x - x1) < 1e-6, "caught up after the interpolation delay");

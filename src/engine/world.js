@@ -18,6 +18,9 @@ import { HOUR, settings } from "./playbooks/settings.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
 
+// Convert wall time at playback boundaries, not inside deterministic simulation steps.
+export const GAME_SECONDS_PER_SECOND = 0.5;
+const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
 const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production"];
@@ -40,8 +43,8 @@ function defineGame(def = {}) {
   if (typeof id !== "string" || !Object.hasOwn(GAMES, id)) fail(`game ${JSON.stringify(id)} is not a defined game (${Object.keys(GAMES).join(", ")})`);
   const step = def.step ?? 1 / 30;
   if (typeof step !== "number" || !(step >= 1 / 240 && step <= MAX_FRAME)) fail("game.step must be a number of seconds from 1/240 to 0.25");
-  const speed = def.speed ?? 0.8;
-  if (typeof speed !== "number" || !(speed > 0 && speed <= MAX_SPEED)) fail(`game.speed must be a number of cells per second above 0 and at most ${MAX_SPEED}`);
+  const speed = def.speed;
+  if (speed !== undefined && (typeof speed !== "number" || !(speed > 0 && speed <= MAX_SPEED))) fail(`game.speed must be a number of cells per second above 0 and at most ${MAX_SPEED}`);
   const seed = def.seed;
   if (seed != null && typeof seed !== "string" && !Number.isFinite(seed)) fail("game.seed must be a string or a number");
   const maxRepos = def.maxRepos;
@@ -82,7 +85,7 @@ const isIterator = v => !!v && typeof v === "object" && typeof v.next === "funct
 const messageOf = err => String(err?.message || err).slice(0, 200);
 
 /**
- * Creates a simulation world for a repository state. step() advances one fixed tick; advance(seconds) feeds real
+ * Creates a simulation world for a repository state. step() advances one fixed tick; advance(seconds) feeds game
  * time through an accumulator and returns the interpolation alpha for rendering between the last two ticks.
  * options.live makes a live world for a real repository (see real.js): people still walk, but nothing is simulated
  * and the simulation's write actions throw (see createRunner). options.lots restores saved lot positions (see lotsOf):
@@ -219,7 +222,7 @@ function createWorld(state, gameInput, options = {}) {
       sit: target => go(n, r, target, true),
       stop() { endWalk(n, r, false); },
       speed(value) {
-        if (value === undefined) return r.speed;
+        if (value === undefined) return r.speed ?? (r.walk?.length ?? 0) / WALK_SECONDS;
         if (typeof value !== "number" || !(value > 0 && value <= MAX_SPEED)) fail(`speed must be above 0 and at most ${MAX_SPEED} cells per second`);
         return (r.speed = value);
       },
@@ -291,7 +294,8 @@ function createWorld(state, gameInput, options = {}) {
     const hall = standAt(HALL);
     const n = { id: person.id, person, script: name, x: hall.x, z: hall.z, px: hall.x, pz: hall.z, dx: 1, dz: 0,
       lot: HALL, seated: null, target: null, walking: false, speech: null, error: null, memory: {} };
-    const r = { player, script, iter: null, wait: null, walk: null, speed: game.speed, stopped: false, waiters: [] };
+    const speed = game.speed ?? (player ? 0.8 : undefined);
+    const r = { player, script, iter: null, wait: null, walk: null, speed, stopped: false, waiters: [] };
     r.api = makeApi(n, r);
     npcs.set(n.id, n); runtime.set(n.id, r);
     if (arriving) {
@@ -318,7 +322,7 @@ function createWorld(state, gameInput, options = {}) {
     if (resume) r.api.place(target);
     else {
       r.api.walkTo(target);
-      if (r.walk) r.speed = r.walk.length / 1.6;
+      if (r.walk) r.speed = r.walk.length / COURIER_SECONDS;
     }
     return {
       get active() { return npcs.get(id) === n; },
@@ -351,7 +355,7 @@ function createWorld(state, gameInput, options = {}) {
     n.carrying = Object.freeze({ agent: agent.id, output, target, ...(item && { item: Object.freeze(item) }) });
     const memory = MEMORY_TOOLS.includes(output);
     r.delivery = { deliver, kind: to.kind, building: memory ? null : reserved.get(target), memory, to };
-    r.speed = length / 1.6;
+    r.speed = length / COURIER_SECONDS;
     r.walk = { path, length, d: 0, target, job: {}, start: time + index * 0.25 };
     emit(memory ? "workflow:memory-dispatched" : "workflow:output", { ...n.carrying, carrier: id });
   }
@@ -391,17 +395,18 @@ function createWorld(state, gameInput, options = {}) {
       });
     }
   }
-  function move(n, r, dt, speed = r.speed) {
+  function move(n, r, dt, speed = r.api.speed()) {
     const w = r.walk;
     if (!w || time < (w.start ?? 0)) return;
     // A greeting can pause a scripted walker, not travel billed to a playbook job.
     n.walking = n !== options.heldWalker || !!playbooks?.holds(n.id);
     if (!n.walking) return;
-    w.d = Math.min(w.length, w.d + speed * dt);
+    w.d += speed * dt;
+    if (w.d >= w.length - 1e-9) w.d = w.length;
     const p = pathAt(w.path, w.d);
     n.x = p.x; n.z = p.z;
     if (p.dx || p.dz) { n.dx = p.dx; n.dz = p.dz; }
-    if (w.d >= w.length - 1e-9) {
+    if (w.d === w.length) {
       endWalk(n, r, true); n.lot = w.target; if (w.sit) n.seated = w.target;
       emit("npc:arrived", { id: n.id, lot: w.target });
       if (r.delivery) finishDelivery(n, r);

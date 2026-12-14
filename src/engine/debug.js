@@ -141,7 +141,7 @@ function advanceTime(id, delta) {
   if (keys.length !== 1 || !["wall", "game"].includes(unit)) bad("pass exactly one of { wall: seconds } or { game: seconds }");
   const seconds = delta[unit];
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > 3600) bad("seconds must be finite and between 0 and 3600");
-  entry.advanceTime(seconds);
+  entry.advanceTime(seconds, unit);
   return summary(entry);
 }
 

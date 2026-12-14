@@ -117,7 +117,7 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(mission.choose(tile), false);
   world.step();
   assert.ok(mona.walking && mona.x > hall.x);
-  for (let i = 0; i < 30; i++) world.step();
+  for (let i = 0; i < 62; i++) world.step();
   assert.match(mona.speech.text, /outlined tile/);
   assert.doesNotMatch(mona.speech.text, /poem generator/i);
   assert.equal(mission.choose(hall), false);
@@ -154,7 +154,7 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
 
   const replay = RepoTown.createWorld(first.config.data, first.config.game);
   const again = playLevel(first, replay, () => {});
-  for (let i = 0; i < 30; i++) replay.step();
+  for (let i = 0; i < 62; i++) replay.step();
   assert.equal(again.action().run, undefined);
   assert.ok(again.choose(tile));
   again.action().run();
@@ -167,7 +167,7 @@ test("a player merge cannot substitute for Mona's review and merge", () => {
   const [first] = createLevels([{ ...levels[0], events: ["task", "mona-merge"] }], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
-  for (let i = 0; i < 30; i++) world.step();
+  for (let i = 0; i < 62; i++) world.step();
   mission.action().run();
   world.on("pull:ready", ({ id }) => {
     world.approve(id, "You");
@@ -184,7 +184,7 @@ test("levels without a sequence still offer manual review only for the assigned 
   const [first, second] = createLevels([{ ...levels[0], events: undefined }, levels[1]], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
-  for (let i = 0; i < 30; i++) world.step();
+  for (let i = 0; i < 62; i++) world.step();
   mission.action().run();
   const other = world.code(world.fileIssue({ title: "Unrelated" }));
   world.markReady(other);
