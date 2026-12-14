@@ -848,8 +848,11 @@ session slots, two possible heads, two required votes and three coins
 two developers on shared or separate files. Coding ends at submission,
 independently of CI, review and merge. TLC checks phase order, progress to
 submission, isolation of optional external merges and the `RequiredCI` gate
-for a build-and-test workflow.
-`lean spec/CityCoding.lean` checks the build prerequisite and
+for a build-and-test workflow. `spec/CityCheckTime.tla` checks local phase
+and CI deadlines, retry accounting and progress across concurrent changes
+to file count and debt. `lean spec/CityCoding.lean` proves the effects of
+file growth, repayment and retries for arbitrary natural numbers.
+It also checks the build prerequisite and
 proves untouched-file preservation, last-writer wins and commutation of
 disjoint updates for arbitrary file indexes. Represent random branches as
 finite choices. Add the smallest interleaving that could break your rule,
@@ -914,7 +917,7 @@ node scripts/playbook-study.mjs
 (
   set -e
   cd spec
-  for model in CityPlaybooks CityCoding CityReview; do
+  for model in CityPlaybooks CityCoding CityCheckTime CityReview; do
     java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

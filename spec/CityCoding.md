@@ -65,6 +65,29 @@ owns PR creation, checks, review and merge. None is a local transition.
 The scheduler can reserve the coding slot during remote checks without
 keeping the local task alive. A repair is a new task, not a retry of submission.
 
+## Build and test time
+
+At the start of each automated phase, count distinct `domain:region` paths
+on main, not PRs or changed lines. Imported merged PRs without file records
+contribute their regions without overwriting existing failures. Principal
+is the town's outstanding remediation minutes, zero with debt disabled.
+
+| Quantity | Simulated seconds |
+| --- | --- |
+| Overhead | `files + ceil(principal / 3)` |
+| Local build or automated test | `60 + overhead` per phase, including a rebuild |
+| One CI attempt | `60 * buildMinutes + phases * overhead` |
+| CI debt after a completed run | `max(0, attemptSeconds - 240) + retries * attemptSeconds` |
+
+`phases` counts build and automated test capabilities across PR workflows
+once each (0-2). Lint alone incurs only the base duration. Without a PR
+workflow there is no run or charge. The next local phase takes a new
+quote. CI retries reuse the original quote even across merges and reloads.
+Only completed attempts add to `stats.ciDebtSeconds`; this counter never
+increases principal. For example, three files and 90 minutes owed add 33
+seconds per phase. A four-minute build-and-test run takes 306 seconds;
+one retry brings the total to 612 seconds and the CI debt to 372 seconds.
+
 ## Branch and merge semantics
 
 `main` denotes the town's default branch. It is an ordered sequence keyed
@@ -106,7 +129,8 @@ required PR passed. Review and conflict handling remain outside this model.
 
 | Check | Scope |
 | --- | --- |
-| [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` checks the incoming transition to `test`. `manualAfterBuild` proves that manual-only developers skip automated tests, including on retry. `untouched`, `lastWriter` and `disjoint` prove file lookup laws for arbitrary indexes. Disjoint writes commute **by path**, not necessarily in the display order of newly appended paths. |
+| [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` and `manualAfterBuild` check local ordering. `untouched`, `lastWriter` and `disjoint` prove file lookup laws, not display order. `fileGrowth`, `repayment` and `retryCost` prove the exact cost of new paths, that repayment cannot increase duration, and that each retry adds a full attempt. |
+| [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check current and future deadlines. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair progress, not a wall-clock bound. The model jumps between phase boundaries; scheduler pauses and reloads are engine concerns. |
 | [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
 | [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |
@@ -117,6 +141,8 @@ To reproduce from the checkout root with Lean 4, Node.js 24+ and the
 
 ```sh
 lean spec/CityCoding.lean
-(cd spec && java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup CityCoding)
+(cd spec && for model in CityCoding CityCheckTime; do
+  java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model" || exit 1
+done)
 npm run build && node --test test/playbooks.test.mjs
 ```
