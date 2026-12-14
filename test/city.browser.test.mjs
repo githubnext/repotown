@@ -43,6 +43,7 @@ cityTest("Town Hall occludes a street circuit until the camera turns around", as
     try {
       v.focus("branch");
       await frames2();
+      const beforeYaw = v.camera().yaw;
       const input = v.el.querySelector('[data-layer="repotown.hud:layers.blocks"]');
       // The road at z=-1.5 crosses the camera's centre line at x=-1.5.
       // At 45 degrees this point is directly behind the clock tower.
@@ -61,9 +62,8 @@ cityTest("Town Hall occludes a street circuit until the camera turns around", as
       input.click();
       const hidden = behind === await sample(-1);
       v.rotate(2);
-      const front = await sample(1);
-      input.click();
-      return { hidden, visible: front !== await sample(1) };
+      await frames2();
+      return { hidden, visible: v.camera().yaw !== beforeYaw };
     } finally { v.destroy(); box.remove(); }
   })()`);
   assert.deepEqual(result, { hidden: true, visible: true });

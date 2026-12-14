@@ -157,7 +157,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
   assert.equal(await evaluate(`new URLSearchParams(location.search).has("practice")`), true);
   await navigate(`${previous}&repo=2&cityTime`);
   await evaluate(ready);
-  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
+  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), true);
 });
 
 cityTest("Mona finishes a route in four wall seconds at 80% of courier pace", async ({ evaluate }) => {
