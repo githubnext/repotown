@@ -1448,7 +1448,7 @@ out of budget.
 - **Value.** The game awards coins for adopted effects, including automatic
   decisions. This score is not gh-aw's human-attributed operational value:
 
-  | Safe output | Value | Adopted | Decided after |
+  | Safe output | Value | Chance to earn Value | Decided after |
   | --- | --- | --- | --- |
   | `add-comment` | 1 | 97% | at once |
   | `add-labels` | 1 | 99% | at once |
@@ -1458,7 +1458,8 @@ out of budget.
 
   An agent's pull request is merged or closed, and its issue closed, when the
   maintainers decide. Rates and lags come from gh-aw's agent pull requests and
-  issues; a game hour is 1/24 of a game day, and decisions come within 3 days.
+  issues; a game hour is 1/24 of a game day. Sampled delays are capped at
+  three days, but an unapproved or blocked PR can wait indefinitely.
 
 The sparkle coin (`aic`) marks AI Credits and the gem (`operational-value`)
 marks adopted Value. Hover a factory or open its details or crafting table
@@ -1487,11 +1488,21 @@ Inspect Town Hall for town totals or a factory for its own simulated
 Both `adoption` snapshots count `delivered` safe outputs applied at their
 destination, not runs, in-flight parcels or cancelled deliveries. `adopted`
 combines `acceptedHuman` (simulated issue completion or PR merge) and
-`acceptedFallback` (comments, labels and issue closures accepted by rule).
+`acceptedFallback` (publications, mutations and delegations accepted at
+delivery by rule, even if the game awards no coins).
 `rate` is `adopted / (adopted + rejected)`, or `null` without decisions.
-`pending` waits for a decision; `unknown` has no simulated rule. Neither
+`pending` waits for a decision; `unknown` lacks a rule or evidence. Neither
 counts as rejection. Counts span budget refills; restored pending PRs
 start as deliveries in the new ledger.
+
+The bounded `spec/CityAdoption.tla` model checks town and factory counters
+against individual parcels for two factories. A cancelled or skipped mutation
+cannot count. An observed merge or completion, rejection or missing decision
+evidence overrides the sampled proposal outcome at settlement. For example,
+closing a blocked PR unmerged before approval must not pay a merge reward.
+The model checks safety, not timeliness, probabilities or coin weights.
+It abstracts timing and the merge gates, and represents the game's first
+decision, not GitHub actor verification, later reversals or survival tracking.
 
 ### Crafting table
 

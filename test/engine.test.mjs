@@ -895,6 +895,35 @@ test("delivery counts applied effects, not runs, in-flight cargo or unsupported 
   assert.deepEqual(world.economy().factories.a.adoption, world.economy().adoption);
 });
 
+test("CityAdoption: applied mutations count immediately, independently of coin rewards; repeats are not effects", () => {
+  const world = C.createWorld({ issues: [{ id: "i" }], agents: [{ id: "a", engine: "pi", workflow: { outputs: ["close-issue"] } }] }, { seed: 1 });
+  const credits = [], arrivals = [], cancelled = [];
+  world.on("economy:value", event => credits.push(event));
+  world.on("workflow:delivered", () => arrivals.push(world.economy().adoption));
+  world.on("workflow:cancelled", event => cancelled.push(event.output));
+  world.dispatch("a", "i");
+  run(world, 10);
+  assert.partialDeepStrictEqual(credits[0], { adopted: true, outcome: "acceptedFallback", value: 0 });
+  assert.partialDeepStrictEqual(arrivals[0], { delivered: 1, acceptedFallback: 1, pending: 0, rate: 1 });
+  world.dispatch("a", "i");
+  run(world, 10);
+  assert.deepEqual(cancelled, ["close-issue"]);
+  assert.deepEqual(world.economy().adoption, arrivals[0]);
+});
+
+test("CityAdoption: closing a blocked PR overrides a sampled merge without paying or double counting", () => {
+  const world = C.createWorld({ agents: [{ id: "p", engine: "pi", workflow: { outputs: ["create-pull-request"] } }] }, { seed: 2 });
+  world.dispatch("p");
+  run(world, 70);
+  assert.equal(world.economy().adoption.pending, 1);
+  const next = C.toState(world.model);
+  next.pulls[0].state = "closed";
+  world.update(next);
+  run(world, 5);
+  assert.partialDeepStrictEqual(world.economy().adoption, { delivered: 1, rejected: 1, pending: 0, acceptedHuman: 0, rate: 0 });
+  assert.equal(world.economy().value, 0);
+});
+
 test("adopted agent outputs earn Value, building factories costs AIC and economy settings are validated", () => {
   const world = C.createWorld(state({ agents: [{ id: "p", name: "P", engine: "copilot", workflow: { outputs: ["add-labels", "create-pull-request"] } }] }), { seed: 1 });
   world.dispatch("p", "i1");
