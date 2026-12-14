@@ -44,29 +44,31 @@ window.CracktroDeck.slide({
       const { seed, size, repos, affinity, experience, workload, profile } = config.world;
       const delegates = Math.round(size * affinity / 100);
       const roster = board.roster(), people = world.game.simulation.developers;
+      const managers = roster.filter(id => people[id]?.role === "pm").length;
+      const base = Math.floor(size / repos), extra = size % repos;
+      const totalManagers = (repos - extra) * Math.ceil(base / 6) + extra * Math.ceil((base + 1) / 6);
       const books = new Map(board.entries().filter(b => b.enabled).map(b => [b.manifest.id, b.developers]));
       const assigned = name => books.get(`town.${name}`) ?? [];
       const experienced = assigned("delegate").filter(({ id }) => people[id]?.proficiency === "experienced");
       const start = profile
         ? `Profile: ${profile.issues} issues, ${profile.pulls} PRs and ${profile.reviewers} reviewers per repo.`
-        : `Workload: ${workload} issues per resident. Everyone starts with Review.`;
+        : `Workload: ${workload} issues per developer.`;
       census.replaceChildren(
-        h("p", {}, h("b", {}, `Seed ${seed} · ${repos} repos`), ` · ${affinity}% delegate to Copilot. ${experience}% of those start experienced. `, start),
-        table(["Residents", `Repo ${world.model.name.split("-").at(-1)}`, "Recipe start"], [
-          ["All residents", roster.length, size],
+        h("p", {}, h("b", {}, `Seed ${seed} · ${repos} repos`), ` · ${affinity}% of developers delegate to Copilot. ${experience}% of those start experienced. `, start),
+        table(["Roster & roles", `Repo ${world.model.name.split("-").at(-1)}`, "Recipe start"], [
+          ["Developers", roster.length - managers, size],
+          ["Waypoint PMs", managers, totalManagers],
           ["Delegate to Copilot", assigned("delegate").length, delegates],
           ["Experienced delegates", experienced.length, Math.round(delegates * experience / 100)],
           ["Code manually", assigned("code").length, size - delegates],
           ["Review", assigned("review").length, profile ? profile.reviewers * repos : size],
-          ["Triage", assigned("triage").length, size],
-          ["Repair", assigned("repair").length, size],
         ]),
-        h("p", { class: "rt-note" }, "Compare current assignments with starting totals across all islands. Playbooks can overlap."),
+        h("p", { class: "rt-note" }, "Waypoint PMs place backlog issues before coding starts. Developer playbooks can overlap."),
       );
     }
     const result = slide({
       group: "communities", kicker: "Town recipes",
-      title: "Split 250 residents across 20 repositories",
+      title: "Split 250 developers across 20 repositories",
       lede: "Only the active island runs. Explore up to eight per map, then try Review rush.",
       side: [
         tags("implemented", "simulated"), census,
