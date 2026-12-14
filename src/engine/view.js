@@ -62,7 +62,7 @@ const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Cop
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating" };
-const WORK_PHASE = { preparing: "Preparing", traveling: "Heading to", recovering: "Refocusing on", validating: "Validating",
+const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
 const BADGE_RADIUS = 9;
 const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];
@@ -1232,8 +1232,6 @@ function view(container, input, options = {}) {
       }
       ctx.restore();
     }
-    // Stagger travel updates and leave scripted dialogue uninterrupted.
-    let speaker = 0;
     for (const n of visibleNpcs()) {
       const at = npcAt.get(n.id);
       if (!at) continue;
@@ -1244,27 +1242,22 @@ function view(container, input, options = {}) {
       }
       const hasBar = values.has(n.id);
       if (hasBar && arrival?.id !== n.id) drawBar(n.id, p, radius + (n.carrying ? 32 : 0));
-      let line = n.speech?.text;
       const coding = n.script === "agent" || n.script === "coder" && n.memory.coding;
       const work = board?.currentWork(n.id) ?? (coding && n.lot && n.lot !== HALL ?
         { action: "code", phase: "working", target: n.lot } : null);
-      const icon = n.error ? "x-circle" : work ? PLAYBOOK_ICONS[work.action] : n.carrying ? "package" : n.walking ? "arrow-right" : "clock";
-      const { x, y } = badgePosition(p, radius, obstacles, width, height);
-      obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
-      ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
-      drawIcon(icon, x - 6, y - 6, 12, hex(n.error ? T.fail : work ? T.run : T.muted));
-      if (arrival?.id === n.id) continue;
-      if (AVATARS.includes(n.person.avatar) && model.byId.has(n.id)) {
-        const turn = (world.time + speaker++ * 4) % 13 < 3;
-        if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
-        else if (!line && !work && turn && n.target) {
-          const dest = model.byId.get(n.target);
-          if (dest) line = dest.kind === "hall" ? `Back to ${hallName()}!` :
-            `${n.script === "reviewer" && dest.kind === "pull" ? "Off to review" : "Heading to"} ${dest.ref || dest.label}`;
-        }
+      const stationary = !n.walking && work?.phase !== "traveling";
+      if (stationary || n.error || n.carrying) {
+        const icon = n.error ? "x-circle" : n.carrying ? "package" : work ? PLAYBOOK_ICONS[work.action] : "clock";
+        const { x, y } = badgePosition(p, radius, obstacles, width, height);
+        obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
+        ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+        drawIcon(icon, x - 6, y - 6, 12, hex(n.error ? T.fail : work ? T.run : T.muted));
       }
+      if (arrival?.id === n.id) continue;
+      let line = n.speech?.text;
+      if (n === greeting?.npc) line = n.person.avatar === "mona" ? "Hi! What's up?" : "Quack! What's up?";
       if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
-      else if (work && !n.error && (hovered === n.id || selected === n.id)) {
+      else if (stationary && work && !n.error && (hovered === n.id || selected === n.id)) {
         const target = model.byId.get(work.target);
         if (target?.kind !== "pull" && target?.kind !== "issue") continue;
         const verb = WORK_PHASE[work.phase] ?? WORK_ACTION[work.action];

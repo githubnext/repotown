@@ -11,9 +11,9 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-They occasionally call out their destination. An Octicon stays on each avatar
-even during dialogue: a clock for idle or paused, an arrow for walking, a
-package for deliveries, an X for errors, or an action icon for active work.
+They walk without announcing their destination. Stationary residents show
+a clock when idle or paused and an action icon while working. Packages for
+deliveries and Xs for errors remain visible even in transit.
 The icon shifts around the avatar to avoid buildings and neighbors as the camera turns.
 Hover over a working resident to see the action and target, such as **Reviewing PR #42**.
 In the workday demo, select
