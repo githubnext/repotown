@@ -22,9 +22,12 @@ The [TownByte guide](townbyte-spec.md) includes two small games for the
 worker-hosted Simulator, three-way source merges and deterministic NPC
 edits that build a game across six pull requests.
 
-For a [catalog lesson](city.md#levels), start with a small runnable game in
-`config.data.branch.files` and provide an authored `townbyte.head` for the
-assigned PR. Write the brief and review criteria around observable differences:
+For a [catalog lesson](city.md#levels), edit `src/engine/levels.contributes.json`,
+not the JavaScript loader. Add a `campaign.levels` contribution with a
+stable `id` and a `level` payload. Store each runnable TownByte revision
+once as a named array of lines in `sources` (end with `""` for a final newline).
+Set `level.townbyte` to `{"base":"paddle","head":"movement"}` to reuse
+the paddle and movement revisions. Write the brief and review criteria around observable differences:
 say what input to try and what should happen, including a regression check.
 Players can choose **Play pull request** before approving; merging publishes
 the reviewed head to main. Use the same source on both sides when the lesson
@@ -129,7 +132,7 @@ players craft playbooks. `editor` controls workflows separately.
 
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
-5 or more **Capital** (2×2). To override, use `config: town("Hi", "city")`.
+5 or more **Capital** (2×2). To override, set `config.game.map.townHall` to `"city"`.
 
 For a [standalone scenario](city.md#standalone-play), `game.features` is
 instead a set of boolean switches. Omitted switches are **on**. Use

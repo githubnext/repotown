@@ -1,64 +1,17 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
-import { catchIssues, catchStarter } from "./engine/modules/townbyte/catch.js";
-import { applyPatch, proposePatch } from "./engine/modules/townbyte/rules.js";
-
-const pages = {
-  id: "pages", name: "Publish poems to Pages", status: "success",
-  workflow: {
-    on: ["push", "workflow_dispatch"],
-    jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
-    permissions: ["contents:read", "pages:write", "id-token:write"],
-  },
-};
-const poet = {
-  id: "poet", name: "Improve the poem generator", engine: "copilot",
-  workflow: {
-    on: "workflow_dispatch", outputs: ["create-pull-request"],
-    prompt: "Compare sample poems. Propose a pull request that replaces repeated lines with fresh imagery and preserves the chosen theme.",
-  },
-};
-const triage = {
-  id: "triage", name: "Suggest issue triage", engine: "copilot",
-  workflow: {
-    on: "workflow_dispatch", tools: ["github"], permissions: ["issues"], outputs: ["add-comment"],
-    prompt: "Review the game issue and suggest a concise summary and reproduction steps in a comment. Leave decisions and labels to a maintainer.",
-  },
-};
-const audit = {
-  id: "game-audit", name: "Suggest game improvements", engine: "copilot",
-  workflow: {
-    on: "schedule", tools: ["github"], permissions: ["contents"], outputs: ["create-issue"],
-    prompt: "Inspect the game for a possible improvement and propose an issue describing the evidence; do not change the game.",
-  },
-};
-const gameStages = [catchStarter];
-for (const issue of catchIssues.slice(0, 3)) {
-  let revision = { id: issue.predecessor, source: gameStages.at(-1) };
-  for (const rule of issue.rules) revision = applyPatch(revision, proposePatch(revision, revision.id, rule), rule.id).revision;
-  gameStages.push(revision.source);
-}
-
-/** @param {"village" | "city" | "capital"} [townHall] */
-function town(grid, townHall) {
-  return {
-    data: { name: "octo/poem-generator", host: false },
-    game: { seed: "poetry", maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
-    links: false, islands: false,
-  };
-}
-
-function gameTown(stage, grid = "Hi") {
-  const config = town(grid);
-  return { ...config, data: { ...config.data, name: "octo/three-in-a-row", branch: { files: [{ path: "main.tb", content: gameStages[stage] }] } } };
-}
+import { OCTICONS } from "./engine/modules/octicons.js";
+import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
  * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
- * @typedef {ReturnType<typeof town> & {
- *   data: {people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
- *   game: {features?: {clover?: boolean}},
+ * @typedef {{
+ *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
+ *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
+ *   game: {seed: string, maxRepos: number, economy: boolean, map: {grid: string, ring: number,
+ *     townHall?: "village" | "city" | "capital"}, features?: {clover?: boolean}},
+ *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
@@ -67,92 +20,35 @@ function gameTown(stage, grid = "Hi") {
  *   townbyte?: {head: string},
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
-/** @type {LevelEvent[]} */
-const guided = ["tile", "task", "mona-merge"];
-const mona = { id: "mona", avatar: "mona", label: "Mona", script: "guide" };
-/** @type {Level[]} */
-export const levels = [
-  {
-    id: "poem-generator", icon: "browser", goal: "Build a poem generator", features: ["task", "merge"],
-    brief: "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
-    changes: "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
-    reviewCriteria: [
-      "The pull request closes the issue you assigned to Copilot.",
-      "Readers can choose a theme and generate a four-line poem.",
-    ],
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: town("Hi"),
-  },
-  {
-    id: "pages-action", icon: "workflow", goal: "Add an Action for Pages", requires: ["poem-generator"], features: ["task", "merge"],
-    brief: "Add an Action that publishes the poem generator to Pages on push or manual dispatch.",
-    changes: "The Action builds the site, uploads it as an artifact and deploys it after the build succeeds.",
-    adds: { runs: [pages] },
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("Hir"),
-  },
-  {
-    id: "poem-workflow", icon: "agent", goal: "Add an Agentic Workflow", requires: ["pages-action"], features: ["task", "merge"],
-    brief: "Add an Agentic Workflow that samples poems and proposes a pull request to improve repetitive lines.",
-    changes: "The new workflow compares poems and proposes fresh lines when it spots repetition.", adds: { agents: [poet] },
-    events: guided, metric: { name: "pullsMerged", target: 1 }, config: town("aHi"),
-  },
-  {
-    id: "agent-scope", icon: "issue-opened", goal: "Give Copilot a focused task", requires: ["poem-workflow"], features: ["task", "merge"],
-    brief: "Ask Copilot to draw a paddle at the bottom of the blank game. Keep the game loop running.",
-    changes: "The proposed main.tb draws a centered paddle. Play the pull request before approving it.",
-    reviewCriteria: [
-      "The paddle appears at the bottom of the game screen.",
-      "The game continues to draw frames.",
-    ],
-    townbyte: { head: gameStages[1] },
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(0),
-  },
-  {
-    id: "agent-context", icon: "code", goal: "Give Copilot context and verify", requires: ["agent-scope"], features: ["task", "merge"],
-    brief: "Ask Copilot to move the existing paddle with the left and right arrows, keeping it on screen.",
-    changes: "The proposed main.tb adds paddle movement. Play the pull request and try both edges.",
-    reviewCriteria: [
-      "Left and right move the paddle in the corresponding direction.",
-      "Holding either direction keeps the paddle on screen.",
-    ],
-    townbyte: { head: gameStages[2] },
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(1),
-  },
-  {
-    id: "agent-review", icon: "eye", goal: "Review an agent's game change", requires: ["agent-context"], features: ["task", "merge"],
-    brief: "Ask Copilot to add a stationary drop above the paddle without changing paddle movement.",
-    changes: "The proposed main.tb draws a drop above the paddle. Play the pull request and check for regressions.",
-    reviewCriteria: [
-      "A drop appears above the paddle.",
-      "The paddle still moves left and right.",
-    ],
-    townbyte: { head: gameStages[3] },
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(2),
-  },
-  {
-    id: "agent-manual-triage", icon: "agent", goal: "Propose a manual triage agent", requires: ["agent-review"], features: ["task", "merge"],
-    brief: "Ask Copilot to add a manually triggered agentic workflow that suggests reproduction steps for game issues in a comment. A maintainer keeps the decisions.",
-    changes: "The proposed workflow uses manual dispatch, reads issues and can add a comment; it does not change labels or close issues.",
-    reviewCriteria: [
-      "The trigger is manual and the output is limited to an issue comment.",
-      "The workflow leaves labels and closing decisions to a maintainer.",
-    ],
-    adds: { agents: [triage] },
-    townbyte: { head: gameStages[3] },
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(3, "aHi"),
-  },
-  {
-    id: "agent-scheduled-audit", icon: "workflow", goal: "Propose a scheduled audit agent", requires: ["agent-manual-triage"], features: ["task", "merge"],
-    brief: "Ask Copilot to add a scheduled agentic workflow that proposes game improvements as issues for a maintainer to review.",
-    changes: "The proposed workflow runs on a schedule and can create an issue about the game; it does not edit main.tb.",
-    reviewCriteria: [
-      "The workflow is scheduled and its permitted output is an issue, not a code change.",
-      "The proposed issue should include evidence for a maintainer to review.",
-    ],
-    adds: { agents: [audit] },
-    townbyte: { head: gameStages[3] },
-    events: ["tile", "task", "review"], metric: { name: "pullsMerged", target: 1 }, config: gameTown(3, "aHi"),
-  },
-];
+const mona = catalog.guide;
+export function campaignHud(goal) {
+  const hud = structuredClone(catalog.hud);
+  for (const { widget } of hud.contributes) {
+    if (widget.type === "goal") Object.assign(widget, { label: goal });
+  }
+  return hud;
+}
+
+const sources = new Map(Object.entries(catalog.sources).map(([name, lines]) => [name, lines.join("\n")]));
+function source(name) {
+  if (!sources.has(name)) throw new Error(`Unknown TownByte source: ${name}`);
+  return sources.get(name);
+}
+
+if (catalog.version !== 1) throw new Error(`Unsupported campaign version: ${catalog.version}`);
+export const levels = catalog.contributes.map(({ id, point, level }) => {
+  if (point !== "campaign.levels" || !Object.hasOwn(OCTICONS, level.icon) || level.metric.name !== "pullsMerged") {
+    throw new Error(`Invalid campaign contribution: ${id}`);
+  }
+  const { townbyte, config, ...fields } = level;
+  const definition = /** @type {Level} */ ({ ...fields, id, config });
+  if (townbyte) {
+    const branch = { files: [{ path: "main.tb", content: source(townbyte.base) }] };
+    definition.config = { ...config, data: { ...config.data, branch } };
+    definition.townbyte = { head: source(townbyte.head) };
+  }
+  return definition;
+});
 
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level

@@ -532,7 +532,7 @@ prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
 that workflow has run or that its output was reviewed. Simulated workflow
 runs produce their configured safe outputs rather than interpreting the
-prompt or checking the poem contents.
+prompt or checking the game contents.
 
 When the pull request merges, the issue closes and the town celebrates with
 confetti (a static message with reduced motion). Follow **Next** or select
@@ -540,8 +540,12 @@ the completed level button to choose a level. Only the current level's task
 counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
-The standalone catalog in `public/levels.js` lists levels in display order.
-Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
+The version 1 campaign manifest in `src/engine/levels.contributes.json`
+lists `campaign.levels` contributions in display order. Each has a stable
+`id`, `point` and `level` payload. This is a standalone campaign catalog,
+not a HUD extension; only its `hud` template goes to the viewer, with the
+active goal as its label. Rebuild after editing the manifest.
+Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
 result; optional `reviewCriteria` lists what the player should verify before
@@ -549,18 +553,19 @@ approving. `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
-For a playable lesson, put the base `main.tb` in `config.data.branch.files`
-and the authored head in `townbyte.head`. The matching Copilot PR receives
+For a playable lesson, add named `main.tb` line arrays to `sources` and
+reference them in `level.townbyte`, e.g. `{"base":"blank","head":"paddle"}`.
+The loader seeds main with the base. The matching Copilot PR receives
 that head when built; unrelated PRs do not. This is a scenario-authored
 snapshot, not an edit inferred from the task text. For an automation-only
 change, use the same game source for base and head.
 [Clover](#clover-console) is on unless `config.game.features.clover` is `false`.
-Use `town(grid)` for
-a single repository without an economy or extra parkland beyond the minimum
-3 by 3 blocks around Town Hall. The hall scales with the number of distinct
+Use `config.game.map.grid` to zone the town and `ring: 0` for no extra
+parkland beyond the minimum 3 by 3 blocks around Town Hall.
+The hall scales with the number of distinct
 entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
-for Capital. Override it with `town(grid, "village")`, `town(grid, "city")`
-or `town(grid, "capital")`.
+for Capital. Override `config.game.map.townHall` with `"village"`, `"city"`
+or `"capital"`.
 
 Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the

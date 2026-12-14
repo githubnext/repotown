@@ -4,7 +4,7 @@ import { cloverConsole } from "./engine/modules/clover.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, levels, playLevel } from "./levels.js";
+import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -237,10 +237,7 @@ window.citySim = citySim;
           active = level;
           return {
             ...level.config,
-            extensions: [{ version: 1, id: "campaign", contributes: [{
-              id: "challenge", point: "hud.widgets",
-              widget: { type: "goal", avatar: "mona", label: level.goal, command: "goal" },
-            }] }],
+            extensions: [campaignHud(level.goal)],
             inset: () => {
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
