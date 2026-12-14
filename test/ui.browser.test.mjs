@@ -62,7 +62,7 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
     for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await frames2();
     bar.querySelector("button").click();
     for (let i = 0; i < 60 && !activeSignal; i++) await frames2();
-    host.querySelector('[data-control="dashboards.close"]').click();
+    bar.querySelector("button").click();
     await frames2();
     const result = { aborted: activeSignal?.aborted, status: host.querySelector('[role="status"]').textContent };
     overlay.destroy(); host.remove(); bar.remove();
@@ -218,7 +218,7 @@ cityTest("dashboard contributions activate atomically after worker validation", 
       const repaired = town.viewer.el.textContent.includes("Repaired dashboard");
       for (let i = 0; i < 60 && dialog.querySelector("h2")?.textContent !== "Repaired dashboard"; i++) await frames2();
       const refreshed = dialog.querySelector("h2")?.textContent;
-      dialog.querySelector('[data-control="dashboards.close"]').click();
+      trigger.click();
       await frames2();
       const focus = document.activeElement === trigger;
       const preserved = JSON.stringify(town.viewer.camera()) === camera && town.viewer.selected === selected;
@@ -316,14 +316,6 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       label: svg.getAttribute("aria-label"),
       gridlines: svg.querySelectorAll(".ccity-dashboard-gridline").length,
       lineStyles: [...svg.querySelectorAll(".ccity-dashboard-line")].map(line => line.getAttribute("stroke-dasharray")),
-      markers: [...chart.querySelectorAll(".ccity-dashboard-marker")].map(marker => {
-        const mark = marker.querySelector(".ccity-dashboard-point"), box = mark.getBoundingClientRect(),
-          markerBox = marker.getBoundingClientRect(), plotBox = svg.getBoundingClientRect();
-        return { series: Number(marker.dataset.series), shape: mark.tagName, width: box.width, height: box.height,
-          dx: Math.abs(markerBox.x + markerBox.width / 2 - (plotBox.x + plotBox.width * parseFloat(marker.style.left) / 100)),
-          dy: Math.abs(markerBox.y + markerBox.height / 2 - (plotBox.y + plotBox.height * parseFloat(marker.style.top) / 100)),
-          tooltip: mark.querySelector("title")?.textContent };
-      }),
       legend: [...chart.querySelectorAll(".ccity-dashboard-legend li")].map(item => ({
         name: item.textContent.trim(),
         dash: item.querySelector(".ccity-dashboard-line").getAttribute("stroke-dasharray"),
@@ -346,10 +338,10 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     viewer.el.style.setProperty("--_cc-info", "#79c0ff");
     visual.dark = getComputedStyle(svg.querySelector(".ccity-dashboard-line")).stroke;
     for (const token of ["--_cc-bg", "--_cc-fg", "--_cc-line", "--_cc-muted", "--_cc-info"]) viewer.el.style.removeProperty(token);
-    const toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+    const toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     toggle.focus();
     const card = chart.closest("section"), table = dialog.querySelector(".ccity-dashboard-table");
-    card.style.height = "100px"; table.style.width = "60px";
+    card.style.height = "60px"; table.style.width = "60px";
     card.scrollTop = 20; table.scrollLeft = 10;
     const status = dialog.querySelector('[role="status"]'), previous = status.textContent;
     RepoTown.advanceTime(viewer.debugId, { wall: 5 });
@@ -399,8 +391,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     return { grid: getComputedStyle(dialog.querySelector(".ccity-dashboard-grid")).display,
       plot: dialog.querySelector(".ccity-dashboard-plot").getBoundingClientRect().width,
-      marker: (() => { const box = dialog.querySelector(".ccity-dashboard-marker .ccity-dashboard-point").getBoundingClientRect();
-        return { width: box.width, height: box.height }; })() };
+      width: dialog.getBoundingClientRect().width };
   })()`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
   assert.equal(result.open, true);
@@ -415,20 +406,16 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.equal(result.visual.legend.length, result.visual.lineStyles.length);
   assert.deepEqual(result.visual.legend.map(item => item.dash), result.visual.lineStyles);
   assert.ok(result.visual.legend.every(item => item.name && item.marker));
-  assert.ok(result.visual.markers.length > 0);
-  assert.ok(result.visual.markers.every(mark => mark.shape === result.visual.legend[mark.series].marker && mark.tooltip));
-  assert.ok(result.visual.markers.every(mark => mark.shape !== "circle" || Math.abs(mark.width - mark.height) < 0.1));
-  assert.ok(result.visual.markers.every(mark => mark.dx < 0.1 && mark.dy < 0.1));
   assert.match(result.visual.background, /\/ 0\.55\)/);
-  assert.equal(result.visual.localSurface, "rgb(255, 255, 255)");
+  assert.equal(result.visual.localSurface, "color(srgb 1 1 1 / 0.72)");
   assert.ok(result.visual.axes[0] && result.visual.axes[1]);
   assert.equal(result.visual.light, "rgb(9, 105, 218)");
   assert.equal(result.visual.dark, "rgb(121, 192, 255)");
   assert.equal(result.visual.forced.stroke, result.visual.forced.highlight);
   assert.equal(result.visual.forced.background, result.visual.forced.canvas);
-  assert.equal(result.visual.narrow.grid, "block");
+  assert.equal(result.visual.narrow.grid, "grid");
   assert.ok(result.visual.narrow.plot > 0);
-  assert.ok(Math.abs(result.visual.narrow.marker.width - result.visual.narrow.marker.height) < 0.1);
+  assert.ok(result.visual.narrow.width <= 296);
   assert.ok(result.history >= 2);
   assert.equal(typeof result.count, "number");
   assert.equal(result.attention.error, null);
@@ -451,7 +438,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   })()`), [true, "draft", "300"]);
 });
 
-cityTest("docked dashboards stay compact beside the HUD and leave the town interactive", async ({ evaluate, navigate, send }) => {
+cityTest("dashboards dock compactly beside the HUD, collapse like the minimap and leave the town interactive", async ({ evaluate, navigate, send }) => {
   const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse`);
   await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -462,16 +449,15 @@ cityTest("docked dashboards stay compact beside the HUD and leave the town inter
     const box = dialog.getBoundingClientRect(), map = viewer.el.querySelector(".ccity-map").getBoundingClientRect();
     const bar = viewer.el.querySelector(".ccity-bar").getBoundingClientRect();
     const minimap = viewer.el.querySelector(".ccity-minimap").getBoundingClientRect();
-    const toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+    const toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     const zoom = viewer.camera().zoom;
     viewer.el.querySelector(".ccity-gl").focus();
     return { open: dialog.open, modal: dialog.matches(":modal"), expanded: toggle.getAttribute("aria-expanded"),
       pressed: viewer.el.querySelector('[data-control="dashboards.open"]').getAttribute("aria-pressed"),
       right: Math.round(map.right - box.right), width: box.width, belowBar: box.top >= bar.bottom, aboveMinimap: box.bottom <= minimap.top,
-      stats: [...dialog.querySelectorAll('[data-kind="Stat"]')].map(card => Math.round(card.getBoundingClientRect().width)),
-      view: new URL(location.href).searchParams.get("dashboardView"), zoom };
+      stats: [...dialog.querySelectorAll('[data-kind="Stat"]')].map(card => Math.round(card.getBoundingClientRect().width)), zoom };
   })()`);
-  assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed, docked.view], [true, false, "false", "true", "dock"]);
+  assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed], [true, false, "true", "true"]);
   assert.equal(docked.right, 10);
   assert.ok(docked.width <= 296);
   assert.ok(docked.belowBar && docked.aboveMinimap);
@@ -480,20 +466,37 @@ cityTest("docked dashboards stay compact beside the HUD and leave the town inter
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "+", text: "+", code: "Equal" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "+", code: "Equal" });
   assert.ok(await evaluate(`town.viewer.camera().zoom`) > docked.zoom, "town keys still work while docked");
-  assert.deepEqual(await evaluate(`(async () => {
-    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.dock"]');
+  const toggled = await evaluate(`(async () => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
+    const expandedWidth = dialog.getBoundingClientRect().width;
     toggle.click();
     await frames2();
-    const expanded = [dialog.matches(":modal"), toggle.getAttribute("aria-expanded"), new URL(location.href).searchParams.get("dashboardView")];
+    const collapsed = { expanded: toggle.getAttribute("aria-expanded"), open: dialog.open, modal: dialog.matches(":modal"),
+      cards: [...dialog.querySelectorAll(".ccity-dashboard-card")].filter(card => card.offsetParent).length,
+      narrower: dialog.getBoundingClientRect().width < expandedWidth, height: dialog.getBoundingClientRect().height,
+      url: new URL(location.href).searchParams.get("dashboardCollapsed") };
     toggle.click();
     await frames2();
     toggle.focus();
-    return [...expanded, dialog.matches(":modal"), dialog.open];
-  })()`), [true, "true", "full", false, true]);
+    return { collapsed, expanded: toggle.getAttribute("aria-expanded"),
+      cards: [...dialog.querySelectorAll(".ccity-dashboard-card")].filter(card => card.offsetParent).length,
+      url: new URL(location.href).searchParams.get("dashboardCollapsed") };
+  })()`);
+  assert.deepEqual([toggled.collapsed.expanded, toggled.collapsed.open, toggled.collapsed.modal, toggled.collapsed.cards,
+    toggled.collapsed.narrower, toggled.collapsed.url], ["false", true, false, 0, true, "1"]);
+  assert.ok(toggled.collapsed.height < 48);
+  assert.deepEqual([toggled.expanded, toggled.cards > 0, toggled.url], ["true", true, null]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.deepEqual(await evaluate(`frames2().then(() => [town.viewer.el.querySelector(".ccity-dashboard").open,
     new URL(location.href).searchParams.get("dashboard")])`), [false, null]);
+  await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse&dashboardCollapsed=1`);
+  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 240 && (!dialog.open || dialog.querySelector("h2").textContent === "Dashboards"); i++) await frames2();
+    return [dialog.open, dialog.querySelector('[data-control="dashboards.toggle"]').getAttribute("aria-expanded"), dialog.querySelector("h2").textContent];
+  })()`), [true, "false", "Community pulse"]);
 });
 
 cityTest("read-only embedded towns allow dashboard filters without protected writes", async ({ evaluate }) => {

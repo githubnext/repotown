@@ -100,14 +100,14 @@ test("panel field bindings are checked before committing replacement or approvin
   assert.equal(retained["definitionRevision"], first["definitionRevision"]);
 });
 
-test("dashboards may dock to a side of the town as compact graphs", () => {
+test("dashboards may choose which side of the town they dock to", () => {
   const runtime = createAnalytics();
   const docked = dashboard();
   docked.spec.dock = "left";
   runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition: docked });
-  runtime.dispatch({ op: "installDashboard", dashboard: "sample:full", definition: dashboard() });
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:default", definition: dashboard() });
   assert.deepEqual(runtime.dispatch({ op: "listDashboards" }).dashboards.map(item => [item.id, item.dock]),
-    [["sample:community", "left"], ["sample:full", null]]);
+    [["sample:community", "left"], ["sample:default", null]]);
   const invalid = dashboard();
   invalid.spec.dock = "top";
   assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: invalid }), /dock/);

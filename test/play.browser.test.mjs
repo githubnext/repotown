@@ -807,7 +807,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     return dialog.querySelector(".ccity-dashboard-stats strong").textContent;
   })()`);
   assert.equal(opened, "4");
-  await evaluate(`document.querySelector('[data-control="dashboards.close"]').click()`);
+  await evaluate(`document.querySelector('[data-control="dashboards.open"]').click()`);
   const time = before.time;
   const bytes = await evaluate(`(async () => {
     const v = town.viewer, state = RepoTown.toState(v.world.model);
@@ -829,7 +829,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     const dialog = document.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
     const text = dialog.querySelector(".ccity-dashboard-stats strong").textContent;
-    dialog.querySelector('[data-control="dashboards.close"]').click();
+    document.querySelector('[data-control="dashboards.open"]').click();
     return text;
   })()`), "8");
   assert.equal(await propose("Invalid dashboard"), "Reload extension");

@@ -121,13 +121,15 @@ in `{ "id": "overview", "point": "dashboards", "view": { ... } }`.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
-Set `spec.dock` to `"left"` or `"right"` for compact graphs that open docked
-beside the town, like the minimap, so the player can keep panning, zooming and
-selecting. A docked dashboard stacks stat panels in pairs and other panels at
-full width, hides descriptions and keeps charts short. Its title is a disclosure
-toggle that expands it to the full overlay and docks it again. Without `dock`, a
-dashboard opens as the full overlay. Keep docked dashboards to a few stats and
-charts; the community example's `pulse` dashboard is one.
+Dashboards always open as compact graphs docked beside the town, like the
+minimap, so the player can keep panning, zooming and selecting. There is no
+full-screen view. Stat panels sit in pairs and other panels span the column, in
+layout order (`y`, then `x`); charts stay short and panel descriptions appear
+as tooltips. The title is a disclosure toggle, like the minimap's, that
+collapses the dashboard to its title and expands it again. The **Dashboards** button or
+Escape closes it. `spec.dock` picks the
+`"left"` or `"right"` (default) side. Keep dashboards to a few stats, short
+charts and small tables.
 
 For historical observations, add a separate contribution such as
 `{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.

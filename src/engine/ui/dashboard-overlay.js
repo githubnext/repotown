@@ -1,36 +1,35 @@
 // Presentation only: query results, formatting and chart coordinates come from the worker.
-// A dashboard opens as a modal overlay or, when docked, as a compact non-modal column beside the town.
+// Dashboards dock beside the town as a compact non-modal column, like the minimap, so the town stays interactive.
 export function dashboardOverlay({ h, doc, host, map = host, bar, request, beforeSnapshot }) {
   const win = doc.defaultView;
   const button = h("button", { type: "button", hidden: true, "data-control": "dashboards.open", "aria-pressed": "false" }, "Dashboards");
-  // The title doubles as the dock toggle, with the same disclosure marker as the minimap's summary.
-  const title = h("span", {}, "Dashboards"), description = h("p");
+  // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
+  const title = h("span", {}, "Dashboards");
   const select = h("select", { "aria-label": "Dashboard" });
   const filters = h("div", { class: "ccity-dashboard-filters" });
   const status = h("p", { role: "status", "aria-live": "polite" });
   const panels = h("div", { class: "ccity-dashboard-layouts" });
-  const dock = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.dock", "aria-expanded": "true" },
+  const toggle = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.toggle", "aria-expanded": "true", title: "Collapse dashboard" },
     h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), title);
-  const close = h("button", { type: "button", "data-control": "dashboards.close" }, "Close");
-  const dialog = h("dialog", { class: "ccity-dashboard", "aria-label": "Dashboards" },
-    h("header", {}, h("div", {}, h("small", { class: "ccity-dashboard-eyebrow" }, "Dashboard"), h("h2", {}, dock), description), close),
+  const dialog = h("dialog", { class: "ccity-dashboard", "aria-label": "Dashboards", "data-side": "right" },
+    h("header", {}, h("h2", {}, toggle)),
     h("div", { class: "ccity-dashboard-controls" }, h("label", {}, "Dashboard ", select), filters),
     status, panels);
   bar.append(button);
   map.append(dialog);
   let selected = "", definition = null, renderedKey = "", serial = 0, listSerial = 0, running = false, dirty = false, destroyed = false;
   let definitions = [], previousFocus = null, restored = false, refreshController = null;
-  let docked = false, side = "right", switching = false, lastSnapshot = null;
+  let collapsed = false, side = "right", lastSnapshot = null;
   const url = new URL(win.location.href);
   const initialDashboard = url.searchParams.get("dashboard");
   const initialRange = Number(url.searchParams.get("dashboardRange"));
-  const initialView = url.searchParams.get("dashboardView");
+  const initialCollapsed = url.searchParams.has("dashboardCollapsed");
   const resized = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(() => place()) : null;
-  const sideOf = id => definitions.find(item => item.id === id)?.dock ?? null;
+  const sideOf = id => definitions.find(item => item.id === id)?.dock ?? "right";
 
-  // Keep the docked column clear of the HUD above it and the minimap, legend or ticker below it.
+  // Keep the column clear of the HUD above it and the minimap, legend or ticker below it.
   function place() {
-    if (!docked || !dialog.open) return;
+    if (!dialog.open) return;
     const box = map.getBoundingClientRect(), width = dialog.offsetWidth;
     const left = side === "left" ? box.left + 10 : box.right - 10 - width, right = left + width;
     let top = box.top + 10, bottom = box.bottom - 10;
@@ -44,23 +43,29 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
   function observe() {
     if (!resized) return;
     resized.disconnect();
-    if (!docked || !dialog.open) return;
+    if (!dialog.open) return;
     resized.observe(map);
     for (const selector of [":scope > .ccity-hud", ":scope > .ccity-foot"]) {
       for (const child of map.querySelector(selector)?.children ?? []) resized.observe(child);
     }
   }
-  function present(nextDocked) {
-    switching = true;
-    if (dialog.open) dialog.close();
-    switching = false;
-    docked = nextDocked;
-    dialog.classList.toggle("ccity-dashboard-docked", docked);
+  function dockTo(nextSide) {
+    side = nextSide;
     dialog.dataset.side = side;
-    dock.setAttribute("aria-expanded", String(!docked));
-    dock.title = docked ? "Expand dashboard" : `Dock dashboard to the ${side}`;
-    button.setAttribute("aria-pressed", String(docked));
-    if (docked) dialog.show(); else dialog.showModal();
+    place();
+  }
+  function collapse(next) {
+    collapsed = next;
+    dialog.toggleAttribute("data-collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.title = collapsed ? "Expand dashboard" : "Collapse dashboard";
+    if (!collapsed) refresh();
+    place();
+    writeURL(lastSnapshot);
+  }
+  function present() {
+    if (!dialog.open) dialog.show();
+    button.setAttribute("aria-pressed", "true");
     place();
     observe();
     writeURL(lastSnapshot);
@@ -71,10 +76,10 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
     current.searchParams.delete("dashboard");
     current.searchParams.delete("dashboardRange");
     for (const key of [...current.searchParams.keys()]) if (key.startsWith("dashboardVar.")) current.searchParams.delete(key);
-    current.searchParams.delete("dashboardView");
+    current.searchParams.delete("dashboardCollapsed");
     if (dialog.open && selected) {
       current.searchParams.set("dashboard", selected);
-      current.searchParams.set("dashboardView", docked ? "dock" : "full");
+      if (collapsed) current.searchParams.set("dashboardCollapsed", "1");
       if (snapshot) {
         current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
         for (const [key, value] of Object.entries(snapshot.variables)) current.searchParams.set(`dashboardVar.${key}`, value);
@@ -134,14 +139,6 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       for (const point of series.points) {
         if (point.y === null) { path += " "; continue; }
         const x = point.x * 100, y = 100 - point.y * 100;
-        const marker = element("svg", { viewBox: "0 0 12 12", class: "ccity-dashboard-marker",
-          "aria-hidden": "true", "data-series": index, style: `left:${x}%;top:${y}%` });
-        const mark = chartMarker(markerStyle, 6, 6, 3);
-        const tip = element("title");
-        tip.textContent = `${series.label}: ${point.text}`;
-        mark.append(tip);
-        marker.append(mark);
-        plotArea.append(marker);
         path += `${!path || path.endsWith(" ") ? "M" : "L"}${x},${y}`;
       }
       const line = element("path", { d: path, fill: "none", class: "ccity-dashboard-line",
@@ -186,10 +183,8 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
         for (const item of [...layout.spec.items].sort((a, b) => a.y - b.y || a.x - b.x)) {
           const id = item.content.$ref.slice("#/spec/panels/".length);
           const panel = definition.spec.panels[id], data = snapshot.panelsById[id];
-          const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, "data-kind": panel.spec.plugin.kind, style: {
-            gridColumn: `${item.x + 1} / span ${item.width}`, gridRow: `${item.y + 1} / span ${item.height}`,
-          } }, h("h3", {}, panel.spec.display.name),
-          panel.spec.display.description ? h("p", { title: panel.spec.display.description }, panel.spec.display.description) : null,
+          const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, "data-kind": panel.spec.plugin.kind },
+          h("h3", panel.spec.display.description ? { title: panel.spec.display.description } : {}, panel.spec.display.name),
           data ? renderPanel(data) : h("p", {}, "Panel data unavailable."));
           grid.append(card);
         }
@@ -199,10 +194,11 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
     status.textContent = `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
     lastSnapshot = snapshot;
     writeURL(snapshot);
-    if (docked) { place(); observe(); }
+    place();
+    observe();
   }
   async function refresh() {
-    if (!dialog.open || !selected || !definition || destroyed) return;
+    if (!dialog.open || collapsed || !selected || !definition || destroyed) return;
     if (running) { dirty = true; return; }
     running = true;
     const token = serial, dashboard = selected;
@@ -235,7 +231,6 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       if (token !== serial || !dialog.open) return;
       definition = dashboard.definition;
       title.textContent = definition.spec.display.name;
-      description.textContent = definition.spec.display.description ?? "";
       const controls = [];
       for (const variable of definition.spec.variables ?? []) {
         const input = h("input", { type: "text", value: dashboard.variables[variable.spec.name], maxLength: 512, disabled: !!variable.spec.constant });
@@ -289,11 +284,10 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       definition = null;
       renderedKey = "";
       panels.replaceChildren();
-      side = sideOf(selected) ?? "right";
-      if (!dialog.open || ["dock", "full"].includes(initialView)) {
-        if (!dialog.open) previousFocus = doc.activeElement;
-        present(initialView ? initialView === "dock" : !!sideOf(selected));
-      }
+      dockTo(sideOf(selected));
+      if (!dialog.open) previousFocus = doc.activeElement;
+      collapse(initialCollapsed);
+      present();
       const dashboard = await request({ op: "getDashboard", dashboard: selected });
       if (destroyed || token !== serial || !dialog.open) return;
       const variables = {};
@@ -316,46 +310,40 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       definition = null;
       renderedKey = "";
       title.textContent = "Dashboards";
-      description.textContent = "";
       filters.replaceChildren();
       panels.replaceChildren();
       return;
     }
     select.value = selected;
     if (dialog.open) {
-      const nextSide = sideOf(selected) ?? side;
-      if (docked && nextSide !== side) { side = nextSide; present(true); }
+      dockTo(sideOf(selected));
       await configure();
     }
   }
   button.addEventListener("click", () => {
-    if (dialog.open && docked) { dialog.close(); return; }
+    if (dialog.open) { dialog.close(); return; }
     previousFocus = doc.activeElement;
     selected ||= definitions[0]?.id ?? "";
     select.value = selected;
-    side = sideOf(selected) ?? "right";
-    present(!!sideOf(selected));
+    dockTo(sideOf(selected));
+    collapse(false);
+    present();
     configure();
   });
   select.addEventListener("change", () => {
     selected = select.value;
-    if (docked) {
-      const nextSide = sideOf(selected) ?? side;
-      if (nextSide !== side) { side = nextSide; present(true); select.focus(); }
-    }
+    dockTo(sideOf(selected));
     configure();
   });
-  dock.addEventListener("click", () => { present(!docked); dock.focus(); });
-  close.addEventListener("click", () => dialog.close());
-  // Non-modal dialogs do not cancel on Escape, so the docked column closes itself.
+  toggle.addEventListener("click", () => collapse(!collapsed));
+  // Non-modal dialogs do not cancel on Escape, so the column closes itself.
   dialog.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !docked || event.defaultPrevented) return;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
     dialog.close();
   });
   dialog.addEventListener("close", () => {
-    if (switching) return;
     serial++;
     refreshController?.abort();
     resized?.disconnect();
@@ -365,7 +353,6 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
   });
   return {
     get open() { return dialog.open; },
-    get modal() { return dialog.open && !docked; },
     contains(node) { return dialog.open && dialog.contains(node); },
     changed() {
       const listToken = ++listSerial, token = ++serial;

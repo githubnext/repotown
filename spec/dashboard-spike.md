@@ -127,11 +127,12 @@ domain. A time-series panel clips points to its simulation-time range and
 represents missing values as gaps. The overlay renders those datasets.
 Charts show a legend and an accessible summary but do not list raw
 observations; use a `Table` panel when exact values matter.
-Optional `spec.dock` (`left` or `right`) opens the dashboard as a compact,
-non-modal column beside the town, placed below the HUD and above the minimap,
-legend or ticker, so the map stays interactive. Its disclosure title toggles
-between docked and the full modal overlay, and `dashboardView=dock|full` keeps
-that choice in the URL.
+Dashboards open only as a compact, non-modal column docked beside the town,
+below the HUD and above the minimap, legend or ticker, so the map stays
+interactive; there is no full-screen view. `spec.dock` (`left` or `right`,
+default right) picks the side. The title is a minimap-style disclosure toggle
+that collapses the column to its title, and `dashboardCollapsed=1` keeps that
+state in the URL. The Dashboards button or Escape closes it.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`
