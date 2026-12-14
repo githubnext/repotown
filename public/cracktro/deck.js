@@ -339,7 +339,7 @@
     function town(opts) {
       const variants = opts.variants ?? [opts];
       let index = opts.initial ?? 0, frame = null, controller = null, timer = 0, active = false, waiters = [];
-      let generation = 0, invited = false;
+      let generation = 0;
       let toggle, quiet;
       function closeTools() {
         if (toggle) { toggle.setAttribute("aria-expanded", "false"); toggle.focus({ preventScroll: true }); }
@@ -380,13 +380,12 @@
       const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {
         if (!frame) return load(true);
-        invited = true;
         box.inert = false;
         box.querySelector(".cr-interactive-frame-activate").click();
         frame.contentDocument?.querySelector(".ccity-gl")?.focus({ preventScroll: true });
       }
       function startPreview() {
-        if (!visible()) { invited = false; return; }
+        if (!visible()) return;
         if (!controller && !timer) load();
         else if (frame && !box.inert) flushWaiters();
       }
@@ -418,7 +417,7 @@
         // Keep the stable toolbar Play button (some slides add their own focus targets).
         activate.classList.add("cr-live");
         activate.tabIndex = -1;
-        activate.addEventListener("focus", () => { invited = false; (toggle || play).focus({ preventScroll: true }); });
+        activate.addEventListener("focus", () => { (toggle || play).focus({ preventScroll: true }); });
         idle.hidden = true;
         const f = frame = box.querySelector("iframe");
         f.dataset.repotownSilent = "";
@@ -428,13 +427,11 @@
         f.style.removeProperty("height");
         // Start the live preview for slide controls without letting child autofocus take the keyboard.
         box.inert = !focus;
-        invited = focus;
         f.addEventListener("load", () => {
           const w = f.contentWindow;
           if (frame !== f || !w || w.location.href === "about:blank") return;
           w.addEventListener("click", sound.unlock, true);
           w.addEventListener("keydown", sound.unlock, true);
-          w.addEventListener("pointerdown", () => { invited = true; }, true);
           const settle = () => {
             if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
             const v = w.town?.viewer;
@@ -485,13 +482,14 @@
           const v = frame?.contentWindow?.town?.viewer;
           return v && !box.inert && !waiters.length ? Promise.resolve(v.ui?.ready).then(() => v) : new Promise(r => waiters.push(r));
         },
-        /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control. */
+        /** Runs fn(viewer, window) on the live town, e.g. to select an entity from a slide control.
+         * Focus that started in the deck stays there, so a town dialog cannot take the deck's keys. */
         async run(fn) {
           const v = await this.viewer(), w = this.win();
           if (!visible() || w?.town?.viewer !== v) return;
           const before = document.activeElement;
           try { return await fn(v, w); } finally {
-            if (!invited && frame && document.activeElement === frame && before !== frame) {
+            if (frame && document.activeElement === frame && before !== frame) {
               if (before === document.body) frame.blur();
               else before?.focus({ preventScroll: true });
             }
@@ -514,8 +512,9 @@
         for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
       }
       // Capture so the step is marked before the card's own handler checks aria-pressed: a real click
-      // runs microtasks between listeners, unlike b.click() from the keyboard path.
-      stops.forEach((b, i) => b.addEventListener("click", () => mark(i + 1), true));
+      // runs microtasks between listeners, unlike b.click() from the keyboard path. A pointer click
+      // leaves no focus behind, so Space and Enter keep stepping the deck instead of re-clicking it.
+      stops.forEach((b, i) => b.addEventListener("click", e => { mark(i + 1); if (e.detail) b.blur(); }, true));
       opts.overviewButton?.addEventListener("click", () => show(0));
       function show(n, entering = false) {
         if (n < 0 || n > stops.length) return false;

@@ -1149,6 +1149,46 @@ cityTest("Cracktro spotlights the selected lot without advancing the paused town
   assert.equal(elapsed, 0);
 });
 
+cityTest("Cracktro card steps keep keyboard focus in the deck after the town was played", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#dev-cast" });
+  await loaded;
+  await evaluate(`(async () => {
+    for (let i = 0; i < 200; i++) {
+      const v = document.querySelector(".s-dev-cast iframe")?.contentWindow?.town?.viewer;
+      if (v && !document.querySelector(".s-dev-cast .rt-frame").inert) return v.ui.ready;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Cast town did not load");
+  })()`);
+  const settle = () => evaluate("new Promise(resolve => setTimeout(resolve, 700))");
+  const state = () => evaluate(`(() => {
+    const frame = document.querySelector(".s-dev-cast iframe");
+    return [document.activeElement === document.body, document.querySelector(".s-dev-cast button.rt-card[aria-pressed=true] b")?.textContent,
+      !!frame.contentDocument.querySelector("dialog[open]")];
+  })()`);
+  const press = async (key, code, keyCode) => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: keyCode });
+    await settle();
+  };
+  await settle();
+  await evaluate(`document.querySelector(".s-dev-cast .rt-primary").click()`);
+  await settle();
+  assert.equal(await evaluate(`document.activeElement === document.querySelector(".s-dev-cast iframe")`), true);
+  const card = await evaluate(`(() => {
+    const r = document.querySelectorAll(".s-dev-cast button.rt-card")[3].getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...card, button: "left", clickCount: 1 });
+  await settle();
+  assert.deepEqual(await state(), [true, "Dee · triager", true]);
+  await press("ArrowRight", "ArrowRight", 39);
+  assert.deepEqual(await state(), [true, "Eli · fixer", true]);
+  await press(" ", "Space", 32);
+  assert.deepEqual(await state(), [true, "Fay · security", true]);
+}, null, 90000);
+
 cityTest("slide URLs focus the live HUD without disabling keyboard navigation", async ({ evaluate, send, waitForNavigation }) => {
   const camera = `.ccity-bar [aria-keyshortcuts="R"]`;
   assert.ok(await evaluate(`document.querySelector('${camera}') && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3`));
