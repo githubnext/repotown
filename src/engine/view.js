@@ -569,6 +569,7 @@ function view(container, input, options = {}) {
   const images = {};
   const assetBase = options.assets ? new URL(options.assets, doc.baseURI).href : new URL("../", import.meta.url).href;
   const staticSolid = buffer(), staticAlpha = buffer(), staticLines = buffer(), dynSolid = buffer(), dynAlpha = buffer();
+  const buildingRanges = new Map();
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
   function compile(type, source) {
     const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
@@ -585,7 +586,7 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -834,13 +835,20 @@ function view(container, input, options = {}) {
     if (!weights.has(id)) id = null;
     mark(dynSolid, id); mark(dynAlpha, id); mark(sprites, id);
   }
-  function drawBuffer(buf, mode = gl.TRIANGLES) {
+  function drawBuffer(buf, mode = gl.TRIANGLES, highlight = null, opacity = 1) {
     const uniform = buf === sprites ? sprite.u.uGhost : prog.u.uGhost;
     let start = 0, amount = strength;
     function flush(end) {
       if (end > start) {
         gl.uniform2f(uniform, amount, dot(theme.bg, [0.2126, 0.7152, 0.0722]));
-        gl.drawArrays(mode, start, end - start);
+        // Spotlight boundaries surround whole buildings. Split only the batch containing the selection.
+        if (highlight && start <= highlight.start && highlight.end <= end) {
+          gl.drawArrays(mode, start, highlight.start - start);
+          gl.uniform4f(prog.u.uHighlight, ...theme.ok, opacity * (1 - amount));
+          gl.drawArrays(mode, highlight.start, highlight.end - highlight.start);
+          gl.uniform4f(prog.u.uHighlight, 0, 0, 0, 0);
+          gl.drawArrays(mode, highlight.end, end - highlight.end);
+        } else gl.drawArrays(mode, start, end - start);
         start = end;
       }
     }
@@ -853,6 +861,7 @@ function view(container, input, options = {}) {
   let townLayer = null;
   const signals = [];
   function buildStatic() {
+    buildingRanges.clear();
     for (const buf of [staticSolid, staticLines, staticAlpha]) ranges.get(buf).length = 0;
     staticSolid.reset(); staticAlpha.reset(); staticLines.reset();
     const c = (rgbv, a = 1, glow = 0) => [rgbv[0], rgbv[1], rgbv[2], a, glow];
@@ -935,8 +944,10 @@ function view(container, input, options = {}) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       if (!lot) continue;
       const color = local && townLayer ? townLayer.color(entity.id, T, c) : c;
+      const start = staticSolid.count;
       if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); }
       STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      if (local && staticSolid.count > start) buildingRanges.set(entity.id, { start, end: staticSolid.count });
       // A fully lit, opaque key above the roof stays legible even at zero tint
       // or when the layer and the underlying building have the same color.
       const marker = local && townLayer?.marker(entity.id, T);
@@ -999,13 +1010,6 @@ function view(container, input, options = {}) {
       }
     }
     fx.c = c;
-    const glow = !still && beaconState();
-    if (glow) {
-      markDynamic(glow.id);
-      // A column of light that rises and fades over the centred item.
-      const fade = 1 - glow.p, r = 0.3 + 0.25 * glow.p;
-      box(dynAlpha, glow.x - r, 0, glow.z - r, glow.x + r, 0.2 + 2.6 * Math.sin(Math.min(1, glow.p * 2) * Math.PI / 2) * fade, glow.z + r, c(T.accent, 0.4 * fade, 1), ALWAYS);
-    }
     markDynamic(null);
     // Show only the selected factory's dispatch links, with an arrow toward each receiver.
     if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
@@ -1046,7 +1050,7 @@ function view(container, input, options = {}) {
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     npcAt.clear();
-    if (islands?.overview) return;
+    if (islands?.overview) { beacon = null; return; }
     const t = still ? 1 : world.alpha, walkers = visibleNpcs();
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
@@ -1092,6 +1096,12 @@ function view(container, input, options = {}) {
       }
       npcAt.set(n.id, { x, y, z });
     }
+    const glow = beaconState();
+    if (glow && !buildingRanges.has(glow.id)) {
+      markDynamic(glow.id);
+      ring(dynAlpha, glow.x, glow.z, 0.36, 0.44, 0.023, 0.023, c(T.accent, still ? 1 : 1 - glow.p, 1), ALWAYS, 48);
+    }
+    return glow;
   }
   const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
@@ -1195,7 +1205,7 @@ function view(container, input, options = {}) {
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
     if (staticDirty) { buildStatic(); if (gl) uploadStatic(); else staticDirty = false; }
-    buildDynamic(simTime, still);
+    const glow = buildDynamic(simTime, still);
     const night = updateLighting();
     const b = basis();
     if (gl) {
@@ -1213,7 +1223,9 @@ function view(container, input, options = {}) {
       gl.uniform3fv(prog.u.uLamp, mix(theme.run, [1, 1, 1], 0.35));
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh(); drawBuffer(staticSolid);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
+      const range = !islands?.overview && buildingRanges.get(glow?.id ?? selected);
+      drawBuffer(staticSolid, gl.TRIANGLES, range, glow && glow.id !== selected && !still ? 1 - glow.p : 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); bindMesh(); drawBuffer(staticLines, gl.LINES);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynSolid);
       if (spriteCount) {
@@ -1372,30 +1384,6 @@ function view(container, input, options = {}) {
       const alpha = growthAlpha(still ? -1000 : (born.get(e.id) ?? -1000));
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
-    }
-    const glow = beaconState();
-    if (glow) {
-      filter(glow.id);
-      // Glowing rings ripple out on the ground around the centred item; one steady ring under reduced motion.
-      const g = project(b, glow.x, 0, glow.z), base = clamp(camera.k * 0.8, 24, 80), tilt = Math.max(0.3, Math.sin(camera.pitch));
-      const col = hex(T.accent), core = hex(mix(T.accent, T.light ? T.fg : [1, 1, 1], 0.35));
-      ctx.save();
-      // Light adds up on dark themes, so the glow reads over any building or park.
-      if (!T.light) ctx.globalCompositeOperation = "lighter";
-      // A soft halo under the rings.
-      const halo = ctx.createRadialGradient(g.x, g.y / tilt, 0, g.x, g.y / tilt, base * 1.4);
-      halo.addColorStop(0, col); halo.addColorStop(1, "transparent");
-      ctx.globalAlpha = still ? 0.35 : 0.55 * (1 - glow.p); ctx.fillStyle = halo;
-      ctx.setTransform(ratio, 0, 0, ratio * tilt, 0, 0); ctx.beginPath(); ctx.arc(g.x, g.y / tilt, base * 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.strokeStyle = core; ctx.shadowColor = col; ctx.shadowBlur = 24; ctx.lineWidth = 4;
-      for (const q of still ? [0.4] : [0, 1, 2].map(i => glow.p * 1.6 - i * 0.3)) {
-        if (q <= 0 || q >= 1) continue;
-        const rx = base * (0.4 + q * 1.6);
-        ctx.globalAlpha = still ? 0.9 : (1 - q) * 0.95;
-        ctx.beginPath(); ctx.ellipse(g.x, g.y, rx, rx * tilt, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
     }
     for (const n of visibleNpcs()) {
       filter(n.id);
@@ -2272,6 +2260,7 @@ function view(container, input, options = {}) {
       id = e.id;
     }
     if (selected !== id) {
+      if (beacon?.id === selected) beacon = null;
       navigate("select", id);
       if (cityLayers.active) staticDirty = true;
     }
