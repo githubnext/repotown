@@ -65,21 +65,39 @@ export function connect(receive, fail) {
     };
   }
   const id = ++next;
-  let serial = 0;
+  let serial = 0, active = null;
   const pending = new Map();
+  const queue = [];
+  function sendNext() {
+    if (active !== null || !queue.length) return;
+    const item = queue.shift();
+    active = item.request;
+    try { worker.postMessage({ ...item.data, protocol: ANALYTICS_PROTOCOL, id, request: item.request }); }
+    catch (error) {
+      active = null;
+      const request = pending.get(item.request);
+      if (request) { pending.delete(item.request); request.finish(); request.reject(error); }
+      sendNext();
+    }
+  }
   function rejectPending(message) {
     for (const request of pending.values()) { request.finish(); request.reject(new Error(message)); }
     pending.clear();
+    queue.length = 0;
+    active = null;
   }
   viewers.set(id, {
     receive(data) {
       if (data.protocol !== ANALYTICS_PROTOCOL) { receive(data); return; }
+      if (data.request === active) active = null;
       const request = pending.get(data.request);
-      if (!request) return;
-      pending.delete(data.request);
-      request.finish();
-      if (data.error) request.reject(new Error(data.error));
-      else request.resolve(data.result);
+      if (request) {
+        pending.delete(data.request);
+        request.finish();
+        if (data.error) request.reject(new Error(data.error));
+        else request.resolve(data.result);
+      }
+      sendNext();
     },
     fail(message) { rejectPending(message); fail(message); },
   });
@@ -92,14 +110,18 @@ export function connect(receive, fail) {
       return new Promise((resolve, reject) => {
         const cancel = () => {
           pending.delete(request);
+          const index = queue.findIndex(item => item.request === request);
+          if (index >= 0) queue.splice(index, 1);
           signal?.removeEventListener("abort", cancel);
           reject(new Error("analytics request cancelled"));
         };
         const finish = () => signal?.removeEventListener("abort", cancel);
         pending.set(request, { resolve, reject, finish });
         signal?.addEventListener("abort", cancel, { once: true });
-        try { worker.postMessage({ ...data, protocol: ANALYTICS_PROTOCOL, id, request }); }
-        catch (error) { pending.delete(request); finish(); reject(error); }
+        try {
+          queue.push({ data: active === null ? data : structuredClone(data), request });
+          sendNext();
+        } catch (error) { pending.delete(request); finish(); reject(error); }
       });
     },
     close() {

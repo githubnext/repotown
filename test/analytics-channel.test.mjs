@@ -25,15 +25,16 @@ test("analytics transport multiplexes replies, cancellation and viewer cleanup",
     const a = first.request({ op: "listDashboards" });
     const b = second.request({ op: "diagnostics" });
     const cancelled = first.request({ op: "diagnostics" }, controller.signal);
-    const [requestA, requestB, requestC] = worker.messages;
+    const [requestA, requestB] = worker.messages;
+    assert.equal(worker.messages.length, 2);
     controller.abort();
     await assert.rejects(cancelled, /cancelled/);
     worker.receive({ protocol: ANALYTICS_PROTOCOL, id: requestB.id, request: requestB.request, result: { from: "second" } });
-    worker.receive({ protocol: ANALYTICS_PROTOCOL, id: requestC.id, request: requestC.request, result: { stale: true } });
     worker.receive({ id: requestA.id, changes: [[0, 1]] });
     worker.receive({ protocol: ANALYTICS_PROTOCOL, id: requestA.id, request: requestA.request, result: { from: "first" } });
     assert.deepEqual(await a, { from: "first" });
     assert.deepEqual(await b, { from: "second" });
+    assert.equal(worker.messages.length, 2);
     assert.deepEqual(hud, [{ id: requestA.id, changes: [[0, 1]] }]);
     const outstanding = first.request({ op: "diagnostics" });
     first.close();
@@ -46,6 +47,41 @@ test("analytics transport multiplexes replies, cancellation and viewer cleanup",
   } finally {
     first.close();
     second.close();
+    globalThis.Worker = original;
+  }
+});
+
+test("analytics transport bounds queued work and captures state before waiting", async () => {
+  const original = globalThis.Worker;
+  const workers = [];
+  class FakeWorker {
+    messages = [];
+    onmessage;
+    onerror;
+    constructor() { workers.push(this); }
+    postMessage(message) { this.messages.push(message); }
+    terminate() {}
+    receive(data) { this.onmessage({ data }); }
+  }
+  globalThis.Worker = /** @type {typeof Worker} */ (/** @type {unknown} */ (FakeWorker));
+  const channel = connect(() => {}, () => {});
+  try {
+    const worker = workers[0], controller = new AbortController();
+    const first = channel.request({ op: "diagnostics" }, controller.signal);
+    const state = { op: "state", tables: { pulls: [{ id: "before" }] } };
+    const queued = channel.request(state);
+    state.tables.pulls[0].id = "after";
+    const active = worker.messages[0];
+    controller.abort();
+    await assert.rejects(first, /cancelled/);
+    assert.equal(worker.messages.length, 1);
+    worker.receive({ protocol: ANALYTICS_PROTOCOL, id: active.id, request: active.request, result: {} });
+    const sent = worker.messages[1];
+    assert.equal(sent.tables.pulls[0].id, "before");
+    worker.receive({ protocol: ANALYTICS_PROTOCOL, id: sent.id, request: sent.request, result: { ok: true } });
+    assert.deepEqual(await queued, { ok: true });
+  } finally {
+    channel.close();
     globalThis.Worker = original;
   }
 });

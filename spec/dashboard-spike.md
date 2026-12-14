@@ -153,9 +153,11 @@ result, 50,000 cells and 64 series per presented panel, and one selected
 aggregate per historical metric. A state patch is
 limited to 500,000 JSON nodes, depth 12, 16,777,216 UTF-16 code units of text,
 and 65,536 code units per string. SQL itself bounds
-aggregate input at 10,000 matching rows. These bounds do not yet constitute a
-complete CPU budget or cancellation mechanism: a running synchronous query
-cannot be interrupted.
+aggregate input at 10,000 matching rows. Each viewer sends at most one
+analytics request to the worker at a time and permits at most 64 waiting
+requests. Cancellation removes requests that have not been sent; it stops
+waiting for an in-flight request but cannot interrupt a synchronous query
+already executing. These bounds do not yet constitute a complete CPU budget.
 
 ## Architectural findings and remaining decisions
 
@@ -205,17 +207,17 @@ iterations after two warm-ups, milliseconds):
 
 | Condition | Median |
 | --- | ---: |
-| No dashboard, 0.2 s simulation advance and one animation frame | 162.5 |
-| Registered, closed, same advance | 146.6 |
-| Open, same advance | 152.0 |
-| Open, 5 s accelerated advance | 329.1 |
-| Open, advance plus four concurrent diagnostic snapshots | 193.3 |
-| Diagnostic snapshot retrieval | 3.9 |
-| Dashboard reload | 11.4 |
+| No dashboard, 0.2 s simulation advance and one animation frame | 156.8 |
+| Registered, closed, same advance | 144.1 |
+| Open, same advance | 152.3 |
+| Open, 5 s accelerated advance | 341.0 |
+| Open, advance plus four concurrent diagnostic snapshots | 196.8 |
+| Diagnostic snapshot retrieval | 3.1 |
+| Dashboard reload | 9.4 |
 
-Initial extension activation took 17.3 ms. The final snapshot serialized to
-12,198 bytes, with nine retained observations for the open-PR metric and
-cumulative worker cache statistics of 695 hits and 113 misses. These measurements include simulated
+Initial extension activation took 22.2 ms. The final snapshot serialized to
+12,058 bytes, with nine retained observations for the open-PR metric and
+cumulative worker cache statistics of 671 hits and 93 misses. These measurements include simulated
 work, browser scheduling and software rendering where indicated; the apparent
 variation between conditions is substantial. They do not
 isolate worker CPU, message serialization, memory, or responsiveness and
@@ -226,5 +228,5 @@ above 64 remain unsupported by the simulation.
 Further work must make historical sampling deterministic and independent of
 inspection, expand accessibility coverage across themes, support the remaining
 requested SQL expressions, and run the
-requested comparative benchmarks. Query cancellation currently cancels the
-caller wait, not a synchronous query already executing in the worker.
+requested comparative benchmarks. A synchronous query already executing in
+the worker cannot yet be interrupted.

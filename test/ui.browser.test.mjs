@@ -30,6 +30,48 @@ cityTest("UI worker evaluates analytics requests off the main thread", async ({ 
   assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
 });
 
+cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const { dashboardOverlay } = await import("/engine/modules/ui/dashboard-overlay.js");
+    const h = (tag, attributes = {}, ...children) => {
+      const el = document.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) {
+        if (typeof value === "boolean") el[key] = value;
+        else el.setAttribute(key, value);
+      }
+      el.append(...children.flat(Infinity).filter(value => value != null));
+      return el;
+    };
+    const host = document.createElement("div"), bar = document.createElement("div");
+    document.body.append(host, bar);
+    let activeSignal;
+    const request = (message, signal) => {
+      if (message.op === "listDashboards") return Promise.resolve({ dashboards: [{ id: "demo:one", name: "One" }] });
+      if (message.op === "getDashboard") return Promise.resolve({
+        definition: { spec: { display: { name: "One" }, variables: [], layouts: [], panels: {} } },
+        variables: {}, range: { duration: 300 },
+      });
+      if (message.op === "dashboardSnapshot") return new Promise((resolve, reject) => {
+        activeSignal = signal;
+        signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      });
+      throw new Error("unexpected request");
+    };
+    const overlay = dashboardOverlay({ h, doc: document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
+    overlay.changed();
+    for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await frames2();
+    bar.querySelector("button").click();
+    for (let i = 0; i < 60 && !activeSignal; i++) await frames2();
+    host.querySelector('[data-control="dashboards.close"]').click();
+    await frames2();
+    const result = { aborted: activeSignal?.aborted, status: host.querySelector('[role="status"]').textContent };
+    overlay.destroy(); host.remove(); bar.remove();
+    return result;
+  })()`);
+  assert.equal(result.aborted, true);
+  assert.doesNotMatch(result.status, /cancelled/);
+});
+
 cityTest("dashboard contributions activate atomically after worker validation", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },

@@ -15,7 +15,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
   bar.append(button);
   host.append(dialog);
   let selected = "", definition = null, serial = 0, running = false, dirty = false, destroyed = false;
-  let definitions = [], previousFocus = null, restored = false;
+  let definitions = [], previousFocus = null, restored = false, refreshController = null;
   const url = new URL(win.location.href);
   const initialDashboard = url.searchParams.get("dashboard");
   const initialRange = Number(url.searchParams.get("dashboardRange"));
@@ -147,13 +147,17 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
     if (running) { dirty = true; return; }
     running = true;
     const token = serial, dashboard = selected;
+    const controller = new AbortController();
+    refreshController = controller;
     try {
       await beforeSnapshot();
-      const snapshot = await request({ op: "dashboardSnapshot", dashboard });
+      if (controller.signal.aborted) return;
+      const snapshot = await request({ op: "dashboardSnapshot", dashboard }, controller.signal);
       if (token === serial && dialog.open) render(snapshot);
     } catch (error) {
-      if (token === serial && dialog.open) status.textContent = error.message;
+      if (!controller.signal.aborted && token === serial && dialog.open) status.textContent = error.message;
     } finally {
+      if (refreshController === controller) refreshController = null;
       running = false;
       if (dirty) { dirty = false; refresh(); }
     }
@@ -161,6 +165,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
   async function configure() {
     if (!selected || !dialog.open) return;
     const token = ++serial;
+    refreshController?.abort();
     status.textContent = "Loading dashboard…";
     panels.replaceChildren();
     try {
@@ -174,6 +179,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
         const input = h("input", { type: "text", value: dashboard.variables[variable.spec.name], maxLength: 512, disabled: !!variable.spec.constant });
         input.addEventListener("change", async () => {
           const current = ++serial;
+          refreshController?.abort();
           try {
             await request({ op: "updateVariables", dashboard: selected, variables: { [variable.spec.name]: input.value } });
             if (current === serial) refresh();
@@ -191,6 +197,7 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
       range.value = String(dashboard.range.duration);
       range.addEventListener("change", async () => {
         const current = ++serial;
+        refreshController?.abort();
         try {
           await request({ op: "setTimeRange", dashboard: selected, duration: Number(range.value) });
           if (current === serial) refresh();
@@ -245,11 +252,11 @@ export function dashboardOverlay({ h, doc, host, bar, request, beforeSnapshot })
   });
   select.addEventListener("change", () => { selected = select.value; configure(); });
   close.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { serial++; writeURL(); previousFocus?.focus(); });
+  dialog.addEventListener("close", () => { serial++; refreshController?.abort(); writeURL(); previousFocus?.focus(); });
   return {
     get open() { return dialog.open; },
-    changed() { serial++; changed().catch(error => { status.textContent = error.message; console.warn("RepoTown dashboards:", error.message); }); },
+    changed() { serial++; refreshController?.abort(); changed().catch(error => { status.textContent = error.message; console.warn("RepoTown dashboards:", error.message); }); },
     refresh,
-    destroy() { destroyed = true; serial++; if (dialog.open) dialog.close(); dialog.remove(); button.remove(); },
+    destroy() { destroyed = true; serial++; refreshController?.abort(); if (dialog.open) dialog.close(); dialog.remove(); button.remove(); },
   };
 }
