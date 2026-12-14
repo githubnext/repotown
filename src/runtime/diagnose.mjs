@@ -5,6 +5,8 @@ import { findChrome, launch } from "./browser.mjs";
 
 const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
   actions | navigation       Discover destinations or inspect recent player steps
+  fit ID...                  Frame entities and report the camera
+  screenshot fit=ID,ID       Frame entities immediately before capture
   ui [ref] [action=ext:id]   Resolve prompt and tooltip rules without opening a draft
   offset=N                   Skip N matches in each list; ui also accepts customOnly=true
   --limit N                  Maximum list length (1-500, default 40)
@@ -39,13 +41,16 @@ const CITY_KEYS = ["kind", "state", "script", "type", "match", "city", "ref"];
 export function cityQuery(args, limit) {
   const [target = null, what, ...rest] = args;
   if (what == null) return { target, query: null };
-  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, actions, navigation, screenshot) before ${what}.`);
+  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, actions, navigation, fit, screenshot) before ${what}.`);
+  if (what === "fit") return { target, query: { what, fit: rest } };
   const query = { what, limit };
   for (const arg of rest) {
     const eq = arg.indexOf("=");
     if (eq < 0) { if (query.ref != null) throw new Error(`city: unexpected argument "${arg}".`); query.ref = arg; continue; }
     const key = arg.slice(0, eq), value = arg.slice(eq + 1);
-    if (what === "ui" && key === "action") {
+    if (what === "screenshot" && key === "fit") {
+      query.fit = value.split(",").map(ref => ref.trim());
+    } else if (what === "ui" && key === "action") {
       if (!value) throw new Error("city: action requires an extension:action ID");
       query.action = value;
     } else if (what === "ui" && key === "customOnly") {
@@ -69,6 +74,11 @@ export async function inspectCity(send, { target, query, advance }) {
       if (window.town?.error) throw window.town.error;
       const id = query?.city ?? target;
       if (advance) RepoTown.advanceTime(id, advance);
+      if (query?.fit) {
+        const framed = RepoTown.fitEntities(id, query.fit);
+        if (query.what === "fit") return framed;
+        delete query.fit;
+      }
       if (query) return RepoTown.query(id, query);
       const state = RepoTown.diagnostics();
       if (id) state.cities = state.cities.filter(c => c.id === id);

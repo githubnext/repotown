@@ -183,7 +183,7 @@ window.citySim = citySim;
         }
         admission = true;
       } else {
-        const direct = ["room", "debug", "diagnose", "cityTime"].some(key => params.has(key));
+        const direct = ["room", "debug", "diagnose", "cityTime", "cityFit"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
       return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands };
@@ -395,6 +395,10 @@ window.citySim = citySim;
       }
       viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
       showTrace(viewer);
+      if (viewer.debugId === "town" && params.has("cityFit")) {
+        try { viewer.fitEntities(params.getAll("cityFit").flatMap(value => value.split(",").map(ref => ref.trim()))); }
+        catch (error) { console.warn("RepoTown cityFit:", error.message); }
+      }
       button.disabled = false;
     }
     function showTrace(viewer) {

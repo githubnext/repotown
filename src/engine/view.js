@@ -717,6 +717,39 @@ function view(container, input, options = {}) {
     motion = { from: { ...camera }, to: { ...camera, ...target }, at: clock(), duration: duration / 1000 }; schedule();
   }
   function fit() { sound?.ui("fit"); moveTo(fitCamera(camera.yaw + (motion ? motion.to.yaw - camera.yaw : 0))); }
+  function fitEntities(refs) {
+    if (!Array.isArray(refs) || !refs.length || refs.length > 500 || refs.some(ref => typeof ref !== "string" || !ref.trim())) {
+      throw new TypeError("fitEntities requires 1-500 non-empty string refs");
+    }
+    if (islands?.overview || width <= 1 || height <= 1) throw new Error("fitEntities requires a visible town");
+    const b = basis(), ids = new Set();
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    function include(p, radius = 0) {
+      left = Math.min(left, p.x - radius); right = Math.max(right, p.x + radius);
+      top = Math.min(top, p.y - radius); bottom = Math.max(bottom, p.y + radius);
+    }
+    // Union projected spans, not the world-space box (which includes empty corners).
+    for (const ref of refs) {
+      const e = resolveRef(model, ref), at = e && focusPosition(e);
+      if (!at) throw new Error(`fitEntities: no position for ${ref}`);
+      if (ids.has(e.id)) continue;
+      ids.add(e.id);
+      if (e.kind === "person") {
+        include(project(b, at.x, at.y ?? 0.3, at.z), 0.28 * camera.k);
+      } else {
+        buildingSpans(e, at, (lot, spans, rx, rz) => {
+          for (const span of spans) for (const p of spanCorners(b, lot, span, rx, rz)) include(p);
+        });
+        if (signOf(e)) include(project(b, at.x + signShift(e), signHeight(e, at), at.z), 0.23 * camera.k);
+      }
+    }
+    const inset = insets(), room = height - inset.top - inset.bottom;
+    const padding = Math.min(24, width / 10, room / 10);
+    const scale = Math.min((width - 2 * padding) / (right - left), (room - 2 * padding) / (bottom - top), 220 / camera.k);
+    const center = ground(b, (left + right) / 2, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
+    moveTo({ ...center, k: camera.k * scale }, 0);
+    return { city: debugId, ids: [...ids], camera: api.camera() };
+  }
   function rotate(steps = 1) {
     yawStep = ((yawStep + steps) % 4 + 4) % 4;
     const from = motion?.to || camera, yaw = from.yaw + steps * Math.PI / 2;
@@ -1327,10 +1360,13 @@ function view(container, input, options = {}) {
     }
     return poly.length > 2;
   }
-  function hitSpan(b, x, y, lot, [y0, y1], rx, rz) {
+  function spanCorners(b, lot, [y0, y1], rx, rz) {
     const corners = [];
     for (const cx of [lot.x - rx, lot.x + rx]) for (const cz of [lot.z - rz, lot.z + rz]) for (const cy of [y0, y1]) corners.push(project(b, cx, cy, cz));
-    return inside(hull(corners), x, y);
+    return corners;
+  }
+  function hitSpan(b, x, y, lot, span, rx, rz) {
+    return inside(hull(spanCorners(b, lot, span, rx, rz)), x, y);
   }
   const overReleaseBoat = (b, p) => !!(boat && p && hitSpan(b, p.x, p.y, boat, [0, RELEASE_BOAT_HEIGHT], RELEASE_BOAT_RX, RELEASE_BOAT_RZ));
   function pick(x, y, b = basis()) {
@@ -1364,27 +1400,30 @@ function view(container, input, options = {}) {
       if (!lot) continue;
       if (e.kind === "hall" || e.kind === "playbook" || e.kind === "portal") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
-      if (lot.airport) {
-        const { width, depth, towerX, towerZ, height } = lot.airport;
-        considerMarker(lot, signHeight(e, lot));
-        consider(lot, [[0, 0.43]], width / 2, depth / 2);
-        consider({ ...lot, x: lot.x + towerX, z: lot.z + towerZ }, [[0, height]], 0.32, 0.32);
-        continue;
-      }
-      if (e.kind === "hall") {
-        const { width, depth, eaves, height, tower } = lot.hall;
-        consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
-        consider(lot, [[eaves, height]], tower, tower);
-        continue;
-      }
-      const spans = spansOf(e);
-      if (e.kind === "agent") spans[0][1] += 0.35;
-      if (e.kind === "dependency") {
-        const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
-        consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
-      } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
+      if (lot.airport) considerMarker(lot, signHeight(e, lot));
+      buildingSpans(e, lot, consider);
     }
     return marker ?? best;
+  }
+  function buildingSpans(e, lot, consider) {
+    if (lot.airport) {
+      const { width, depth, towerX, towerZ, height } = lot.airport;
+      consider(lot, [[0, 0.43]], width / 2, depth / 2);
+      consider({ ...lot, x: lot.x + towerX, z: lot.z + towerZ }, [[0, height]], 0.32, 0.32);
+      return;
+    }
+    if (e.kind === "hall") {
+      const { width, depth, eaves, height, tower } = lot.hall;
+      consider(lot, [[0, eaves]], width * 0.41, depth * 0.41);
+      consider(lot, [[eaves, height]], tower, tower);
+      return;
+    }
+    const spans = spansOf(e);
+    if (e.kind === "agent") spans[0][1] += 0.35;
+    if (e.kind === "dependency") {
+      const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
+      consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
+    } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
   }
 
   // ----- HUD -----
@@ -2997,7 +3036,7 @@ function view(container, input, options = {}) {
     get layout() { return plan; },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fullscreen, pick: (x, y) => pick(x, y),
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     /** The sound player (see sound.js), or null with options.sound false. */
@@ -3146,7 +3185,7 @@ function view(container, input, options = {}) {
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     viewer: catalog ? api : null,
-    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera,
+    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
     guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
