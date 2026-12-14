@@ -44,7 +44,7 @@ while 1:
       status.textContent = "Issue #1 · In the backlog";
       t.run(v => {
         const placed = () => {
-          // Placement is published before the viewer refreshes its lots.
+          // Placement can arrive before the viewer has projected the new lot.
           v.sync();
           v.fitEntities(["branch", "drop", "faster"]);
           status.textContent = "Waypoint placed #1 in town";

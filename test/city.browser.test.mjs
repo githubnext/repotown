@@ -43,7 +43,7 @@ cityTest("Town Hall occludes a street circuit until the camera turns around", as
     try {
       v.focus("branch");
       await frames2();
-      // Keep the town in grayscale for both samples. Only the blocker wire should change.
+      // Keep the grayscale basemap constant while toggling only the circuit.
       v.el.querySelector('[data-layer="repotown.hud:layers.closes"]').click();
       const input = v.el.querySelector('[data-layer="repotown.hud:layers.blocks"]');
       // The road at z=-1.5 crosses the camera's centre line at x=-1.5.
