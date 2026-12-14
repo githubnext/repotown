@@ -222,6 +222,45 @@ cityTest("the town keeps running after P and while the menu is open", async ({ e
   }
 });
 
+cityTest("Creative's Town pulse shows live work and recent pull requests", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime");
+  const result = await evaluate(`(async () => {
+    const { el, world } = town.viewer;
+    const button = el.querySelector('[data-control="dashboards.open"]');
+    const dialog = el.querySelector(".ccity-dashboard");
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    for (let i = 0; i < 120 && button.hidden; i++) await frame();
+    button.click();
+    const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
+    RepoTown.advanceTime("town", { game: 3 });
+    await snapshot();
+    const issues = world.model.entities.filter(e => e.kind === "issue" && e.state === "open");
+    world.editIssue(issues[0].id, { state: "closed" });
+    RepoTown.advanceTime("town", { game: 3 });
+    const { results } = await snapshot();
+    const count = () => dialog.querySelector('[data-panel="issues"] strong')?.textContent;
+    for (let i = 0; i < 120 && count() !== String(issues.length - 1); i++) await frame();
+    const trend = results.find(r => r.panel === "trend").rows;
+    const pulls = world.model.entities.filter(e => e.kind === "pull" && ["open", "draft"].includes(e.state));
+    return {
+      opened: dialog.open && dialog.querySelector("h2").textContent,
+      updated: count() === String(issues.length - 1),
+      history: trend.filter(row => row.series === "Issues").map(row => row.value),
+      initial: issues.length,
+      series: dialog.querySelectorAll(".ccity-dashboard-plot .ccity-dashboard-line").length,
+      latest: [...dialog.querySelectorAll("tbody tr")].map(row => [...row.cells].map(cell => cell.textContent)),
+      expected: pulls.sort((a, b) => b.number - a.number).slice(0, 5).map(p => [p.ref, p.checks, p.review]),
+    };
+  })()`);
+  assert.equal(result.opened, "Town pulse");
+  assert.ok(result.updated);
+  assert.deepEqual(result.history.slice(-2), [result.initial, result.initial - 1]);
+  assert.equal(result.series, 2);
+  assert.deepEqual(result.latest, result.expected);
+  await navigate(`?creative&config=${encodeURIComponent(JSON.stringify({ extensions: [] }))}`);
+  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)`), []);
+});
+
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
   await navigate("?creative");
   assert.deepEqual(await evaluate(`(() => {

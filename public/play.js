@@ -2,6 +2,7 @@ import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
+import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
@@ -220,9 +221,10 @@ window.citySim = citySim;
       if (live) return { live };
       if (shared) return null;
       if (configured) {
-        const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
+        const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
+          extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative && !practice, islands, extensions: config.extensions, locale: config.locale, ...initialView };
+        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView };
       }
       if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -255,7 +257,8 @@ window.citySim = citySim;
         const direct = ["room", "debug", "diagnose", "cityTime", "cityFit"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
-      return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands };
+      return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands,
+        extensions: creative || params.has("town") ? [creativeDashboard] : undefined };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();

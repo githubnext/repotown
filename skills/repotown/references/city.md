@@ -520,6 +520,10 @@ grant additional tools or permissions.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
+In the bundled Creative town, choose **Dashboards** to open **Town pulse**
+beside the map. It tracks open issues and pull requests (including drafts)
+over simulation time and shows checks and reviews for the five newest open
+pull requests. Try closing an issue and watch the count and trend change.
 Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
