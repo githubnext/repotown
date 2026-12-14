@@ -12,19 +12,21 @@
   "sources": {
     "blank": ["while 1:","    clear(15)","    flip()",""],
     "paddle": ["x = 76","while 1:","    clear(15)","    rect(x, 108, 8, 4, 7)","    flip()",""],
-    "movement": [
+    "drop": [
       "x = 76",
+      "dx = 78",
+      "y = 0",
       "while 1:",
-      "    if held(LEFT) and x >= 2:",
-      "        x = x - 2",
-      "    if held(RIGHT) and x <= 150:",
-      "        x = x + 2",
       "    clear(15)",
       "    rect(x, 108, 8, 4, 7)",
+      "    rect(dx, y, 4, 4, 3)",
+      "    y = y + 1",
+      "    if y >= 120:",
+      "        y = 0",
       "    flip()",
       ""
     ],
-    "drop": [
+    "movement": [
       "x = 76",
       "dx = 78",
       "y = 0",
@@ -36,6 +38,47 @@
       "    clear(15)",
       "    rect(x, 108, 8, 4, 7)",
       "    rect(dx, y, 4, 4, 3)",
+      "    y = y + 1",
+      "    if y >= 120:",
+      "        y = 0",
+      "    flip()",
+      ""
+    ],
+    "score": [
+      "x = 76",
+      "dx = 78",
+      "y = 0",
+      "streak = 0",
+      "while 1:",
+      "    if pressed(A):",
+      "        x = 76",
+      "        dx = 78",
+      "        y = 0",
+      "        streak = 0",
+      "    else:",
+      "        if streak < 3:",
+      "            if held(LEFT) and x >= 2:",
+      "                x = x - 2",
+      "            if held(RIGHT) and x <= 150:",
+      "                x = x + 2",
+      "            y = y + 1",
+      "            if y == 105:",
+      "                if dx < x + 8 and dx + 4 > x:",
+      "                    streak = streak + 1",
+      "                else:",
+      "                    streak = 0",
+      "                y = 0",
+      "                dx = dx + 52",
+      "                if dx > 130:",
+      "                    dx = 26",
+      "    clear(15)",
+      "    rect(x, 108, 8, 4, 7)",
+      "    rect(dx, y, 4, 4, 3)",
+      "    if streak > 0:",
+      "        rect(2, 2, streak * 12, 3, 5)",
+      "    if streak == 3:",
+      "        rect(72, 50, 16, 16, 5)",
+      "        number(streak, 78, 54, 15)",
       "    flip()",
       ""
     ]
@@ -46,18 +89,19 @@
       "point": "campaign.levels",
       "level": {
         "icon": "browser",
-        "goal": "Build a poem generator",
+        "goal": "Draw a paddle",
         "features": ["task","merge"],
-        "brief": "Build a web page where readers choose a theme and press Generate to get a new four-line poem.",
-        "changes": "The new page has a theme picker and a Generate button. Each click builds four lines from the selected theme.",
+        "brief": "Let's build Three in a Row, a TownByte game about catching drops. Ask Copilot to draw a paddle at the bottom of the screen.",
+        "changes": "Play the pull request to check the paddle. After you approve, Mona will merge it. Then open Town Hall to check main.",
         "reviewCriteria": [
-          "The pull request closes the issue you assigned to Copilot.",
-          "Readers can choose a theme and generate a four-line poem."
+          "The paddle appears at the bottom of the game screen.",
+          "The game continues to draw frames."
         ],
-        "events": ["tile","task","review"],
+        "townbyte": {"base":"blank","head":"paddle"},
+        "events": ["tile","task","review","play-main"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
-          "data": {"name":"octo/poem-generator","host":false},
+          "data": {"name":"octo/three-in-a-row","host":false},
           "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hi","ring":0}},
           "links": false,
           "islands": false
@@ -71,14 +115,15 @@
         "icon": "workflow",
         "goal": "Add an Action for Pages",
         "requires": ["poem-generator"],
+        "inherits": "poem-generator",
         "features": ["task","merge"],
-        "brief": "Add an Action that publishes the poem generator to Pages on push or manual dispatch.",
+        "brief": "Add an Action that publishes the paddle game to Pages on push or manual dispatch.",
         "changes": "The Action builds the site, uploads it as an artifact and deploys it after the build succeeds.",
         "adds": {
           "runs": [
             {
               "id": "pages",
-              "name": "Publish poems to Pages",
+              "name": "Publish game to Pages",
               "status": "success",
               "workflow": {
                 "on": ["push","workflow_dispatch"],
@@ -88,10 +133,11 @@
             }
           ]
         },
-        "events": ["tile","task","mona-merge"],
+        "townbyte": {"base":"paddle","head":"paddle"},
+        "events": ["tile","task","mona-merge","play-pages"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
-          "data": {"name":"octo/poem-generator","host":false},
+          "data": {"name":"octo/three-in-a-row","host":false},
           "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"Hir","ring":0}},
           "links": false,
           "islands": false
@@ -105,27 +151,29 @@
         "icon": "agent",
         "goal": "Add an Agentic Workflow",
         "requires": ["pages-action"],
+        "inherits": "pages-action",
         "features": ["task","merge"],
-        "brief": "Add an Agentic Workflow that samples poems and proposes a pull request to improve repetitive lines.",
-        "changes": "The new workflow compares poems and proposes fresh lines when it spots repetition.",
+        "brief": "Add an Agentic Workflow that suggests improvements to the paddle game.",
+        "changes": "The new workflow proposes a pull request with a game improvement.",
         "adds": {
           "agents": [
             {
               "id": "poet",
-              "name": "Improve the poem generator",
+              "name": "Improve the paddle game",
               "engine": "copilot",
               "workflow": {
                 "on": "workflow_dispatch",
                 "outputs": ["create-pull-request"],
-                "prompt": "Compare sample poems. Propose a pull request that replaces repeated lines with fresh imagery and preserves the chosen theme."
+                "prompt": "Inspect the paddle game and propose a pull request with a focused improvement."
               }
             }
           ]
         },
+        "townbyte": {"base":"paddle","head":"paddle"},
         "events": ["tile","task","mona-merge"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
-          "data": {"name":"octo/poem-generator","host":false},
+          "data": {"name":"octo/three-in-a-row","host":false},
           "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"aHi","ring":0}},
           "links": false,
           "islands": false
@@ -139,14 +187,15 @@
         "icon": "issue-opened",
         "goal": "Give Copilot a focused task",
         "requires": ["poem-workflow"],
+        "inherits": "poem-workflow",
         "features": ["task","merge"],
-        "brief": "Ask Copilot to draw a paddle at the bottom of the blank game. Keep the game loop running.",
-        "changes": "The proposed main.tb draws a centered paddle. Play the pull request before approving it.",
+        "brief": "Ask Copilot to add a falling drop above the paddle. Start it over again when it leaves the screen.",
+        "changes": "The drop falls straight down. Watch it return to the top.",
         "reviewCriteria": [
-          "The paddle appears at the bottom of the game screen.",
-          "The game continues to draw frames."
+          "The drop falls past the paddle and starts over.",
+          "The paddle stays centered near the bottom."
         ],
-        "townbyte": {"base":"blank","head":"paddle"},
+        "townbyte": {"base":"paddle","head":"drop"},
         "events": ["tile","task","review"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
@@ -164,14 +213,15 @@
         "icon": "code",
         "goal": "Give Copilot context and verify",
         "requires": ["agent-scope"],
+        "inherits": "agent-scope",
         "features": ["task","merge"],
-        "brief": "Ask Copilot to move the existing paddle with the left and right arrows, keeping it on screen.",
-        "changes": "The proposed main.tb adds paddle movement. Play the pull request and try both edges.",
+        "brief": "Ask Copilot to move the paddle with the arrow keys. Keep it on screen without interrupting the falling drop.",
+        "changes": "Play the pull request and try moving to both edges while the drop falls.",
         "reviewCriteria": [
-          "Left and right move the paddle in the corresponding direction.",
-          "Holding either direction keeps the paddle on screen."
+          "Left and Right move the paddle but keep it on screen.",
+          "The drop keeps falling as you move."
         ],
-        "townbyte": {"base":"paddle","head":"movement"},
+        "townbyte": {"base":"drop","head":"movement"},
         "events": ["tile","task","review"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
@@ -189,11 +239,12 @@
         "icon": "eye",
         "goal": "Review an agent's game change",
         "requires": ["agent-context"],
+        "inherits": "agent-context",
         "features": ["task","merge"],
-        "brief": "Ask Copilot to add a stationary drop above the paddle without changing paddle movement.",
-        "changes": "The proposed main.tb draws a drop above the paddle. Play the pull request and check for regressions.",
-        "reviewCriteria": ["A drop appears above the paddle.","The paddle still moves left and right."],
-        "townbyte": {"base":"movement","head":"drop"},
+        "brief": "Ask Copilot to score catches. Catch three drops in a row to win, and reset the streak on a miss.",
+        "changes": "Move with Left and Right to catch the falling drops. After three catches, press A (Z) to play again.",
+        "reviewCriteria": ["A catch extends the gold bar and a miss clears it.","Three catches show a gold square with a 3. Press A to restart."],
+        "townbyte": {"base":"movement","head":"score"},
         "events": ["tile","task","review"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
@@ -211,6 +262,7 @@
         "icon": "agent",
         "goal": "Propose a manual triage agent",
         "requires": ["agent-review"],
+        "inherits": "agent-review",
         "features": ["task","merge"],
         "brief": "Ask Copilot to add a manually triggered agentic workflow that suggests reproduction steps for game issues in a comment. A maintainer keeps the decisions.",
         "changes": "The proposed workflow uses manual dispatch, reads issues and can add a comment; it does not change labels or close issues.",
@@ -234,7 +286,7 @@
             }
           ]
         },
-        "townbyte": {"base":"drop","head":"drop"},
+        "townbyte": {"base":"score","head":"score"},
         "events": ["tile","task","review"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
@@ -252,6 +304,7 @@
         "icon": "workflow",
         "goal": "Propose a scheduled audit agent",
         "requires": ["agent-manual-triage"],
+        "inherits": "agent-manual-triage",
         "features": ["task","merge"],
         "brief": "Ask Copilot to add a scheduled agentic workflow that proposes game improvements as issues for a maintainer to review.",
         "changes": "The proposed workflow runs on a schedule and can create an issue about the game; it does not edit main.tb.",
@@ -275,7 +328,7 @@
             }
           ]
         },
-        "townbyte": {"base":"drop","head":"drop"},
+        "townbyte": {"base":"score","head":"score"},
         "events": ["tile","task","review"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {

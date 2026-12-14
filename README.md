@@ -14,11 +14,11 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 ## Your first day in town
 
-Choose **Level 1: Build a poem generator**. Select **Create agent task** or
-press **B**, assign the task to Copilot, then review and merge its pull
-request. The next two levels add an Action for Pages and an Agentic
-Workflow to improve the poems. This browser remembers
-which levels you've completed.
+Choose **Level 1: Draw a paddle** to build **Three in a Row**, a TownByte
+mini-game. Press **B**, assign the task to Copilot, then play the pull
+request and approve it. Mona merges it. Open Town Hall to play `main`
+before adding a GitHub Pages workflow. Later levels add falling drops,
+paddle controls and scoring. This browser remembers completed levels.
 
 Drag to explore, scroll to zoom, and select a building to see what's happening
 inside. Choose **Creative mode** for the full town with all tools and no

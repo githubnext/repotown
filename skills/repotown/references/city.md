@@ -525,37 +525,40 @@ Direct scenario links still work.
 Each guided level runs in real time, twice the usual simulation speed.
 Mona takes about two seconds to walk
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
-attempt's current phase and next action, or who is working. In the first
-lesson, you review Copilot's pull request yourself using the visible criteria;
-the next two show Mona reviewing and merging it, and the five agent lessons
-return the review decision to you.
+attempt's current phase and next action, or who is working. In review lessons,
+you approve Copilot's pull request using the visible criteria; Mona then
+merges it. In the other lessons Mona reviews and merges it herself.
 Choose an outlined tile (or use **Choose nearest tile** or **B**), select
 **Assign to Copilot**, then follow the work to the review. The level button
 brings the tiles back into view or reopens a canceled task. Nothing is sent to
 GitHub.
 
-1. **Build a poem generator** (`?level=poem-generator`). Build a page that
-   generates four-line poems from a theme.
-2. **Add an Action for Pages** (`?level=pages-action`). Publish the site.
-   The Action appears when its pull request merges.
+1. **Draw a paddle** (`?level=poem-generator`). Start the TownByte game
+   **Three in a Row**. Play the PR, approve it, then open Town Hall to
+   check the merged paddle on `main` before unlocking Level 2.
+2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
+   Mona's merge triggers the workflow. Open the Actions factory to play
+   the published game, or retry the workflow if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
-   that looks for repeated lines.
-4. **Give Copilot a focused task** (`?level=agent-scope`). Review a paddle
-   added to a blank TownByte game.
+   that suggests game improvements.
+4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
+   drop that starts over at the top.
 5. **Give Copilot context and verify** (`?level=agent-context`). Play the
-   proposed paddle movement and check the screen edges.
+   proposed paddle movement and check both edges while the drop falls.
 6. **Review an agent's game change** (`?level=agent-review`). Play a PR
-   that adds a drop and check that movement still works.
+   that scores three consecutive catches. A miss resets the streak.
+   Press A (Z) after winning to play again.
 7. **Propose a manual triage agent** (`?level=agent-manual-triage`). Review
    a manually triggered workflow limited to suggesting next steps.
 8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
    Review a scheduled workflow that proposes an issue.
 
-Each lesson is an independent synthetic town, not a continuation of the
-previous town's files. The five agent lessons supply authored TownByte
-snapshots as the base and simulated pull request head. Select **Play pull
+Each lesson is an independent synthetic town, seeded with the previous
+lesson's game revision and installed workflows rather than the player's
+actual changes. The lessons supply authored TownByte snapshots as the base
+and simulated pull request head. Select **Play pull
 request** from the review dialog to play and inspect its `main.tb`; return
-to the goal to approve it. Merging publishes that head to the town's main.
+to the goal to approve it. Mona's merge publishes that head to the town's main.
 The briefs and PR changes are fixed: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
@@ -563,7 +566,7 @@ that workflow has run or that its output was reviewed. Simulated workflow
 runs produce their configured safe outputs rather than interpreting the
 prompt or checking the game contents.
 
-When the pull request merges, the issue closes and the town celebrates with
+When the pull request merges, the issue closes. Finishing the lesson triggers
 confetti (a static message with reduced motion). Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
@@ -580,7 +583,9 @@ Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
 result; optional `reviewCriteria` lists what the player should verify before
-approving. `adds` supplies the new buildings after merge. Opt into `issues`,
+approving. `adds` supplies the new buildings after merge. `inherits` names
+an earlier lesson whose workflows should already be installed. Lessons
+have no scheduled meetings or meeting room. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
@@ -602,8 +607,11 @@ Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
 map). `task` creates the level's issue and assigns it to Copilot. Finish
 with `mona-merge` for Mona's automatic review, or `review` for the player
-to select **Review pull request** and **Approve and merge**. Omitting
-`events` defaults to `["task", "review"]`. Only the matching merge counts;
+to select **Review pull request** and **Approve**. Mona merges in either
+case. Append `play-main` or `play-pages` to require a frame from the merged
+game or its Pages deployment before unlocking the next lesson. `play-pages`
+requires a Pages Action with both push and manual dispatch triggers.
+Omitting `events` defaults to `["task", "review"]`. Only the matching merge counts;
 replaying a completed level starts a fresh sequence.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
@@ -984,6 +992,15 @@ appear as `running` and `failure`. An explicit HTTP(S) site URL wins. For
 `github-pages` on GitHub.com, the default is `https://owner.github.io/repo/`
 or `https://owner.github.io/` for the owner's `owner.github.io` repository.
 Without a known site, a linked repository opens its Deployments page instead.
+
+In simulated TownByte repositories, a merge triggers configured `push`
+workflows with a `deploy-pages` step. The Actions factory and Pages airport
+open the Simulator for the last successfully published game, even while a
+replacement builds or after a failed deployment. The deployment's `run`
+identifies its Actions factory and `sourceRevision` pins the published
+`branch.townbyte` revision. For a seeded successful Pages deployment without
+a revision, the initial snapshot is main. Omit `run` only if a single
+successful Pages workflow identifies the factory unambiguously.
 
 In a town with simulated production, inspect the first airport to see
 service health and version separately from the latest deployment status.

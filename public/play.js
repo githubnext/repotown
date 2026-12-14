@@ -247,7 +247,7 @@ window.citySim = citySim;
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
             },
             lotAction: lot => mission?.canBuild(lot) ? openMission : null,
-            onSelect: item => { if (mission?.selects(item?.id)) openMission(); },
+            onSimulatorReady: item => mission?.played(item),
           };
         }
         admission = true;
@@ -325,6 +325,8 @@ window.citySim = citySim;
         task: "Assign work to Copilot",
         review: "Review Copilot's pull request",
         "mona-merge": "Watch Mona review Copilot's pull request",
+        "play-main": "Check the merged game",
+        "play-pages": "Check the published game",
       };
       const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
         !step ? `Level ${active.number} · Complete` :
@@ -344,8 +346,9 @@ window.citySim = citySim;
         const tile = step === "tile";
         levelViewer.setCommand("goal", {
           progress, label: tile ? "Choose nearest tile (B)" : action.label,
-          status: step === "review" && action.label === "Review pull request"
-            ? "The pull request is ready. Check the review criteria before approving." : "",
+          status: step === "play-main" ? "Mona merged the pull request. Open Town Hall to see the paddle on main." :
+            step === "play-pages" && action.inspect ? "Open the Actions factory to try the game on GitHub Pages." :
+              step === "review" ? "Play the pull request and review the changes. Mona will merge after you approve." : "",
           run: () => tile ? levelViewer.buildMenu() : openMission(),
         });
       }
@@ -394,6 +397,7 @@ window.citySim = citySim;
       const action = mission.action();
       if (!action) { if (!lot) menu.showModal(); return false; }
       if (active.events[mission.index] === "tile") { levelViewer.fit(); return false; }
+      if (action.inspect) return levelViewer.inspect(action.inspect);
       if (!action.run) return false;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;

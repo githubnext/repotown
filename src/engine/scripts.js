@@ -74,7 +74,7 @@ function* guide(_npc, api) {
     api.say("I'll review this one!");
     yield api.walkTo(id);
     yield 1;
-    if (!ready() || !api.approve(id)) continue;
+    if (!ready() || (api.get(id).review !== "approved" && !api.approve(id))) continue;
     api.say("Looks good to me!");
     yield 1;
     if (ready() && api.merge(id)) api.say("Merged! Great work!");

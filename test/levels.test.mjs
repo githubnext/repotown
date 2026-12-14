@@ -101,6 +101,24 @@ test("lessons include Clover unless explicitly disabled", () => {
   assert.equal(RepoTown.defineGame(disabled.config.game).features.clover, false);
 });
 
+test("campaign lessons seed the previous game and installed workflows without meeting rooms", () => {
+  const campaign = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+  for (const [index, level] of campaign.entries()) {
+    const world = RepoTown.createWorld(level.config.data, level.config.game);
+    assert.equal(world.model.name, campaign[0].config.data.name);
+    assert.ok(![...world.plan.lots.values()].some(lot => lot.kind === "meeting"));
+    assert.deepEqual(world.game.simulation.meetings, []);
+    if (!index) continue;
+    const previous = campaign[index - 1];
+    assert.equal(world.model.branch.files[0].content, previous.townbyte.head);
+    for (const kind of ["runs", "agents"]) {
+      for (const entry of [...(previous.config.data[kind] ?? []), ...(previous.adds?.[kind] ?? [])]) {
+        assert.ok(world.model.byId.has(entry.id), `${entry.id} is carried into ${level.id}`);
+      }
+    }
+  }
+});
+
 test("levels unlock only after their prerequisites and restore partial progress by id", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
@@ -191,9 +209,9 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(first.count, 1);
 });
 
-test("the first lesson reserves approval for the player and exposes concrete review criteria", () => {
-  const [first] = createLevels(levels.slice(0, 1), { localStorage: { getItem: () => null, setItem() {} } });
-  assert.deepEqual(first.events, ["tile", "task", "review"]);
+test("the first lesson unlocks Pages only after viewing main following Mona's merge", () => {
+  const [first, second] = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+  assert.deepEqual(first.events, ["tile", "task", "review", "play-main"]);
   assert.equal(first.reviewCriteria.length, 2);
 
   const world = RepoTown.createWorld(first.config.data, first.config.game);
@@ -205,14 +223,50 @@ test("the first lesson reserves approval for the player and exposes concrete rev
 
   for (let i = 0; i < 600 && mission.action().label !== "Review pull request"; i++) world.step();
   const action = mission.action();
+  const before = world.model.branch;
+  const pr = world.model.byId.get(action.play);
+  assert.notEqual(pr.files[0].content, before.files[0].content);
+  mission.played(before);
+  mission.played(pr);
+  const merges = [];
+  world.on("pull:merged", ({ by }) => merges.push(by));
   assert.equal(action.label, "Review pull request");
   assert.deepEqual(action.criteria, first.reviewCriteria);
-  assert.equal(action.submit, "Approve and merge");
+  assert.equal(action.submit, "Approve");
   assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "open");
   action.run();
-  world.step();
+  assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "open");
+  for (let i = 0; i < 300 && !first.complete; i++) world.step();
   assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "merged");
+  assert.deepEqual(merges, ["Mona"]);
+  assert.equal(mission.action().inspect, RepoTown.HALL);
+  assert.equal(world.model.branch.files[0].content, pr.files[0].content);
+  mission.played(pr);
+  mission.played(before);
+  assert.equal(second.blockedBy, first);
+  mission.played(world.model.branch);
   assert.equal(first.complete, true);
+  assert.equal(second.blockedBy, undefined);
+  assert.deepEqual(world.errors, []);
+});
+
+test("Mona's Pages merge runs the configured push workflow before the player can play the site", () => {
+  const [first, level] = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+  first.record("pullsMerged");
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  for (let i = 0; i < 62; i++) world.step();
+  assert.ok(mission.choose({ x: 2.5, z: -0.5 }));
+  mission.action().run();
+  for (let i = 0; i < 900 && !mission.action().inspect; i++) world.step();
+  assert.equal(mission.action().inspect, "pages");
+  const site = world.model.entities.find(e => e.kind === "deployment");
+  assert.equal(site.sourceRevision, world.model.branch.sourceRevision);
+  assert.equal(site.files[0].content, level.townbyte.head);
+  mission.played(world.model.branch);
+  assert.equal(level.complete, false);
+  mission.played(site);
+  assert.equal(level.complete, true);
   assert.deepEqual(world.errors, []);
 });
 
@@ -240,7 +294,7 @@ test("agent lessons unlock in order and require the player to review each matchi
     assert.equal(action.label, "Review pull request");
     assert.deepEqual(action.criteria, level.reviewCriteria);
     assert.equal(level.complete, false);
-    assert.equal(world.model.entities.filter(entity => entity.kind === "agent").length, 0);
+    const installedBefore = world.model.entities.filter(entity => entity.kind === "agent").length;
     const pr = world.model.byId.get(action.play);
     const head = pr.files.find(file => file.path === "main.tb").content;
     assert.equal(head, level.townbyte.head);
@@ -249,6 +303,7 @@ test("agent lessons unlock in order and require the player to review each matchi
     game.tick();
     assert.equal(game.frame, 1);
     assert.equal(game.pixels[108 * 80 + 38], 0x77);
+    assert.equal(game.pixels[80 + 39], 0x33);
     if (index >= 1) {
       game.input(2);
       for (let frame = 0; frame < 80; frame++) game.tick();
@@ -257,14 +312,15 @@ test("agent lessons unlock in order and require the player to review each matchi
       for (let frame = 0; frame < 100; frame++) game.tick();
       assert.equal(game.inspect().variables.x, 0);
     }
-    if (index >= 2) assert.equal(game.pixels[39], 0x33);
     action.run();
-    world.step();
+    assert.equal(world.model.byId.get(pr.id).state, "open");
+    for (let i = 0; i < 300 && !level.complete; i++) world.step();
     assert.equal(level.complete, true);
     assert.equal(world.model.branch.files.find(file => file.path === "main.tb").content, head);
     const agent = level.adds?.agents?.[0];
     if (agent) {
       const installed = world.model.byId.get(agent.id);
+      assert.equal(world.model.entities.filter(entity => entity.kind === "agent").length, installedBefore + 1);
       assert.equal(installed.workflow.on, agent.workflow.on);
       assert.deepEqual(installed.workflow.outputs, agent.workflow.outputs);
     }
@@ -273,8 +329,30 @@ test("agent lessons unlock in order and require the player to review each matchi
   assert.ok(createLevels(levels, host).every(level => level.complete));
 });
 
+test("the TownByte game rewards three consecutive catches and resets after a miss or restart", () => {
+  const game = createMachine(levels.find(level => level.id === "agent-review").townbyte.head);
+  function advance(frames, buttons = 0) {
+    game.input(buttons);
+    for (let i = 0; i < frames; i++) game.tick();
+    assert.equal(game.error, null);
+    return game.inspect().variables;
+  }
+  assert.equal(advance(105).streak, 1);
+  assert.equal(advance(105).streak, 0);
+  for (let n = 1; n <= 3; n++) {
+    const { x, dx } = game.inspect().variables;
+    const moves = Math.floor(Math.abs(dx - x) / 2);
+    advance(moves, dx > x ? 2 : 1);
+    assert.equal(advance(105 - moves).streak, n);
+  }
+  advance(2);
+  assert.equal(game.pixels[50 * 80 + 36], 0x55);
+  const { x, dx, y, streak } = advance(1, 16);
+  assert.deepEqual([x, dx, y, streak], [76, 78, 0, 0]);
+});
+
 test("authored TownByte heads are attached only to the assigned lesson PR", () => {
-  const [level] = createLevels([{ ...levels[3], requires: [] }], { localStorage: { getItem: () => null, setItem() {} } });
+  const [level] = createLevels([{ ...levels[3], requires: [], inherits: undefined }], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(level.config.data, level.config.game);
   const mission = playLevel(level, world, () => {});
   const other = world.code(world.fileIssue({ title: "Unrelated" }), "copilot");
@@ -323,11 +401,10 @@ test("levels without a sequence still offer manual review only for the assigned 
   for (let i = 0; i < 600; i++) world.step();
   assert.equal(mission.busy, false);
   assert.equal(second.blockedBy, first);
-  assert.equal(mission.selects(other), false);
   const pull = world.model.entities.find(e => e.kind === "pull" && e.state === "open");
-  assert.ok(mission.selects(pull.id));
+  assert.equal(mission.action().play, pull.id);
   mission.action().run();
-  world.step();
+  for (let i = 0; i < 300 && !first.complete; i++) world.step();
   assert.equal(world.model.byId.get(pull.id).state, "merged");
   assert.equal(world.model.byId.get(pull.closes).state, "closed");
   assert.equal(second.blockedBy, undefined);

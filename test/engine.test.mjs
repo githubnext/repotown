@@ -542,6 +542,36 @@ test("a simulated deploy-pages job updates one airport, but a skipped job does n
   assert.equal(C.summarize(skipped.model).deployments, 0);
 });
 
+test("Pages retains the TownByte revision captured at dispatch until another successful deployment", () => {
+  const first = "clear(1)\nflip()\n", second = "clear(2)\nflip()\n";
+  const world = C.createWorld({ name: "octo/game", branch: { files: [{ path: "main.tb", content: first }] },
+    runs: [{ id: "pages", status: "success", workflow: {
+      on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
+    } }] }, { seed: 5 });
+  assert.equal(world.dispatchRun("pages"), true);
+  const state = C.toState(world.model);
+  state.branch.files[0].content = second;
+  world.update(state);
+  run(world, 7);
+  let site = world.model.entities.find(e => e.kind === "deployment");
+  assert.equal(site.state, "success");
+  assert.equal(site.files[0].content, first);
+  assert.equal(site.run, "pages");
+  assert.notEqual(site.sourceRevision, world.model.branch.sourceRevision);
+  const saved = C.toState(world.model);
+  assert.equal(C.normalize(saved).byId.get(site.id).files[0].content, first);
+  world.dispatchRun("pages");
+  run(world, 7);
+  site = world.model.byId.get(site.id);
+  assert.equal(site.state, "failure");
+  assert.equal(site.files[0].content, first);
+  world.dispatchRun("pages");
+  run(world, 7);
+  site = world.model.byId.get(site.id);
+  assert.equal(site.state, "success");
+  assert.equal(site.files[0].content, second);
+});
+
 test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permissions, network, imports and timeouts", () => {
   const wf = C.defineWorkflow({ on: "slash_command", engine: "claude", reaction: "eyes", stopAfter: "+30d", timeoutMinutes: 15,
     permissions: ["issues", "contents"], network: ["defaults", "python"], imports: ["shared/mcp/tavily.md", "githubnext/agentics/shared/a.md@v1"],

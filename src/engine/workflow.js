@@ -9,7 +9,7 @@ import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
-import { createActions, DEFAULT_ACTIONS } from "./actions.js";
+import { createActions, DEFAULT_ACTIONS, deploysPages } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
@@ -176,7 +176,7 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
-    else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...base });
+    else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...pick(e, ["sourceRevision", "run"]), ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
     else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "sessionAic", "queuePosition", "dispatchRole"]),
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
@@ -294,10 +294,14 @@ function createRunner(host) {
       dirty = true;
     }
   });
+  let pagesPush = false;
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
-    if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged") fire("push", e.id);
+    if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged") {
+      fire("push", e.id);
+      pagesPush = !!host.model.branch.townbyte && enabled("deployments");
+    }
     if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
     if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state)) fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
   });
@@ -406,14 +410,21 @@ function createRunner(host) {
     file.content = `${lines.join("\n")}\n`;
   }
   const say = (state, text) => state.events.push({ time: "", text: text.slice(0, 140) });
-  function deployPages(state, status, artifact) {
+  function deployPages(state, status, artifact, snapshot) {
     if (!enabled("deployments")) return;
     if (status === "success" || status === "failure") host.deploy?.(status === "success", artifact);
     const site = state.deployments.find(d => isPages(d.environment));
-    if (site) { site.status = status; return; }
+    if (site) {
+      site.status = status;
+      if (status === "success") {
+        delete site.sourceRevision; delete site.run;
+        if (snapshot) Object.assign(site, snapshot);
+      }
+      return;
+    }
     if (buildingCount(state) >= MAX_ENTITIES) { say(state, "No room for the GitHub Pages airport"); return; }
     const id = uid(state, "deployment-github-pages");
-    state.deployments.push({ id, environment: "github-pages", status });
+    state.deployments.push({ id, environment: "github-pages", status, ...(status === "success" && snapshot) });
     own(id, "deployment", state);
   }
   const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
@@ -642,6 +653,13 @@ function createRunner(host) {
   let clockOnly = null;
   function tick(now, model) {
     if (live) return;
+    // A merge can install the Pages workflow itself. Read it after merge listeners finish.
+    if (pagesPush) {
+      pagesPush = false;
+      for (const run of model.entities) {
+        if (run.kind === "run" && deploysPages(run.workflow)) actions.dispatch(run.id, "push");
+      }
+    }
     if (mine && now >= nextSample && (dirty || sampled !== model)) sampleEpisodes(now, model);
     // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
     if (clockOnly === model && !economy.pending) {

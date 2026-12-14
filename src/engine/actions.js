@@ -4,6 +4,10 @@
 // success or failure.
 import { fail, isObject } from "./util.js";
 
+export function deploysPages(workflow) {
+  return workflow.jobs.some(job => job.steps.includes("deploy-pages"));
+}
+
 // Automatic checks are independent of manual dispatch and local developer checks.
 export function workflowCI(model, trigger) {
   const steps = new Set();
@@ -269,19 +273,21 @@ function createActions(host) {
       until: r && !r.done ? r.until : null, failed: r?.done || (r && t >= r.until) ? r.failed : null,
       jobs: r ? r.plan.map(j => ({ id: j.id, state: jobState(r, j, Math.min(t, r.until)) })) : e.workflow.jobs.map(j => ({ id: j.id, state: "" })) };
   }
-  function dispatch(id) {
+  function dispatch(id, trigger = "workflow_dispatch") {
     const run = runOf(id, "dispatch");
-    if (!status(run.id).dispatchable) return false;
+    if (!run.workflow.on.includes(trigger) || ["queued", "running"].includes(run.state)) return false;
     const plan = schedule(run.workflow), failed = rng() < FAIL ? plan[Math.floor(rng() * plan.length)].id : null, skip = skipped(plan, failed);
     const last = Math.max(...plan.filter(j => !skip.has(j.id)).map(j => j.end));
     const pages = plan.find(j => j.pages && !skip.has(j.id));
     const artifact = pages && host.capture?.();
-    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, artifact, pageState: "queued", phase: "queued", done: false };
+    const branch = host.model.branch;
+    const site = pages && branch.sourceRevision && { sourceRevision: branch.sourceRevision, run: run.id };
+    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, artifact, site, pageState: "queued", phase: "queued", done: false };
     runs.set(run.id, r);
     host.edit(state => {
       const o = state.runs.find(x => x.id === run.id);
       if (o) o.status = "queued";
-      state.events.push({ time: "", text: `${run.label}: dispatched (workflow_dispatch)`.slice(0, 140) });
+      state.events.push({ time: "", text: `${run.label}: dispatched (${trigger})`.slice(0, 140) });
     });
     host.emit("actions:dispatched", { id: run.id, jobs: plan.map(j => j.id) });
     return true;
@@ -303,7 +309,7 @@ function createActions(host) {
       host.edit(state => {
         const o = state.runs.find(x => x.id === id);
         if (o) o.status = next;
-        if (pageState !== r.pageState) { host.deployPages(state, pageState, r.artifact); r.pageState = pageState; }
+        if (pageState !== r.pageState) { host.deployPages(state, pageState, r.artifact, r.site); r.pageState = pageState; }
         if (finished) state.events.push({ time: "", text: `${e.label}: ${next === "success" ? "passed" : `failed in ${r.failed}`}`.slice(0, 140) });
       });
       if (phaseChanged) host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });

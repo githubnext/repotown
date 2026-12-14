@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { checksAllowMerge, defineActions, failedStep, workflowCI } from "./actions.js";
+import { checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -229,7 +229,9 @@ function normalize(input, previous = null) {
     const url = link(o.url, `${where} url`);
     if (url && !siteUrl(url)) fail(`${where} url must be an http(s) site without credentials`);
     add({ id, kind: "deployment", environment, label: isPages(environment) ? "GitHub Pages" : environment,
-      state: oneOf(status ?? "unknown", STATES.deployment, `${where} status`), url });
+      state: oneOf(status ?? "unknown", STATES.deployment, `${where} status`), url,
+      ...(isPages(environment) && (o.run || o.sourceRevision) && { run: text(o.run, `${where} run`, 120),
+        sourceRevision: text(o.sourceRevision, `${where} sourceRevision`, 120) }) });
   });
   list("releases").forEach((o, i) => {
     const id = idOf(o, `releases[${i}]`), where = `release ${id}`;
@@ -378,6 +380,21 @@ function normalize(input, previous = null) {
   }
   const prior = previous?.name === name && previous.host === host ? previous : null;
   trackSources(byId.get(HALL), entities, branch.townbyte ?? prior?.branch.townbyte, prior);
+  const history = byId.get(HALL).townbyte;
+  if (history) for (const site of entities) {
+    if (site.kind !== "deployment" || !isPages(site.environment)) continue;
+    if (!site.sourceRevision && site.state === "success") {
+      site.sourceRevision = prior?.byId.get(site.id)?.sourceRevision ?? history.main;
+      if (!site.run) {
+        const runs = entities.filter(e => e.kind === "run" && e.state === "success" && deploysPages(e.workflow));
+        if (runs.length === 1) site.run = runs[0].id;
+      }
+    }
+    if (!site.sourceRevision) continue;
+    const revision = history.revisions.find(row => row.id === site.sourceRevision);
+    if (!revision) fail(`Unknown TownByte deployment revision: ${site.sourceRevision}`);
+    if (revision.source != null) site.files = [{ path: "main.tb", content: revision.source }];
+  }
   stack(entities, byId);
   linkWork({ entities, byId, repo, host });
   linkDependencies(entities);

@@ -1,23 +1,25 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
+import { deploysPages } from "./engine/modules/actions.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
- * @typedef {"tile" | "task" | "review" | "mona-merge"} LevelEvent
+ * @typedef {"tile" | "task" | "review" | "mona-merge" | "play-main" | "play-pages"} LevelEvent
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
  *   game: {seed: string, maxRepos: number, economy: boolean, map: {grid: string, ring: number,
- *     townHall?: "village" | "city" | "capital"}, features?: {clover?: boolean}},
+ *     townHall?: "village" | "city" | "capital"}, features?: {clover?: boolean},
+ *     simulation?: {meetings?: object[]}},
  *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
- *   reviewCriteria?: string[], adds?: {runs?: object[], agents?: object[]},
- *   townbyte?: {head: string},
+ *   reviewCriteria?: string[], adds?: {runs?: {id: string, workflow: object, status: string}[], agents?: object[]},
+ *   townbyte?: {head: string}, inherits?: string,
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
 const mona = catalog.guide;
@@ -54,8 +56,9 @@ export const levels = catalog.contributes.map(({ id, point, level }) => {
  * @param {ReturnType<typeof createLevels>[number]} level
  */
 export function playLevel(level, world, refresh) {
-  let index = -1, lot, issue, pull;
+  let index = -1, lot, issue, pull, reviewing = false;
   const step = () => level.events[index];
+  const pages = level.pages;
   const canBuild = tile => (step() === "tile" || step() === "task") && tile?.district === "issue";
   world.on("level:briefed", ({ from }) => {
     if (from !== mona.id || index !== -1) return;
@@ -79,15 +82,29 @@ export function playLevel(level, world, refresh) {
     if (step() === "mona-merge") world.emit("level:review", { id, issue });
     refresh();
   });
-  world.on("pull:merged", ({ id, by }) => {
-    if (!pull || id !== pull || by !== (step() === "mona-merge" ? mona.label : "You")) return;
-    const pr = world.model.byId.get(id);
-    if (pr?.state !== "merged" || pr.closes !== issue || pr.author !== "copilot") return;
-    if (level.adds) world.update({ ...RepoTown.toState(world.model), ...level.adds });
+  function finish() {
     level.record("pullsMerged");
     index = level.complete ? level.events.length : 0;
     lot = issue = pull = null;
+    reviewing = false;
     refresh();
+  }
+  world.on("pull:merged", ({ id, by }) => {
+    if (!pull || id !== pull || by !== mona.label || !(reviewing || step() === "mona-merge")) return;
+    const pr = world.model.byId.get(id);
+    if (pr?.state !== "merged" || pr.closes !== issue || pr.author !== "copilot") return;
+    if (level.adds) {
+      const state = RepoTown.toState(world.model);
+      for (const kind of ["runs", "agents"]) if (level.adds[kind]) state[kind].push(...level.adds[kind]);
+      world.update(state);
+    }
+    index++;
+    reviewing = false;
+    if (step()) refresh();
+    else finish();
+  });
+  world.on("actions:completed", ({ id }) => {
+    if (step() === "play-pages" && id === pages.id) refresh();
   });
   function action() {
     if (index < 0) return { label: "Meet Mona" };
@@ -103,12 +120,29 @@ export function playLevel(level, world, refresh) {
       },
     };
     if (!pull) return { label: "Copilot is working…" };
+    if (step() === "play-main") return { label: "Play main in Town Hall", inspect: RepoTown.HALL };
+    if (step() === "play-pages") {
+      const run = world.model.byId.get(pages.id);
+      if (run.state === "failure") return {
+        label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed. Run it again to publish the game.",
+        submit: "Run workflow", run() {
+          if (!world.dispatchRun(run.id)) throw new Error("The workflow cannot run right now.");
+          refresh();
+        },
+      };
+      if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
+      return { label: "Play on GitHub Pages", inspect: run.id };
+    }
+    if (reviewing) return { label: "Mona is merging…" };
     if (step() === "mona-merge") return { label: "Mona is reviewing…" };
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
-      criteria: level.reviewCriteria, submit: "Approve and merge", play: level.townbyte ? pull : null,
+      criteria: level.reviewCriteria, submit: "Approve", play: level.townbyte ? pull : null,
       run() {
-        if (!world.approve(pull, "You") || !world.merge(pull, "You")) throw new Error("This pull request is not ready to merge.");
+        if (reviewing || !world.approve(pull, "You")) throw new Error("This pull request is not ready for approval.");
+        reviewing = true;
+        world.emit("level:review", { id: pull, issue });
+        refresh();
       },
     };
   }
@@ -119,7 +153,10 @@ export function playLevel(level, world, refresh) {
         action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
     },
     get index() { return index; },
-    get busy() { return index < 0 || !!issue && (!pull || step() === "mona-merge"); },
+    get busy() {
+      const current = action();
+      return !!current && step() !== "tile" && !current.run && !current.inspect;
+    },
     choose(tile) {
       const free = lotAt(world.plan, tile.x, tile.z);
       if (!canBuild(free)) return false;
@@ -128,7 +165,10 @@ export function playLevel(level, world, refresh) {
       refresh();
       return true;
     },
-    selects(id) { return step() === "review" && !!pull && id === pull; },
+    played(item) {
+      if (step() === "play-main" && item.id === RepoTown.HALL && item.sourceRevision === world.model.branch.sourceRevision ||
+          step() === "play-pages" && item.kind === "deployment" && item.run === pages.id) finish();
+    },
   };
 }
 
@@ -143,8 +183,18 @@ export function createLevels(definitions, host = window) {
     if (!id || byId.has(id)) throw new Error(`Missing or duplicate level id: ${id}`);
     if (!Number.isSafeInteger(metric.target) || metric.target < 1) throw new Error(`Invalid target for level ${id}`);
     const task = events?.[0] === "tile" ? 1 : 0;
-    if (!Array.isArray(events) || events.length !== task + 2 || events[task] !== "task" || !["review", "mona-merge"].includes(events[task + 1])) {
+    const preview = events?.[task + 2];
+    const pages = definition.adds?.runs?.find(run => deploysPages(RepoTown.defineActions(run.workflow)));
+    if (!Array.isArray(events) || events.length !== task + (preview ? 3 : 2) || events[task] !== "task" ||
+        !["review", "mona-merge"].includes(events[task + 1]) ||
+        preview && (!definition.townbyte || !["play-main", "play-pages"].includes(preview))) {
       throw new Error(`Invalid event sequence for level ${id}`);
+    }
+    if (preview === "play-pages") {
+      const triggers = pages && RepoTown.defineActions(pages.workflow).on;
+      if (!triggers?.includes("push") || !triggers.includes("workflow_dispatch")) {
+        throw new Error(`Level ${id} needs a Pages workflow with push and manual dispatch`);
+      }
     }
     // Only earlier levels can be prerequisites, so a chain can never lock itself.
     const prerequisites = requires.map(required => {
@@ -167,23 +217,34 @@ export function createLevels(definitions, host = window) {
       throw new Error(`Level ${id} requires task and merge features`);
     }
     const { map } = definition.config.game;
+    const inherited = definition.inherits && byId.get(definition.inherits);
+    if (definition.inherits && !inherited) throw new Error(`Level ${id} inherits an earlier level: ${definition.inherits}`);
     const { data } = definition.config;
+    const seeded = {};
+    for (const kind of ["runs", "agents"]) {
+      const entries = [...(inherited?.config.data[kind] ?? []), ...(inherited?.adds?.[kind] ?? []), ...(data[kind] ?? [])];
+      if (entries.length) seeded[kind] = entries;
+    }
+    const published = seeded.runs?.find(run => run.status === "success" && deploysPages(RepoTown.defineActions(run.workflow)));
+    if (published) seeded.deployments = [{ id: "deployment-github-pages", environment: "github-pages", status: "success", run: published.id }];
     const people = (data.people ?? []).filter(person => person.id !== mona.id);
     const featureCount = new Set(definition.features).size;
     const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
     const level = {
-      ...definition, events, number: index + 1, enabled,
+      ...definition, events, pages, number: index + 1, enabled,
       config: {
         ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
-        data: { ...data, people: [mona, ...people] },
+        data: { ...data, ...seeded, people: [mona, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
         game: {
           ...definition.config.game,
+          simulation: { ...definition.config.game.simulation, meetings: [] },
           map: { ...map, townHall },
           features: {
             ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),
             issues: enabled("task") || enabled("issues"), pulls: enabled("merge"),
-            runs: !!definition.adds?.runs, agents: !!definition.adds?.agents || enabled("sessions"),
+            runs: !!definition.adds?.runs || !!seeded.runs, agents: !!definition.adds?.agents || !!seeded.agents || enabled("sessions"),
+            deployments: !!pages || !!published,
             people: enabled("task"),
             editor: enabled("editor"), npcEditor: enabled("npcEditor"), sessions: enabled("sessions"), minimap: enabled("minimap"),
             clover: enabled("clover"), sound: true, motion: true,
