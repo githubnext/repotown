@@ -13,8 +13,8 @@ window.CracktroDeck.slide({
     .s-title .s-title-play { align-self: flex-start; display: inline-flex; align-items: center; gap: 18px; margin: 44px 0 0;
       padding: 22px 44px 22px 36px; border: 3px solid var(--rt-green); border-radius: 16px; background: var(--rt-green);
       color: #0d1117; font: 800 44px/1 var(--display, var(--sans)); letter-spacing: -.01em; text-decoration: none;
-      box-shadow: 0 0 0 0 #3fb95066, 0 12px 32px #3fb95040; transition: box-shadow .2s, transform .2s; }
-    .s-title .s-title-play:hover { box-shadow: 0 0 0 8px #3fb95033, 0 12px 32px #3fb95059; transform: translateY(-2px); }
+      box-shadow: 0 12px 32px #3fb95040; transition: box-shadow .2s, transform .2s; }
+    .s-title .s-title-play:hover { box-shadow: 0 12px 32px #3fb95055; transform: translateY(-2px); }
     .s-title .s-title-play:focus-visible { outline: 5px solid var(--rt-blue); outline-offset: 5px; }
     .s-title .s-title-play span[aria-hidden] { font-size: 34px; }
     @media (prefers-reduced-motion: reduce) { .s-title .s-title-play { transition: none; } .s-title .s-title-play:hover { transform: none; } }
@@ -74,7 +74,7 @@ window.CracktroDeck.slide({
       last = now;
       const w = t.win();
       if (document.hidden || document.body.classList.contains("cracktro-reading") || !w?.town?.viewer || !(dt > 0)) return;
-      try { w.RepoTown.advanceTime("town", { wall: dt * RATE }); } catch { /* not mounted yet */ }
+      w.RepoTown.advanceTime("town", { wall: dt * RATE });
     };
     const el = h("section", { class: "slide rt rt-hero-slide s-title" }, h("div", { class: "rt-hero" }, copy, t.el));
     return {
