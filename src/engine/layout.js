@@ -59,7 +59,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [], airports = [];
   for (const e of model.entities) {
     if (e.kind === "meeting") { tables.unshift(e); continue; }
-    if (e.kind === "playbook") { tables.push(e); continue; }
+    if (e.kind === "playbook" || e.kind === "portal") { tables.push(e); continue; }
     if (e.kind === "release") { docks.push(e); continue; }
     if (e.kind === "dependency") { boats.push(e); continue; }
     if (e.kind === "deployment") { airports.push(e); continue; }
@@ -345,6 +345,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
   if (e.kind === "meeting") return 0.36;
+  if (e.kind === "portal") return 0.96;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);
   if (e.stack) return e.stack.top;

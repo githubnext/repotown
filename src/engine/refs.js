@@ -76,7 +76,7 @@ function refOf(e, repo) {
  * Actions tab (runs and agentic workflows without a run id) or the repository (people).
  */
 function linkOf(model, e) {
-  if (!e || e.kind === "playbook" || e.kind === "meeting") return null;
+  if (!e || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal") return null;
   if (e.kind === "deployment" && e.url) return { url: e.url, text: "View site", title: `${e.label} site`, exact: true };
   if (e.url) return { url: e.url, text: e.ref || (e.kind === "hall" ? e.label : "GitHub"), title: e.ref || e.label, exact: true };
   const repo = e.repo || model.repo;

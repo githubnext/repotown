@@ -200,6 +200,12 @@ function view(container, input, options = {}) {
   const meetingState = () => board?.room().session ? "active" : "idle";
   let meetingNow = null;
   function furnish() {
+    const portal = world.portal;
+    if (portal) {
+      const byId = new Map(model.byId).set(portal.id, portal);
+      for (const p of model.people) if (world.isAway(p.id)) byId.delete(p.id);
+      model = { ...model, byId, people: model.people.filter(p => byId.has(p.id)), entities: model.entities.concat(portal) };
+    }
     if (!plan.lots.has(MEETING_ROOM) || model.byId.has(MEETING_ROOM)) return;
     meetingNow = meetingState();
     const room = { id: MEETING_ROOM, kind: "meeting", label: "Meeting room", state: meetingNow };
@@ -724,7 +730,7 @@ function view(container, input, options = {}) {
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
       return { kind, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
     });
-    const table = [...plan.blocks.values()].find(b => b.kind === "playbook");
+    const table = [...plan.blocks.values()].find(b => b.kind === "playbook" && b.slots.some(id => id && id !== world.portal?.id));
     if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
   }
   let townLayer = null;
@@ -1288,7 +1294,7 @@ function view(container, input, options = {}) {
     if (boat && model.byId.has(boat.id)) consider(boat, [[0, RELEASE_BOAT_HEIGHT]], RELEASE_BOAT_RX, RELEASE_BOAT_RZ);
     for (const e of model.entities) {
       const lot = lotOf(e.id);
-      if (e.kind === "hall" || e.kind === "playbook") considerMarker(lot, signHeight(e, lot));
+      if (e.kind === "hall" || e.kind === "playbook" || e.kind === "portal") considerMarker(lot, signHeight(e, lot));
       if (e.kind === "playbook") considerMarker(lot, heightOf(e));
       if (lot.airport) {
         const { width, depth, towerX, towerZ, height } = lot.airport;
@@ -1329,6 +1335,7 @@ function view(container, input, options = {}) {
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
+    if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
@@ -1943,7 +1950,7 @@ function view(container, input, options = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting") return null;
+    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal") return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -1962,7 +1969,7 @@ function view(container, input, options = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links || e?.kind === "playbook" || e?.kind === "meeting") return null;
+    if (!links || e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal") return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -2011,7 +2018,7 @@ function view(container, input, options = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || canEditPlaybooks(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -2402,7 +2409,7 @@ function view(container, input, options = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }

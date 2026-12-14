@@ -235,6 +235,41 @@ cityTest("empty islands highlight across the tile and open on a direct click", a
   assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
 });
 
+cityTest("repository portals move one developer between simulated towns and restore local visits", async ({ evaluate, navigate }) => {
+  await navigate("?islands&theme=daylight");
+  assert.deepEqual(await evaluate(`(async () => {
+    const home = town.viewer, original = home.world.npc("mona");
+    const portal = v => v.model.entities.find(e => e.kind === "portal");
+    const single = !portal(home);
+    document.querySelector('.ccity-empty-island[data-island="1"]').click();
+    document.querySelector('.ccity-island-form > button').click();
+    const other = town.viewer;
+    document.querySelector('[data-island="1"]').click();
+    async function send(v, name) {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
+      const point = v.locate(portal(v).id);
+      canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true,
+        clientX: box.x + point.x, clientY: box.y + point.y }));
+      const dialog = v.el.querySelector(".ccity-details[open]");
+      const select = dialog.querySelector("select");
+      select.selectedIndex = [...select.options].findIndex(o => o.text.includes("(mona)"));
+      select.dispatchEvent(new Event("change"));
+      dialog.querySelector('[aria-label="Teleport to ' + name + '"]').click();
+    }
+    await send(other, other.model.name);
+    const visitor = other.world.npc("mona");
+    const away = !home.world.npc("mona") && !home.model.byId.has("mona") && other.world.playbooks.roster().includes("mona");
+    const arrived = visitor.script === original.script && !visitor.person.visits.length && visitor.walking;
+    other.world.fileIssue({ title: "Local work" });
+    await send(other, home.model.name);
+    return [single, away, arrived, town.viewer === home, !other.world.npc("mona"),
+      JSON.stringify(home.world.npc("mona").person.visits) === JSON.stringify(original.person.visits),
+      other.model.entities.some(e => e.label === "Local work"), home.world.errors, other.world.errors];
+  })()`), [true, true, true, true, true, true, true, [], []]);
+});
+
 cityTest("simulated towns open shared neighboring slots and grow beyond the starting islands", async ({ evaluate, navigate }) => {
   await navigate("?islands");
   assert.deepEqual(await evaluate(`(() => {

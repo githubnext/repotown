@@ -2,7 +2,7 @@
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, random } from "./util.js";
-import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MEMORY_TOOLS } from "./catalog.js";
+import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { normalize, planetariumOf, withFeatures, withPlanetariums } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
@@ -95,8 +95,17 @@ function createWorld(state, gameInput, options = {}) {
   const simulated = !options.live && !options.replicated && options.playbooks !== false && game.features.people && game.features.pulls;
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
   const meets = simulated && game.simulation.meetings.length > 0;
-  const furnish = (next, entities, previous) => meets && !entities.byId.has(MEETING_ROOM) ?
-    withPlaybookLots(next, [{ id: MEETING_ROOM, kind: "meeting" }], previous) : next;
+  let portal = null, teamHome = false;
+  const away = new Set();
+  function furnish(next, entities, previous) {
+    const tiles = [];
+    if (meets && !entities.byId.has(MEETING_ROOM)) tiles.push({ id: MEETING_ROOM, kind: "meeting" });
+    if (portal) {
+      while (entities.byId.has(portal.id) || next.lots.has(portal.id)) portal = { ...portal, id: portal.id + ":" };
+      tiles.push(portal);
+    }
+    return withPlaybookLots(next, tiles, previous);
+  }
   let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
@@ -247,6 +256,11 @@ function createWorld(state, gameInput, options = {}) {
     return null;
   }
   function resume(n, r) {
+    if (r.arriving && !r.walk) {
+      r.arriving = false;
+      start(n, r);
+      return;
+    }
     if (!r.iter || r.stopped) return;
     if (r.wait && !r.wait.done()) return;
     const value = r.wait ? r.wait.value() : undefined;
@@ -265,7 +279,7 @@ function createWorld(state, gameInput, options = {}) {
     resume(n, r);
   }
   function scriptName(person) { return person.script || game.cast.get(person.id) || game.defaultScript; }
-  function spawn(person, player = false) {
+  function spawn(person, player = false, arriving = false) {
     const name = player ? "idle" : scriptName(person), script = game.scripts.get(name);
     if (!script) fail(`person ${person.id} script "${name}" is not defined`);
     const hall = standAt(HALL);
@@ -274,7 +288,11 @@ function createWorld(state, gameInput, options = {}) {
     const r = { player, script, iter: null, wait: null, walk: null, speed: game.speed, stopped: false, waiters: [] };
     r.api = makeApi(n, r);
     npcs.set(n.id, n); runtime.set(n.id, r);
-    if (!player) start(n, r);
+    if (arriving) {
+      r.api.place(portal.id);
+      r.arriving = true;
+      r.api.walkTo(HALL);
+    } else if (!player) start(n, r);
     emit("npc:spawned", { id: n.id, script: name });
     return n;
   }
@@ -440,7 +458,7 @@ function createWorld(state, gameInput, options = {}) {
       update({ ...model, entities, byId });
     };
   }
-  function update(next, lots) {
+  function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next))), game.features);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
@@ -479,9 +497,11 @@ function createWorld(state, gameInput, options = {}) {
       // Room actors are transient. A repository update that introduces the same id always wins.
       if (r.player ? next.byId.has(id) : next.byId.get(id)?.kind !== "person") despawn(id);
     }
+    if (arriving) away.delete(arriving);
     for (const p of next.people) {
+      if (away.has(p.id)) continue;
       const n = npcs.get(p.id);
-      if (!n) { spawn(p); continue; }
+      if (!n) { spawn(p, false, p.id === arriving); continue; }
       const restart = scriptName(p) !== n.script;
       n.person = p;
       if (restart) { despawn(p.id); spawn(p); continue; }
@@ -532,6 +552,37 @@ function createWorld(state, gameInput, options = {}) {
   }
 
   const world = {
+    get portal() { return portal; },
+    enablePortal(home) {
+      if (portal || options.live || options.replicated || !game.features.people) return;
+      teamHome = home;
+      portal = { id: "portal", kind: "portal", label: "Repository portal", state: "open" };
+      plan = furnish(plan, model, plan);
+      version++;
+    },
+    isAway: id => away.has(id),
+    travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.available(id))),
+    teleport(id, to) {
+      if (!portal || !to?.portal || to === world || !world.travelers().includes(id))
+        return "This developer is unavailable. Reopen the portal to choose another developer.";
+      const dest = to.model, returning = to.isAway(id) && dest.byId.get(id)?.kind === "person";
+      if (to.npc(id) || to.plan.lots.has(id) || (!returning && (dest.people.length >= MAX_PEOPLE || dest.byId.has(id))))
+        return "This repository is full or already uses that developer ID.";
+      const npc = npcs.get(id);
+      const visitor = { ...npc.person, visits: [], script: npc.script };
+      to.update(returning ? dest : { ...dest, byId: new Map(dest.byId).set(id, visitor), people: dest.people.concat(visitor) }, undefined, id);
+      if (teamHome) {
+        // Keep the home identity for saved cities and repository references, but not an active NPC.
+        away.add(id);
+        despawn(id);
+        update(model);
+      } else {
+        const byId = new Map(model.byId);
+        byId.delete(id);
+        update({ ...model, byId, people: model.people.filter(p => p.id !== id) });
+      }
+      return null;
+    },
     get model() { return model; },
     get plan() { return plan; },
     get game() { return game; },
@@ -669,7 +720,7 @@ function createWorld(state, gameInput, options = {}) {
 /** A plan's building lots as { [id]: { bx, bz, slot } } for createWorld's options.lots (the hall and floors have none). */
 function lotsOf(plan) {
   const out = {};
-  for (const [id, lot] of plan?.lots || []) if (lot.kind !== "playbook" && lot.kind !== "meeting" && lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
+  for (const [id, lot] of plan?.lots || []) if (!["playbook", "meeting", "portal"].includes(lot.kind) && lot.slot >= 0 && Number.isInteger(lot.bx) && Number.isInteger(lot.bz)) out[id] = { bx: lot.bx, bz: lot.bz, slot: lot.slot };
   return out;
 }
 

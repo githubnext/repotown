@@ -435,6 +435,16 @@ const STRUCTURES = {
     for (const dx of [-0.58, 0.58]) box(solid, x + dx - 0.05, 0, z + 0.7, x + dx + 0.05, 0.24, z + 0.84, post, ALWAYS);
     if (e.state !== "alert" && !ctx.sailing) drawDependency(ctx, e, lot);
   },
+  portal({ T, solid: g, c }, _e, { x, z }, t0) {
+    const rim = c(T.accent), stone = c(T.roof);
+    box(g, x - 0.45, 0, z - 0.36, x + 0.45, 0.1, z + 0.36, stone, t0);
+    ring(g, x, z, 0.22, 0.3, 0.1, 0.12, rim, t0);
+    for (const dx of [-0.34, 0.34]) {
+      box(g, x + dx - 0.08, 0.1, z - 0.14, x + dx + 0.08, 0.84, z + 0.14, stone, t0);
+      box(g, x + dx - 0.04, 0.1, z - 0.15, x + dx + 0.04, 0.84, z + 0.15, rim, t0);
+    }
+    box(g, x - 0.42, 0.84, z - 0.15, x + 0.42, 0.96, z + 0.15, rim, t0);
+  },
   playbook({ T, solid: g, c }, e, { x, z }, t0) {
     const wood = c(mix(T.road, T.warn, 0.46)), edge = c(mix(T.road, T.warn, 0.2));
     for (const dx of [-0.29, 0.29]) for (const dz of [-0.25, 0.25]) {
