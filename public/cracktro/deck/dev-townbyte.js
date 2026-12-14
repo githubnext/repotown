@@ -44,8 +44,10 @@ while 1:
       status.textContent = "Issue #1 · In the backlog";
       t.run(v => {
         const placed = () => {
-          status.textContent = "Waypoint placed #1 in town";
+          // Placement is published before the viewer refreshes its lots.
+          v.sync();
           v.fitEntities(["branch", "drop", "faster"]);
+          status.textContent = "Waypoint placed #1 in town";
         };
         if (v.world.plan.lots.has("drop")) placed();
         else {
