@@ -387,11 +387,27 @@ async function registerTools(context, viewers, signal) {
       }, ["refs"]),
       run: input => cityOf(input.city, viewers).fitEntities(input.refs),
     },
+    {
+      name: "repotown_city_inspect",
+      description: "In a simulated town, open a pull request inspector or its closing issue with Back to PR. Does not change selection, edit or merge.",
+      inputSchema: schema({
+        city: cityId,
+        ref: { type: "string", description: "Pull request ID or reference such as #2." },
+        relatedIssue: { type: "boolean", description: "Show the local issue this pull request closes instead." },
+      }, ["ref"]),
+      run: input => {
+        const entry = cityOf(input.city, viewers);
+        if (entry.live?.() || entry.world.live) bad("Inspection is only available in simulated towns");
+        const result = entry.inspectPull(input.ref, input.relatedIssue);
+        if (!result) bad("Unknown pull request or unavailable related issue");
+        return { city: entry.id, ...result };
+      },
+    },
   ];
   const ready = Promise.all(tools.map(async ({ run, ...tool }) => {
     try {
       await context.registerTool({
-        ...tool, annotations: { readOnlyHint: tool.name !== "repotown_city_fit", untrustedContentHint: true },
+        ...tool, annotations: { readOnlyHint: ["repotown_city_state", "repotown_city_query"].includes(tool.name), untrustedContentHint: true },
         async execute(input = {}, request) {
           signal.throwIfAborted();
           request?.signal?.throwIfAborted();

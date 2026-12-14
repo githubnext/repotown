@@ -6,6 +6,7 @@ import { query, trackClover } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef, resolveRef, urlOf } from "./refs.js";
+import { stackBlockerReason } from "./model.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
@@ -17,6 +18,19 @@ const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "
 const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
+const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|what(?: is|['’]s) blocking (?:this(?: pr)?|it|(?:pr )?(#\d+)))\??$/i;
+
+function mergeEvidence(model, pull) {
+  const { stack, state, checks, review } = pull;
+  const reasons = [];
+  if (state !== "open") reasons.push(state);
+  if (stack.conflict || pull.sourceMerge?.problem) reasons.push(stackBlockerReason(model, pull));
+  if (stack.ciBlocked) reasons.push(`required checks: ${checks || "missing"}`);
+  if (state === "open" && review !== "approved") reasons.push("approval required");
+  const status = stack.ready ? "ready to merge" : `${state === "open" ? "blocked — " : ""}${reasons.join("; ")}`;
+  const evidence = [status, !stack.ciBlocked && `checks: ${checks || "none"}`, `review: ${review || "none"}`];
+  return `PR ${pull.ref || pull.id}: ${evidence.filter(Boolean).join(" · ")}.`;
+}
 
 function describeLesson(city, command, argument) {
   if (command === "levels") {
@@ -96,7 +110,7 @@ export async function cloverConsole(viewer, key, footer) {
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
-  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
+  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
   const builtins = new Map([
     ["/help", key
       ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
@@ -193,6 +207,30 @@ export async function cloverConsole(viewer, key, footer) {
     log.scrollTop = log.scrollHeight;
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
+  }
+  function explainPull(text, ref) {
+    message("You", text);
+    const pull = resolveRef(viewer.model, ref ?? query(viewer.debugId, "navigation").selected);
+    if (pull?.kind !== "pull") {
+      message("Clover", ref ? `No pull request matches ${ref} in this town.` : "Select a pull request or ask “What is blocking #2?”");
+      return;
+    }
+    const row = message("Clover", mergeEvidence(viewer.model, pull));
+    const pullId = pull.id;
+    function action(id, label, relatedIssue = false) {
+      return h("button", { type: "button", class: "clover-ref", "data-control": id, onclick() {
+        hide();
+        if (!viewer.inspectPull(pullId, relatedIssue)) {
+          message("Clover", "That item is no longer available in this town.");
+          open();
+        }
+      } }, label);
+    }
+    const inspect = action("inspectPull", "Inspect PR");
+    row.append("\n", inspect);
+    if (viewer.model.byId.get(pull.closes)?.kind === "issue") row.append(" · ", action("relatedIssue", "Show related issue", true));
+    open();
+    inspect.focus();
   }
   // The input path supplies the permission level, never a resident ID, job or message field.
   function runLocal(text, level) {
@@ -448,6 +486,8 @@ export async function cloverConsole(viewer, key, footer) {
       message("Clover", action ? action.label : "That saved search is no longer available or has no matches.");
       return;
     }
+    const question = blockerQuestion.exec(request ?? text);
+    if (question) return explainPull(text, question[1] ?? question[2]);
     if (request !== null || (guiding && !text.startsWith("/"))) return navigate(text, request ?? text);
     if (!key) {
       message("You", text);
