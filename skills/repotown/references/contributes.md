@@ -407,8 +407,9 @@ Opt a top-level HUD counter into a bounded history of its numeric value:
 ```
 
 The counter keeps up to 12 distinct readings by default (configure 2–32 with
-`trend.samples`), shows a compact sparkline, and reveals a labeled chart when
-hovered or focused. A reading is recorded when the bound numeric value changes;
+`trend.samples`). At viewer widths of 900px or less, the inline sparkline hides
+along with the counter label. Hover or focus the counter at any width to see
+the labeled chart. A reading is recorded when the bound numeric value changes;
 non-numeric values are ignored. The chart and sample list are local to the
 viewer and reset when the contribution is reinstalled.
 

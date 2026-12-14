@@ -1480,6 +1480,8 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     const tooltip = document.getElementById(chip.getAttribute("aria-describedby"));
     const labels = [...stats.querySelectorAll(".ccity-chip-label")];
     return { cityWidth: town.viewer.el.clientWidth, chipWidth: chip.getBoundingClientRect().width,
+      visibleSparks: [...stats.querySelectorAll(".ccity-ui-spark")].filter(spark => spark.checkVisibility()).length,
+      historyVisible: tooltip.querySelector(".ccity-ui-history").checkVisibility(),
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
       hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
@@ -1487,12 +1489,15 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
   assert.ok(wide.visibleLabels > 0);
+  assert.ok(wide.visibleSparks > 0);
   const name = await issueName();
   assert.match(name, /\d+ open issues/i);
 
   const compact = await sample(900);
   assert.equal(compact.cityWidth, 900);
   assert.equal(compact.visibleLabels, 0);
+  assert.equal(compact.visibleSparks, 0);
+  assert.equal(compact.historyVisible, true);
   assert.ok(compact.chipWidth < wide.chipWidth);
   assert.equal(compact.hasIcon, true);
   assert.equal(compact.count, wide.count);
