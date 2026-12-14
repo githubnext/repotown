@@ -7,6 +7,7 @@ const VERTEX = `
 attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
 uniform mat4 uMVP;uniform vec3 uLight;uniform float uNight;uniform vec3 uLamp;uniform float uTime;varying vec4 vCol;
 uniform float uWaterLight;
+varying float vStripe;
 void main(){
 float g=aBorn<-100.0?1.0:clamp((uTime-aBorn)/0.8,0.0,1.0);
 g=1.0-pow(1.0-g,3.0);
@@ -17,9 +18,20 @@ vec3 lit=aGlow>=${WATER}.0 ? aCol.rgb*uWaterLight*mix(shade,1.0,aGlow-${WATER}.0
   : mix(aCol.rgb*sunlight*shade,aCol.rgb,max(0.0,aGlow));
 // Negative glow marks lamps and their falloff, not always-on status lights.
 vCol=vec4(mix(lit,uLamp,max(0.0,-aGlow)*uNight),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+vStripe=dot(aPos,vec3(4.0,5.0,-4.0));
 gl_Position=uMVP*vec4(aPos.x,aPos.y*g,aPos.z,1.0);
 }`;
-const FRAGMENT = `precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}`;
+const FRAGMENT = `precision mediump float;
+varying vec4 vCol;
+varying float vStripe;
+uniform vec4 uHighlight;
+void main(){
+gl_FragColor=vCol;
+if(uHighlight.a>0.0){
+  float stripe=1.0-smoothstep(0.08,0.22,abs(fract(vStripe)-0.5));
+  gl_FragColor.rgb=mix(vCol.rgb,uHighlight.rgb,uHighlight.a*(0.24+0.36*stripe));
+}
+}`;
 const SPRITE_VERTEX = `
 attribute vec3 aPos;attribute vec2 aUV;attribute float aAlpha;uniform mat4 uMVP;varying vec2 vUV;varying float vA;
 void main(){vUV=aUV;vA=aAlpha;gl_Position=uMVP*vec4(aPos,1.0);}`;

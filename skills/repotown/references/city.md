@@ -1950,9 +1950,9 @@ Alt-click or press Alt+Enter in Buildings for details instead. Keyboard
 activation and the non-WebGL fallback list do not require a second click.
 When the click opens a crafting table or the issue permit, the
 item lands in the widest part of the view the panel leaves free. Whenever the view centres on an item (a click, a vital sign's
-picker, `[` / `]`, `Enter` or `focus`), a short glow marks it: a column of light
-and rings that ripple out on the ground. With reduced motion it is one steady
-ring instead. Clicking open ground clears the selection.
+picker, `[` / `]`, `Enter` or `focus`), green stripes mark the building's
+visible surfaces. They stay while it is selected. Residents and other items
+without a building get a ground ring instead. Clicking open ground clears the selection.
 
 The building list gives keyboard and screen-reader access to every lot. Without
 WebGL the city falls back to the HUD and that list.
