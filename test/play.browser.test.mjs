@@ -1051,8 +1051,39 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  })()`), [["language"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  })()`), [["language", "lighting"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
+});
+
+cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
+  const samples = await evaluate(`(() => {
+    document.querySelector("button.settings").click();
+    const select = document.querySelector("#lighting"), v = town.viewer;
+    const ctx = document.createElement("canvas").getContext("2d");
+    function brightness(mode) {
+      if (mode) { select.value = mode; select.dispatchEvent(new Event("change")); }
+      v.snapshot();
+      ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
+      const pixels = ctx.getImageData(0, 0, 300, 150).data;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) sum += 0.213 * pixels[i] + 0.715 * pixels[i+1] + 0.072 * pixels[i+2];
+      return sum;
+    }
+    const samples = [];
+    for (let i = 0; i <= 4; i++) {
+      if (i) RepoTown.advanceTime("town", { game: RepoTown.economy.dayLength / 4 });
+      const solar = brightness(i ? "solar" : null);
+      samples.push([solar, brightness("night"), brightness("day")]);
+    }
+    return samples;
+  })()`);
+  for (const [i, [solar, night, day]] of samples.entries()) {
+    assert.ok(night < day && night > day * 0.96);
+    if (i % 2) assert.ok(night < solar && solar < day);
+    else assert.equal(solar, i === 2 ? day : night);
+  }
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(`document.querySelector("#lighting").value`), "day");
 });
 
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {

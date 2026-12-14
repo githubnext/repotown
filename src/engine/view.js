@@ -16,6 +16,7 @@ import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
 import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
 import { createWorld } from "./world.js";
+import { DAY } from "./economy.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -492,6 +493,7 @@ function view(container, input, options = {}) {
   let start = win.performance.now(), wall = 0;
   const clock = () => manual ? wall : (win.performance.now() - start) / 1000;
   let destroyed = false, active = options.active !== false, frame = 0, simTime = 0, lastTick = 0;
+  let lighting = "solar";
   let selected = null, hovered = null, hoverPoint = null, overlay = null, marker = null, returnFocus = null, tooltipTarget = null, tooltipPoint = null;
   let tooltipPreview = null, tooltipItem = null, tooltipWidgets = [];
   let width = 1, height = 1, ratio = 1, theme = null, bars = [], born = new Map(), flash = new Map(), npcAt = new Map(), districts = [];
@@ -578,7 +580,7 @@ function view(container, input, options = {}) {
     try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uTime"]);
+    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uSunlight", "uTime"]);
     sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
@@ -1058,6 +1060,10 @@ function view(container, input, options = {}) {
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
       const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
+      const time = world.time + world.alpha * world.game.step;
+      const night = lighting === "day" ? 0 : lighting === "night" ? 1 : (1 + Math.cos(2 * Math.PI * time / DAY)) / 2;
+      // Shift temperature more than brightness so short game days never pulse.
+      gl.uniform3f(prog.u.uSunlight, 1 - 0.06 * night, 1 - 0.02 * night, 1 + 0.02 * night);
       gl.uniform1f(prog.u.uTime, now);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh(); gl.drawArrays(gl.TRIANGLES, 0, staticSolid.count);
@@ -2986,6 +2992,11 @@ function view(container, input, options = {}) {
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
+    setLighting(mode) {
+      if (!["solar", "day", "night"].includes(mode)) fail("invalid town lighting");
+      lighting = mode;
+      schedule();
+    },
     /** The sound player (see sound.js), or null with options.sound false. */
     get sound() { return sound; },
     /** Toggle sound from a user gesture so browsers allow audio. */

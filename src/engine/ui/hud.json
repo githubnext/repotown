@@ -5,6 +5,7 @@
   "contributes": [
     { "id": "clover.summary", "point": "clover.projections", "view": { "target": "contributes", "audience": "player", "detail": "brief" } },
     { "id": "settings.language", "point": "settings.controls", "view": { "control": "language", "label": "Language", "order": 10 } },
+    { "id": "settings.lighting", "point": "settings.controls", "view": { "control": "lighting", "label": "Town lighting", "hint": "Follow the clock or fix day or night.", "order": 15 } },
     { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },
     { "id": "settings.music", "point": "settings.controls", "view": { "control": "music", "label": "Music", "order": 30 } },
     { "id": "settings.effects", "point": "settings.controls", "view": { "control": "effects", "label": "Sound effects", "hint": "Cues for city events and your clicks", "order": 40 } },

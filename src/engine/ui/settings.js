@@ -2,6 +2,7 @@ import { elements } from "../dom.js";
 import { OCTICONS, octiconSvg } from "../octicons.js";
 
 const storageKey = "repotown-language";
+const lightingKey = "repotown-lighting";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
   { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
@@ -58,6 +59,10 @@ export function createSettings(dialog, game, apply) {
   );
 
   const language = h("select", { id: "language" });
+  const lighting = h("select", { id: "lighting" }, ["solar", "day", "night"].map(value => h("option", { value })));
+  try { lighting.value = localStorage.getItem(lightingKey) || "solar"; }
+  catch { console.warn("Lighting preference unavailable in this browser."); }
+  if (!lighting.value) lighting.value = "solar";
   const toggle = () => h("button", { type: "button", class: "switch" }, h("span"), h("i"));
   const soundToggle = toggle();
   soundToggle.id = "sound-toggle";
@@ -71,7 +76,9 @@ export function createSettings(dialog, game, apply) {
     el.append(input);
     rows.set(key, { tab, el, input, label, hint });
   }
-  row(category("general", OCTICONS.gear), "language", language);
+  const general = category("general", OCTICONS.gear);
+  row(general, "language", language);
+  row(general, "lighting", lighting);
   const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
@@ -133,6 +140,7 @@ export function createSettings(dialog, game, apply) {
     done.textContent = t("settings.done");
     submit.textContent = t("settings.apply");
     for (const option of hall.options) option.textContent = t(`settings.${option.value || "auto"}`);
+    for (const option of lighting.options) option.textContent = t(`settings.lighting.${option.value}`);
     let index = 0;
     function place(key, text, note, pressed = null) {
       const { el, input, label, hint } = rows.get(key);
@@ -201,6 +209,11 @@ export function createSettings(dialog, game, apply) {
     else refresh();
   };
   hall.onchange = render;
+  lighting.onchange = () => {
+    viewer.setLighting(lighting.value);
+    try { localStorage.setItem(lightingKey, lighting.value); }
+    catch { console.warn("Lighting preference cannot be saved in this browser."); }
+  };
   soundToggle.onclick = () => viewer.setSound(viewer.sound.muted);
   for (const name of ["music", "effects"]) {
     const { input } = rows.get(name);
@@ -215,6 +228,7 @@ export function createSettings(dialog, game, apply) {
     };
   }
   return town => {
+    town.setLighting(lighting.value);
     if (!defaults.has(town)) defaults.set(town, town.ui.locale);
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));
     viewer = town;

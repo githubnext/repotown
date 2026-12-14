@@ -4,12 +4,12 @@ import { heightOf } from "../layout.js";
 
 const VERTEX = `
 attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute float aGlow;attribute float aBorn;
-uniform mat4 uMVP;uniform vec3 uLight;uniform float uTime;varying vec4 vCol;
+uniform mat4 uMVP;uniform vec3 uLight;uniform vec3 uSunlight;uniform float uTime;varying vec4 vCol;
 void main(){
 float g=aBorn<-100.0?1.0:clamp((uTime-aBorn)/0.8,0.0,1.0);
 g=1.0-pow(1.0-g,3.0);
 float d=max(dot(normalize(aNor),uLight),0.0);
-vCol=vec4(mix(aCol.rgb*(0.56+0.44*d),aCol.rgb,aGlow),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
+vCol=vec4(mix(aCol.rgb*uSunlight*(0.56+0.44*d),aCol.rgb,aGlow),aCol.a*(aBorn<-100.0?1.0:min(1.0,g*4.0)));
 gl_Position=uMVP*vec4(aPos.x,aPos.y*g,aPos.z,1.0);
 }`;
 const FRAGMENT = `precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}`;
