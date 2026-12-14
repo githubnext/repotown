@@ -7,12 +7,13 @@ export const ACTIONS = Object.freeze({
   investigate: "Investigate failing PRs", review: "Review open PRs", repair: "Repair findings",
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
   createIssue: "Plan a new issue", createEpic: "Plan an epic with child issues", assign: "Assign issues to developers",
+  place: "Place backlog issues in town",
 });
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
-  createIssue: "hall", createEpic: "hall", assign: "issue" };
-export const PM_ACTIONS = ["createIssue", "createEpic", "assign"];
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue" };
+export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
 const points = { "simulation.queries": "query", "simulation.metrics": "metric", "simulation.rules": "rule" };
 const identifier = (id, at) => {
   if (typeof id !== "string" || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(id)) fail(`${at} needs an identifier of up to 64 characters`);
@@ -69,7 +70,7 @@ function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: [[30, 25], [60, 50], [120, 25]] } :
+    ...(agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
   };
@@ -188,7 +189,7 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
       action: { id: action, targets: triage ? "red" : "open" },
-      priority: triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
+      priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
   ] });

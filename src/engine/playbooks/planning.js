@@ -1,7 +1,9 @@
 import { compare, PM_ACTIONS } from "./manifest.js";
 import { competency, developer } from "./settings.js";
+import { HALL } from "../catalog.js";
 
 export const isEpic = entity => entity.related?.some(link => link.relation === "subIssue");
+export const destination = job => job.action === "place" ? HALL : job.target;
 
 export function assigneeFor(ctx, issue) {
   const load = new Map();
@@ -20,8 +22,10 @@ export function assigneeFor(ctx, issue) {
 export function planningBlocker(ctx, person, item, action) {
   if (!PM_ACTIONS.includes(action)) return person.role === "pm" ? "Program manager does not implement or review" : null;
   if (person.role !== "pm") return "Requires a program manager";
+  const entity = ctx.model.byId.get(item.id);
+  if (action === "place") return entity.work?.unplaced ? null : "Already placed";
   if (action === "assign") {
-    const entity = ctx.model.byId.get(item.id);
+    if (entity.work?.unplaced) return "Waiting for placement";
     if (isEpic(entity)) return "Assign the child issues";
     if (entity.assignee || entity.work?.assigneeId) return "Already assigned";
     if (ctx.linked.has(item.id)) return "Already has a pull request";

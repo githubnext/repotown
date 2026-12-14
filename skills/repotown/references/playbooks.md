@@ -257,15 +257,18 @@ it closes, even if you don't save them.
 | `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
-| `town.assign` | `assign` an open issue | Same issue seat as implementation; assigns an exact resident ID |
+| `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
+| `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
 
 ### Program managers
 
 Set a resident's `game.simulation.developers[id].role` to `"pm"` (the
-default role is `"developer"`), then explicitly enable the three PM
-starters for that resident. PMs plan and assign work rather than implement
-or review it. Generated towns add one **Program manager** per repository
-in addition to the requested developer count, with these starters enabled.
+default role is `"developer"`), then explicitly enable PM
+starters for that resident. PMs plan and release work rather than implement
+or review it. Generated towns add one **Program manager** per developer team
+in addition to the requested developer count, with creation and placement
+enabled. Enable `town.assign` separately when PMs should hand work to a
+specific developer instead of letting developers choose.
 The PM uses **Waypoint**, the elephant matriarch mascot (`avatar: "waypoint"`);
 the developer delegation and experience percentages remain unchanged.
 
@@ -277,9 +280,16 @@ parents and children. Creation also respects the town's building capacity
 and `issues` feature. A full backlog is a visible blocker, not a reason to
 drop issues or create substitute workers.
 
+Generated issues and those created by PMs start in the backlog
+(`issue.work.unplaced: true`), without a lot. At the town hall, PMs rank
+backlog issues using their placement rules. Placing an issue gives it a
+lot and lets developers claim it; placement does not assign it. Issues
+filed by players or authored without this flag still appear immediately.
+
 An epic is an issue with ordinary `parent`/`subIssue` relationships, not a
-new building kind. PMs assign its children, and implementation playbooks
-skip the parent. Parents remain open for the player to track and close.
+new building kind. PMs place the parent and children independently, and
+implementation and assignment playbooks skip the parent. Parents remain
+open for the player to track and close.
 Assignment chooses a qualified developer with an enabled, matching
 `code` or `delegate` playbook, preferring fewer open assigned issues and
 then resident ID. Without one, the PM reports a blocker. An assignment

@@ -8,7 +8,7 @@ import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, regionsOf, se
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, green, interval, meeting, onDuty, startBuild, transition } from "./attention.js";
 import { defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
-import { assigneeFor } from "./planning.js";
+import { assigneeFor, destination } from "./planning.js";
 
 const SCALE = 1000000, TRACE = 100;
 const phases = ["preparing", "traveling", "working", "validating", "brief", "autonomous", "redirect", "ci", "verify"];
@@ -241,7 +241,7 @@ function restore(host, step, input) {
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !phases.includes(job.phase) ||
         (job.action === "delegate") !== (phases.indexOf(job.phase) >= 4) || !ctx.books.has(job.rule.split("/")[0]) ||
         !Array.isArray(job.key) || job.phase === "ci" && !validBuild(job.ci) ||
-        job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== job.target && !trip(job.owner))
+        job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner))
       fail("Invalid saved playbook claim");
     if (job.action !== "delegate") {
       if (busy.has(job.owner) || (job.action === "code" || job.action === "repair") && awaitingCI(ctx, job.owner)) fail("Duplicate saved assignment");
@@ -396,7 +396,11 @@ export function createPlaybooks(host, saved) {
     if (action === "investigate") return release(job, job.outcome, true);
     if (PM_ACTIONS.includes(action)) {
       job.submitting = true;
-      if (action === "assign") {
+      if (action === "place") {
+        const { unplaced: _unplaced, ...work } = ctx.model.byId.get(target).work;
+        host.publish(new Map([[target, { work }]]), { type: "issue:placed", id: target, by: owner });
+        release(job, `Placed ${target}`, true);
+      } else if (action === "assign") {
         const id = assigneeFor(ctx, p), e = ctx.model.byId.get(target);
         host.publish(new Map([[target, { assignee: ctx.model.byId.get(id).avatar, work: { ...e.work, assigneeId: id } }]]),
           { type: "issue:assigned", id: target, assignee: id, by: owner });
@@ -450,7 +454,7 @@ export function createPlaybooks(host, saved) {
     const m = ctx.meeting;
     if (was?.room && was !== m) for (const [id, s] of Object.entries(was.room.seats)) {
       const job = assigned(ctx, id);
-      if (s.trip && ctx.held.has(id) && job?.phase === "traveling" && job.left) host.travel(id, job.target);
+      if (s.trip && ctx.held.has(id) && job?.phase === "traveling" && job.left) host.travel(id, destination(job));
     }
     if (!m) return;
     if (!m.room) {

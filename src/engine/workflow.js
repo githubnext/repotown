@@ -827,7 +827,8 @@ function createRunner(host) {
   function summon(issueId) {
     if (live) return "";
     const issue = host.model.byId.get(issueId);
-    if (!enabled("people") || !enabled("pulls") || issue?.kind !== "issue" || issue.state !== "open" || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
+    if (!enabled("people") || !enabled("pulls") || issue?.kind !== "issue" || issue.state !== "open" ||
+        issue.work?.unplaced || !ENGINES.includes(issue.assignee) || agentOf(issue.id)) return "";
     if (host.model.people.length >= MAX_PEOPLE) return "";
     let id = "";
     edit(state => {
@@ -848,7 +849,7 @@ function createRunner(host) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
-    if (issue.state !== "open" || created >= MAX_CREATED) return "";
+    if (issue.state !== "open" || issue.work?.unplaced || created >= MAX_CREATED) return "";
     const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
     const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
       .find(f => f && (f.stack?.floors.length ?? 0) < MAX_FLOORS);
@@ -934,7 +935,7 @@ function createRunner(host) {
         const row = { id, title, state: "open", labels: epic && i === 0 ? ["epic"] : [],
           body: epic && i === 0 ? "Coordinate implementation and testing through the child issues." :
             `Deliver and verify a focused ${domain} improvement.`,
-          work: { domain, priority: "maintenance" },
+          work: { domain, priority: "maintenance", unplaced: true },
           ...(i > 0 && { related: [{ relation: "parent", ref: ids[0] }] }) };
         recordIssue(row, `${by} opened this issue`);
         state.issues.push(row);

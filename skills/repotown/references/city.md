@@ -82,8 +82,11 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
 from 0 to 100, and workload 1 or 2. Do not mix `world` with other config fields.
-Each generated repository also includes one program manager, in addition to
-its developer count, running the [PM planning and assignment playbooks](playbooks.md#program-managers).
+Each generated repository also includes one program manager per developer
+team (one team per six developers, rounded up), in addition to the requested
+developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
+Generated issues start in a backlog until PMs give them lots and developers
+can claim them.
 
 In Creative or an editable local synthetic town, each [NPC playbook](#npc-playbooks)
 has a crafting table south of the plaza. Click the empty **+** table to

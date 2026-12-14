@@ -39,7 +39,7 @@ async function fixture({ navigate, evaluate }, data = rows, simulation = {}, the
   })()`);
 }
 
-for (const theme of ["night", "day"]) cityTest(`Waypoint plans an epic through the playbook table in ${theme} theme`, async browser => {
+for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epic through playbook tables in ${theme} theme`, async browser => {
   await fixture(browser, { name: "sample/pm", host: false, issues: [], pulls: [],
     people: [{ id: "pm", avatar: "waypoint", label: "Program manager", script: "idle" }] },
   { developers: { pm: { role: "pm" } }, meetings: [] }, theme);
@@ -61,11 +61,18 @@ for (const theme of ["night", "day"]) cityTest(`Waypoint plans an epic through t
     await paint();
     const issues = v.world.model.entities.filter(e => e.kind === "issue");
     const epic = issues.find(e => e.labels.includes("epic"));
+    const staged = issues.every(e => e.work.unplaced && !v.locate(e.id));
+    v.editPlaybooks("town.place");
+    assignee("Waypoint (pm)").click();
+    act("enable");
+    RepoTown.advanceTime("town", { game: 5 });
+    await paint();
+    const placed = issues.every(e => v.locate(e.id));
     v.inspect(epic.id);
     return { avatar, hall, offer, issues:issues.length,
       children:epic.related.filter(link => link.relation === "subIssue").length,
-      visible:!!v.locate("pm"), errors:v.world.errors };
-  })()`), { avatar: [true, 160], hall: "hall", offer: "createEpic", issues: 3, children: 2, visible: true, errors: [] });
+      staged, placed, visible:!!v.locate("pm"), errors:v.world.errors };
+  })()`), { avatar: [true, 160], hall: "hall", offer: "createEpic", issues: 3, children: 2, staged: true, placed: true, visible: true, errors: [] });
 });
 
 cityTest("Town Hall crafts a team from inventory and opens a resident's personal editor", async browser => {
@@ -226,7 +233,7 @@ cityTest("typed slots preserve shared references and independent conditions thro
       strategy:!!field("rule strategy"), missingNames:[...find(".ccity-pb-form").querySelectorAll(".ccity-program :is(input,select,button)")]
         .filter(e => !e.getAttribute("aria-label")).length };
   })()`);
-  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", redone:"work", actions:["code", "delegate", "assign"],
+  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", redone:"work", actions:["code", "delegate", "assign", "place"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -325,11 +332,11 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   })()`);
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:19, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:20, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
-cityTest("tile catalog and eighteen expanded playbooks match the visual gallery snapshot", async browser => {
+cityTest("tile catalog and nineteen expanded playbooks match the visual gallery snapshot", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   await send("Emulation.setDeviceMetricsOverride", { width:1440, height:900, deviceScaleFactor:1, mobile:false });
@@ -397,7 +404,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(`tables().map(t => t.id)`);
-  assert.equal(ids.length, 9);
+  assert.equal(ids.length, 10);
   assert.deepEqual(await evaluate(`(async () => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -405,7 +412,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
     v.sync(); await v.ui.ready;
     return [v.model.byId.get("lesson").kind, v.el.querySelector('.ccity-sr [data-id="playbook:+"]').textContent, tables().map(t => t.id)];
   })()`), ["planetarium", "Rule: New playbook", ids]);
-  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 9);
+  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), 10);
   assert.ok(await evaluate(`v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
     v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))`));
   assert.deepEqual(await evaluate(`v.minimapQuery("SELECT id FROM playbooks").map(r => r.id)`), ids);
@@ -435,7 +442,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place"]);
 });
 
 cityTest("the issue-style playbook form traps focus, cancels drafts and submits without filing an issue or enabling work", async browser => {
@@ -659,7 +666,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 11);
+  assert.equal(result.count, 12);
 });
 
 cityTest("playbook assignee chips preserve personal priorities and allow unavailable residents to be removed", async browser => {
@@ -796,7 +803,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   })()`);
-  assert.deepEqual(result, { fits:true, added:true, count:11, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:12, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, selected:"Nobody", source:true, simulation:null });
 });
 

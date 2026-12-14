@@ -50,6 +50,7 @@ export function eligible(ctx, d, p, action) {
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
   }
   if (action === "code" || action === "delegate") {
+    if (e.work?.unplaced) return "Waiting for placement";
     if (!ctx.canSubmit()) return "Town capacity reached";
     if (isEpic(e)) return "Implement the child issues";
     if (e.work?.assigneeId ? e.work.assigneeId !== d.id :

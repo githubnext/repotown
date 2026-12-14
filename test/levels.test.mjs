@@ -10,8 +10,8 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
   assert.deepEqual(randomWorld(JSON.parse(JSON.stringify(recipe))), town);
   assert.notDeepEqual(randomWorld({ ...recipe, seed: 43 }).data.issues, town.data.issues);
   const worlds = [town, ...town.neighbors].map(t => RepoTown.createWorld(t.data, t.game));
-  assert.deepEqual(worlds.map(w => w.model.people.length), [17, 17, 17, 16]);
-  assert.equal(new Set(worlds.flatMap(w => w.model.people.map(p => p.id))).size, recipe.size + worlds.length);
+  assert.deepEqual(worlds.map(w => w.model.people.length), [19, 19, 19, 18]);
+  assert.equal(new Set(worlds.flatMap(w => w.model.people.map(p => p.id))).size, recipe.size + 12);
   const profiles = worlds.flatMap(w => Object.values(w.game.simulation.developers));
   assert.equal(profiles.filter(d => d.sessionLimit).length, 16);
   assert.equal(profiles.filter(d => d.proficiency === "experienced").length, 8);
@@ -26,22 +26,27 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
 });
 
 test("generated towns bind PM playbooks only to PMs and preserve the requested developer mix", () => {
-  const town = randomWorld({ seed: 42, size: 8, repos: 2, affinity: 50, experience: 50, workload: 1 });
+  const town = randomWorld({ seed: 42, size: 13, repos: 2, affinity: 50, experience: 50, workload: 1 });
   for (const repo of [town, ...town.neighbors]) {
     const world = RepoTown.createWorld(repo.data, repo.game);
     enableStarters(world);
     const books = world.playbooks.entries();
     const managers = world.model.people.filter(p => world.game.simulation.developers[p.id].role === "pm");
-    assert.equal(managers.length, 1);
-    assert.equal(managers[0].label, "Program manager");
-    assert.equal(managers[0].avatar, "waypoint");
+    const developers = Object.values(world.game.simulation.developers).filter(p => p.role !== "pm");
+    const teams = [...new Set(developers.map(p => p.team))];
+    assert.deepEqual(managers.map(p => world.game.simulation.developers[p.id].team), teams);
+    assert.ok(managers.every(p => p.avatar === "waypoint" && p.label.startsWith("Program manager")));
     for (const book of books) {
-      const pm = ["town.createIssue", "town.createEpic", "town.assign"].includes(book.manifest.id);
-      assert.equal(book.developers.some(d => d.id === managers[0].id), pm);
-      if (pm) assert.equal(book.developers.length, 1);
+      const pm = ["town.createIssue", "town.createEpic", "town.place"].includes(book.manifest.id);
+      const assignedManagers = book.developers.filter(d => managers.some(p => p.id === d.id));
+      assert.equal(assignedManagers.length, pm ? teams.length : 0);
+      if (pm) assert.equal(book.developers.length, teams.length);
     }
-    assert.equal(books.find(b => b.manifest.id === "town.delegate").developers.length, 2);
-    assert.equal(books.find(b => b.manifest.id === "town.code").developers.length, 2);
+    assert.ok(books.some(b => b.manifest.id === "town.place"));
+    assert.ok(!books.some(b => b.manifest.id === "town.assign"));
+    assert.ok(repo.data.issues.every(issue => issue.work.unplaced && !world.plan.lots.has(issue.id)));
+    assert.equal(books.find(b => b.manifest.id === "town.delegate").developers.length, developers.filter(p => p.sessionLimit).length);
+    assert.equal(books.find(b => b.manifest.id === "town.code").developers.length, developers.filter(p => !p.sessionLimit).length);
   }
 });
 

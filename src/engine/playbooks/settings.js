@@ -29,8 +29,9 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives", "assigneeId"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives", "assigneeId", "unplaced"])], at);
   if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
+  if ("unplaced" in input && input.unplaced !== true) fail(`${at}.unplaced must be true when present`);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);

@@ -10,7 +10,7 @@ import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
-const [triage, review, repair, code, delegate, createIssue, createEpic, assign] = C.playbooks;
+const [triage, review, repair, code, delegate, createIssue, createEpic, assign, place] = C.playbooks;
 const both = ["mona", "ducky"];
 /** @template T @param {T} rows */
 const data = rows => ({ ...C.emptyCity("sample/playbooks"), ...rows });
@@ -62,7 +62,7 @@ test("locked teams and residents with active claims cannot be changed", () => {
 });
 
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
-  assert.equal(new Set(corpus.map(book => book.id)).size, 18);
+  assert.equal(new Set(corpus.map(book => book.id)).size, 19);
   for (const input of corpus) {
     const result = toManifest(projectPlaybook(input));
     assert.deepEqual(result, input);
@@ -193,6 +193,8 @@ test("PM planning works from an empty town, stays inert until enabled and replay
   const issues = w.model.entities.filter(e => e.kind === "issue");
   assert.equal(issues.length, 1);
   assert.ok(issues[0].work.domain);
+  assert.equal(issues[0].work.unplaced, true);
+  assert.equal(w.plan.lots.has(issues[0].id), false);
   assert.equal(issues[0].assignee, "");
   assert.equal(claims(b).length, 1);
   assert.match(b.status(manager.id).last.result, /^Created /);
@@ -208,6 +210,10 @@ test("PM epics atomically create an issue with two linked children, never an imp
   const children = epic.related.filter(link => link.relation === "subIssue");
   assert.equal(children.length, 2);
   for (const child of children) assert.ok(w.resolve(child.id).related.some(link => link.relation === "parent" && link.id === epic.id));
+  assert.ok(issues.every(issue => issue.work.unplaced && !w.plan.lots.has(issue.id)));
+  w.playbooks.enable(short(place, 1), [manager.id]);
+  ticks(w, 300);
+  assert.ok(issues.every(issue => w.plan.lots.has(issue.id)));
   const preview = w.playbooks.preview(code, ["dev"]).choices.find(choice => choice.id === "dev");
   assert.ok(children.some(child => preview.pick.target === child.id));
   assert.ok(preview.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
@@ -241,6 +247,41 @@ test("PM assignment selects a qualified resident, not every developer sharing th
   same.editIssue("task", { assignee: "" }, "You");
   assert.equal(same.resolve("task").work.assigneeId, undefined);
   assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick.target, "task");
+});
+
+test("PMs choose unplaced backlog issues and expose their lots for developers to claim without assignment", () => {
+  const second = { ...manager, id: "b-pm" }, options = pmGame({ developers: { [second.id]: { role: "pm" } } });
+  const w = C.createWorld(data({
+    people: [manager, second, { id: "dev", avatar: "ducky", script: "idle" }],
+    issues: [{ id: "queued", work: { domain: "api", unplaced: true } }],
+  }), options);
+  const b = w.playbooks;
+  b.enable(short(code, 120), ["dev"]);
+  const issue = () => w.resolve("queued");
+  assert.equal(w.plan.lots.has("queued"), false);
+  assert.equal(b.status("dev").reason, "Waiting for placement");
+  assert.equal(b.preview(assign, [manager.id]).choices[0].reason, "Waiting for placement");
+  assert.equal(b.preview(delegate, ["dev"]).choices[0].reason, "Waiting for placement");
+  assert.equal(w.code("queued", "ducky"), "");
+  const events = [];
+  w.on("issue:placed", event => events.push(event));
+  b.enable(short(place, 30), [{ id: manager.id, priority: 40 }, second.id]);
+  ticks(w, 10);
+  assert.equal(b.status(manager.id).doing.target, "queued");
+  assert.equal(claims(b).filter(claim => claim.target === "queued").length, 1);
+  assert.equal(w.plan.lots.has("queued"), false);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.plan.lots.has("queued"), false);
+  ticks(w, 90);
+  ticks(copy, 90);
+  assert.deepEqual(C.toState(copy.model), C.toState(w.model));
+  assert.deepEqual(copy.playbooks.save(), b.save());
+  assert.equal(w.plan.lots.has("queued"), true);
+  assert.deepEqual(issue().work, { domain: "api" });
+  assert.equal(issue().assignee, "");
+  assert.deepEqual(events, [{ type: "issue:placed", id: "queued", by: manager.id }]);
+  assert.equal(b.status("dev").doing.target, "queued");
+  assert.deepEqual(w.errors, []);
 });
 
 test("PM planning respects backlog and issue feature limits without partial epics or fallback workers", () => {
