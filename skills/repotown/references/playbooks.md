@@ -783,9 +783,18 @@ External red checks alone are not a diagnosed defect.
    rounded mean of sponsor competency and engine health. External human
    authors get a separate seeded ability. `Q` is not the floor's `health`.
 2. **Introduce.** Each new behavior (initially one per region) independently
-   faults with probability `(100 - Q) / 200`. Only then draw **one** type
+   starts at probability `(100 - Q) / 200`. After seven simulated days
+   on an active board, repeated merges to the same repository, domain and
+   region can increase those odds. The PR inspector shows counts at opening
+   for regions with at least two merges in the preceding day. Compare with
+   the daily average over the previous six days. Steady traffic adds no risk.
+   `game.simulation.burstStrengthPercent` (integer 0-100, default 50) sets
+   the maximum odds multiplier to `2^(percent/100)`; zero disables the effect.
+   The history stays fixed through review. Each repair uses the average
+   burst score across the original regions for its one new edit.
+   Only after a fault draw **one** type
    from the domain mixture in `src/engine/playbooks/defects.json`. At Q=80,
-   four regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
+   four quiet regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
    five chances per region. A UX improvement can introduce a security defect.
 3. **Observe.** Test detection needs both behavioral reach and an effective
    assertion. Override either percentage under `coverage[type]`. Review
@@ -944,6 +953,7 @@ npm run build
 node --test test/playbooks.test.mjs test/serve.test.mjs
 node --test --test-concurrency=2 test/playbooks.browser.test.mjs test/diagnose.test.mjs
 node scripts/playbook-study.mjs
+node scripts/playbook-study.mjs --bursts
 (
   set -e
   cd spec
@@ -964,20 +974,27 @@ coins, one required reviewer, a PR build and test workflow and a daily 09:00 mee
 
 | Change from baseline | Day-one reviews | Weekly reviews | Merges | Open PRs | Pending defects | Escapes / 100 merges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None | 0.81 | 25.38 | 24.19 | 19.81 | 4.69 | 4.39 |
-| Five coins per review | 2.69 | 17.63 | 16.81 | 27.19 | 7.13 | 2.97 |
-| Five coins and 350 weekly | 2.69 | 28.00 | 26.94 | 17.06 | 5.81 | 3.02 |
-| Review priority 12 instead of 5 | 2.81 | 29.31 | 27.81 | 16.19 | 5.50 | 4.27 |
-| Two required reviewers | 0.88 | 28.38 | 5.81 | 38.19 | 5.38 | 0.00 |
-| All suites at 90% reach and assertion | 0.75 | 23.56 | 23.19 | 20.81 | 3.13 | 2.16 |
+| None | 0.81 | 27.50 | 26.13 | 17.88 | 4.25 | 5.26 |
+| Five coins per review | 2.69 | 17.75 | 16.94 | 27.06 | 6.81 | 4.06 |
+| Five coins and 350 weekly | 2.69 | 29.13 | 28.00 | 16.00 | 5.38 | 3.35 |
+| Review priority 12 instead of 5 | 2.88 | 30.88 | 29.38 | 14.63 | 5.25 | 4.26 |
+| Two required reviewers | 0.88 | 29.75 | 5.69 | 38.31 | 5.38 | 0.00 |
+| All suites at 90% reach and assertion | 0.75 | 24.69 | 24.31 | 19.69 | 3.00 | 2.31 |
 
-Five coins attracted earlier reviews but used 138.69 of 140 coins on
-average, versus 112.56 at baseline. Increasing only the budget left the
+Five coins attracted earlier reviews but used 138.75 of 140 coins on
+average, versus 110.56 at baseline. Increasing only the budget left the
 merge count unchanged; raising both changed it. Two reviewers produced no
 observed escapes here but left 38 PRs open. Stronger tests increased actual
-removals from 3.50 to 5.63 per run. Compare removals and pending work before
+removals from 3.81 to 5.94 per run. Compare removals and pending work before
 calling a lower escape count an improvement. These are sensitivity examples,
 not a recommended policy or a forecast of developer productivity.
+
+Use `--bursts` for a separate seven-day warm-up and five-day experiment.
+Compare `stats.defectiveMerges / stats.managedMerges` (fraction of modeled
+merges with any surviving defect) with ledger escapes per 100 modeled
+merges (counts every surviving defect). Neither measures outages. The
+study reports null for rates without exposure. See `spec/change-risk.md`
+in the source checkout for the research, formula and paired comparisons.
 
 ### Why these mechanisms
 

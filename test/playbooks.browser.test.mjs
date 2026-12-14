@@ -38,6 +38,33 @@ async function fixture({ navigate, evaluate }, data = rows, simulation = {}, the
   })()`);
 }
 
+cityTest("pull details show merge history at opening, not latent defects", async browser => {
+  const data = { ...rows, pulls: ["a", "b"].map((id, i) => ({ id, number: i + 1, checks: "success", work: { regions: ["form"] } })) };
+  await fixture(browser, data);
+  const text = await browser.evaluate(`(() => {
+    assignBook("ducky", "town.triage");
+    const data = ${JSON.stringify(data)};
+    const details = id => {
+      v.inspect(id);
+      const dialog = v.el.querySelector(".ccity-details[open]");
+      const text = dialog.innerText;
+      dialog.close();
+      return text;
+    };
+    const before = details("a");
+    for (let i = 0; i < 7 * 20 * 72 - 1; i++) v.world.step();
+    for (const p of data.pulls) p.state = "merged";
+    v.update(data);
+    v.world.step();
+    data.pulls.push({ id: "next", checks: "success", work: { regions: ["form"] } });
+    v.update(data);
+    return [before, details("next")];
+  })()`);
+  assert.doesNotMatch(text[0], /Merges at opening/);
+  assert.match(text[1], /Merges at opening: form/i);
+  assert.match(text[1], /2 in the last day, 0 in the previous 6 days/);
+});
+
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
   await fixture(browser, rows, {}, theme);
   assert.deepEqual(await browser.evaluate(`(async () => {

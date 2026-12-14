@@ -3,7 +3,7 @@ import { clamp, random } from "../util.js";
 import { ENGINES } from "../catalog.js";
 import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
-import { competency, developer } from "./settings.js";
+import { DAY, WEEK, competency, developer } from "./settings.js";
 import defects from "./defects.json" with { type: "json" };
 
 const chance = (ability, factor) => Math.round(ability * factor / 100);
@@ -18,9 +18,34 @@ export function defectLedger() {
   }]));
 }
 
-function introduce(ctx, p, id) {
+export function changeHistory(ctx, repo, domain, regions) {
+  if (ctx.now - ctx.observingSince < WEEK) return [];
+  return regions.map(region => {
+    let recent = 0, prior = 0;
+    for (const merge of ctx.merges) {
+      const age = ctx.now - merge.time;
+      if (age <= 0 || age > WEEK || merge.repo !== repo || merge.domain !== domain || !merge.regions.includes(region)) continue;
+      if (age <= DAY) recent++;
+      else prior++;
+    }
+    return { region, recent, prior };
+  });
+}
+
+export function burst({ recent, prior }) {
+  const expected = prior / 6;
+  return recent < 2 ? 0 : clamp((recent - expected) / (expected + 2), 0, 1);
+}
+
+export function faultTickets(quality, score, strength) {
+  const base = (100 - quality) / 200;
+  const oddsFactor = 2 ** (score * strength / 100);
+  return Math.round(200 * base * oddsFactor / (1 - base + base * oddsFactor));
+}
+
+function introduce(ctx, p, id, score) {
   const key = [ctx.seed, p.key, id];
-  if (draw(200, ...key, "fault") >= 100 - p.quality) return;
+  if (draw(200, ...key, "fault") >= faultTickets(p.quality, score, ctx.config.burstStrengthPercent)) return;
   const type = sample(Object.entries(defects.mix[p.domain]), ...key, "category");
   const totals = ctx.ledger[type];
   totals[p.revision ? "regressions" : "initial"]++;
@@ -38,7 +63,8 @@ export function produce(ctx, p, pull) {
   const base = !engine ? ability : p.sponsor ? Math.round((ability + health) / 2) : health;
   p.quality = clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
   p.bugs = [];
-  for (const region of p.regions) introduce(ctx, p, `region:${region}`);
+  for (const [i, region] of p.regions.entries())
+    introduce(ctx, p, `region:${region}`, p.history.length ? burst(p.history[i]) : 0);
 }
 
 // A rerun doesn't change a test's reach, or a reviewer's blind spot on an unchanged behavior.
@@ -76,7 +102,8 @@ export function revise(ctx, p, fixer) {
   });
   if (draw(100, ...key, "improve") < ability)
     p.quality = Math.min(100, p.quality + sample([[3, 50], [7, 35], [12, 15]], ...key, "gain"));
-  introduce(ctx, p, `edit:${p.revision}`);
+  const score = p.history.length ? p.history.reduce((sum, row) => sum + burst(row), 0) / p.history.length : 0;
+  introduce(ctx, p, `edit:${p.revision}`, score);
   if (!p.contributors.includes(fixer.id)) p.contributors.push(fixer.id);
   p.votes = [];
   p.reviewers = [];
@@ -86,6 +113,10 @@ export function revise(ctx, p, fixer) {
 
 // A withdrawn or externally replaced head is unresolved, not evidence that anyone fixed its defects.
 export function retire(ctx, p, merged) {
+  if (merged && p.quality != null) {
+    ctx.stats.managedMerges++;
+    if (p.bugs.length) ctx.stats.defectiveMerges++;
+  }
   for (const b of p.bugs) {
     const totals = ctx.ledger[b.type];
     if (!merged) {
