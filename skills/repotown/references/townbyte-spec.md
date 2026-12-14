@@ -1,6 +1,7 @@
 # TownByte: play a pull request
 
-**Design draft, not an implemented API.** In a simulated TownByte repository,
+**Design draft.** Only the [source parser](#parsing-source) is implemented.
+In a simulated TownByte repository,
 click a PR to play its head. Click Town Hall to play the default branch
 (called `main` here). If a change breaks the game, the Simulator shows the
 error in that revision. Fix it with another change.
@@ -94,6 +95,21 @@ button     = "LEFT" | "RIGHT" | "UP" | "DOWN" | "A" | "B"
 - Check the whole syntax, names of built-ins and argument counts before
   starting. Check variable reads and computed ranges only when executed.
   `def`, `return` and bracket syntax are unsupported, not extension points.
+
+### Parsing source
+
+In a source checkout, import `parseTownByte(source, revision = null)` from
+`src/engine/townbyte/parser.js`. It returns a `program` with normalized
+`source`, a `body` array of [statements](#match-structure-edit-text) and
+ordered `tokens`. Each token has `kind`, `text`, `start` and `end`; joining
+the text, including spaces, comments and newlines, reproduces `source`.
+Every node has half-open `start` and `end` offsets. Grouping parentheses
+are included in the grouped expression's span, not separate nodes.
+
+The parser throws a `SyntaxError` on the first [diagnostic](#diagnostics)
+with `revision`, `file`, `phase`, `code`, `line`, `column`, `start`, `end`
+and `message`. Missing tokens at line end have an empty span. Parsing
+never runs the program.
 
 ## Console
 
