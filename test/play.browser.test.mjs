@@ -139,6 +139,17 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
   assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
 });
 
+cityTest("Mona finishes a route in four wall seconds at 80% of courier pace", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const mona = town.viewer.world.npc("mona");
+    const target = mona.target;
+    RepoTown.advanceTime("town", { wall: 3.2 });
+    const underway = mona.walking && mona.target === target;
+    RepoTown.advanceTime("town", { game: 0.4 });
+    return [underway, !mona.walking && mona.lot === target];
+  })()`), [true, true]);
+});
+
 cityTest("Mona and Ducky skip trip announcements and stay put for a second click", async ({ evaluate }) => {
   const results = await evaluate(`(async () => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
@@ -1305,7 +1316,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, card = v.el.querySelector(".ccity-goal");
       const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
-      RepoTown.advanceTime("town", { wall: 2 });
+      RepoTown.advanceTime("town", { wall: 4.2 });
       document.querySelector(".level").click();
       const action = card.querySelector("button");
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
@@ -1334,7 +1345,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
       if (!progress.innerText.includes("2/3") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
-      RepoTown.advanceTime("town", { wall: 30 });
+      RepoTown.advanceTime("town", { game: 30 });
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
       if (!progress.innerText.includes("3/3") || card.querySelector("button")) throw new Error("Goal did not finish");

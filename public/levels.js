@@ -21,7 +21,7 @@ const poet = {
 function town(grid, townHall) {
   return {
     data: { name: "octo/poem-generator", host: false },
-    game: { seed: "poetry", speed: 2, maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
+    game: { seed: "poetry", maxRepos: 1, economy: false, map: { grid, ring: 0, townHall } },
     links: false, islands: false,
   };
 }

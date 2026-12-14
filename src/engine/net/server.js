@@ -4,7 +4,7 @@
 // removed rows leave a tombstone, so a watcher's delta is just the rows newer than the revision it was last sent.
 // Deltas coalesce for slow clients (credit-based flow control) instead of queueing, and the server always wins:
 // a transaction that no longer applies to the current state is rejected whole, and clients roll it back.
-import { createWorld, defineGame } from "../world.js";
+import { createWorld, defineGame, GAME_SECONDS_PER_SECOND } from "../world.js";
 import { toState } from "../workflow.js";
 import { mapInput } from "../map.js";
 import { Code, CityError, serve as rpcServe } from "./rpc.js";
@@ -254,7 +254,7 @@ function createServer(data, gameInput, options = {}) {
       let last = now(), next = last + period;
       timer = setInterval(() => {
         const t = now();
-        server.advance((t - last) / 1000); last = t;
+        server.advance((t - last) / 1000 * GAME_SECONDS_PER_SECOND); last = t;
         if (t >= next) {
           // Stay on the snapshot clock even when a tick is late, without replaying missed broadcasts.
           next += (1 + Math.floor((t - next) / period)) * period;
