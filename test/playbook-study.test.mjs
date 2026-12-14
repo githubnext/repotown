@@ -3,6 +3,7 @@ import test from "node:test";
 import { contrast, run, scorecard } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
 import { pack, unpack } from "../scripts/experiments.mjs";
+import { mergeInterval, nextScenario, recipe } from "../scripts/explore-delegation.mjs";
 import flow from "../spec/experiments/2026-12-14-flow.json" with { type: "json" };
 
 test("a blocked review cohort stays in the wait metric but has no measured review or escape rate", () => {
@@ -71,4 +72,33 @@ test("the experiment reader rejects incompatible formats and incomplete series",
   const broken = structuredClone(flow);
   broken.measurements.treatment.merges.pop();
   assert.throws(() => unpack(broken), /treatment.merges/);
+});
+
+test("delegation exploration changes only access to agents and keeps batches independent", () => {
+  const study = recipe("2026-12-14", "a", "slow-ci", 12);
+  const { developers, mixed } = study.policies;
+  assert.equal(developers.agents, false);
+  assert.deepEqual(mixed, { ...developers, agents: true });
+  const other = recipe("2026-12-14", "b", "slow-ci", 12);
+  assert(!study.seeds.some(seed => other.seeds.includes(seed)));
+  assert.throws(() => recipe("2026-12-14", "b", "missing", 12), /Unknown workload/);
+});
+
+test("automatic exploration skips better sampled policies and rotates tied candidates", () => {
+  const first = nextScenario([], 0), second = nextScenario([], 1);
+  const previous = recipe("2026-12-14", "a", first.workload, first.priority);
+  assert.notDeepEqual(first.policies, second.policies);
+  assert.deepEqual(nextScenario([previous, flow], 0).policies, second.policies);
+});
+
+test("delegation intervals use matched differences and ten-comparison critical values", () => {
+  const rows = recipe("2026-12-14", "test", "standard", 12).seeds.map((seed, i) =>
+    ({ seed, metrics: { merges: i % 4 * 5 } }));
+  const mixed = rows.map(({ seed, metrics }, i) => ({ seed, metrics: { merges: metrics.merges + 1 + 2 * (i % 2) } }));
+  const { mean, lower, upper } = mergeInterval(rows, mixed);
+  assert.equal(mean, 2);
+  assert(Math.abs(lower - (2 - 2.85690522 / Math.sqrt(127))) < 1e-8);
+  assert.equal(lower + upper, 4);
+  assert.throws(() => mergeInterval(rows, mixed.toReversed()), assert.AssertionError);
+  assert.throws(() => mergeInterval(rows.slice(1), mixed.slice(1)), assert.AssertionError);
 });

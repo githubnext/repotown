@@ -86,27 +86,37 @@ function load(id) {
   return record;
 }
 
+export function* archive() {
+  for (const name of readdirSync(directory).filter(name => name.endsWith(".json")).sort()) {
+    const record = load(name.slice(0, -5));
+    unpack(record);
+    yield record;
+  }
+}
+
+export function measure({ id, question, policies, reference, seeds }) {
+  const recipe = { id, question, policies, reference, seeds };
+  validateRecipe(recipe);
+  assert(!existsSync(pathFor(id)), `Experiment ${id} already exists`);
+  const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8" }).trim();
+  assert(!git("status", "--porcelain", "--", ".", "../src/engine"), "Commit the study and engine before recording");
+  const commit = git("rev-parse", "HEAD");
+  return pack({ ...recipe, commit, node: process.version }, simulate(recipe));
+}
+
 if (import.meta.main) {
   const [command = "list", arg, ...extra] = process.argv.slice(2);
   assert(!extra.length, "Unexpected arguments");
   if (command === "list") {
     assert(!arg, "list takes no arguments");
-    for (const name of readdirSync(directory).filter(name => name.endsWith(".json")).sort()) {
-      const record = load(name.slice(0, -5));
-      unpack(record);
+    for (const record of archive()) {
       console.log(`${record.id}\t${record.question}\t${record.finding ?? ""}`);
     }
   } else if (command === "record") {
     assert(arg, "record requires a recipe file");
-    const { id, question, policies, reference, seeds } = read(arg);
-    const recipe = { id, question, policies, reference, seeds };
-    validateRecipe(recipe);
-    assert(!existsSync(pathFor(id)), `Experiment ${id} already exists`);
-    const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8" }).trim();
-    assert(!git("status", "--porcelain", "--", ".", "../src/engine"), "Commit the study and engine before recording");
-    const commit = git("rev-parse", "HEAD");
-    saveExperiment(pack({ ...recipe, commit, node: process.version }, simulate(recipe)));
-    console.log(`Recorded ${id}`);
+    const record = measure(read(arg));
+    saveExperiment(record);
+    console.log(`Recorded ${record.id}`);
   } else if (command === "show" || command === "replay") {
     const record = load(arg), rows = unpack(record);
     if (command === "replay") {
