@@ -62,7 +62,8 @@ manual clock, open **Creative** or a synthetic town in `?picker`.
 the five starters. Expand **Tile catalog and examples** to browse the
 vocabulary, starters and ten additional designs. **Use template** opens a
 draft; it never schedules work. The blank design starts with open issues.
-Choose **+ open filter** to narrow that set. To target failures instead,
+Choose the empty **+ Filter** slot to see the tiles that fit that set.
+To target failures instead,
 choose **Pull request + offer review** as the source, add **Check status**
 and select **failure**, then switch the offer to **investigate**. **Templates**
 returns to the choices without creating anything. **Create playbook** saves

@@ -41,7 +41,10 @@ cityTest("typed slots preserve shared references and independent conditions thro
     window.set = (label, value) => input(field(label), value);
     window.rowsOf = () => JSON.parse(find("textarea").value).contributes;
     set("Query", "pull");
-    set("query filter", "checks");
+    field("query filter").click();
+    const palette = field("query filter").getAttribute("aria-expanded")==="true" &&
+      document.activeElement.closest(".ccity-tile-palette")?.contains(field("Add query Check status"));
+    field("Add query Check status").click();
     set("query Check status", "failure");
     set("Query", "@query");
     set("Metric", "query");
@@ -60,13 +63,13 @@ cityTest("typed slots preserve shared references and independent conditions thro
     const undone = rowsOf().at(-1).id;
     act("redo");
     control("tiles").focus();
-    return { moved, undone, redone:rowsOf().at(-1).id, actions:options("work offer"), targets:options("rule targets"),
-      checks:options("open filter").includes("checks"), sources:options("failures source"),
+    return { palette, moved, undone, redone:rowsOf().at(-1).id, actions:options("work offer"), targets:options("rule targets"),
+      checks:!!field("Add open Check status"), sources:options("failures source"),
       denominator:options("metric denominator"), locked:field("Remove metric").disabled,
       strategy:!!field("rule strategy"), missingNames:[...find(".ccity-program").querySelectorAll("input,select,button")]
         .filter(e => !e.getAttribute("aria-label")).length };
   })()`);
-  assert.deepEqual(choices, { moved:"metric", undone:"rule", redone:"metric", actions:["code", "delegate"],
+  assert.deepEqual(choices, { palette:true, moved:"metric", undone:"rule", redone:"metric", actions:["code", "delegate"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -114,10 +117,15 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
     const tiles = [...gallery.querySelectorAll('[data-gallery=catalog] [data-tile]')];
     const pages = [...select.options].map(o => o.value);
     const overflow = [], contrast = [];
-    const light = value => value.match(/[\\d.]+/g).slice(0,3).map(Number).reduce((sum, n, i) => {
-      const x = n/255;
-      return sum + [0.2126,0.7152,0.0722][i]*(x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
-    },0);
+    const ctx = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+    const light = value => {
+      ctx.fillStyle = value;
+      ctx.fillRect(0,0,1,1);
+      return ctx.getImageData(0,0,1,1).data.slice(0,3).reduce((sum, n, i) => {
+        const x = n/255;
+        return sum + [0.2126,0.7152,0.0722][i]*(x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+      },0);
+    };
     for (const skin of ["daylight","night"]) {
       citySim.skin(skin); await paint();
       for (const page of pages) {
@@ -439,9 +447,11 @@ cityTest("the empty table makes independent template copies and blank designs wi
     input(field("Playbook ID"), "team.investigate");
     input(field("open source"), "pull");
     input(field("work offer"), "investigate");
-    input(field("open filter"), "checks");
+    field("open filter").click();
+    field("Add open Check status").click();
     input(field("open Check status"), "failure");
-    input(field("open filter"), "domain");
+    field("open filter").click();
+    field("Add open Domain").click();
     input(field("open Domain"), "ui");
     input(field("work priority"), 19);
     input(field("work cooldown (min)"), 60);

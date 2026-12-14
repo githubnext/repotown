@@ -8,7 +8,8 @@ import { buildBand } from "./attention.js";
 import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
 import { renderGallery } from "./render.js";
-import { declaration, projectPlaybook } from "./language.js";
+import { declaration, projectPlaybook, specs } from "./language.js";
+import { glyph } from "./glyphs.js";
 import { authorTiles } from "./author.js";
 
 const ref = (world, id) => world.model.byId.get(id)?.ref || id;
@@ -109,9 +110,9 @@ export function createPlaybookTable(env) {
     templates.firstElementChild.focus({ preventScroll: true });
   }
   for (const book of [null, ...STARTERS]) {
-    const icon = book ? PLAYBOOK_ICONS[firstRule(book).action.id] : "plus";
+    const icon = book ? specs.get(firstRule(book).action.id).icon : "plus";
     const card = button("template", [
-      h("span", { class: "ccity-wf-item" }, octicon(icon, "currentColor")),
+      h("span", { class: "ccity-wf-item" }, glyph(el.ownerDocument, icon)),
       h("strong", {}, book ? label(book) : "Start from scratch"),
       h("small", {}, book ? book.id : "Start with open issues"),
     ], { class: "ccity-wf-card", "data-template": book?.id ?? "blank" });

@@ -1,6 +1,7 @@
 import { ACTION_TARGETS, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileFace } from "./render.js";
+import { glyph } from "./glyphs.js";
 
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
@@ -32,8 +33,10 @@ export function authorTiles(h, graph, change, report) {
     };
     return select;
   }
-  const add = (label, values, update, title = s => s) =>
-    menu(label, ["", ...values], "", update, v => v ? title(v) : `+ ${label}`);
+  function add(label, values, update, title = s => s) {
+    const select = menu(label, ["", ...values], "", update, v => v ? title(v) : `+ ${label}`);
+    return tileFace(h, { Query: "from", Metric: "metric", Rule: "rule" }[label], select);
+  }
   function number(label, value, { min, max }, update) {
     const input = h("input", { type: "number", "aria-label": label, value, min, max, step: 1, required: true });
     input.oninput = () => {
@@ -69,22 +72,37 @@ export function authorTiles(h, graph, change, report) {
       const update = v => { query[key] = v; };
       const chip = tile(key);
       if (p.values?.length > 1) chip.append(menu(title, p.values, query[key], update));
-      if (p.min != null) chip.append(number(title, query[key], p, update), p.unit);
-      if (i) chip.append(button(`Move ${title} earlier`, "\u2190", () => {
+      if (p.min != null) chip.append(line(number(title, query[key], p, update), p.unit));
+      const tools = h("span", { class: "ccity-tile-tools" });
+      if (i) tools.append(button(`Move ${title} earlier`, "\u2190", () => {
         [filters[i - 1], filters[i]] = [key, filters[i - 1]];
         node.row.query = Object.fromEntries([query.kind ? "kind" : "from", ...filters].map(k => [k, query[k]]));
         change(`${id} source`);
       }));
-      chip.append(button(`Remove ${title}`, "\u00d7", () => { delete query[key]; change(`${id} filter`); }));
+      tools.append(button(`Remove ${title}`, "\u00d7", () => { delete query[key]; change(`${id} filter`); }));
+      chip.append(tools);
       row.append(chip);
     });
-    const available = filtersFor(node);
-    if (available.length) row.append(add(`${id} filter`, available.map(t => t.id), key => {
-      const { parameters: p, label } = specs.get(key);
-      query[key] = p.values?.[0] ?? p.min;
-      return key === "state" ? `${id} source` : `${id} ${label}`;
-    }, key => specs.get(key).label));
     card.append(row);
+    const available = filtersFor(node);
+    if (!available.length) return;
+    const palette = h("div", { class: "ccity-tile-palette", role: "group", "aria-label": `${id} filters`, hidden: true });
+    const slot = button(`${id} filter`, "Filter", () => {
+      palette.hidden = !palette.hidden;
+      slot.setAttribute("aria-expanded", String(!palette.hidden));
+      if (!palette.hidden) palette.firstElementChild.focus();
+    });
+    slot.className = "ccity-tile-slot";
+    slot.setAttribute("aria-expanded", "false");
+    slot.prepend(glyph(slot.ownerDocument, "plus"));
+    row.append(slot);
+    for (const { id: key, parameters: p, label } of available) {
+      palette.append(button(`Add ${id} ${label}`, tile(key), () => {
+        query[key] = p.values?.[0] ?? p.min;
+        change(key === "state" ? `${id} source` : `${id} ${label}`);
+      }));
+    }
+    card.append(palette);
   }
 
   function distribution(id, rule, model, key) {
@@ -144,16 +162,16 @@ export function authorTiles(h, graph, change, report) {
         if (metric) rule.when = { metric, abovePercent: when?.abovePercent ?? 25 };
         else delete rule.when;
       }, metric => metric ? `@${metric}` : "No condition");
-      card.append(line("When", tile("metric", condition), when ? tile("abovePercent",
-        number(`${id} threshold (%)`, when.abovePercent, specs.get("abovePercent").parameters, v => { when.abovePercent = v; }), "%") : null));
+      card.append(line(h("strong", {}, "When"), tileFace(h, "metric", condition), when ? tileFace(h, "abovePercent", "Above %",
+        number(`${id} threshold (%)`, when.abovePercent, specs.get("abovePercent").parameters, v => { when.abovePercent = v; })) : null));
     }
     const target = menu(`${id} targets`, queryIds(kind), action.targets, v => { action.targets = v; }, v => `@${v}`);
     const select = menu(`${id} offer`, offers(kind), action.id, next => replaceOffer(rule, next));
-    card.append(line(tileFace(h, action.id, "Offer", select), "on", tile("from", target)));
-    const params = line(tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
-      tile("cooldownMinutes", number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
-        v => { rule.cooldownMinutes = v; }), "min"));
-    if (kind === "issue") params.append(tileFace(h, action.strategy ?? "code", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
+    const params = line(h("strong", {}, "Offer"), tileFace(h, action.id, select), "on", tileFace(h, "from", target),
+      tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
+      tileFace(h, "cooldownMinutes", "Cooldown (min)", number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
+        v => { rule.cooldownMinutes = v; })));
+    if (kind === "issue") params.append(tileFace(h, action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
       if (v) action.strategy = v;
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
@@ -195,7 +213,7 @@ export function authorTiles(h, graph, change, report) {
       const pair = metric.ratioOfCounts;
       const operand = i => menu(`${id} ${i ? "denominator" : "numerator"}`, queryIds(node.kind), pair[i],
         v => { pair[i] = v; }, v => `@${v}`);
-      card.append(line(tile("ratioOfCounts"), operand(0), "/", operand(1)));
+      card.append(line(tileFace(h, "from", operand(0)), "/", tileFace(h, "from", operand(1)), "\u2192", tile("ratioOfCounts")));
     } else ruleCard(card, node);
     root.append(card);
   });

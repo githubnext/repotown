@@ -286,11 +286,32 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-tile-gallery{grid-column:1/-1;min-width:0}
 .ccity-program,.ccity-tile-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;overflow-wrap:anywhere;text-align:left}
 .ccity-program{margin-block:6px}.ccity-program summary{font-weight:600;cursor:pointer}
-.ccity-tile-card{padding:8px;border:1px solid var(--_cc-line);border-radius:8px;background:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg))}
-.ccity-tile-lane,.ccity-tile{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.ccity-tile{display:inline-flex;max-width:100%;border:1px solid var(--_cc-line);border-bottom-width:3px;border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);padding:4px 6px;font-weight:600;line-height:1.5}
-.ccity-tile .ccity-oct{margin:0;color:var(--_cc-accent);flex:none}
-.ccity-tile-card:has([data-tile=score]){border-inline-start:3px solid var(--_cc-accent)}
+.ccity-tile,.ccity-program{--_tile-rim:color-mix(in srgb,var(--_cc-fg) 32%,var(--_cc-bg));--_tile-face:color-mix(in srgb,var(--_cc-fg) 9%,var(--_cc-bg))}
+.ccity-tile-card{padding:8px;border:2px solid var(--_cc-line);border-radius:3px;background:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));box-shadow:inset 2px 2px var(--_cc-bg)}
+.ccity-tile-lane,.ccity-tile-palette{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.ccity-tile,.ccity .ccity-program .ccity-tile-slot{display:inline-flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:min(86px,100%);min-height:78px;max-width:min(132px,100%);padding:6px;border:2px solid;border-color:var(--_tile-rim) var(--_cc-line) var(--_cc-line) var(--_tile-rim);border-bottom-width:5px;border-radius:2px;background:var(--_tile-face);color:var(--_cc-fg);font:600 12px/1.25 var(--sans,system-ui,sans-serif);text-align:center;overflow-wrap:anywhere}
+.ccity .ccity-tile-art{width:30px;height:30px;margin:0;flex:none;color:var(--_cc-fg)}
+.ccity-tile-art path+path{fill:var(--_cc-accent)}
+.ccity-tile-lane>.ccity-tile,.ccity-tile-lane>.ccity-tile-slot{align-self:stretch;position:relative}
+.ccity-tile-tools{position:absolute;inset:1px 1px auto;display:flex;pointer-events:none}
+.ccity-tile-tools button{pointer-events:auto}.ccity-tile-tools button:last-child{margin-left:auto}
+.ccity-tile-lane>strong{min-width:42px}
+.ccity-tile-card:has([data-tile=score]){border-inline-start:4px solid var(--_cc-accent)}
+.ccity-tile-card .ccity-tile:has(select,input):not(:has(:disabled)):hover,.ccity-tile:focus-within,.ccity-program .ccity-tile-palette button:is(:hover,:focus-visible) .ccity-tile{border-color:var(--_cc-accent)}
+.ccity .ccity-program .ccity-tile-slot,.ccity-tile-palette{background:var(--_cc-bg);border:2px dashed var(--_tile-rim);box-shadow:inset 3px 3px var(--_cc-line)}
+.ccity .ccity-program .ccity-tile-slot:is(:hover,[aria-expanded=true]){border-color:var(--_cc-accent)}
+.ccity .ccity-tile-slot .ccity-tile-art{color:var(--_cc-accent)}
+.ccity-tile-palette{padding:8px;align-items:stretch}
+.ccity .ccity-program .ccity-tile-palette button{display:flex;border:0;background:none;padding:0;max-width:100%}
+.ccity-tile-palette .ccity-tile{height:100%}
+.ccity .ccity-program :is(input,select,button){border-radius:2px}
+.ccity .ccity-program .ccity-tile :is(input,select){padding:2px 4px;min-height:26px;font-size:12px;line-height:1.3;text-align:center}
+.ccity .ccity-program .ccity-tile button{min-width:24px;min-height:24px;padding:2px 4px}
+.ccity .ccity-program .ccity-tile>code{font-weight:600}
+.ccity .ccity-is.ccity-pb.ccity-work{width:min(580px,calc(100% - 20px))}
+.ccity-program details .ccity-tile-lane{margin-block:4px}
+.ccity-program details .ccity-tile{flex-direction:row;min-height:38px;max-width:100%}
+.ccity-program details .ccity-tile-art{width:22px;height:22px}
 .ccity-program code{font:12px/1.5 var(--mono,monospace);overflow-wrap:anywhere}
 .ccity-program input,.ccity-program select{min-width:0;max-width:100%}
 .ccity-program input[type=text]{flex:1;width:8em;min-width:min(5em,100%);font-family:var(--mono,monospace)}

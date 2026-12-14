@@ -1,4 +1,4 @@
-import { OCTICONS, octiconSvg } from "../octicons.js";
+import { glyph } from "./glyphs.js";
 import { STARTERS } from "./manifest.js";
 import { EXAMPLES } from "./examples.js";
 import { distributionId, modelOf, projectPlaybook, specs, TILES } from "./language.js";
@@ -10,7 +10,7 @@ export function renderTile(h, id, ...contents) {
 export function tileFace(h, id, ...contents) {
   const spec = specs.get(id);
   const el = h("span", { class: "ccity-tile", "data-tile": id, title: spec.help });
-  el.append(octiconSvg(el.ownerDocument, OCTICONS[spec.icon], "currentColor"), ...contents);
+  el.append(glyph(el.ownerDocument, spec.icon), ...contents);
   return el;
 }
 
@@ -46,7 +46,7 @@ export function renderPlaybook(h, input, expanded = false) {
     if (query) card.append(lane(h, queryTiles(query)));
     if (metric) {
       const [a, b] = metric.ratioOfCounts;
-      card.append(lane(h, tile("ratioOfCounts"), ref(a), "/", ref(b)));
+      card.append(lane(h, ref(a), "/", ref(b), "\u2192", tile("ratioOfCounts")));
     }
     if (rule) {
       const { when, action, priority, cooldownMinutes } = rule;
