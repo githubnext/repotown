@@ -39,6 +39,8 @@
     :root { --rt-fg: #f0f6fc; --rt-muted: #9198a1; --rt-line: #3d444d; --rt-panel: #151b23; --rt-panel-2: #0d1117;
       --rt-green: #3fb950; --rt-blue: #4493f8; --rt-purple: #ab7df8; --rt-orange: #f0883e; --rt-yellow: #d29922; --rt-red: #f85149; }
 
+    /* Keep the navigation grid off the playable sidebar's bottom controls. */
+    body:has(.slide.active .rt-town) .cr-dots .cr-drow:not(.on) { display: none; }
     .bh .bh-head { top: 106px; width: 1100px; }
     .bh .bh-head h2 { font-size: 104px; }
     .bh .bh-head .bh-sub { margin-top: 18px; font-size: 32px; }
