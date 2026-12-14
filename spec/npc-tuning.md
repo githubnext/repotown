@@ -2,6 +2,8 @@
 
 Literature review and RepoTown experiments, 14 December 2026. For the commands
 and output fields, see the [playbook study guide](../skills/repotown/references/playbooks.md#read-a-paired-study).
+The [experiment archive](experiments/README.md) preserves the policies, seeds
+and raw measurements, including the ten subsequent single-setting studies.
 
 ## Executive summary
 

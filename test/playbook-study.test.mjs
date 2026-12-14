@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { contrast, run, scorecard } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
+import { pack, unpack } from "../scripts/experiments.mjs";
+import flow from "../spec/experiments/2026-12-14-flow.json" with { type: "json" };
 
 test("a blocked review cohort stays in the wait metric but has no measured review or escape rate", () => {
   const row = run("blocked", { weeklyCoins: 0 });
@@ -53,4 +55,20 @@ test("Pareto selection keeps cost and quality trade-offs without rewarding missi
     base, faster: { ...base, merges: 6, paid: 12 }, safer: { ...base, escapesPer100: 0, cappedHours: 40 },
     slower: { ...base, cappedHours: 35 }, missing: { ...base, paid: 0, escapesPer100: null },
   }), ["base", "faster", "safer"]);
+});
+
+test("archiving preserves paired samples, including unobserved waits, without mixing seed orders", () => {
+  const { measurements, ...metadata } = flow;
+  const runs = unpack(flow);
+  assert.deepEqual(pack(metadata, runs).measurements, measurements);
+  assert.deepEqual(scorecard(runs.reference).recoveryHours, null);
+  assert.throws(() => pack(metadata, { ...runs, treatment: runs.treatment.toReversed() }), /seed order/);
+});
+
+test("the experiment reader rejects incompatible formats and incomplete series", () => {
+  assert.throws(() => unpack({ ...flow, version: 2 }), /Unsupported experiment/);
+  assert.throws(() => unpack({ ...flow, seeds: [...flow.seeds, flow.seeds[0]] }), /distinct seed/);
+  const broken = structuredClone(flow);
+  broken.measurements.treatment.merges.pop();
+  assert.throws(() => unpack(broken), /treatment.merges/);
 });
