@@ -14,7 +14,7 @@ service City {
   // Applies one client transaction atomically, in server arrival order. Fails with ABORTED when a merge targets a
   // missing row or a rev precondition does not hold, INVALID_ARGUMENT when the ops or resulting state are invalid.
   rpc Transact(TransactRequest) returns (TransactResponse);
-  // A full Delta first, then deltas for rows, NPCs, economy, production, events or this client's ack. Credit-based flow
+  // A full Delta first, then deltas for rows, NPCs, economy, production, episodes, events or this client's ack. Credit-based flow
   // control: the server sends at most 4 unacknowledged deltas and coalesces the rest into the next one. Fails with
   // ALREADY_EXISTS while another client with the same client_id is watching.
   rpc Watch(WatchRequest) returns (stream Delta);
@@ -126,4 +126,7 @@ message Delta {
   google.protobuf.Value economy = 16;   // full or changed only: whole AI Credits state, null when disabled
   google.protobuf.Struct features = 17; // full only: game.features boolean switches; omitted means all enabled
   google.protobuf.Value production = 18; // full or changed only: public production snapshot, null when disabled
+  // Full or changed only: {runs, traits: [{from, to, trait, label?, count}], episodes: [[edge]], limited?}.
+  // Work edges: {from, to, trait, label?}. Only observed handoffs add source and target run IDs.
+  google.protobuf.Struct episodes = 19;
 }

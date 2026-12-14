@@ -7,6 +7,7 @@
 // ?debug=repotown:city:real logs polls, writes and refusals (never the token).
 import { roomActive } from "./net/room.js";
 import { issueTimeline } from "./issues.js";
+import { freeze } from "./playbooks/manifest.js";
 
 const PREFIX = "/.repotown/city/api/";
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -64,7 +65,8 @@ let token = root.document && root.location ? readToken() : null;
  * interval (ms between polls, default 5000), timer (setTimeout and clearTimeout), base (default: this page's origin) }.
  * Returns null without a token. The client: { mode ("read" or "write"), repo, url, data, updated, error, version, rateLimits,
  * ready (a promise of the client once the first state or error arrived), labels, on(fn) (fn(client) on every new state; returns an unsubscribe), start(), stop(),
- * refresh(), source(id), issue(id), act(action), confirmed, confirm() }. issue(id) reads a GitHub issue's description
+ * refresh(), episodes(), source(id), issue(id), act(action), confirmed, confirm() }. episodes() reads the cached
+ * graph of recent gh-aw runs. issue(id) reads a GitHub issue's description
  * and activity. source(id) reads the workflow file behind an agent factory
  * or an Actions run ({ id, kind, path, sha, head, branch, content }) for the crafting tables. act() posts a write action
  * ({ type: repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
@@ -103,13 +105,15 @@ function live(options = {}) {
   const apply = next => {
     if (!next || typeof next !== "object") return;
     if (next.tasks && next.version < state.version) return;
-    const changed = next.version !== state.version || next.error !== state.error || next.updated !== state.updated ||
+    const sameGraph = JSON.stringify(next.episodes) === JSON.stringify(state.episodes);
+    const changed = !sameGraph || next.version !== state.version || next.error !== state.error || next.updated !== state.updated ||
       JSON.stringify(next.rateLimits) !== JSON.stringify(state.rateLimits) ||
       JSON.stringify(next.notifications) !== JSON.stringify(state.notifications);
     if (next.mode !== state.mode) log("server mode %s for %s", next.mode, next.repo);
     if (next.version !== state.version) log("version %d -> %d (updated %s)", state.version, next.version, next.updated);
     if (next.error && next.error !== state.error) log("GitHub error: %s", next.error);
-    state = { ...state, ...next, notifications: next.notifications, data: next.data ?? state.data };
+    state = { ...state, ...next, episodes: sameGraph ? state.episodes : freeze(next.episodes),
+      notifications: next.notifications, data: next.data ?? state.data };
     if (changed) emit();
   };
   function refresh() {
@@ -152,6 +156,7 @@ function live(options = {}) {
     stop() { if (running) log("stop polling"); running = false; timer.clearTimeout(handle); handle = 0; return client; },
     refresh,
     browse: path => call(`contents?path=${encodeURIComponent(path)}`),
+    episodes: () => inRoom() ? undefined : state.episodes,
     description: id => call(`description?id=${encodeURIComponent(id)}`),
     /** The workflow file behind an agent factory or an Actions run, read from the default branch. */
     async source(id) {

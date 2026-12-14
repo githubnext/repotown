@@ -521,7 +521,10 @@ function createWorld(state, gameInput, options = {}) {
       const invalid = building ? dest || next.entities.length >= MAX_ENTITIES : (dest || reserved.get(n.target))?.kind !== kind;
       if (next.byId.has(id) || invalid) finishDelivery(n, r, true);
     }
-    if (next.name !== model.name || next.host !== model.host) expires.clear();
+    if (next.name !== model.name || next.host !== model.host) {
+      expires.clear();
+      workflows.clearEpisodes?.(next);
+    }
     trackClosures(next);
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
@@ -697,6 +700,7 @@ function createWorld(state, gameInput, options = {}) {
     setWorkflow: (id, spec) => workflows.set(id, spec),
     addWorkflow: (spec, options) => workflows.add(spec, options),
     workflowStatus: id => workflows.status(id),
+    get episodes() { return options.history ? undefined : workflows.episodes; },
     setActions: (id, spec) => workflows.setActions(id, spec),
     dispatchRun: id => workflows.dispatchRun(id),
     runStatus: id => workflows.runStatus(id),
@@ -727,7 +731,8 @@ function createWorld(state, gameInput, options = {}) {
     pushStatus: () => playbooks?.pushStatus(),
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
-    quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`), live: !!options?.live });
+    quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
+    live: !!options.live, history: !!options.history });
   for (const p of model.people) spawn(p);
   const resident = id => {
     const n = npcs.get(id), r = runtime.get(id);

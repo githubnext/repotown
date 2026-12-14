@@ -11,6 +11,7 @@ import { agentLoop } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS } from "./actions.js";
 import { isPages } from "./deployments.js";
+import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
 import { publishSource, sameRefs } from "./townbyte/history.js";
 
@@ -209,6 +210,28 @@ function createRunner(host) {
   const economy = host.economy || createEconomy(host, null);
   const quality = host.quality || QUALITY, rng = host.random || (() => 0.5);
   const runs = new Map(), overrides = new Map(), createdBy = new Map(), taskAgents = new Map();
+  const recent = new Map();
+  const commentRun = Symbol("comment run");
+  const mine = !host.live && !host.history;
+  let sampled = host.model, graph = mine ? groupEpisodes(0, [], sampled) : EMPTY_EPISODES;
+  let runId = 0, dirty = false, nextSample = 1;
+  function sampleEpisodes(now, model) {
+    nextSample = now + 1;
+    sampled = model;
+    dirty = false;
+    const edges = [];
+    for (const [target, { agent: to, source, episode, trait }] of recent) {
+      const from = recent.get(source)?.agent;
+      if (from) edges.push({ episode, source, target, from, to, trait });
+    }
+    const sample = groupEpisodes(recent.size, edges, model);
+    if (graph.runs !== sample.runs || graph.limited !== sample.limited ||
+        JSON.stringify(graph.episodes) !== JSON.stringify(sample.episodes)) graph = sample;
+  }
+  function clearEpisodes(model) {
+    recent.clear();
+    if (mine) sampleEpisodes(host.time, model);
+  }
   // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
   // with their latest raw state so a data update that does not mention them carries them over.
   const owned = new Map();
@@ -227,10 +250,10 @@ function createRunner(host) {
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
   const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
 
-  function trigger(agent, target, depth = 0, manual = false) {
+  function trigger(agent, target, depth = 0, manual = false, source = null) {
     const s = slot(agent.id);
     if (s.queue.length >= MAX_QUEUE || economy.broken) return false;
-    s.queue.push({ target: target || "", depth, manual });
+    s.queue.push({ target: target || "", depth, manual, source, trait: manual ? "enqueue" : agent.workflow.on });
     host.emit("workflow:triggered", { id: agent.id, trigger: manual ? "workflow_dispatch" : agent.workflow.on, target: target || "" });
     return true;
   }
@@ -238,15 +261,23 @@ function createRunner(host) {
   const fire = (on, target, detail = {}) => {
     if (live) return;
     for (const a of agents().factories) {
-      if (a.workflow.on !== on || createdBy.get(target) === a.id || detail.agent === a.id) continue;
-      trigger(a, target, detail.depth ?? 0);
+      if (a.workflow.on !== on || createdBy.get(target)?.agent === a.id || detail.agent === a.id) continue;
+      trigger(a, target, detail.depth ?? 0, false, detail.source);
     }
   };
   host.on("entity:added", e => {
-    if (e.kind === "issue") { fire("issues", e.id); summon(e.id); }
-    else if (e.kind === "pull") fire("pull_request", e.id);
+    const source = createdBy.get(e.id)?.runId;
+    if (e.kind === "issue") { fire("issues", e.id, { source }); summon(e.id); }
+    else if (e.kind === "pull") fire("pull_request", e.id, { source });
   });
-  host.on("entity:removed", e => { runs.delete(e.id); economy.forget(e.id); });
+  host.on("entity:removed", e => {
+    runs.delete(e.id);
+    economy.forget(e.id);
+    if (e.kind === "agent") for (const [id, run] of recent) if (run.agent === e.id) {
+      recent.delete(id);
+      dirty = true;
+    }
+  });
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
@@ -254,7 +285,9 @@ function createRunner(host) {
     if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
     if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state)) fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
   });
-  host.on("comment:added", e => { if ((e.depth ?? 0) < MAX_DEPTH) fire("issue_comment", e.target, { agent: e.agent, depth: (e.depth ?? 0) + 1 }); });
+  host.on("comment:added", e => {
+    if ((e.depth ?? 0) < MAX_DEPTH) fire("issue_comment", e.target, { agent: e.agent, depth: (e.depth ?? 0) + 1, source: e[commentRun] });
+  });
 
   // Edits a copy of the repository state, then pushes it through the world's update so viewers and events follow.
   function edit(fn) {
@@ -414,7 +447,7 @@ function createRunner(host) {
   }
 
   // Apply only the parcel's change to the latest state, not a copy of the city from departure.
-  function deliver(agent, { output, target, item }, depth, building) {
+  function deliver(agent, { output, target, item }, run, building) {
     const current = host.model.byId.get(target);
     if (building ? current || host.model.entities.length >= MAX_ENTITIES : !current) return false;
     if (output === "enqueue" && (current.kind !== "queue" || current.items.some(i => i.id === item.id))) return false;
@@ -428,12 +461,14 @@ function createRunner(host) {
         if (raw.closes && host.model.byId.get(raw.closes)?.kind !== "issue") delete raw.closes;
         if (raw.feature && host.model.byId.get(raw.feature)?.kind !== "feature") delete raw.feature;
         state[LISTS[building.kind]].push(raw);
-        createdBy.set(target, agent.id);
+        createdBy.set(target, { agent: agent.id, runId: run.id });
         own(target, building.kind, state);
       } else if (output === "enqueue") {
         const ref = host.model.byId.get(item.target);
         state.queues.find(q => q.id === target).items.push({ ...item, target: ["issue", "pull", "feature"].includes(ref?.kind) ? ref.id : "" });
-      } else if (output === "add-comment") host.emit("comment:added", { agent: agent.id, target, depth });
+        const origin = recent.get(run.id);
+        if (origin) origin.work = { queue: target, item: item.id };
+      } else if (output === "add-comment") host.emit("comment:added", { agent: agent.id, target, depth: run.depth, [commentRun]: run.id });
       else if (output === "close-pull-request") state.pulls.find(p => p.id === target).state = "closed";
       else if (current.kind === "issue") {
         const issue = state.issues.find(i => i.id === target);
@@ -589,6 +624,7 @@ function createRunner(host) {
   let clockOnly = null;
   function tick(now, model) {
     if (live) return;
+    if (mine && now >= nextSample && (dirty || sampled !== model)) sampleEpisodes(now, model);
     // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
     if (clockOnly === model && !economy.pending) {
       economy.clock(now);
@@ -619,7 +655,7 @@ function createRunner(host) {
           else results = prepare(state, a, run.target, run.guidance, run.debtPlan);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
-        results.forEach((r, i) => host.ship(a, r, i, building => deliver(a, r, run.depth, building)));
+        results.forEach((r, i) => host.ship(a, r, i, building => deliver(a, r, run, building)));
         if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results);
         const outputs = results.map(({ output, target }) => ({ output, target }));
         host.emit("workflow:completed", { id: a.id, target: run.target, outputs, aic, failed });
@@ -635,7 +671,12 @@ function createRunner(host) {
         const debtPlan = debt && a.workflow.outputs.includes("create-pull-request") ?
           quoteDebt(debt, source, regionsOf(debt.seed, source), 60) : null;
         const factor = 1 + (debtPlan?.extra ?? 0) / 60;
-        s.run = { ...job, debtPlan, until: now + (2 + 1.2 * a.workflow.tools.length) * factor,
+        // Assign lineage at start, not enqueue: a stalled or dropped job is not a run.
+        const id = ++runId;
+        recent.set(id, { agent: a.id, source: job.source, trait: job.trait, episode: recent.get(job.source)?.episode ?? id });
+        dirty = true;
+        if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
+        s.run = { ...job, id, debtPlan, until: now + (2 + 1.2 * a.workflow.tools.length) * factor,
           cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on, factor) };
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -694,10 +735,10 @@ function createRunner(host) {
     host.emit("workflow:changed", { id });
     return id;
   }
-  function dispatch(id, target) {
+  function dispatch(id, target, source = null) {
     const agent = factory(id, "dispatch");
     const t = target == null ? agent.for : host.model.byId.get(String(target))?.id ?? "";
-    return trigger(agent, t, 0, true);
+    return trigger(agent, t, 0, true, source);
   }
   function takeWork(id, itemId, agentId, cancel) {
     const pool = host.model.byId.get(String(id));
@@ -705,7 +746,9 @@ function createRunner(host) {
     const index = pool.items.findIndex(item => item.id === String(itemId));
     if (index < 0) return false;
     const item = pool.items[index], agent = cancel ? "" : String(agentId ?? pool.agent);
-    if (!cancel && !dispatch(agent, item.target || null)) return false;
+    const origin = [...recent].find(([, run]) => run.work?.queue === pool.id && run.work.item === item.id);
+    if (!cancel && !dispatch(agent, item.target || null, origin?.[0])) return false;
+    if (origin) delete origin[1].work;
     edit(state => { state.queues.find(q => q.id === pool.id).items.splice(index, 1); });
     host.emit(cancel ? "queue:cancelled" : "queue:dispatched", { id: pool.id, item: item.id, agent, target: item.target });
     return true;
@@ -1041,7 +1084,7 @@ function createRunner(host) {
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch, status, publish, saveWork, resumeWork, canPlan, createPlan,
+  return { tick, set, add, dispatch, status, episodes: () => graph, clearEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },

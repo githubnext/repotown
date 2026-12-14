@@ -4,7 +4,7 @@
 //
 // The API lives under CITY_PREFIX on the loopback preview server. Every request carries the token printed in the
 // preview URL's #city= fragment as a bearer token and must pass the local connection and origin checks.
-//   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data }
+//   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data, episodes }
 //   GET  contents?path=<repository path> -> default-branch directory entries or a text preview
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
@@ -30,7 +30,7 @@ import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
-import { bodyLinks, issueRef, pullLinks } from "../engine/related.js";
+import { bodyLinks, EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes, issueRef, pullLinks } from "../engine/related.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, dispatchReader, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
@@ -46,6 +46,7 @@ export const RUN_FIELDS = "databaseId,workflowName,workflowDatabaseId,status,con
 export const WORKFLOW_FIELDS = "id,name,path,state";
 /** How long a workflow's triggers stay cached before gh workflow view reads them again. */
 export const TRIGGER_TTL = 10 * 60 * 1000;
+export const EPISODE_INTERVAL = 5 * 60 * 1000;
 const MERGE_METHODS = ["squash", "merge", "rebase"];
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 // The workflow files the crafting tables may read and edit, and the branches their pull requests come from.
@@ -85,8 +86,8 @@ const byTime = (a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
 /** Runs gh with fixed arguments (no shell) and resolves its stdout; rejects with gh's own error message. */
 export function ghRunner({ gh = "gh", timeout = 30000, env = process.env } = {}) {
   debug.gh("runner: %s, timeout %d ms", gh, timeout);
-  return (args, input) => new Promise((resolve, reject) => {
-    const child = execFile(gh, args, { timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true, env: { ...env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } }, (error, stdout, stderr) => {
+  return (args, input, cwd = undefined) => new Promise((resolve, reject) => {
+    const child = execFile(gh, args, { cwd, timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true, env: { ...env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } }, (error, stdout, stderr) => {
       if (String(stderr || "").trim()) debug.gh("pid %s stderr: %s", child.pid, clip(stderr, 500));
       if (!error) return resolve(String(stdout));
       debug.gh("pid %s failed: code %s signal %s killed %s: %s", child.pid, error.code, error.signal, error.killed, clip(error.message, 300));
@@ -108,11 +109,11 @@ export const showArgs = args => args.map(a => (a.startsWith("--body=") ? `--body
  * @param {(format: string, ...args: unknown[]) => void} [log]
  */
 export function traced(run, log = debug.gh) {
-  return async (args, input) => {
+  return async (args, input, cwd = undefined) => {
     const n = ++ghSeq, t0 = Date.now();
     log("#%d gh %s", n, showArgs(args));
     try {
-      const out = await run(args, input);
+      const out = await run(args, input, cwd);
       log("#%d ok in %d ms, %d bytes", n, Date.now() - t0, String(out ?? "").length);
       return out;
     } catch (e) {
@@ -257,6 +258,42 @@ export function shownRuns(raw, limits = LIMITS) {
   return { latest, agentic, agentIds, runs };
 }
 const workflowUrl = (base, path) => `${base}/actions/workflows/${encodeURIComponent(String(path).split("/").pop())}`;
+
+// Keep older runs of each visible factory: the parent need not be its latest run.
+function episodeRuns(runs, agents) {
+  const factories = new Set(agents.map(a => a.id)), selected = new Map();
+  for (const { databaseId, workflowDatabaseId, status } of runs) {
+    if (status !== "completed") continue;
+    const id = `agent-${workflowDatabaseId}`;
+    if (factories.has(id) && Number.isSafeInteger(databaseId) && databaseId > 0) selected.set(databaseId, id);
+    if (selected.size === EPISODE_RUN_LIMIT) break;
+  }
+  return selected;
+}
+
+// Only project recorded edges, never infer calls from shared membership or workflow names.
+function episodeGraph(report, selected, repo) {
+  if (!Array.isArray(report?.runs) || !Array.isArray(report.episodes) || !Array.isArray(report.edges))
+    throw new Error("Expected a gh-aw logs report with episode data");
+  const local = name => !name || (typeof name === "string" && name.toLowerCase() === repo.toLowerCase());
+  const runs = new Set(report.runs.filter(r => selected.has(r?.run_id) && local(r.repository)).map(r => r.run_id));
+  const members = new Map();
+  for (const episode of report.episodes) {
+    if (typeof episode?.episode_id !== "string" || !episode.episode_id.trim() || !Array.isArray(episode.run_ids)) continue;
+    members.set(episode.episode_id, new Set(episode.run_ids.filter(id => runs.has(id))));
+  }
+  const edges = [];
+  for (const edge of report.edges) {
+    const ids = members.get(edge?.episode_id);
+    if (!ids || !local(edge.source_repo)) continue;
+    const { source_run_id: source, target_run_id: target } = edge;
+    if (!ids.has(source) || !ids.has(target)) continue;
+    const trait = edge.edge_type;
+    if (trait !== "workflow_call" && trait !== "dispatch_workflow") continue;
+    edges.push({ episode: edge.episode_id, source, target, from: selected.get(source), to: selected.get(target), trait });
+  }
+  return groupEpisodes(runs.size, edges);
+}
 
 /**
  * Turns one poll of gh results ({ repo: { nameWithOwner, url, defaultBranchRef, stargazerCount }, login, issues, pulls, runs, workflows,
@@ -704,10 +741,49 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
           logins: (i.assignees || []).map(a => (a.login.toLowerCase() === me ? "@me" : a.login)), assignee: who((i.assignees || []).map(a => a.login), login) }])),
         pulls: new Map(raw.pulls.map(p => [p.number, { state: p.state, isDraft: !!p.isDraft }])) };
       if (labs) projectTasks();
+      else if (!roomRunning()) refreshEpisodes(raw.runs, out.data.agents);
       error = ""; updated = new Date(now()).toISOString();
       debug.poll("polled %s in %d ms: %d issues, %d pull requests, %d runs, %d workflows, %d labels, %d dispatch targets, branch %s, version %d",
         repo, now() - t0, raw.issues.length, raw.pulls.length, raw.runs.length, raw.workflows.length, raw.labels.length, out.dispatch.size, out.branch, version);
     }).catch(e => { error = e.message; debug.poll("poll %s failed in %d ms: %s", repo, now() - t0, e.message); }).finally(() => { inflight = null; }));
+  }
+  // The authenticated poll drives this slower clock. Neither state reads nor writes wait for artifacts.
+  let graph = EMPTY_EPISODES, nextMine = 0, mining = false, sampledKey = "", candidateKey = "", mineFailed = false;
+  function refreshEpisodes(runs, agents) {
+    const selected = episodeRuns(runs, agents);
+    candidateKey = JSON.stringify(runs.filter(r => selected.has(r.databaseId)).map(r => [r.databaseId, r.workflowDatabaseId, r.updatedAt]));
+    if (new Set(selected.values()).size < 2) {
+      graph = EMPTY_EPISODES;
+      sampledKey = "";
+      mineFailed = false;
+      return;
+    }
+    if (candidateKey === sampledKey) { mineFailed = false; return; }
+    if (mining || now() < nextMine || rateLimits?.rest?.low || rateLimits?.graphql?.low) return;
+    const key = candidateKey;
+    nextMine = now() + EPISODE_INTERVAL;
+    mining = true;
+    mineEpisodes(selected).then(result => {
+      if (candidateKey !== key) return;
+      graph = result;
+      mineFailed = false;
+      sampledKey = result.runs === selected.size ? key : "";
+    }, e => {
+      debug.poll("episode mining failed: %s", e instanceof SyntaxError ? "invalid JSON" : e.message);
+      if (candidateKey === key) mineFailed = true;
+    }).finally(() => { mining = false; });
+  }
+  async function mineEpisodes(selected) {
+    // gh-aw also writes cache metadata relative to cwd. Keep it out of the checkout.
+    const dir = await mkdtemp(join(tmpdir(), "repotown-episodes-"));
+    try {
+      const target = env.GH_HOST && env.GH_HOST !== "github.com" ? `${env.GH_HOST}/${repo}` : repo;
+      const output = await run(["aw", "logs", "--stdin", `--repo=${target}`, "--artifacts=info,usage",
+        "--output=logs", "--max-storage=32", "--json"], [...selected.keys()].join("\n") + "\n", dir);
+      return episodeGraph(JSON.parse(output), selected, repo);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
   /**
    * The workflow file behind an agent factory or an Actions run on the default branch, for the crafting tables: its
@@ -737,6 +813,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     projected = next;
   }
   const state = () => ({ mode, repo, url: `${snapshot?.data.host || host}/${repo}`, version, updated, interval, error, rateLimits,
+    ...(!labs && !roomRunning() && { episodes: mining ? { ...graph, pending: true } : mineFailed ? { ...graph, error: true } : graph }),
     ...(!labs && !roomRunning() && notifications ? { notifications } : {}),
     labels: snapshot?.labels ?? [], starred: snapshot?.starred, data: snapshot?.data ?? null, ...projected });
   function task(action) {

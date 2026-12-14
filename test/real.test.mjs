@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { format } from "node:util";
-import { CITY_PREFIX, COMPILE_PREFIX, LIMITS, ghAwCompiler, TRIGGER_TTL, checksOf, checkWrite, cityTriggers, createRealCity, labelsIn, planAction, toCityData, traced, triggersOf } from "../src/server/real.mjs";
+import { CITY_PREFIX, COMPILE_PREFIX, EPISODE_INTERVAL, LIMITS, ghAwCompiler, TRIGGER_TTL, checksOf, checkWrite, cityTriggers, createRealCity, labelsIn, planAction, toCityData, traced, triggersOf } from "../src/server/real.mjs";
 import C from "../public/engine/city.js";
 import { tcpAddress } from "./address.mjs";
 import { live, readToken } from "../src/engine/real.js";
@@ -510,6 +510,129 @@ async function serve(city) {
   const base = `http://127.0.0.1:${tcpAddress(server).port}${CITY_PREFIX}`;
   return { base, close: () => new Promise(r => server.close(r)) };
 }
+
+test("authenticated polls mine gh-aw traits in the background, cache complete samples and recover from failure", async t => {
+  const raw = fixture(), gh = fakeGh(raw);
+  raw.workflows.push({ id: 12, name: "Fix", path: ".github/workflows/fix.lock.yml", state: "active" });
+  raw.runs.unshift({ ...raw.runs[2], databaseId: 102 }, { ...raw.runs[2], databaseId: 101, workflowDatabaseId: 12 });
+  const edge = { source_run_id: 98, target_run_id: 101, episode_id: "private-id", edge_type: "dispatch_workflow" };
+  const report = {
+    runs: [98, 100, 101, 102].map(run_id => ({ run_id, repository: REPO, agent: "private" })),
+    episodes: [{ episode_id: "private-id", run_ids: [98, 100, 101, 102] }, { episode_id: "other", run_ids: [101] }],
+    edges: [edge, edge, { ...edge, target_run_id: 102 }, { ...edge, source_run_id: 100 }, { ...edge, source_run_id: 102, edge_type: "unknown" },
+      { ...edge, source_run_id: 102, source_repo: "other/city" }, { ...edge, source_run_id: 102, episode_id: "other" }],
+  };
+  const calls = [];
+  let time = 0;
+  let release = () => {};
+  const gate = new Promise(resolve => { release = () => resolve(undefined); });
+  const city = createRealCity({ repo: REPO, now: () => time, run: async (args, input, cwd) => {
+    if (args[0] !== "aw") return gh.run(args);
+    calls.push({ args, input, cwd });
+    await gate;
+    if (calls.length === 2) throw new Error("private log message");
+    return JSON.stringify(report);
+  } });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const client = live({ token: city.token, base: new URL(base).origin });
+  assert.equal((await fetch(`${base}state`)).status, 401);
+  assert.equal(calls.length, 0);
+  await client.refresh();
+  assert.ok(client.data && client.episodes().pending);
+  const version = client.version;
+  time += EPISODE_INTERVAL;
+  await client.refresh();
+  release();
+  const settle = async () => {
+    await t.waitFor(() => assert.ok(!city.state().episodes.pending));
+    await client.refresh();
+  };
+  await settle();
+  const graph = client.episodes();
+  const link = { from: "agent-11", to: "agent-12", trait: "dispatch_workflow" };
+  assert.deepEqual(graph, { runs: 3, traits: [{ ...link, count: 1 }], episodes: [[{ ...link, source: 98, target: 101 }]] });
+  assert.ok(Object.isFrozen(graph.traits[0]));
+  assert.equal(client.version, version);
+  assert.deepEqual(calls[0].args.slice(0, 5), ["aw", "logs", "--stdin", `--repo=${REPO}`, "--artifacts=info,usage"]);
+  assert.equal(calls[0].input, "102\n101\n98\n");
+  assert.ok(calls[0].cwd && !existsSync(calls[0].cwd));
+  await city.poll();
+  await client.refresh();
+  assert.equal(client.episodes(), graph, "unchanged state preserves the graph reference");
+  assert.equal(calls.length, 1);
+  raw.runs[0].updatedAt = "2026-01-06T12:00:00Z";
+  await city.poll();
+  await settle();
+  assert.deepEqual(client.episodes(), { ...graph, error: true });
+  assert.ok(!existsSync(calls[1].cwd));
+  assert.equal(city.state().error, "");
+  time += EPISODE_INTERVAL - 1;
+  await client.refresh();
+  assert.equal(calls.length, 2);
+  time++;
+  await city.poll();
+  await settle();
+  assert.deepEqual(client.episodes(), graph);
+  assert.equal(calls.length, 3);
+  raw.runs = [];
+  await city.poll();
+  await client.refresh();
+  assert.deepEqual(client.episodes(), { runs: 0, traits: [], episodes: [] });
+});
+
+test("episode mining waits for completion and discards obsolete work when the factory sample disappears", async t => {
+  const raw = fixture(), gh = fakeGh(raw);
+  raw.workflows.push({ id: 12, name: "Fix", path: ".github/workflows/fix.lock.yml", state: "active" });
+  raw.runs[0].workflowDatabaseId = 12;
+  let room = false;
+  const city = createRealCity({ repo: REPO, room: () => room, run: async args => {
+    if (args[0] !== "aw") return gh.run(args);
+    raw.runs = [];
+    await city.poll();
+    return JSON.stringify({ runs: [{ run_id: 98 }, { run_id: 100 }], episodes: [{ episode_id: "group", run_ids: [98, 100] }],
+      edges: [{ episode_id: "group", source_run_id: 98, target_run_id: 100, edge_type: "workflow_call" }] });
+  } });
+  await city.poll();
+  assert.equal(city.state().episodes.pending, undefined);
+  raw.runs[0].status = "completed";
+  room = true;
+  await city.poll();
+  assert.equal(city.state().episodes, undefined);
+  room = false;
+  await city.poll();
+  assert.equal(city.state().episodes.pending, true);
+  await t.waitFor(() => assert.ok(!city.state().episodes.pending));
+  assert.deepEqual(city.state().episodes, { runs: 0, traits: [], episodes: [] });
+});
+
+test("episode mining bounds recent factory runs and declines reads under API pressure", async t => {
+  const raw = fixture(), gh = fakeGh(raw);
+  raw.runs = Array.from({ length: 25 }, (_, i) => ({ ...raw.runs[2], databaseId: 125 - i }));
+  raw.workflows.push({ id: 12, name: "Fix", path: ".github/workflows/fix.lock.yml", state: "active" });
+  raw.runs[1].workflowDatabaseId = 12;
+  let time = 0;
+  const selected = [];
+  const city = createRealCity({ repo: REPO, now: () => time, run: async (args, input) => {
+    if (args[0] !== "aw") return gh.run(args);
+    selected.push(...input.trim().split("\n").map(Number));
+    return JSON.stringify({ runs: [{ run_id: 125 }], episodes: [], edges: [] });
+  } });
+  await city.poll();
+  await t.waitFor(() => assert.ok(!city.state().episodes.pending));
+  assert.deepEqual(city.state().episodes, { runs: 1, traits: [], episodes: [] });
+  assert.deepEqual(selected, raw.runs.slice(0, 20).map(r => r.databaseId));
+  time += EPISODE_INTERVAL;
+  raw.resources = { core: { limit: 1000, remaining: 10, reset: Math.floor(Date.now() / 1000) + 600 } };
+  await city.poll();
+  assert.deepEqual(city.state().episodes, { runs: 1, traits: [], episodes: [] });
+  assert.equal(selected.length, 20);
+  time += EPISODE_INTERVAL;
+  raw.resources.core.remaining = 900;
+  await city.poll();
+  await t.waitFor(() => assert.ok(!city.state().episodes.pending));
+  assert.equal(selected.length, 40, "retry a partial sample once budget recovers");
+});
 
 test("read-only inspectors fetch descriptions just for the requested town item", async t => {
   const gh = fakeGh(fixture()), token = "s".repeat(32);

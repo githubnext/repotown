@@ -202,6 +202,72 @@ test("production travels on Watch independently of row revisions, without client
   } finally { close(); }
 });
 
+test("Watch delivers initial work episodes and graph-only changes from repository edits", async () => {
+  const data = { issues: [{ id: "bug" }], pulls: [{ id: "patch", closes: "bug" }], runs: [{ id: "ci", for: "patch" }] };
+  const { server, clients: [a, b], sync, close } = await setup({ data });
+  try {
+    const initial = a.episodes();
+    assert.deepEqual(initial.episodes, [[{ from: "patch", to: "bug", trait: "closes" }, { from: "ci", to: "patch", trait: "for" }]]);
+    await a.transact([{ op: "put", key: "pulls/patch", value: { title: "Unrelated" } }]);
+    await sync();
+    assert.equal(a.episodes(), initial);
+    const revision = a.revision;
+    for (let i = 0; i < 35; i++) server.step();
+    server.flush();
+    await until(() => a.episodes().traits.length === 1 && b.episodes().traits.length === 1, "work graph refresh");
+    assert.equal(a.revision, revision);
+    assert.deepEqual(b.episodes().episodes, [[{ from: "ci", to: "patch", trait: "for" }]]);
+    assert.deepEqual(a.episodes(), server.world.episodes());
+  } finally { close(); }
+});
+
+test("Watch publishes cached episode traits at the same revision and coalesces samples for slow watchers", async () => {
+  const data = { agents: [
+    { id: "report", engine: "copilot", workflow: { outputs: ["create-issue"] } },
+    { id: "triage", engine: "copilot", workflow: { on: "issues", outputs: ["noop"] } },
+  ] };
+  const { server, clients: [a, b], sync, close } = await setup({ data, game: { economy: false } });
+  const step = n => { for (let i = 0; i < n; i++) server.step(); };
+  try {
+    const sent = [];
+    const slow = server.watch({ clientId: "slow" }, d => sent.push(d));
+    assert.deepEqual(sent[0].episodes, { runs: 0, traits: [], episodes: [] });
+    server.world.dispatch("report");
+    step(10);
+    await sync();
+    assert.ok(!("episodes" in sent[1]));
+    const revision = a.revision;
+    step(25);
+    server.flush();
+    await until(() => a.episodes().runs === 1 && b.episodes().runs === 1, "same-revision sample");
+    assert.equal(a.revision, revision);
+    await a.transact([{ op: "merge", key: "repo", value: { stars: 1 } }]);
+    await sync();
+    assert.equal(sent.length, 4);
+    assert.ok(!("episodes" in sent[3]));
+    step(300);
+    await sync();
+    const graph = a.episodes();
+    assert.equal(graph.episodes[0][0].trait, "issues");
+    assert.ok(Object.isFrozen(graph.episodes[0][0]));
+    assert.deepEqual(b.episodes(), graph);
+    server.world.dispatch("report");
+    step(300);
+    await sync();
+    assert.equal(sent.length, 4);
+    assert.equal(a.episodes().episodes.length, 3);
+    assert.deepEqual(a.episodes().traits, [
+      { from: "report", to: "triage", trait: "issues", count: 2 },
+      { from: "triage", to: "report-issue-2", trait: "for", count: 1 },
+    ]);
+    slow.ack();
+    server.flush();
+    assert.deepEqual(sent[4].episodes, a.episodes());
+    server.watch({ clientId: "late" }, d => sent.push(d));
+    assert.deepEqual(sent[5].episodes, a.episodes());
+  } finally { close(); }
+});
+
 test("clients mirror the server's AI Credits economy", async () => {
   const data = state({ agents: [{ id: "a1", engine: "copilot", workflow: { on: "workflow_dispatch", outputs: ["create-issue"] } }] });
   const { server, clients: [a], sync, close } = await setup({ clients: ["a"], data });

@@ -554,6 +554,7 @@
     { "id": "layers.parent", "point": "city.layers", "layer": { "name": "Parent issues", "relations": ["parent"], "tone": "info" }},
     { "id": "layers.mentions", "point": "city.layers", "layer": { "name": "Mentions", "relations": ["mentions"], "tone": "idle" }},
     { "id": "layers.work", "point": "city.layers", "layer": { "name": "Runs and agents", "relations": ["for"], "tone": "info" }},
+    { "id": "layers.episodes", "point": "city.layers", "layer": { "name": "Episodes", "flow": "gh-aw-episode", "tone": "agent" }},
     { "id": "settings", "point": "hud.widgets", "widget": { "type": "button", "icon": "gear", "title": "Settings", "command": "settings" }},
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
