@@ -496,11 +496,13 @@ Direct scenario links still work.
 
 Each level uses a small, simulated `octo/poem-generator` town. Mona walks
 out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
-attempt's completed steps and the next action, or who is working.
+attempt's current phase and next action, or who is working. In the first
+lesson, you review Copilot's pull request yourself using the visible criteria;
+later lessons show Mona reviewing and merging it.
 Choose an outlined tile (or use **Choose nearest tile** or **B**), select
-**Assign to Copilot**, then wait for Mona to review and merge Copilot's
-pull request. The level button brings the tiles back into view or reopens
-a canceled task. Nothing is sent to GitHub.
+**Assign to Copilot**, then follow the work to the review. The level button
+brings the tiles back into view or reopens a canceled task. Nothing is sent to
+GitHub.
 
 1. **Build a poem generator** (`?level=poem-generator`). Build a page that
    generates four-line poems from a theme.
@@ -509,17 +511,18 @@ a canceled task. Nothing is sent to GitHub.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that looks for repeated lines.
 
-When Mona merges the pull request, the issue closes and the town celebrates
-with confetti (a static message with reduced motion). Follow **Next** or
-select the completed level button to choose a level. Only the current
-level's task counts. Creative mode, custom scenarios,
+When the pull request merges, the issue closes and the town celebrates with
+confetti (a static message with reduced motion). Follow **Next** or select
+the completed level button to choose a level. Only the current level's task
+counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
 The standalone catalog in `public/levels.js` lists levels in display order.
 Each entry has a stable `id`, a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
-use `task` and `merge` for `pullsMerged`. `changes` describes the review
-and `adds` supplies the new buildings after merge. Opt into `issues`,
+use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
+result; optional `reviewCriteria` lists what the player should verify before
+approving. `adds` supplies the new buildings after merge. Opt into `issues`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
 tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.

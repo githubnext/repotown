@@ -1650,7 +1650,7 @@ cityTest("practice links start a fresh lesson independently of saved campaign pr
   assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 2);
 });
 
-cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {
+cityTest("the poem campaign teaches player review before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {
     const menu = document.querySelector("#menu");
@@ -1675,7 +1675,7 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
         action.checkVisibility(), action.innerText, document.querySelector("#mission").open];
     })()`), [true, "Mona is on her way…", false, false, ["Build a poem generator", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
-      `Level ${n} · 0/3 steps done`, true, "Choose nearest tile (B)", false]);
+      `Level ${n} · Step 1 of 3 · Choose a work site`, true, "Choose nearest tile (B)", false]);
     if (n === 1) {
       const point = await evaluate(`(() => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
@@ -1690,18 +1690,26 @@ cityTest("the poem campaign unlocks three small towns and creative mode keeps th
       const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = v.el.querySelector(".ccity-goal");
       if (!d.open) throw new Error("Missing mission");
       const progress = card.querySelector("small"), action = card.querySelector("button");
-      if (!progress.innerText.includes("1/3")) throw new Error("Tile selection did not advance the challenge");
+      if (!progress.innerText.includes("Step 2 of 3 · Assign work to Copilot")) throw new Error("Tile selection did not advance the challenge");
       d.close();
       action.click();
       if (!d.open) throw new Error("Goal did not reopen the canceled task");
       const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
-      if (!progress.innerText.includes("2/3") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
+      if (!progress.innerText.includes("Step 3 of 3 ·") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
       RepoTown.advanceTime("town", { game: 30 });
+      if (v.model.entities.find(e => e.kind === "pull" && e.closes)?.state !== "merged" && ${n === 1}) {
+        if (!card.querySelector("button")?.innerText.includes("Review pull request")) throw new Error("Player review was not offered");
+        card.querySelector("button").click();
+        const criteria = d.querySelector("#review-criteria");
+        if (criteria.hidden || criteria.querySelectorAll("li").length !== 2) throw new Error("Review criteria are missing");
+        d.querySelector("[type=submit]").click();
+        RepoTown.advanceTime("town", { game: 20 });
+      }
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
-      if (!progress.innerText.includes("3/3") || card.querySelector("button")) throw new Error("Goal did not finish");
+      if (!progress.innerText.includes("Complete") || card.querySelector("button")) throw new Error("Goal did not finish");
       goal.click();
       return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").search,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,

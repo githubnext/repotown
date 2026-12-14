@@ -133,7 +133,9 @@ test("levels unlock only after their prerequisites and restore partial progress 
 
 test("Mona briefs the player, then merges only the Copilot task on the chosen tile", () => {
   const saved = new Map();
-  const [first, second] = createLevels(levels, { localStorage: { getItem: () => null, setItem: (key, value) => saved.set(key, value) } });
+  const [first, second] = createLevels([
+    { ...levels[0], events: ["tile", "task", "mona-merge"] }, levels[1],
+  ], { localStorage: { getItem: () => null, setItem: (key, value) => saved.set(key, value) } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
   const mona = world.npc("mona"), hall = world.plan.lots.get(RepoTown.HALL);
@@ -186,6 +188,31 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   for (let i = 0; i < 600; i++) replay.step();
   assert.equal(again.action(), null);
   assert.equal(first.count, 1);
+});
+
+test("the first lesson reserves approval for the player and exposes concrete review criteria", () => {
+  const [first] = createLevels(levels.slice(0, 1), { localStorage: { getItem: () => null, setItem() {} } });
+  assert.deepEqual(first.events, ["tile", "task", "review"]);
+  assert.equal(first.reviewCriteria.length, 2);
+
+  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  const mission = playLevel(first, world, () => {});
+  const tile = { x: 2.5, z: -0.5 };
+  for (let i = 0; i < 62; i++) world.step();
+  assert.ok(mission.choose(tile));
+  mission.action().run();
+
+  for (let i = 0; i < 600 && mission.action().label !== "Review pull request"; i++) world.step();
+  const action = mission.action();
+  assert.equal(action.label, "Review pull request");
+  assert.deepEqual(action.criteria, first.reviewCriteria);
+  assert.equal(action.submit, "Approve and merge");
+  assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "open");
+  action.run();
+  world.step();
+  assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "merged");
+  assert.equal(first.complete, true);
+  assert.deepEqual(world.errors, []);
 });
 
 test("a player merge cannot substitute for Mona's review and merge", () => {
