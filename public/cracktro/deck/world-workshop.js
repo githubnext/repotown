@@ -81,7 +81,7 @@ window.CracktroDeck.slide({
       { key: "review", name: "Review open PRs", glyph: "⚒", text: "Enabled starter", id: "playbook:town.review", tags: ["implemented", "simulated"],
         is: "A crafting table holding a shared playbook: rules that offer work to residents.",
         use: "Decides which open pull requests residents pick up, and for how many coins.",
-        act: "Open the board: Blocks or Code, Preview, Assignees, Save, Enable or Disable.",
+        act: "Edit Queries, Metrics and Rules. Check Preview and Assignees, then Save playbook.",
         states: "enabled (offering work) · disabled. Preview predicts choices without taking work.",
         links: "Assigned to two residents here; each accepted review pays coins.",
         open: "Open the playbook board", run: v => v.editPlaybooks("playbook:town.review") },
@@ -100,13 +100,13 @@ window.CracktroDeck.slide({
         states: "disabled until enabled for at least one resident.",
         links: "Starters: triage, review, repair, code an issue, delegate to Copilot.",
         open: "Open the playbook board", run: v => v.editPlaybooks("playbook:town.repair") },
-      { key: "grid", name: "Resident grid", glyph: "☺", text: "Personal table", id: "dev01", tags: ["implemented", "simulated"],
-        is: "Every editable resident carries a personal crafting grid.",
-        use: "Choose which books this person follows and their priorities.",
-        act: "Open it: place books from Inventory, set priorities from -100 to 100, Apply changes.",
-        states: "Grid positions don't rank jobs; priorities and the shared rules do.",
-        links: "Shares one board with everyone: a to-do list, not a private backlog.",
-        open: "Open the resident's grid", run: v => v.editPlaybooks("dev01") },
+      { key: "grid", name: "Town Hall", glyph: "☺", text: "Team & resident grid", id: "branch", tags: ["implemented", "simulated"],
+        is: "The Team tab shows the roster and an inventory of available residents.",
+        use: "Drag or Shift-click to add or remove residents, then Apply team changes.",
+        act: "Pick up a teammate and select the book to open their personal grid.",
+        states: "Locked: view the team without changing residents or playbooks.",
+        links: "Place books, set priorities (-100 to 100), then Apply changes. Slot order doesn't rank jobs.",
+        open: "Open Town Hall", run: v => v.inspect("branch") },
       { key: "craft", name: "Workflow table", glyph: "◆", text: "Agent factory", id: "ag-triage", tags: ["implemented", "simulated"],
         is: "The crafting table of an agent factory: one agentic workflow as blocks.",
         use: "Program automation: a trigger, the prompt, tools and safe outputs.",
@@ -136,6 +136,8 @@ window.CracktroDeck.slide({
     const say = text => live.replaceChildren(h("span", {}, "Town: "), text);
     const openBtn = button("Open", "open", { class: "rt-btn rt-primary", onclick: () => openCurrent() });
     const toggleBtn = button("Disable team.docs", null, { class: "rt-btn", onclick: () => toggleDocs() });
+    const gridBtn = button("Open resident grid", null, { class: "rt-btn", onclick: () =>
+      openCurrent({ id: "dev01", open: "Open resident grid", run: v => v.editPlaybooks("dev01") }) });
     let current = ENTRIES[1];
 
     function show(e) {
@@ -147,6 +149,7 @@ window.CracktroDeck.slide({
       openBtn.lastChild.textContent = e.open;
       openBtn.setAttribute("aria-label", `${e.open}: ${e.name}`);
       toggleBtn.style.display = e.toggle ? "" : "none";
+      gridBtn.style.display = e.key === "grid" ? "" : "none";
       for (const c of cards.children) c.setAttribute("aria-pressed", String(c.dataset.key === e.key));
     }
     const cards = h("div", { class: "s-ww-cards" }, ENTRIES.map(e => h("button", { type: "button", class: "rt-card", "data-key": e.key,
@@ -168,8 +171,7 @@ window.CracktroDeck.slide({
       toggleBtn.lastChild.textContent = p?.enabled === false ? "Enable team.docs" : "Disable team.docs";
       return p ? `team.docs is pinned and ${p.enabled ? "enabled" : "disabled"}.` : "team.docs is not pinned.";
     }
-    async function openCurrent() {
-      const e = current;
+    async function openCurrent(e = current) {
       await t.run((v, w) => {
         closeAll(v, w);
         if (e.id && v.model.byId.has(e.id)) v.select(e.id);
@@ -199,13 +201,13 @@ window.CracktroDeck.slide({
       group: "world",
       kicker: "The world of RepoTown",
       title: "Workshops are where players program the town",
-      lede: "Playbook tables, crafting tables, empty lots and Planetariums each open a real editor.",
+      lede: "Build a team at Town Hall, write shared rules at a playbook table and assign books to residents.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated", "live"),
         cards,
         entry,
-        h("div", { class: "s-ww-ctl" }, openBtn, toggleBtn),
+        h("div", { class: "s-ww-ctl" }, openBtn, gridBtn, toggleBtn),
         live,
       ],
       towns: [t],

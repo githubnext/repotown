@@ -675,18 +675,21 @@ illustrative
 
 #### Summary
 
-RepoTown's workshops are the places where players change how the town behaves: playbook crafting tables and the empty New playbook table for resident behavior, each resident's personal grid, an agent factory's workflow crafting table, empty lots with their build menu, and Planetariums that hold UI extensions, each opening its real editor from the slide.
+Players edit shared behavior in the typed playbook editor, manage the team at Town Hall and assign books on each resident's personal grid. The slide also opens the New playbook table, an agent factory's workflow crafting table, the empty-lot build menu and a Planetarium's UI extension details.
 
 #### Keywords
 
-crafting table, playbook board, New playbook, starter playbooks, enabled, disabled, pinned, preview, assignees, priorities, personal crafting grid, npcEditor, lock NPC behavior, workflow editor, gh-aw, recipes, build menu, empty lot, lots.actions, lot themes, Planetarium, UI extension, contributes, Clover, extension JSON
+crafting table, playbook board, New playbook, starter playbooks, Queries, Metrics, Rules, enabled, disabled, pinned, preview, assignees, Town Hall, Team, inventory, Apply team changes, priorities, personal crafting grid, npcEditor, lock NPC behavior, workflow editor, gh-aw, recipes, build menu, empty lot, lots.actions, lot themes, Planetarium, UI extension, contributes, Clover, extension JSON
 
 #### Captions
 
 - Where do players actually change how this town works?
 - In its workshops. The tables south of the plaza hold playbooks, the rules that decide which pull requests and issues residents pick up. The one with a plus sign starts a new design.
 - So one book can drive several people?
-- Yes. A book is shared, and each resident's personal grid chooses which books they follow and with what priority. Turn the editor off and those tables vanish, and the board refuses changes.
+- Yes. Open Review open PRs. Queries find work, Metrics measure it and Rules decide what to offer. Check Preview and Assignees before saving.
+- How do I add a reviewer?
+- Open Town Hall's Team tab. Shift-click a resident in the inventory, then choose Apply team changes. Pick up the new teammate and select the book. Place Review open PRs in their grid and choose Apply changes.
+- In Locked, you can still see the team, but you can't change it. Playbook tables and personal grids disappear.
 - And the factories and empty lots?
 - A factory's crafting table edits its agentic workflow as blocks. An empty lot opens a build menu for an issue, a new factory or an agent session, and a Planetarium is a building that carries a UI extension.
 
@@ -697,10 +700,11 @@ crafting table, playbook board, New playbook, starter playbooks, enabled, disabl
   {"type":"text","text":"One synthetic town, demo/workshop, on a paused clock. Cards select a workshop; Open calls the game's own editor for it. Variants: Editable, and Locked with game.features.npcEditor false."},
   {"type":"table","caption":"Workshops","columns":["Workshop","Represents","How to open","States","Relations"],"rows":[
     ["New playbook (+)","Empty table for a new resident behavior","Click it or New playbook in Buildings","always empty; absent when locked","creates an unassigned design tile; nobody works it until assigned"],
-    ["Review open PRs","Starter playbook on a crafting table","Click the table: Blocks/Code, Preview, Assignees","enabled or disabled; Preview predicts choices","enabled for two residents; accepted reviews pay coins"],
+    ["Review open PRs","Starter playbook on a crafting table","Edit Queries, Metrics and Rules; check Preview and Assignees, then Save playbook","enabled or disabled; Preview predicts choices","enabled for two residents; accepted reviews pay coins"],
     ["team.docs","Custom JSON playbook from the URL","Same board","enabled, or disabled but still pinned","enabled for one resident"],
     ["Repair findings","Starter on offer, not in use","Same board; Enable with assignees","disabled","one table per starter"],
-    ["Resident grid","A person's personal crafting grid","Select the resident, Edit playbooks","priorities -100 to 100; grid position does not rank","one shared board, per-person to-do lists"],
+    ["Town Hall","Team roster and inventory","Drag or Shift-click between inventory and Team, then Apply team changes","read-only when locked","removing a resident also removes their assignments"],
+    ["Resident grid","A person's personal crafting grid","Pick up a teammate in Town Hall and select the book, or use Open resident grid","priorities -100 to 100; grid position does not rank","Apply changes commits that resident's books and priorities"],
     ["Workflow table","Agent factory's agentic workflow","Click a centred factory","result slot runs it; spend and stalls shown","locked by features.editor, not npcEditor"],
     ["Empty lot","Free land with a build menu","Click a lot or press B","free, reserved, built","Issue (renamed Plan work by an extension), Agentic workflow (10 AIC), Agent session"],
     ["Planetarium","A building holding one UI extension","Click it for its summary and JSON","installed","seeded from data.planetariums; Clover can revise it in the SDK preview"]
@@ -713,6 +717,8 @@ crafting table, playbook board, New playbook, starter playbooks, enabled, disabl
 verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
 code: src/engine/playbooks/tiles.js
 code: src/engine/playbooks/manifest.js
+code: src/engine/playbooks/table.js
+code: src/engine/ui/team.js
 code: src/engine/view.js
 code: src/engine/model.js
 code: src/engine/ui/manifest.js
