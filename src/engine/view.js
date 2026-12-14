@@ -65,6 +65,7 @@ const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair:
   assign: "Assigning", place: "Placing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
+  edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", redirect: "Guiding agent on", verify: "Verifying" };
 const BADGE_RADIUS = 9;
 const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];

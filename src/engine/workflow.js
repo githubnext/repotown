@@ -149,7 +149,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k
 
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model, includeDebt = true) {
-  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files"]) },
+  const out = { name: model.name, host: model.host || false, branch: { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "files", "requireCI"]) },
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (includeDebt && (model.debt || model.savedDebt)) {
@@ -363,7 +363,7 @@ function createRunner(host) {
   const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
 
   function issueScope(issue) {
-    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy"]) } : {};
+    return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy", "requireCI"]) } : {};
   }
   function prepare(state, agent, target, guidance, debtPlan) {
     const a = state.agents.find(o => o.id === agent.id);
@@ -748,7 +748,7 @@ function createRunner(host) {
       recordIssue(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
-  /** Merges a pull request that is ready: approved, checks green and every floor below it merged. */
+  /** Merges an approved pull with all required checks passing and every floor below it merged. */
   function merge(id, by = "") {
     const pull = pullOf(id, "merge");
     if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||

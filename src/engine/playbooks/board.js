@@ -1,8 +1,10 @@
 import { compare, draw, expected, minutes, PM_ACTIONS, quantile } from "./manifest.js";
-import { HOUR, STEERING, URGENCY, competency, developer, sizeOf } from "./settings.js";
+import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
 import { isEpic, planningBlocker } from "./planning.js";
+import { coding } from "./coding.js";
+import { checksAllowMerge } from "../actions.js";
 
 export const seat = (action, id) => `${action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -36,7 +38,8 @@ export function overflow(ctx) {
   return null;
 }
 
-export const needsRepair = (p, e) => known(p).length > 0 || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
+export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
+  p.failedCheck && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
@@ -59,11 +62,11 @@ export function eligible(ctx, d, p, action) {
     if (action === "delegate" && !ctx.canDelegate) return "Agent sessions disabled";
     return null;
   }
-  if (p.ci) return "Waiting for CI";
+  if (p.ci && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
   const blocked = needsRepair(p, e);
   if (action === "repair") return blocked ? null : "No findings to repair";
   if (blocked) return "Changes requested";
-  if (e.checks !== "success") return "Waiting for green checks";
+  if (!checksAllowMerge(e)) return e.checks ? "Waiting for green checks" : "Required CI check is missing";
   if (p.contributors.includes(d.id)) return "Contributor cannot review";
   if (p.reviewers.includes(d.id)) return "Already reviewed this head";
   if (p.votes.length >= p.required) return "Approval requirement met";
@@ -73,7 +76,7 @@ export function eligible(ctx, d, p, action) {
   return null;
 }
 
-function price(ctx, d, binding, rule, p) {
+function price(ctx, d, binding, rule, p, preference) {
   const action = rule.action.id, { config } = ctx;
   const review = action === "review", triage = action === "investigate", agent = action === "delegate";
   const group = seat(action, p.id), size = review ? sizeOf(ctx.model.byId.get(p.id)) : 1;
@@ -84,7 +87,9 @@ function price(ctx, d, binding, rule, p) {
   const model = rule.model;
   const delay = expected(minutes(model, "startDelay")), work = expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
-  const overhead = triage ? 0 : config.setupMinutes + config.manualMinutes;
+  const checks = coding(action) ? preference : null;
+  const localMinutes = checks === "use" ? 1 : checks ? 2 : 0;
+  const overhead = triage ? 0 : config.setupMinutes + localMinutes + (checks === "test" ? 0 : config.manualMinutes);
   const e = ctx.model.byId.get(p.id);
   const strategy = (agent || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
@@ -103,7 +108,7 @@ function price(ctx, d, binding, rule, p) {
     ...(strategy === "refactor" && { maintenance: Math.max(-5, Math.min(10, Math.round(e.debtMetrics.benefit / 10))) }),
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
-  return { owner: d.id, action, strategy, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
+  return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     when: rule.when && { ...rule.when, counts: rule.counts.map(set => set.size) },
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
 }
@@ -130,6 +135,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     if (claimsOnly && (blocked || busy && (!ctx.canDelegate || count >= person.sessionLimit)))
       return { id, todo: [], pick: null, reasons, reason: blocked || "Busy" };
     const ci = awaitingCI(ctx, id);
+    const preference = localChecks(ctx.config, person);
     let wait = { priority: -1, reason: "No matching work" };
     function reject(rule, reason, target = null, priority = 0) {
       // Keep the most actionable blocker even when the diagnostic sample fills up.
@@ -158,7 +164,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && action === "delegate" && count >= person.sessionLimit) reason = "Session limit reached";
           if (reason) { reject(rule, reason, target); continue; }
-          const offer = price(ctx, person, binding, rule, p);
+          const offer = price(ctx, person, binding, rule, p, preference);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
           else candidates.push({ ...offer, cooldown: rule.cooldownMinutes });

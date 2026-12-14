@@ -4,6 +4,26 @@
 // success or failure.
 import { fail, isObject } from "./util.js";
 
+// PR automation is independent of manual workflow dispatch and local developer checks.
+export function pullCI(model) {
+  const steps = new Set();
+  for (const run of model.entities) {
+    if (run.kind !== "run" || !run.workflow.on.includes("pull_request")) continue;
+    for (const job of run.workflow.jobs) for (const step of job.steps) steps.add(step);
+  }
+  return steps.size ? { build: steps.has("build"), test: ["test", "pytest", "go-test", "playwright"].some(s => steps.has(s)) } : null;
+}
+
+export function checksAllowMerge(pull) {
+  return pull.requireCI === false || pull.checks === "success" || (!pull.requireCI && !pull.checks);
+}
+
+export function failedStep(ci, files) {
+  if (ci?.build && files.some(f => !f.build)) return "build";
+  if (ci?.test && files.some(f => !f.test)) return "test";
+  return null;
+}
+
 // Every catalog entry is a block [name, octicon, tone], like the agentic workflow catalogs.
 const ACTION_TRIGGERS = {
   push: ["Push", "repo-push", "done"], pull_request: ["Pull request", "git-pull-request", "open"],

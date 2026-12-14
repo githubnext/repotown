@@ -40,7 +40,7 @@ const reviewer = {
       if (pr) {
         yield api.walkTo(pr.id);
         const now = api.get(pr.id);
-        if (now?.checks === "failure") api.say("Checks are red");
+        if (now?.checks === "failure" && now.requireCI !== false) api.say("Checks are red");
         else if (now?.state === "open" && (now.review === "approved" || api.approve(now.id))) api.say("LGTM");
         yield 1.5;
       }
@@ -67,7 +67,7 @@ function* guide(_npc, api) {
     const ready = () => {
       const pr = api.get(id);
       return pr?.kind === "pull" && pr.closes === issue && pr.author === "copilot" &&
-        pr.state === "open" && pr.checks !== "failure" && api.get(issue)?.state === "open";
+        pr.state === "open" && (pr.checks !== "failure" || pr.requireCI === false) && api.get(issue)?.state === "open";
     };
     if (!ready()) continue;
     api.say("I'll review this one!");
@@ -87,7 +87,7 @@ const floors = (api, test) => api.find(e => e.kind === "pull" && test(e));
 function* developer(_npc, api) {
   api.place(HALL);
   for (;;) {
-    const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && e.checks !== "failure");
+    const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && (e.checks !== "failure" || e.requireCI === false));
     const ready = floors(api, e => e.stack?.ready);
     const drafts = floors(api, e => e.state === "draft");
     const features = api.find({ kind: "feature" });

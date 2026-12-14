@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { defineActions } from "./actions.js";
+import { checksAllowMerge, defineActions, failedStep, pullCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -21,10 +21,11 @@ export function stackBlockerReason(model, pull) {
   return ref ? `Blocked by ${ref}` : "Merge conflict";
 }
 
-export function pullStatus({ state, review, checks }, hasBlocker) {
+export function pullStatus(pull, hasBlocker) {
+  const { state, review } = pull;
   const conflict = hasBlocker && (state === "open" || state === "draft");
   const blocked = state === "open" && (review !== "approved" || conflict);
-  const ready = state === "open" && !blocked && (checks === "" || checks === "success");
+  const ready = state === "open" && !blocked && checksAllowMerge(pull);
   return { blocked, conflict, ready };
 }
 
@@ -163,7 +164,9 @@ function normalize(input) {
   };
   const branch = input.branch ?? {};
   if (typeof branch !== "object") fail("branch must be an object");
+  if ("requireCI" in branch && typeof branch.requireCI !== "boolean") fail("branch.requireCI must be a boolean");
   add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"),
+    ...("requireCI" in branch && { requireCI: branch.requireCI }),
     ...(branch.files != null ? { files: branchFiles(branch.files, "branch") } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;
@@ -195,6 +198,7 @@ function normalize(input) {
       ...(o.debtPlan != null && { debtPlan: structuredClone(readQuote(o.debtPlan)) }),
       related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
+      requireCI: o.work?.requireCI ?? branch.requireCI,
       body: issueBody(o.body, `${where} body`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
@@ -357,6 +361,24 @@ function normalize(input) {
   });
   return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId,
     ...(input.debt != null && { savedDebt: readDebt(input.debt) }) };
+}
+
+// Imported simulated heads may not have a board. Apply the active workflows
+// after editor overrides and feature filtering. Pending runs own their timers.
+export function withPullCI(model) {
+  const ci = pullCI(model);
+  if (!ci) return model;
+  const updates = new Map();
+  for (const e of model.entities) {
+    if (e.kind !== "pull" || e.state !== "open" || !e.work?.files || e.checks && e.checks !== "success") continue;
+    const checks = failedStep(ci, e.work.files) ? "failure" : "success";
+    if (checks === e.checks) continue;
+    const pull = { ...e, checks };
+    pull.stack = { ...e.stack, ...pullStatus(pull, e.stack.conflict) };
+    updates.set(e.id, pull);
+  }
+  if (!updates.size) return model;
+  return { ...model, entities: model.entities.map(e => updates.get(e.id) ?? e), byId: new Map([...model.byId, ...updates]) };
 }
 
 /** Project a validated model without disabled kinds or dangling relationships. */

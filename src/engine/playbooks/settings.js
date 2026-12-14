@@ -1,6 +1,7 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
 import { fields, freeze, whole, DOMAINS, STRATEGIES, draw } from "./manifest.js";
+import { pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
@@ -29,9 +30,11 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers"] : ["alternatives", "assigneeId", "unplaced"])], at);
+  fields(input, ["domain", "regions", "priority", "strategy", "requireCI",
+    ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives", "assigneeId", "unplaced"])], at);
   if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
   if ("unplaced" in input && input.unplaced !== true) fail(`${at}.unplaced must be true when present`);
+  if ("requireCI" in input && typeof input.requireCI !== "boolean") fail(`${at}.requireCI must be a boolean`);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
@@ -40,6 +43,10 @@ export function workOf(input, at, pull = false) {
   if ("regions" in input) {
     list(input.regions, 8, `${at}.regions`);
     if (!input.regions.length) fail(`${at}.regions cannot be empty`);
+  }
+  if ("files" in input) {
+    if (!input.regions) fail(`${at}.files needs regions`);
+    validateFiles(input.files, pathsOf(input.domain ?? "ui", input.regions), at);
   }
   if ("alternatives" in input) {
     if (!input.regions || !Array.isArray(input.alternatives) || input.alternatives.length > 4) fail(`${at} needs regions and up to four alternatives`);
@@ -66,8 +73,12 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks"], where);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
+    if ("localChecks" in person) {
+      oneOf(person.localChecks, ["use", "both", "test"], `${where}.localChecks`);
+      if (!values.manualMinutes && person.localChecks !== "test") fail(`${where}.localChecks requires positive manualMinutes`);
+    }
     for (const name of ["skills", "affinity"]) if (name in person) {
       fields(person[name], DOMAINS, `${where}.${name}`);
       for (const [domain, n] of Object.entries(person[name])) whole(n, name === "skills" ? 0 : -100, 100, `${where}.${name}.${domain}`);
@@ -96,6 +107,8 @@ export function developer(config, id) {
   return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
     sessionLimit: 2, proficiency: "practiced", ...profile };
 }
+export const localChecks = (config, person) => person.localChecks ??
+  (config.manualMinutes ? ["use", "both", "test"][draw(3, "localChecks", person.id)] : "test");
 export const competency = (person, domain) => person.skills ? person.skills[domain] : 60 + draw(36, "competency", person.id, domain);
 export const sizeOf = e => e.size >= 500 ? 4 : e.size >= 100 ? 2 : 1;
 export const domainOf = e => e.work?.domain ?? "ui";
