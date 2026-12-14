@@ -956,7 +956,7 @@ test("personal edits debug one build break, replay the retry and carry the remai
     assert.equal(board.status("ducky").awaitingCI, undefined);
     const id = world.model.entities.find(e => e.closes === "x").id;
     assert.equal(world.model.byId.get(id).checks, "");
-    assert.equal(world.model.byId.get(id).branch, "issue/x");
+    assert.match(world.model.byId.get(id).branch, /^work\/[a-z]+-[a-z]+-\d+$/);
     assert.equal(world.model.byId.get(id).base, "main");
     assert.deepEqual(board.snapshot().main, []);
     const files = board.inspect(id).files;

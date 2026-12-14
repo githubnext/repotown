@@ -1,6 +1,7 @@
 // Agentic workflows: an agent factory runs a workflow of one trigger (WHEN), processing tools (DO) and safe outputs
 // (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
 import { fail, isObject, hash, oneOf, text } from "./util.js";
+import { planName, safeSlug } from "./safe-names.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
@@ -384,7 +385,7 @@ function createRunner(host) {
         to = uid(state, `${agent.id}-pr`);
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
-        item = { id: to, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+        item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         created++;
@@ -811,7 +812,7 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${feature.id}-floor`);
-      state.pulls.push({ id, title: `${feature.label}: part ${serial}`, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
         health: sampleHealth(quality, producer, rng), feature: feature.id });
       created++; own(id, "pull", state);
       say(state, `${by ? `${by} ` : ""}started a floor on ${feature.label}`);
@@ -857,7 +858,7 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${issue.id}-pr`);
-      state.pulls.push({ id, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
           { state: "draft", size: 20 + Math.floor(rng() * 180), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
@@ -931,7 +932,7 @@ function createRunner(host) {
     edit(state => {
       for (let i = 0; i < count; i++) {
         const id = uid(state, "issue");
-        const title = `${epic && i === 0 ? "Epic: improve" : i === 2 ? "Test" : "Improve"} ${domain} (${id})`;
+        const title = `${planName(domain, epic, i)} (${id})`;
         const row = { id, title, state: "open", labels: epic && i === 0 ? ["epic"] : [],
           body: epic && i === 0 ? "Coordinate implementation and testing through the child issues." :
             `Deliver and verify a focused ${domain} improvement.`,
