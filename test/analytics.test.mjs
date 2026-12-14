@@ -30,8 +30,13 @@ test("analytics shares queries and invalidates only changed dependencies", () =>
   assert.deepEqual(first.results.map(result => result.rows), [[{ count: 1 }], [{ count: 1 }]]);
   assert.partialDeepStrictEqual(send({ op: "diagnostics" }), { simulation: "town", generation: 0, revision: 1, time: 10, subscriptions: 2, queries: 1, metrics: 0, dashboards: 0, hits: 1, misses: 1, invalidations: 0 });
   first.results[0].rows[0].count = 99;
-  send({ op: "state", simulation: "town", revision: 2, time: 11, tables: { people: [{ id: "person" }] } });
-  assert.deepEqual(snapshot(runtime, ["first"]).results[0].rows, [{ count: 1 }]);
+  send({ op: "state", simulation: "town", revision: 2, time: 11, tables: {
+    pulls: [{ id: "p", state: "open" }, { id: "q", state: "closed" }], people: [{ id: "person" }],
+  } });
+  const cached = snapshot(runtime, ["first"]).results[0];
+  assert.deepEqual(cached.rows, [{ count: 1 }]);
+  assert.equal(diagnostics(runtime).misses, 1);
+  assert.equal(diagnostics(runtime).invalidations, 0);
   send({ op: "state", simulation: "town", revision: 3, time: 12, tables: { pulls: [{ id: "q", state: "closed" }] } });
   assert.deepEqual(snapshot(runtime, ["second"]).results[0].rows, [{ count: 0 }]);
   assert.equal(diagnostics(runtime).invalidations, 1);

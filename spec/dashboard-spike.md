@@ -90,7 +90,8 @@ For example, this is a dashboard `view` in a `dashboards` contribution:
 The existing UI worker now accepts an internal `repotown.analytics/1`
 protocol. It validates dashboards and compiles SQL using the existing query
 module. A viewer-scoped runtime shares identical SQL queries, tracks their
-table dependencies, invalidates cached results when those tables change, and
+table dependencies, compares bounded state patches in the worker and
+invalidates cached results only when a dependency changes, and
 returns snapshots at one explicit revision. The viewer sends coalesced world
 state to the worker while analytics contributions are installed. Cached query results
 are copied before returning them. Missing input tables are errors, not empty
@@ -200,17 +201,17 @@ iterations after two warm-ups, milliseconds):
 
 | Condition | Median |
 | --- | ---: |
-| No dashboard, 0.2 s simulation advance and one animation frame | 159.1 |
-| Registered, closed, same advance | 141.8 |
-| Open, same advance | 148.8 |
-| Open, 5 s accelerated advance | 363.7 |
-| Open, advance plus four concurrent diagnostic snapshots | 220.1 |
-| Diagnostic snapshot retrieval | 22.8 |
-| Dashboard reload | 11.7 |
+| No dashboard, 0.2 s simulation advance and one animation frame | 152.9 |
+| Registered, closed, same advance | 142.4 |
+| Open, same advance | 146.0 |
+| Open, 5 s accelerated advance | 325.3 |
+| Open, advance plus four concurrent diagnostic snapshots | 196.7 |
+| Diagnostic snapshot retrieval | 5.5 |
+| Dashboard reload | 10.9 |
 
-Initial extension activation took 17.6 ms. The final snapshot serialized to
-11,650 bytes, with eight retained observations for the open-PR metric and
-cumulative worker cache statistics of 460 hits and 340 misses. These measurements include simulated
+Initial extension activation took 18.3 ms. The final snapshot serialized to
+11,632 bytes, with eight retained observations for the open-PR metric and
+cumulative worker cache statistics of 687 hits and 113 misses. These measurements include simulated
 work, browser scheduling and software rendering where indicated; the apparent
 variation between conditions is substantial. They do not
 isolate worker CPU, message serialization, memory, or responsiveness and

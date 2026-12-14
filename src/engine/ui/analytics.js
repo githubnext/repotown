@@ -35,6 +35,16 @@ function validateState(value) {
   visit(value, 0);
 }
 
+function sameState(left, right) {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
+      Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left) && left.length !== right.length) return false;
+  const keys = Object.keys(left), other = Object.keys(right);
+  return keys.length === other.length && keys.every((key, index) =>
+    key === other[index] && sameState(left[key], right[key]));
+}
+
 /**
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
@@ -354,13 +364,14 @@ export function createAnalytics() {
           if (value.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new TypeError(`${name} rows must be objects`);
         }
         validateState(message.tables);
-        const copied = structuredClone(message.tables);
-        for (const [name] of changes) tables[name] = copied[name];
+        const changed = changes.filter(([name, value]) => !Object.hasOwn(tables, name) || !sameState(tables[name], value));
+        const copied = structuredClone(Object.fromEntries(changed));
+        for (const [name] of changed) tables[name] = copied[name];
         revision = message.revision;
         simulationTime = message.time;
         simulation = message.simulation;
         simulationStateRevision = message.frame === undefined ? message.revision : { frame: message.frame, version: message.worldVersion };
-        invalidate(changes.map(([name]) => name));
+        invalidate(changed.map(([name]) => name));
         const errors = [];
         let sampled = false;
         for (const [id, metric] of message.sample === false ? [] : metrics) {
