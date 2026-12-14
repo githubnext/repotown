@@ -57,8 +57,8 @@ window.CracktroDeck.slide({
           h("b", {}, "Discover the local skill"),
           h("p", {}, "See what Clover can find, then try the suggested search for “checks”."),
           h("div", { class: "rt-seg" },
-            button("Run /skills", null, { onclick: () => discover(true) }),
-            button("Show suggestion", null, { onclick: () => discover() }))),
+            button("Run /skills", null, { "data-town-step": "", onclick: () => discover(true) }),
+            button("Show suggestion", null, { "data-town-step": "", onclick: () => discover() }))),
         h("div", { class: "rt-card" },
           h("b", {}, "Find the failing pull request"),
           h("p", {}, "Choose Play, then Tab to select “Pull requests with failing checks”. Press Enter without editing it. No model needed.")),
@@ -69,6 +69,7 @@ window.CracktroDeck.slide({
           " requests use an optional on-device model. You confirm the download first. It can find things, not rerun checks or merge fixes."),
       ],
       towns: [t],
+      restoreOverview: () => discover(),
       enter: () => discover(),
       notes: "In this synthetic box office, both pull requests have approval. Run /skills, then Play, Tab and Enter to open Clover’s saved search unchanged. Only #12 fails checks. Press Enter twice to inspect it. Related work links to issue #7, a double booking. Back to PR preserves the selection. The time zone fix for #8 passes checks. No model is needed. Do not type the full search name or submit a free-form request.",
     });

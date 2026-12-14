@@ -129,7 +129,7 @@ window.CracktroDeck.slide({
         if (i === 2) setTimeout(() => t.run((v, w) => {
           // The Planetarium tile joins the town just after the UI is ready.
           const pick = (n = 0) => {
-            if (w.RepoTown.query("town", "navigation")?.selected === manifest.id || n > 12) return;
+            if (t.win() !== w || t.index !== 2 || n > 12 || w.RepoTown.query("town", "navigation")?.selected === manifest.id) return;
             if (n) { v.select(manifest.id); v.focus(manifest.id); }
             setTimeout(() => pick(n + 1), 500);
           };
@@ -299,6 +299,7 @@ window.CracktroDeck.slide({
         anatomy, inventoryPane, validatePane, installPane,
       ],
       towns: [t],
+      stateTabs: tabs,
       enter: () => { handle = null; stage = 0; syncRuntime(); showTab(0); say("Pick a manifest to install into the running town."); },
       notes: `Compare four variants of demo/merge-desk, a synthetic town with three issues and five PRs. Without extension shows the built-in HUD. config.extensions installs a saved search, counter and Legend row from the URL. Select Ready to merge to see the two approved PRs with passing checks and no conflict. As a Planetarium installs the same contributions through a building. Dashboard loads a separate experimental manifest via config.extensions. Its metrics contribution samples four open PRs, excluding the draft, and retains up to 60 samples. Its dashboards contribution plots demo.flow:open over the last minute of simulation time. Select Merge desk to collapse or expand it, or Dashboards to close or reopen it. Anatomy shows the example JSON. All ${total} points groups the v1 schema by purpose. Validate tries eight invalid manifests and reports the failing paths. Install an alert, hot reload it, then try a broken reload: the last good version stays. Remove disposes only the alert. Extension preview requires ?diagnose, set on all four variants. Clover authoring requires the local Copilot SDK preview. No hosted manifest URL, gallery or file watcher.`,
     });

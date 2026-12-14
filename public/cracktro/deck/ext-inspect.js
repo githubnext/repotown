@@ -176,7 +176,7 @@ window.CracktroDeck.slide({
       v.closeInspector(); v.closeIssue();
       if (!v.guideActions().some(a => a.id === `list:${id}`)) return say(`No "${name}" search in this town: press With extension.`, "bad");
       v.guide(`list:${id}`);
-      setTimeout(() => (v.pickingVital() === id ? readPick(v, w, id, name) : say(`${name}: no matches right now. The search stays findable in Clover.`, "ok")), 200);
+      w.setTimeout(() => (v.pickingVital() === id ? readPick(v, w, id, name) : say(`${name}: no matches right now. The search stays findable in Clover.`, "ok")), 200);
       refresh = () => openSearch(id, name);
     });
     const cloverSearches = () => t.run(v => {
@@ -188,9 +188,9 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " ", h("b", {}, "Saved searches"), " join Clover → Browse with aliases. ", h("b", {}, "Needs a reviewer"),
         " shows author and checks beside each PR; ", h("b", {}, "High-risk dependencies"), " shows severity."),
       json(MANIFESTS.search, { "aria-label": "picker.views manifest" }),
-      row("Search", button("Needs a reviewer", null, { "aria-label": "Open the Needs a reviewer saved search in the town", onclick: () => openSearch("needs-review", "Needs a reviewer") }),
-        button("High-risk dependencies", null, { "aria-label": "Open the High-risk dependencies saved search in the town", onclick: () => openSearch("risky-deps", "High-risk dependencies") }),
-        button("List in Clover", null, { "aria-label": "List the searches Clover offers in this town", onclick: cloverSearches })),
+      row("Search", button("Needs a reviewer", null, { "data-town-step": "", "aria-label": "Open the Needs a reviewer saved search in the town", onclick: () => openSearch("needs-review", "Needs a reviewer") }),
+        button("High-risk dependencies", null, { "data-town-step": "", "aria-label": "Open the High-risk dependencies saved search in the town", onclick: () => openSearch("risky-deps", "High-risk dependencies") }),
+        button("List in Clover", null, { "data-town-step": "", "aria-label": "List the searches Clover offers in this town", onclick: cloverSearches })),
       row("World", worldBtn("Approve a PR", "approve", "Approve the next open pull request awaiting review"),
         worldBtn("Patch the dependency", "patch", "Upgrade the vulnerable dependency to its latest version")));
 
@@ -214,7 +214,7 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " The keyboard ", h("b", {}, "Buildings list"), " gets new headings, order and row text built from item facts. ",
         "Screen readers still hear the original description after the custom row."),
       json(MANIFESTS.nav, { "aria-label": "navigation.groups manifest" }),
-      row("List", button("Show Buildings list", null, { "aria-label": "Pin the town's Buildings list open and read it", onclick: showNav }),
+      row("List", button("Show Buildings list", null, { "data-town-step": "", "aria-label": "Pin the town's Buildings list open and read it", onclick: showNav }),
         button("Hide", null, { "aria-label": "Unpin the town's Buildings list", onclick: hideNav })),
       row("World", worldBtn("Approve a PR", "approve", "Approve the next open pull request awaiting review"),
         worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request")));
@@ -223,7 +223,7 @@ window.CracktroDeck.slide({
     const hover = (id, name) => t.run((v, w) => {
       v.closeInspector(); v.closeVital(); v.closeIssue();
       v.focus(id);
-      setTimeout(() => {
+      w.setTimeout(() => {
         const canvas = w.document.querySelector(".ccity-gl");
         const at = v.locate(id), r = canvas?.getBoundingClientRect();
         if (!at || !r) return say(`${name} is not on screen.`, "bad");
@@ -242,9 +242,9 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " Up to three ", h("b", {}, "tooltip facts"), " join the built-in ones on hover or keyboard focus, scoped by kind. ",
         "Text only, read from the hovered item; the inspector is unchanged."),
       json(MANIFESTS.tips, { "aria-label": "tooltip.fields manifest" }),
-      row("Hover", button("PR #11", null, { "aria-label": "Hover pull request #11 and read its tooltip", onclick: () => hover("p1", "PR #11") }),
-        button("PR #12", null, { "aria-label": "Hover pull request #12 and read its tooltip", onclick: () => hover("p2", "PR #12") }),
-        button("Issue #5", null, { "aria-label": "Hover issue #5 and read its tooltip", onclick: () => hover("i2", "Issue #5") })),
+      row("Hover", button("PR #11", null, { "data-town-step": "", "aria-label": "Hover pull request #11 and read its tooltip", onclick: () => hover("p1", "PR #11") }),
+        button("PR #12", null, { "data-town-step": "", "aria-label": "Hover pull request #12 and read its tooltip", onclick: () => hover("p2", "PR #12") }),
+        button("Issue #5", null, { "data-town-step": "", "aria-label": "Hover issue #5 and read its tooltip", onclick: () => hover("i2", "Issue #5") })),
       row("World", worldBtn("Fix checks", "fixChecks", "Make all failing checks pass")));
 
     // ---------- inspector.sections / dialog.views ----------
@@ -252,7 +252,7 @@ window.CracktroDeck.slide({
       v.closeVital(); v.closeIssue();
       v.select(id); v.focus(id);
       if (!v.inspect(id)) return say(`${name} not found.`, "bad");
-      setTimeout(() => {
+      w.setTimeout(() => {
         const d = w.document.querySelector("dialog[open], .ccity-details:not([hidden])");
         const ours = new Set(Object.values(MANIFESTS).flatMap(m => m.contributes)
           .flatMap(c => c.point === "inspector.sections" ? [c.widget.label] : c.point === "dialog.views" ? c.view.rows.map(r => r.label) : []));
@@ -268,7 +268,7 @@ window.CracktroDeck.slide({
       }, 250);
       refresh = () => inspect(id, name);
     });
-    const inspectBtn = (id, name) => button(name, null, { "aria-label": `Inspect ${name} in the town`, onclick: () => inspect(id, name) });
+    const inspectBtn = (id, name) => button(name, null, { "data-town-step": "", "aria-label": `Inspect ${name} in the town`, onclick: () => inspect(id, name) });
     const inspectorPane = pane(
       note(tag("implemented"), " ", h("b", {}, "Inspector sections"), " add facts and advice to any inspected item. ",
         h("b", {}, "Hold the review"), " appears only while the PR is in the extension's ", h("b", {}, "Failing pull requests"), " search."),
@@ -308,7 +308,7 @@ window.CracktroDeck.slide({
       v.closeInspector(); v.closeVital(); v.closeIssue();
       const ok = edit ? v.editIssue("i1") : v.newIssue();
       if (!ok) return say("Issue form unavailable in this town.", "bad");
-      setTimeout(() => readForm(v, w, edit ? "Editing issue #4" : "New issue"), 400);
+      w.setTimeout(() => readForm(v, w, edit ? "Editing issue #4" : "New issue"), 400);
       refresh = null;
     });
     const issuePane = pane(
@@ -316,8 +316,8 @@ window.CracktroDeck.slide({
         h("code", {}, "dialog.fields"), "), lift assignee (", h("code", {}, "dialog.users"), ") and labels (", h("code", {}, "dialog.labels"),
         "), move the timeline (", h("code", {}, "dialog.timeline"), ") and the save button (", h("code", {}, "dialog.actions"), "). Controls and rules stay RepoTown's."),
       json(MANIFESTS.issue, { "aria-label": "dialog.fields, dialog.users, dialog.labels, dialog.timeline and dialog.actions manifest" }),
-      row("Form", button("New issue", null, { "aria-label": "Open the new issue form in the town and read its layout", onclick: () => openForm(false) }),
-        button("Edit issue #4", null, { "aria-label": "Open issue #4 in the issue form and read its layout", onclick: () => openForm(true) }),
+      row("Form", button("New issue", null, { "data-town-step": "", "aria-label": "Open the new issue form in the town and read its layout", onclick: () => openForm(false) }),
+        button("Edit issue #4", null, { "data-town-step": "", "aria-label": "Open issue #4 in the issue form and read its layout", onclick: () => openForm(true) }),
         button("Close", null, { "aria-label": "Close the issue form", onclick: () => t.run(v => { v.closeIssue(); say("Issue form closed.", "ok"); }) })));
 
     const PANES = [
@@ -351,6 +351,7 @@ window.CracktroDeck.slide({
         out,
       ],
       towns: [t],
+      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
       enter: () => { world = clone(base); showTab(current, false); say("Pick a tab, then compare Without and With extension or change the world."); },
       leave: () => { refresh = null; },
       notes: "Synthetic town demo/triage-desk: three open issues (one bug assigned to an avatar, one assigned to Copilot, one unassigned), four pull requests that close them (one failing checks, two awaiting review, one draft), a release candidate with three assets, a dependency with a high-severity alert and an outdated one. Two variants share data and seed; With extension adds one manifest chosen by the tab. picker.views adds two saved searches with aliases and extra text per result, listed by Clover. navigation.groups renames, reorders and rewrites rows of the keyboard Buildings list. tooltip.fields adds a branch and a next step to pull request tooltips and the fixing pull request to issue tooltips. inspector.sections adds a triage owner to issues and a review hold shown only while a pull request is in the extension's failing search. dialog.views adds a ship check and shipping advice to the release and an upgrade plan to the alerting dependency. dialog.fields, dialog.users, dialog.labels, dialog.timeline and dialog.actions rename the issue title and description with guidance, move assignee and labels up, move the timeline down and put the save button first. World buttons approve, fail or fix checks, publish the release and patch the dependency so each contribution follows the change. All values are synthetic.",

@@ -48,7 +48,7 @@ window.CracktroDeck.slide({
       field?.focus();
     });
     const tryIt = (label, description) => h("div", { class: "rt-card" },
-      button(label, null, { style: "justify-self:start", onclick: () => consoleAction(label) }),
+      button(label, null, { "data-town-step": "", style: "justify-self:start", onclick: () => consoleAction(label) }),
       h("p", {}, description));
 
     const sl = slide({
@@ -65,6 +65,7 @@ window.CracktroDeck.slide({
           h("b", {}, "/clover"), " uses an optional on-device model."),
       ],
       towns: [t],
+      restoreOverview: () => consoleAction(),
       enter: () => consoleAction(),
       notes: "This synthetic town has two open issues and one pull request. Show the slash menu, then run /help and /controls without arguments. Find N for the minimap. Browse lists two matches for Open issues. None of these actions calls a model. Use Play and T to reopen chat after Reset.",
     });

@@ -140,7 +140,10 @@ window.CracktroDeck.slide({
       pick.value = keep && Number(keep) <= n ? keep : "";
     }
     async function inspect(order) {
-      if (!order) return;
+      if (!order) {
+        for (const sd of SIDES) sd.town.run(v => v.closeInspector());
+        return;
+      }
       const live = await all();
       const msgs = live.map(({ v }, i) => {
         // Merge order 1 is the past hotfix; the list starts after it.
@@ -278,6 +281,7 @@ window.CracktroDeck.slide({
       layout: "wide",
       stage,
       towns: SIDES.map(sd => sd.town),
+      stateSelect: pick,
       enter: start,
       leave: () => { gen++; },
       notes: "Two synthetic towns, both demo/checkout-debt with the same seed, fourteen open maintenance issues and three factory issues that all touch the same three code regions: cart, checkout and payment. A past rapid hotfix already merged, so both start owing 90 remediation minutes. Ada, Bo and Cy each run a Code playbook, review and repair in both towns, and merge collisions are switched off so only debt differs. The single difference is the Implementation strategy on the Code playbook and the town default in game.debt: Rapid delivery saves 30 percent of up to an hour per region now and borrows 30 minutes per region on merge; Refactor adds the planned repayment to the work and repays up to 30 minutes per region. Each indebted region charges interest on every later change, the balance times 20 percent rounded up, capped at 30 minutes. The buttons advance both paused clocks by the same game time; the table reads each town's debt journal: balance, borrowed and repaid, interest paid, and the last merged pull request's signed change and quote. Dispatch factory sends the Checkout fixer agentic workflow to the same issue in both towns: the debt quote scales its run time and AI Credits, so early on refactoring costs more, about 2.3 times, and after a week of borrowing the rapid town pays about 1.7 times. Choose a merge in the Inspect list to open that pull request in both inspectors, where Simulated debt change shows the signed minutes. Each minimap opens on its Debt layer; Debt map hides or shows it. Debt is simulated remediation work, not a measurement of any repository, and live GitHub repositories get no debt estimates. The idea follows Ward Cunningham's 1992 WyCash report and Martin Fowler's writing on technical debt. Numbers are simulated and a reload can differ slightly.",

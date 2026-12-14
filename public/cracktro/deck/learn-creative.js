@@ -27,9 +27,13 @@ window.CracktroDeck.slide({
       },
       hint: "Shift+Enter adds a focused block. Esc closes the editor. Shift+Esc returns to the slide.",
     });
-    const open = (label, action) => button(label, null, { onclick: () => t.run((v, w) => {
+    const close = (v, w) => {
+      w.document.getElementById("settings")?.close();
       v.closeEditor();
       v.closeInspector();
+    };
+    const open = (label, action) => button(label, null, { onclick: () => t.run((v, w) => {
+      close(v, w);
       action(v, w.document);
     }) });
     const settings = open("Settings", (v, doc) => {
@@ -68,6 +72,8 @@ window.CracktroDeck.slide({
           h("p", {}, "After delivery, read ", h("b", {}, "Last outcome"), ". ", h("b", {}, "Reset"), " and try without Kit’s playbook.")),
       ],
       towns: [t], enter: sync, extra: { tick: sync },
+      stateButtons: () => [settings, resident, factory, inspect],
+      restoreOverview: () => t.run(close),
       notes: "This synthetic Creative town starts with both editors off. Apply features restarts it. Give Kit the coding starter and add Create issue to Poet’s manual workflow. Wait for delivery after the factory succeeds. Check Kit’s Doing and Last outcome: the issue can close before Kit finishes. Reset restores the original switches. Enable both editors again but skip assigning the playbook and compare.",
     });
     sl.el.classList.add("s-learn-creative");

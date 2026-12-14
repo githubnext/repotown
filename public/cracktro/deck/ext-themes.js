@@ -181,7 +181,7 @@ window.CracktroDeck.slide({
         h("span", {}, MEANING[tone]), `${contrast(c, bg).toFixed(1)}:1`)));
     }
     const SKINS = [["night", "Night shift"], ["daylight", "Daylight"], ["dimmed", "Dark dimmed"], ["contrast", "High contrast"]];
-    const skinBtns = SKINS.map(([id, name]) => button(name, null, { "aria-pressed": String(id === skinName), "aria-label": `Switch the town and the tone list to the ${name} theme`,
+    const skinBtns = SKINS.map(([id, name]) => button(name, null, { "data-town-step": "", "aria-pressed": String(id === skinName), "aria-label": `Switch the town and the tone list to the ${name} theme`,
       onclick: () => {
         skinName = id;
         for (const b of skinBtns) b.setAttribute("aria-pressed", String(b === skinBtns[SKINS.findIndex(x => x[0] === id)]));
@@ -205,9 +205,9 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " ", h("b", {}, "District terrain"), ": a muted tone, a ", h("b", {}, "pattern"), " and vacant-lot ",
         h("b", {}, "scenery"), ". Tones always come with a pattern here, so districts differ by shape too. Buildings and rules don't change."),
       json(MANIFESTS.lots, { "aria-label": "lots manifest" }),
-      row("Look", button("Issues district", null, { "aria-label": "Focus the issues district", onclick: () => focus("i1", "Issues district: blue grid paving with trees on vacant lots.") }),
-        button("Pull requests", null, { "aria-label": "Focus the pull request district", onclick: () => focus("p6", "Pull request district: purple stripes, gardens and lawns.") }),
-        button("Actions", null, { "aria-label": "Focus the Actions district", onclick: () => focus("r1", "Actions district: amber circuit paving with parking lots.") })),
+      row("Look", button("Issues district", null, { "data-town-step": "", "aria-label": "Focus the issues district", onclick: () => focus("i1", "Issues district: blue grid paving with trees on vacant lots.") }),
+        button("Pull requests", null, { "data-town-step": "", "aria-label": "Focus the pull request district", onclick: () => focus("p6", "Pull request district: purple stripes, gardens and lawns.") }),
+        button("Actions", null, { "data-town-step": "", "aria-label": "Focus the Actions district", onclick: () => focus("r1", "Actions district: amber circuit paving with parking lots.") })),
       row("Try", button("A hex tone for a district", null, { "aria-label": "Try to install a lot with a hex colour", onclick: () =>
         tryInstall(m1("demo.green-lots", { id: "green", point: "lots", lot: { district: "issue", tone: "#2da44e" } }),
           "(unexpected)", "Terrain takes a theme tone, never a hex colour.") })));
@@ -238,7 +238,7 @@ window.CracktroDeck.slide({
         const r = contrast(rgbHex(fg.value), rgbHex(bg.value)).toFixed(2);
         tryInstall(m1("demo.mark-test", { id: "demo-mark-test", point: "brands", brand: { paths: [LANTERN], fg: fg.value, bg: bg.value } }),
           `${r}:1 meets the 3:1 minimum for logos.`, `${r}:1 is below the 3:1 minimum for logos.`);
-      } }), button("Open Legend", null, { "aria-label": "Open the town's Legend", onclick: () => t.run((v, w) => {
+      } }), button("Open Legend", null, { "data-town-step": "", "aria-label": "Open the town's Legend", onclick: () => t.run((v, w) => {
         const d = w.document.querySelector("details.ccity-legend");
         if (!d) return say("Legend not found.", "bad");
         d.open = true; say(withExt() ? "Legend open: the Lantern row is last, its meaning in words." : "Legend open: no Lantern row without the extension.", "ok");
@@ -246,7 +246,7 @@ window.CracktroDeck.slide({
 
     // ---------- ui.locales ----------
     const LANGS = [["en", "English"], ["fr", "Français"], ["es", "Español"]];
-    const langBtns = LANGS.map(([tagName, name]) => button(name, null, { lang: tagName, "aria-label": `Switch the town's language to ${name}`, onclick: () => t.run(async (v) => {
+    const langBtns = LANGS.map(([tagName, name]) => button(name, null, { "data-town-step": "", lang: tagName, "aria-label": `Switch the town's language to ${name}`, onclick: () => t.run(async (v) => {
       v.ui.setLocale(tagName);
       await v.ui.ready;
       const label = v.ui.message("counter.issues.label");
@@ -257,7 +257,7 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " A ", h("b", {}, "language pack"), " translates keys of the built-in catalog; anything missing falls back (",
         h("code", {}, "es-MX"), " → ", h("code", {}, "es"), " → English). Both towns request ", h("code", {}, "\"locale\": \"es\""), "; English and French are built in."),
       json(MANIFESTS.locales, { "aria-label": "ui.locales manifest" }),
-      row("Language", ...langBtns, button("Settings › Language", null, { "aria-label": "Open the town's Settings on Preferences, where Language lists installed languages", onclick: () => t.run((v, w) => {
+      row("Language", ...langBtns, button("Settings › Language", null, { "data-town-step": "", "aria-label": "Open the town's Settings on Preferences, where Language lists installed languages", onclick: () => t.run((v, w) => {
         const b = [...w.document.querySelectorAll("button")].find(x => x.getAttribute("aria-label") === v.ui.message("settings.title"));
         if (!b) return say("Settings button not found.", "bad");
         b.click();
@@ -327,6 +327,7 @@ window.CracktroDeck.slide({
         out,
       ],
       towns: [t],
+      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
       enter: () => {
         skinName = "night";
         for (const v of variants) delete v.theme;

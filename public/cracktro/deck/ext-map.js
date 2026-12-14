@@ -177,7 +177,7 @@ window.CracktroDeck.slide({
 
     // ---------- minimap.layers ----------
     const LAYERS = [["status", "Status"], ["health-map", "Health"], ["review", "Review state"], ["size", "PR size"]];
-    const layerBtns = LAYERS.map(([id, name]) => button(name, null, { "data-layer": id, "aria-pressed": "false",
+    const layerBtns = LAYERS.map(([id, name]) => button(name, null, { "data-town-step": "", "data-layer": id, "aria-pressed": "false",
       "aria-label": `Show the ${name} layer on the Map`, onclick: () => t.run((v, w) => {
         v.minimap(true);
         let ok = false;
@@ -242,7 +242,7 @@ window.CracktroDeck.slide({
         }, 500);
       });
     }
-    const pick = (id, label) => button(label, null, { "aria-label": `Select ${label} to dim unrelated wires`, onclick: () => t.run(v => {
+    const pick = (id, label) => button(label, null, { "data-town-step": "", "aria-label": `Select ${label} to dim unrelated wires`, onclick: () => t.run(v => {
       v.select(id); v.focus(id); say(`Selected ${label}: its wires stay bright, the rest dim.`, "ok");
     }) });
     const streetsPane = pane(
@@ -250,7 +250,7 @@ window.CracktroDeck.slide({
         "buildings by reference. Each becomes a checkbox in the town's ", h("b", {}, "Layers"), " panel."),
       json(MANIFESTS.streets, { "aria-label": "city.layers manifest" }),
       row("Layers", ...wireBtns),
-      row("Town", pick("i4", "Issue #4"), pick("p6", "PR #6"), button("Open Layers", null, { "aria-label": "Open the town's Layers panel with connection lists", onclick: () => t.run((v, w) => {
+      row("Town", pick("i4", "Issue #4"), pick("p6", "PR #6"), button("Open Layers", null, { "data-town-step": "", "aria-label": "Open the town's Layers panel with connection lists", onclick: () => t.run((v, w) => {
         const b = w.document.querySelector('button[aria-label="Layers"], button[title="Layers"]');
         if (!b) return say("Layers button not found.", "bad");
         b.click(); say(withExt() ? "Layers: the four contributed rows follow the built-ins; expand a row to list its connections." : "Layers: built-in rows only.", "ok");
@@ -289,8 +289,8 @@ window.CracktroDeck.slide({
       note(tag("implemented"), " ", h("b", {}, "Empty-lot choices"), ": rename, re-icon and reorder what the build menu offers. ",
         "The host still decides which choices are eligible and runs them."),
       json(MANIFESTS.lots, { "aria-label": "lots.actions manifest" }),
-      row("Lot", button("Open build menu", null, { "aria-label": "Open the build menu on the free lot nearest the view's centre", onclick: () => openMenu(false) }),
-        button("…about issue #1", null, { "aria-label": "Select issue #1, then open the build menu on a free lot", onclick: () => openMenu(true) })));
+      row("Lot", button("Open build menu", null, { "data-town-step": "", "aria-label": "Open the build menu on the free lot nearest the view's centre", onclick: () => openMenu(false) }),
+        button("…about issue #1", null, { "data-town-step": "", "aria-label": "Select issue #1, then open the build menu on a free lot", onclick: () => openMenu(true) })));
 
     const PANES = [
       ["layers", "minimap.layers", layersPane, "Map (bottom right): compare Health with the two contributed layers, then apply one to the town."],
@@ -322,6 +322,7 @@ window.CracktroDeck.slide({
         out,
       ],
       towns: [t],
+      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
       enter: () => { world = clone(base); showTab(current, false); say("Pick a tab, then compare Without and With extension or change the world."); },
       notes: "Synthetic town demo/release-train: an epic issue with three sub-issues chained by blockers, four open or draft pull requests that close them (one failing checks with health 42 and 620 lines, one with changes requested, one draft, one approved), a merged pull request, a failing CI run, a running release-notes agent, a release candidate and an outdated dependency. Two variants share data and seed; With extension adds one manifest chosen by the tab. minimap.layers adds two Map layers written in SQL: review decisions mapped to theme tones with town levels and a legend, and pull request size on the Cividis scale; Apply layer to town paints the same reading on the lots, and Data lists every reading in words. minimap.attention replaces the built-in Attention rule list: failing checks and failed runs stay red with a release reason, poor health becomes a warning with the score, outdated dependencies become information, and low health alone no longer flags. city.layers adds four street layers: blockers plus parent issues as one Release path, closing pull requests, explicit connections to the release, and agent work; each appears as a checkbox in the town's Layers panel and selecting a building dims unrelated wires. city.bars replaces health bars on pull requests with review load against a 400-line budget and hides bars on merged pull requests; the Buildings list reads each bar as a percentage. lots.actions renames, re-icons and reorders the empty-lot build menu; the host still chooses eligible actions. All values are synthetic.",
     });

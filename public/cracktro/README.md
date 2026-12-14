@@ -56,7 +56,14 @@ and the dock activate the same buttons as a click. For multiple groups,
 use `cardPanel(index)` to reveal the matching tab or town before selection.
 Use `cardOverview()` to restore the initial panel and `clearCard(viewer, window)`
 to close any card-specific dialogs when stepping back to the overview.
-Keep actions that change the simulation separate from the cards.
+
+The starting town variant is step zero; other variants follow the examples.
+Mark other state selectors with `data-town-step`, or supply `stateButtons()`
+for live rows and controls that can be disabled. For tabbed examples, pass
+`stateTabs` and matching `statePanels` in presentation order. The first tab
+is the overview. `stateSelect` follows a single scenario dropdown instead.
+`restoreOverview()` can return the game to its starting view. Keep commands
+that run jobs, apply changes or toggle settings out of the step sequence.
 
 ## Update Cracktro
 

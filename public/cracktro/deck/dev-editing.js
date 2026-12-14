@@ -41,21 +41,11 @@ window.CracktroDeck.slide({
       hint: "Each example opens a fresh draft. Play focuses the paused town. Shift+Esc returns to the slides.",
     });
 
-    const editor = w => w.document.querySelector("[data-table=playbooks]");
-    const control = (el, name) => el.querySelector(`[data-control="playbooks.${name}"]`);
+    const editor = w => w.document.querySelector("[data-table=playbook]");
     const field = (el, name) => el.querySelector(`[aria-label="${name}"]`);
     function edit(w, input, value) {
       input.value = value;
       input.dispatchEvent(new w.Event("input", { bubbles: true }));
-    }
-    function importCopy(el, w) {
-      const starter = w.RepoTown.playbooks.find(book => book.id === "town.triage");
-      const copy = { ...starter, id: "team.triage" };
-      const file = el.querySelector("input[type=file]");
-      const dt = new w.DataTransfer();
-      dt.items.add(new w.File([JSON.stringify(copy, null, 2)], "team.triage.json", { type: "application/json" }));
-      file.files = dt.files;
-      file.dispatchEvent(new w.Event("change"));
     }
 
     const examples = [
@@ -76,16 +66,17 @@ window.CracktroDeck.slide({
           edit(w, field(el, "investigate Investigation outcome 1 weight"), 70);
           field(el, "investigate Investigation outcome").scrollIntoView({ block: "center" });
         } },
-      { label: "Preview", text: "Open the starter at 25%. Change Assignees to predict their picks before you enable it.", starter: true, tab: "rules",
+      { label: "Preview", text: "Open the starter at 25%. Check how many targets qualify without assigning work.", starter: true, tab: "rules",
         run: el => el.querySelector("[data-preview]").scrollIntoView({ block: "center" }) },
-      { label: "Import JSON", text: "Load team.triage.json as a draft. Export saves the declaration without assignees.", empty: true, run: importCopy },
+      { label: "Copy", text: "Give the draft a new ID. Creating the tile does not assign it to anyone.",
+        run: (el, w) => edit(w, field(el, "Playbook ID"), "team.triage") },
     ];
     function show(example) {
       t.run((v, w) => {
         if (!v.editPlaybooks(example.starter ? "playbook:town.triage" : "playbook:+")) return;
         const el = editor(w);
         if (!example.empty && !example.starter) el.querySelector('[data-template="town.triage"]').click();
-        if (example.tab) control(el, example.tab).click();
+        if (example.tab) el.querySelector(`[data-tab="${example.tab}"]`).click();
         example.run?.(el, w);
         read();
       });
@@ -105,10 +96,10 @@ window.CracktroDeck.slide({
       if (t.index) return report("Locked: npcEditor is off. Switch to Editable to open playbook tables and resident grids.");
       const el = editor(w);
       if (!el || el.hidden) return report("Choose an example or open a playbook in town.");
-      if (!el.querySelector("[data-template]").parentElement.hidden) return report("New playbook · Choose a template to make an unassigned copy.");
+      if (el.querySelector('[data-tab="templates"][aria-selected=true]')) return report("New playbook · Choose a template to make an unassigned copy.");
       const id = field(el, "Playbook ID").value;
       const tab = el.querySelector("[role=tab][aria-selected=true]").textContent;
-      const action = ["save", "enable"].map(name => control(el, name)).find(btn => !btn.hidden);
+      const action = el.querySelector('[data-control="playbooks.save"]');
       const error = el.querySelector("p[role=alert]").textContent;
       const state = `${id} · ${tab} · ${action.textContent.trim()}${action.disabled ? " (disabled)" : ""}`;
       const preview = [...el.querySelector("[data-preview]").children].slice(1, 4).map(row => row.textContent);
@@ -128,9 +119,11 @@ window.CracktroDeck.slide({
         h("p", { class: "s-de-keys" }, h("b", {}, "Keyboard: "), "Tab to a control, ← → to switch tabs, Space to open the model. Esc discards edits."),
       ],
       towns: [t],
+      stateButtons: () => steps.querySelectorAll("button"),
+      restoreOverview: () => show(examples[1]),
       enter() { read(); poll = setInterval(read, 400); show(examples[1]); },
       leave() { clearInterval(poll); },
-      notes: "The synthetic town starts paused with five open pull requests and no assignments. At the + table, start from scratch, choose one of nine starters (five developer and four planning) or browse the gallery. Copy Investigate failing PRs as my.triage. Queries filter open pull requests to those with failing checks; Metrics divides the two counts. Rules offers investigation only above the threshold, at priority 10 with a 100-minute cooldown. The simulated failure rate equals 40%, so a threshold of 40% stops the offer. Statistical model lets you change preference, start delay, work duration and investigation outcomes. Each set of weights must total 100%; a bad total blocks creation and export. Undo restores a valid draft. Preview opens town.triage with suggested assignees at 25%; it predicts work without reserving it. Create a copy first, then reopen it and choose Assignees and Enable playbook. Import and Export exchange JSON declarations, not assignments. Locked turns off the editor and personal grids.",
+      notes: "The synthetic town starts paused with five open pull requests and no assignments. Copy Investigate failing PRs at the + table. Queries filter open pull requests to those with failing checks; Metrics divides the two counts. The simulated failure rate equals 40%, so a threshold of 40% stops the offer. Each set of statistical weights must total 100%; Undo restores a valid draft. Preview shows matching targets without reserving work. Copy changes the draft ID to team.triage. Create the tile before assigning it through a resident's crafting grid. Locked turns off the editor and personal grids.",
     });
     sl.el.classList.add("s-dev-editing");
     return sl;

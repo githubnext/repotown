@@ -96,6 +96,7 @@
     "eco-value": ["a-label", "a-close", "a-scout", "a-fixer"],
   };
   function fitTown(v, id) {
+    if (v.el.classList.contains("ccity-overview")) return;
     // Scripted lessons fit after advancing the clock. Craft needs empty lots in view.
     if (["play-loop", "world-airport", "world-work", "dev-cast", "dev-explain", "auto-craft", "auto-economics"].includes(id)) return;
     const subjects = cameraSubjects[id] ?? [...v.world.plan.lots.keys()];
@@ -461,7 +462,7 @@
         if (active) load();
       }
       return {
-        el,
+        el, variants: seg ? [...seg.children] : [], initial: opts.initial ?? 0,
         get index() { return index; },
         enter() {
           if (active) return;
@@ -501,51 +502,103 @@
       };
     }
 
-    // Use the same buttons for direct picks and deck steps, including cards in other panels.
-    function cardSteps(el, opts) {
+    // Only state selectors participate. Never replay arbitrary actions (run, apply, toggle).
+    function townSteps(el, opts) {
+      const town = opts.towns?.[0];
+      if (!town || opts.extra?.onNext) return null;
+      const select = opts.stateSelect;
+      if (select) {
+        const show = i => {
+          if (i < 0 || i >= select.options.length || select.disabled) return false;
+          if (select.selectedIndex !== i) {
+            select.selectedIndex = i;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          return true;
+        };
+        return {
+          enter: dir => show(dir < 0 ? select.options.length - 1 : 0),
+          stepNav: true, steps: () => select.disabled || !select.options.length ? [0, 0] : [select.selectedIndex, select.options.length - 1],
+          onNext: () => show(select.selectedIndex + 1),
+          onPrev: () => show(select.selectedIndex - 1),
+          describe: i => select.options[i].textContent,
+        };
+      }
       const cards = [...el.querySelectorAll("button.rt-card, button[data-town-card]")];
-      if (!cards.length) return null;
       const groups = [...new Set(cards.map(b => b.parentElement))];
-      const stops = [...cards, ...(opts.afterCards ?? [])];
-      const town = opts.towns[0];
+      const variants = town.variants;
+      const initial = variants[town.initial];
+      const tabs = opts.stateTabs ?? [];
+      const panels = opts.statePanels ?? [];
+      const alternatives = variants.filter(b => b !== initial && !tabs.includes(b));
+      const examples = [...el.querySelectorAll("button[data-town-step]")];
+      if (!cards.length && !alternatives.length && !tabs.length && !opts.stateButtons && !examples.length) return null;
+      function sequence(buttons) {
+        const sections = tabs.length ? tabs.flatMap((tab, i) => [
+          ...(i ? [tab] : []), ...buttons.filter(b => panels[i]?.contains(b)),
+        ]) : buttons;
+        return [...cards, ...(opts.afterCards ?? []), ...sections, ...alternatives];
+      }
+      // The runtime polls progress every frame. Only rebuild sequences with live controls.
+      const fixed = sequence(examples);
+      const stops = opts.stateButtons
+        ? () => sequence([...opts.stateButtons()].filter(b => !b.disabled && b.ariaDisabled !== "true"))
+        : () => fixed;
       let step = 0;
+      function progress() {
+        const total = stops().length;
+        return [Math.min(step, total), total];
+      }
       function mark(n) {
         step = n;
         for (const [i, b] of cards.entries()) b.setAttribute("aria-pressed", String(i + 1 === n));
       }
       // Capture so the step is marked before the card's own handler checks aria-pressed: a real click
       // runs microtasks between listeners, unlike b.click() from the keyboard path.
-      stops.forEach((b, i) => b.addEventListener("click", () => mark(i + 1), true));
+      el.addEventListener("click", event => {
+        const b = event.target.closest("button");
+        if (!b) return;
+        if (b === initial || b === tabs[0]) return mark(0);
+        const i = stops().indexOf(b);
+        if (i >= 0) mark(i + 1);
+      }, true);
       opts.overviewButton?.addEventListener("click", () => show(0));
       function show(n, entering = false) {
-        if (n < 0 || n > stops.length) return false;
+        const buttons = stops();
+        if (n < 0 || n > buttons.length) return false;
+        const b = buttons[n - 1];
+        const ownsVariant = opts.cardPanel || tabs.includes(initial);
+        if (!ownsVariant && !alternatives.includes(b) && town.index !== town.initial) town.show(town.initial);
         if (n === 0) {
           opts.cardOverview?.();
+          if (tabs.length && (!entering || tabs[0].getAttribute("aria-pressed") !== "true")) tabs[0].click();
           mark(0);
-          if (!entering) town.run((v, w) => {
+          if (!entering && opts.restoreOverview) opts.restoreOverview();
+          else if (!entering && cards.length) town.run((v, w) => {
             if (step !== 0) return;
             opts.clearCard?.(v, w);
             v.select(null);
             v.fit();
           });
         } else {
-          const b = stops[n - 1];
           if (n <= cards.length) opts.cardPanel?.(groups.indexOf(b.parentElement));
+          const panel = panels.findIndex(p => p.contains(b));
+          if (panel >= 0 && panels[panel].hidden) tabs[panel].click();
           b.click();
         }
         return true;
       }
       return {
-        enter: dir => show(dir < 0 ? stops.length : 0, true),
+        enter: dir => show(dir < 0 ? stops().length : 0, true),
         stepNav: true,
-        steps: () => [step, stops.length],
-        onNext: () => show(step + 1),
-        onPrev: () => show(step - 1),
+        steps: progress,
+        onNext: () => show(progress()[0] + 1),
+        onPrev: () => show(progress()[0] - 1),
         describe(n) {
-          const b = stops[n - 1];
-          if (!b) return "Town overview.";
+          const b = stops()[n - 1];
+          if (!b) return tabs[0]?.textContent || initial?.textContent || "Town overview.";
           const name = b.querySelector("b")?.textContent;
-          return name ? `${name}: ${b.querySelector("small")?.textContent ?? ""}` : b.getAttribute("aria-label");
+          return name ? `${name}: ${b.querySelector("small")?.textContent ?? ""}` : b.getAttribute("aria-label") || b.textContent;
         },
       };
     }
@@ -561,7 +614,7 @@
       const el = h("section", { class: `slide rt${opts.layout ? " rt-" + opts.layout : ""}` },
         head(opts.kicker, opts.title, opts.lede),
         h("div", { class: "rt-body" }, opts.side ? h("div", { class: "rt-side" }, opts.side) : null, stage));
-      const steps = cardSteps(el, opts);
+      const steps = townSteps(el, opts);
       return {
         group: opts.group, notes: opts.notes, el, reading: opts.reading, experimental: opts.experimental,
         ...steps,

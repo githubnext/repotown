@@ -65,7 +65,7 @@ window.CracktroDeck.slide({
       hint: "Paused clock, Monday 09:00. Six residents hold Code, Review and Repair. Same seed in both variants.",
       onVariant: i => { variant = i; stage = -1; renderConfig(); renderTable(); setTimeout(() => init(), 0); },
     });
-    let variant = 0, stage = -1, busy = false;
+    let variant = 0, stage = -1;
 
     const pad = n => String(n).padStart(2, "0");
     const clock = s => `${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(s / DAY) % 7]} ${pad(Math.floor(s % DAY / HOUR))}:${pad(Math.floor(s % HOUR / 60))}`;
@@ -141,19 +141,18 @@ window.CracktroDeck.slide({
       return t.run(v => { inspectRoom(v); read(v); labelSteps(); });
     }
     async function go(i) {
-      if (busy) return;
-      busy = true;
-      try {
-        const goal = target(i);
-        let now = await t.run(v => v.world.playbooks.room().now);
-        if (now > goal) { t.reset(); now = await t.run(v => v.world.playbooks.room().now); }
-        await t.run((v, w) => {
-          let left = (goal - v.world.playbooks.room().now) / GAME;
-          while (left > 1e-6) { const d = Math.min(left, 3600); w.RepoTown.advanceTime("town", { game: d }); left -= d; }
-          inspectRoom(v); read(v);
-        });
-        stage = i; labelSteps();
-      } finally { busy = false; }
+      stage = i;
+      labelSteps();
+      const goal = target(i);
+      const now = await t.run(v => v.world.playbooks.room().now);
+      if (stage !== i) return;
+      if (now > goal) t.reset();
+      await t.run((v, w) => {
+        if (stage !== i) return;
+        let left = (goal - v.world.playbooks.room().now) / GAME;
+        while (left > 1e-6) { const d = Math.min(left, 3600); w.RepoTown.advanceTime("town", { game: d }); left -= d; }
+        inspectRoom(v); read(v);
+      });
     }
 
     // ----- Same seed, same workload, Monday to Friday: headless engine runs inside the town's page -----
@@ -209,8 +208,10 @@ window.CracktroDeck.slide({
           h("b", {}, "Rerouted"), " counts plans changed to avoid footprints reported at a briefing."),
       ],
       towns: [t],
+      stateButtons: () => stepBtns,
+      restoreOverview: () => t.show(t.index),
       enter: () => { stage = -1; renderConfig(); init().then(() => compare()); },
-      leave: () => { busy = false; },
+      leave: () => { stage = -1; },
       notes: "Synthetic town demo/meetings with a paused clock on Monday at 09:00. Six residents on one team hold the Code, Review and Repair starter playbooks; twenty open issues alternate between the ui and api domains and touch either a form or a sidebar region, with the other region as an equal-size alternative. Because the meetings list is not empty, the Playbooks district has a Meeting room lot. The step buttons advance the clock to the first briefing and open the room's details. While residents walk in, the details say Briefing until 10:20; during the briefing all six stand at the table; in the last quarter they walk back to their previous lots, and afterwards the room is Free again. The walks happen inside the briefing, so they never delay work. The readout shows board.room() with the schedule, the current time and the session's attendees and who is present, plus person-hours on duty, in briefings and in flow. The second variant uses two 45-minute briefings a day. The table runs the same seed and workload from Monday to Friday for the default schedule, the twice-daily schedule and no meetings: briefings take person-hours and break flow, so the twice-daily team merges fewer pull requests; briefings also share pull request footprints that residents can use to avoid overlaps. All values are simulated.",
     });
     sl.el.classList.add("s-dev-meetings");
