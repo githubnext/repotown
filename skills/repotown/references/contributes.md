@@ -668,7 +668,7 @@ Give the Issues district a blue grid and fill its vacant lots with trees:
 
 Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
 `deployment`, `dependency`, `playbook` or `open` (unzoned land). Code scanning alerts
-(`scan`) build in the `issue` district. Set at least one field:
+(`scan`) and security advisories (`advisory`) build in the `issue` district. Set at least one field:
 
 - `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
   `run` or `idle`. The city and minimap use muted versions of the theme color.
@@ -705,7 +705,7 @@ only when inspecting a prerelease:
 }
 ```
 
-Choose `dependency`, `scan`, `deployment`, `release`, `issue` or `pull`. Each view
+Choose `dependency`, `scan`, `advisory`, `deployment`, `release`, `issue` or `pull`. Each view
 adds 1–32 read-only rows to the inspector, not the edit form. `field` rows
 require a label and appear in the facts list; `section` rows follow it.
 Both take `value` and optional `title` and `visible` bindings. Missing values
@@ -987,7 +987,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
 - **Narrow the list:** `"state":["open","draft"]` matches either state.
   Use `"checks":["pending","running"]` for PRs with checks in progress
   (or reuse `checksRunning` for open and draft PRs). On dependencies, use
-  `"severity":"high"` or `"severity":["high","critical"]`. Allowed severities
+  `"severity":"high"` or `"severity":["high","critical"]`; security advisories
+  (`advisory`) filter the same way. Allowed severities
   are `low`, `moderate`, `high` and `critical`. Code scanning alerts (`scan`)
   allow `note`, `warning`, `error`, `low`, `medium`, `high` and `critical`. Each array must be nonempty
   and contain distinct values. Different fields must all match.
@@ -1105,9 +1106,9 @@ they don't apply.
 
 1. **Before authoring**, check `viewer.ui.points` and the target game's
    `engine/modules/ui/extension.schema.json` for payloads, fields and commands.
-   Inspect `hud.json`, `source.json`, `code-scanning.json` and `brands.json` in the same directory for built-ins
-   that consume shared limits or reserve IDs. The bundled HUD and code scanning
-   pack use 28 of 44 picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
+   Inspect `hud.json`, `source.json`, `code-scanning.json`, `advisories.json` and `brands.json` in the same directory
+   for built-ins that consume shared limits or reserve IDs. The bundled HUD, code scanning and security advisory
+   packs use 29 of 45 picker slots per viewer, leaving 16 for extensions. In source, use `src/engine/ui/`.
    Prefer the target version's [v1 manual](city.md#ui-extensions); a point
    name alone doesn't prove an older build implements it.
 2. **If rejected**, check the startup console or `viewer.ui.diagnostics`

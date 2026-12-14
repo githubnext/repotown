@@ -190,6 +190,8 @@ episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
 [CityAdoption](spec/CityAdoption.tla) checks simulated safe-output accounting,
 decision evidence and the PR merge gate across delivery and restore.
+[CityAdvisory](spec/CityAdvisory.tla) checks the security advisory states, GitHub's
+CVE review and publication, and that shared and live cities never change advisories.
 The [developer task model](spec/CityCoding.md) specifies the task lifecycle
 and branch semantics. [CityCoding](spec/CityCoding.tla) checks local build and test ordering,
 bounded retries and concurrent merges. [CityCheckTime](spec/CityCheckTime.tla)
@@ -209,7 +211,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityAdoption Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

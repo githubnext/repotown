@@ -13,7 +13,7 @@ import { SIGNS } from "./catalog.js";
 import { signOf } from "./render/atlas.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
-const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
+const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
 const TABLES = ["entities", "people", "production", "engineers", "telemetry", "incidents", "alerts", ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
@@ -101,7 +101,7 @@ const reading = row => [row.status, row.value].filter(v => v != null && v !== ""
 
 export function buildingTone(e) {
   const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-  if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)]?.[1] ?? "idle";
+  if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "advisory" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)]?.[1] ?? "idle";
   if (s === "closed") return "fail";
   if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
   if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
@@ -157,7 +157,8 @@ export function cityRows(model, npcs, attentionRules, reasons = null, production
     const facts = {
       blocker: e.stack?.conflict && model.byId.get(e.stack.blockingPR)?.ref,
       failing: failing(e), conflict: e.stack?.conflict, blocked: e.stack?.blocked,
-      alert: e.kind === "dependency" && e.state === "alert" || e.kind === "scan" && e.state === "open",
+      alert: e.kind === "dependency" && e.state === "alert" || e.kind === "scan" && e.state === "open" ||
+        e.kind === "advisory" && (e.state === "triage" || e.state === "draft"),
       outdated: e.kind === "dependency" && e.state === "outdated",
       poorHealth: health != null && health < 50, lowHealth: health != null && health < 75,
     };

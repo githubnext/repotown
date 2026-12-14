@@ -870,6 +870,10 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   codeScanning: [{ id, title, rule, tool, path, line, message, // see "Code scanning hazard plots"
                    severity: "note" | "warning" | "error" | "low" | "medium" | "high" | "critical",
                    state: "open" | "fixed" | "dismissed", number, repo, url }], // state defaults to "open"
+  advisories: [{ id, title, ghsa, cve, ecosystem, package, reporter, description, repo, url, // see "Security advisory quarantine plots"
+                 severity: "low" | "moderate" | "high" | "critical",
+                 state: "triage" | "draft" | "published" | "closed" | "withdrawn", // defaults to "draft"
+                 cveState: "requested" | "reserved" | "published", cveRequestedAt }], // derived from cve when left out
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
@@ -1124,7 +1128,7 @@ its berth. With reduced motion it stays docked. `summarize` counts `dependencies
 #### Code scanning hazard plots
 
 Each code scanning alert is a hazard plot in the Issues district, next to
-issues but drawn as a danger zone. An `open` alert has a red pad, a shield
+issues but drawn as a danger zone. An `open` alert has an orange pad, a shield
 with an exclamation mark, striped barriers and flashing beacons. The beacons
 are taller for `critical`, `high` and `error` alerts. A `fixed` alert shows a
 shield check, and a `dismissed` alert shows a shield cross. Its map signs
@@ -1143,6 +1147,44 @@ legend row, **Code scanning alerts** pickers, navigation group, details rows
 and session context. Signed-in `gh` towns read open alerts with
 `repos/<repo>/code-scanning/alerts`. Anonymous public towns skip that read
 because GitHub requires a token. Without access, the town shows no plots.
+
+#### Security advisory quarantine plots
+
+Each repository security advisory is a red quarantine plot beside the orange
+code scanning hazards. A reported (`triage`) advisory shows a shield with an
+exclamation mark and an accepted `draft` a padlock, both fenced with red
+barriers and beacons (taller for `high` and `critical`). A `published`
+advisory lifts the fence and raises a banner. A `closed` advisory shows a grey
+cross and a `withdrawn` one a grey dash. A CVE adds a plaque by the shield.
+`ghsa` defaults to an `id` that is a GHSA ID, links to
+`security/advisories/<ghsa>`, and that ID or URL
+[resolves](#github-references) to the plot.
+
+`world.advisory(id, action, by)` applies a maintainer's transition and returns
+whether it applied:
+
+| Action | From | To |
+| --- | --- | --- |
+| `accept` (Accept and open as draft) | `triage` | `draft` |
+| `close` | `triage`, `draft` | `closed` |
+| `reopen` | `closed` | `draft` |
+| `publish` (Publish advisory) | `draft` | `published` |
+| `requestCve` (Request CVE) | `draft`, `published` without a CVE | `cveState: "requested"` |
+
+Only GitHub withdraws an advisory. GitHub is the CNA. It reviews a CVE request
+for three game days (GitHub's 72 hours), then assigns a deterministic
+`CVE-2026-NNNNN` ID. The CVE is `reserved` until the advisory is published and
+`published` once it is. The inspector shows the available transitions as
+buttons. The `spec/CityAdvisory.tla` TLA+ model checks the
+transitions, the review and the privacy rule below.
+
+Draft advisories are private. Advisories exist only in local simulations:
+multiplayer servers do not replicate them, rooms and live GitHub cities show
+no transition buttons, and `world.advisory` throws there. `summarize` counts
+`advisories` and `openAdvisories` (`triage` and `draft`). The bundled
+`repotown.advisories` extension provides the toolbar counter, legend row,
+**Open security advisories** picker, navigation group, details rows and a
+session context for fixing in the advisory's temporary private fork.
 
 #### Work queues
 
@@ -2594,7 +2636,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
-2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 city layers, 32 minimap layers
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -3196,7 +3238,7 @@ is either an id or an object of data options:
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `codeScanning`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`dependencies`, `codeScanning`, `advisories`, `queues`, `deployments`, `releases`, `memories`, `people`,
 `editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 

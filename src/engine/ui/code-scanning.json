@@ -15,13 +15,13 @@
       "heading": "Resolved code scanning alerts", "filter": { "kind": "scan", "state": ["fixed", "dismissed"] }
     }},
     { "id": "counter.scans", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "shield", "tone": "fail", "picker": "scans", "visible": { "field": "openScans" },
+      "type": "counter", "icon": "shield", "tone": "warn", "picker": "scans", "visible": { "field": "openScans" },
       "label": "! code scanning alerts", "title": "Hazard plots: open code scanning alerts"
     }},
     { "id": "legend.scans", "point": "legend.items", "item": {
       "visible": { "field": "codeScanningEnabled" },
-      "markers": [{ "icon": "shield", "tone": "fail" }, { "icon": "shield-check", "tone": "done" }, { "icon": "shield-x", "tone": "idle" }],
-      "value": "Hazard plot: code scanning alert (barriers and beacons = open, check = fixed, cross = dismissed)"
+      "markers": [{ "icon": "shield", "tone": "warn" }, { "icon": "shield-check", "tone": "done" }, { "icon": "shield-x", "tone": "idle" }],
+      "value": "Hazard plot: code scanning alert (orange barriers and beacons = open, check = fixed, cross = dismissed)"
     }},
     { "id": "nav.scan", "point": "navigation.groups", "view": { "kind": "scan", "heading": "Code scanning alerts", "order": 105 } },
     { "id": "scan", "point": "dialog.views", "view": { "target": "scan", "rows": [

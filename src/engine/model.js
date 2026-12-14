@@ -12,10 +12,13 @@ import { workOf } from "./playbooks/settings.js";
 import { readDebt, readQuote } from "./debt.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { trackSources } from "./townbyte/history.js";
-import { STATES, SEVERITIES, SCAN_SEVERITIES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
+// GitHub advisory identifiers: GHSA ids use a restricted alphabet; CVE ids have a year and at least four digits.
+const GHSA = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
+const CVE = /^CVE-\d{4}-\d{4,}$/;
 
 export function stackBlockerReason(model, pull) {
   if (pull.sourceMerge?.problem) return pull.sourceMerge.problem;
@@ -284,6 +287,30 @@ function normalize(input, previous = null) {
       severity: o.severity == null ? "" : oneOf(o.severity, SCAN_SEVERITIES, `${where} severity`), tool, rule, path, line,
       message: text(o.message, `${where} message`, 500), url: link(o.url, `${where} url`), ...github(o, where) });
   });
+  // Repository security advisories: quarantine plots in the Issues district. Maintainers move them through GitHub's
+  // states (see world.advisory); a CVE is requested, reserved by GitHub and published with the advisory.
+  list("advisories").forEach((o, i) => {
+    const id = idOf(o, `advisories[${i}]`), where = `security advisory ${id}`;
+    const ghsa = o.ghsa == null ? GHSA.test(id) ? id : "" : text(o.ghsa, `${where} ghsa`, 40);
+    if (ghsa && !GHSA.test(ghsa)) fail(`${where}: ghsa must look like GHSA-xxxx-xxxx-xxxx`);
+    const cve = o.cve == null ? "" : text(o.cve, `${where} cve`, 40);
+    if (cve && !CVE.test(cve)) fail(`${where}: cve must look like CVE-2025-12345`);
+    const state = oneOf(o.state ?? "draft", STATES.advisory, `${where} state`);
+    const cveState = o.cveState == null ? cve ? state === "published" || state === "withdrawn" ? "published" : "reserved" : "" : oneOf(o.cveState, CVE_STATES, `${where} cveState`);
+    if (cveState === "requested" ? cve : cveState && !cve) fail(`${where}: ${cve ? "a requested CVE has no id yet" : `a ${cveState} CVE needs a cve id`}`);
+    if (cveState === "published" && state !== "published" && state !== "withdrawn") fail(`${where}: a CVE is published only with its advisory`);
+    if (cveState === "reserved" && (state === "published" || state === "withdrawn")) fail(`${where}: a published advisory publishes its reserved CVE`);
+    const reporter = text(o.reporter, `${where} reporter`, 39);
+    if (reporter && !GITHUB_LOGIN.test(reporter)) fail(`${where}: reporter must be a GitHub login`);
+    const cveRequestedAt = o.cveRequestedAt == null ? 0 : Number(o.cveRequestedAt);
+    if (!Number.isFinite(cveRequestedAt) || cveRequestedAt < 0) fail(`${where}: cveRequestedAt must be a non-negative number`);
+    add({ id, kind: "advisory", label: text(o.title, `${where} title`) || ghsa || id, state, ghsa, cve, cveState,
+      ...(cveState === "requested" ? { cveRequestedAt } : {}),
+      severity: o.severity == null ? "" : oneOf(o.severity, SEVERITIES, `${where} severity`),
+      ecosystem: text(o.ecosystem, `${where} ecosystem`, 40), package: text(o.package, `${where} package`, 120),
+      reporter, description: text(o.description, `${where} description`, 2000),
+      url: link(o.url, `${where} url`), number: 0, repo: github({ repo: o.repo }, where).repo });
+  });
   // Repo memory: one data center per branch, declared in memories[] (with its files) or implied by an agent whose
   // workflow uses repo-memory. Its id is the branch; agents lists the factories that write to it.
   const centers = new Map();
@@ -425,7 +452,7 @@ export function filterModel(model, enabled) {
 
 /** Counts for the HUD and the screen-reader summary. */
 function summarize(model) {
-  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, memories: 0, people: model.people.length };
+  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, advisories: 0, openAdvisories: 0, memories: 0, people: model.people.length };
   for (const e of model.entities) {
     if (e.kind === "issue") s[e.state === "open" ? "openIssues" : "closedIssues"]++;
     else if (e.kind === "pull") { if (e.state === "open") s.openPulls++; else if (e.state === "draft") s.drafts++; else if (e.state === "merged") s.merged++; if (e.stack?.blocked) s.blocked++; }
@@ -436,6 +463,7 @@ function summarize(model) {
     else if (e.kind === "agent") { s.agents++; if (e.state === "running") s.activeAgents++; }
     else if (e.kind === "memory") s.memories++;
     else if (e.kind === "scan") { s.scans++; if (e.state === "open") s.openScans++; }
+    else if (e.kind === "advisory") { s.advisories++; if (e.state === "triage" || e.state === "draft") s.openAdvisories++; }
     else if (e.kind === "dependency") { s.dependencies++; if (e.state === "outdated") s.outdated++; else if (e.state === "alert") s.alerts++; }
   }
   return model.debt ? { ...s, debt: model.debt.principal, debtBorrowed: model.debt.borrowed,

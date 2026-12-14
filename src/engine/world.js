@@ -709,6 +709,7 @@ function createWorld(state, gameInput, options = {}) {
     merge: (id, by, expected = null) => workflows.merge(id, by, expected),
     resolveTownByte: (id, expected, choices) => workflows.resolveTownByte(id, expected, choices),
     upgrade: (id, by) => workflows.upgrade(id, by),
+    advisory: (id, action, by) => workflows.advisory(id, action, by),
     markReady: (id, by) => workflows.markReady(id, by),
     comment: (id, body, by) => workflows.comment(id, body, by),
     steer: (id, body, by) => workflows.steer(id, body, by),
