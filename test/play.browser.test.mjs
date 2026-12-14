@@ -1001,6 +1001,62 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
+cityTest("Cracktro spotlights the selected lot without advancing the paused town", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate("location.origin + '/cracktro/index.html#play-loop'");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const colors = await evaluate(`(async () => {
+    for (let i = 0; i < 100; i++) {
+      const w = document.querySelector(".s-play-loop iframe")?.contentWindow;
+      if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === "i1") {
+        const v = w.town.viewer, canvas = v.el.querySelector(".ccity-gl");
+        const ctx = document.createElement("canvas").getContext("2d");
+        window.sample = () => {
+          v.snapshot();
+          return ["i1", "branch"].map(id => {
+            const {x, y} = v.locate(id), scale = canvas.width / canvas.clientWidth;
+            ctx.drawImage(canvas, (x - 40) * scale, (y - 40) * scale, 80 * scale, 80 * scale, 0, 0, 80, 80);
+            const data = ctx.getImageData(0, 0, 80, 80).data;
+            let peak = 0;
+            for (let j = 0; j < data.length; j += 4) peak = Math.max(peak, data[j+1] - data[j]);
+            return peak;
+          });
+        };
+        window.viewer = v;
+        const issue = sample();
+        v.select("branch");
+        const hall = sample();
+        v.select(null);
+        return [issue, hall, sample()];
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Issue stage did not load");
+  })()`);
+  const [[issue, grayHall], [grayIssue, hall], full] = colors;
+  assert.ok(issue > 30 && hall > 30, JSON.stringify(colors));
+  assert.deepEqual([grayHall, grayIssue], [0, 0]);
+  assert.ok(full[0] > 30 && full[1] > 30);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const [start, middle, end, elapsed] = await evaluate(`(() => {
+    const clock = viewer.el.ownerDocument.defaultView.performance, frame = viewer.world.frame;
+    let now = clock.now();
+    clock.now = () => now;
+    viewer.setSpotlight(true, true);
+    viewer.select("i1");
+    const start = sample()[1];
+    now += 180;
+    const middle = sample()[1];
+    now += 180;
+    const end = sample()[1];
+    delete clock.now;
+    return [start, middle, end, viewer.world.frame - frame];
+  })()`);
+  assert.ok(start > middle && middle > end && end === 0, JSON.stringify({ start, middle, end }));
+  assert.equal(elapsed, 0);
+});
+
 cityTest("slide URLs focus the live HUD without disabling keyboard navigation", async ({ evaluate, send, waitForNavigation }) => {
   const camera = `.ccity-bar [aria-keyshortcuts="R"]`;
   assert.ok(await evaluate(`document.querySelector('${camera}') && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3`));

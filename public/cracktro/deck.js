@@ -36,6 +36,14 @@
     "ext-manifest": "pulls,blocked",
   };
   const sectionCounters = { dev: "people", auto: "issues,agents", com: "pulls,merged" };
+  // Single-subject walkthroughs, not comparisons, map layers or theme demonstrations.
+  const spotlightSlides = new Set([
+    "play-github", "play-loop", "play-residents", "play-oversight",
+    "world-guide", "world-work", "world-people", "world-industry", "world-airport", "world-links", "world-signals", "world-workshop",
+    "dev-cast", "dev-assign", "dev-rules", "dev-priorities", "dev-explain", "dev-meetings",
+    "auto-outputs", "auto-chains", "auto-mixed", "eco-instruments", "eco-aic", "eco-value",
+    "learn-advanced", "ext-inspect", "ext-actions", "ext-manifest",
+  ]);
   // Slide controls drive these demos. Keep the town's counters and put secondary actions under More.
   const minimalSlides = new Set([
     "play-github", "play-loop", "play-residents", "play-oversight",
@@ -412,6 +420,7 @@
             if (!v) { timer = setTimeout(settle, 120); return; }
             Promise.resolve(v.ui?.ready).then(() => {
               if (frame !== f) return;
+              if (spotlightSlides.has(current().id)) v.setSpotlight(true, !window.CracktroDeck.reducedMotion());
               if (quiet && visible() && v.el.clientWidth > 1 && v.el.clientHeight > 1) fitTown(v, current().id);
               box.inert = false;
               flushWaiters();
