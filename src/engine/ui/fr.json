@@ -78,7 +78,6 @@
           "picker.view": "Voir",
           "picker.viewLabel": "Voir {value}",
           "map.list": "Voir la liste",
-          "map.data": "Données",
           "navigation.bar": "Jauge : {percent} %",
           "map.dataLabel": "Données : {heading}",
           "map.unknown": "Inconnu",

@@ -2868,7 +2868,6 @@ function view(container, input, options = {}) {
     pickFilter.setAttribute("aria-label", message("picker.filterLabel"));
     if (minimap) {
       minimap.listButton.textContent = message("map.list");
-      minimap.dataButton.textContent = message("map.data");
     }
     refreshMapList();
   }
