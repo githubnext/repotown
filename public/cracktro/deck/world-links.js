@@ -223,7 +223,7 @@ window.CracktroDeck.slide({
       h("div", { class: "s-wl-ctl" }, addIsland),
       isleLive,
       h("p", { class: "s-wl-text" }, kbd("G"), " map · ", kbd("E"), " / ", kbd("Q"), " next or previous island · ", kbd("Esc"), " back to town."),
-      h("p", { class: "s-wl-text" }, "A URL config can't preload neighbour towns: they're added on the map. ", tag("gap")));
+      h("p", { class: "s-wl-text" }, "In custom towns, add neighbours on the map. A world recipe URL generates up to eight islands per map."));
 
     const panes = [relPane, harborPane, islePane];
 
@@ -235,7 +235,7 @@ window.CracktroDeck.slide({
       side: [tags("implemented", "simulated"), ...panes],
       towns: [t],
       enter: () => { setTimeout(applyLayers, 400); },
-      notes: "Three synthetic towns. Related work (demo/offline-mode): an epic with two sub-issues, a blocked issue, closing PRs, a mention, a three-floor feature stack, a CI run and a triage agent; slide toggles drive the town's built-in Layers checkboxes. Streets & river (demo/harbor): residents patrol fixed routes, boats show healthy, outdated and alert dependencies, the Shipyard docks releases, airports show deployments, and a URL-installed extension draws deploy and publish flows as wires. Islands: the repository map, where the slide adds a simulated neighbour that depends on the home release and a boat carries it over. All data is simulated. Gaps: no duplicate link kind, and neighbour islands can't be preloaded from a URL config.",
+      notes: "Three synthetic towns. Related work (demo/offline-mode): an epic with two sub-issues, a blocked issue, closing PRs, a mention, a three-floor feature stack, a CI run and a triage agent; slide toggles drive the town's built-in Layers checkboxes. Streets & river (demo/harbor): residents patrol fixed routes, boats show healthy, outdated and alert dependencies, the Shipyard docks releases, airports show deployments, and a URL-installed extension draws deploy and publish flows as wires. Islands: this custom harbour adds a simulated neighbour on the repository map. A boat carries the home release to that neighbour. A world recipe URL instead generates up to eight islands per map, including home. All data is simulated. Related work does not support duplicate-of links.",
     });
     sl.el.classList.add("s-world-links");
     return sl;

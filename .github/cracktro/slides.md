@@ -597,7 +597,7 @@ RepoTown shows how work connects: Layers draw closing PRs, blockers, parent issu
 
 #### Keywords
 
-related work, Layers, city layers, closing pull request, closes, blocked by, blocks, sub-issue, parent issue, mentions, feature stack, stacked PR, runs and agents, streets, walking routes, patrol, river, cargo boat, dependency, outdated, Dependabot alert, Shipyard, release, deployment airport, flows, extension, repository islands, repository map, upstream, minimap, districts
+related work, Layers, city layers, closing pull request, closes, blocked by, blocks, sub-issue, parent issue, mentions, feature stack, stacked PR, runs and agents, streets, walking routes, patrol, river, cargo boat, dependency, outdated, Dependabot alert, Shipyard, release, deployment airport, flows, extension, repository islands, repository map, world recipe URL, upstream, minimap, districts
 
 #### Captions
 
@@ -628,6 +628,7 @@ code: src/engine/related.js
 code: src/engine/render/layers.js
 code: src/engine/ui/layers.js
 code: src/engine/islands.js
+code: public/random-world.js
 code: src/engine/mount.js
 code: public/engine/modules/ui/hud.json
 docs: skills/repotown/references/city.md
