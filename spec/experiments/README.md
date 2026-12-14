@@ -43,6 +43,72 @@ and any trade-off, then commit the new file. Never reuse holdout seeds to
 claim independent confirmation after tuning. Do not store player data,
 credentials, or live repository events.
 
+## Quality, debt and test failures
+
+[Quality path](2026-12-14-quality-path.json) compares eight policies on 48
+fresh matched seeds (384 simulated weeks). Run `node scripts/experiments.mjs
+show 2026-12-14-quality-path` for means and paired bootstrap intervals.
+Use `experiment: "quality"` to repeat this design. Unlike the earlier
+workloads, all 20 initial PRs start **without** supplied check results.
+The ten developers can review, repair, code or delegate 24 issues over
+five days. Review priority is 12. The reference has build and test on
+`pull_request` and `push`, standard debt, 25% baseline flake probability
+and no investigators. No arm starts with previous debt or a burst history.
+
+**A red test is not a product defect.** In the reference, 778 PR test
+attempts failed: 566 flakes, 55 broken test files and 157 runs reporting
+behavioral findings. Tests with 90% reach and 90% assertion found more
+problems: red attempts rose 6.09 percentage points (paired 95% interval
+5.02 to 7.21), but escapes **fell** by 3.34 per 100 merges (2.30 to 4.46
+fewer). Merges changed by -0.17 per week (-0.52 to +0.21). Don't reward
+NPCs for a high pass rate or treat missing checks as passes.
+
+Counts pool all 48 weeks. PR includes timed agent checks and reruns. Push
+counts completed tests only; a new merge can supersede a pending run.
+Escapes count individual defects; affected merges count each merge once.
+Open PRs and pending defects are end-of-week totals. No issues remained
+unsubmitted. Principal is mean outstanding remediation minutes per week.
+
+| Single change | Principal | Red PR / tests | Red push / tests | Escapes / merges | Affected merges | Open PRs | Pending defects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference | 144 | 778/2328 | 344/1095 | 53/1165 | 51 | 947 | 242 |
+| Assign investigators | 151 | 903/2735 | 373/1180 | 55/1263 | 53 | 849 | 247 |
+| No Actions | 177 | — | — | 106/1394 | 103 | 718 | 230 |
+| Stronger tests | 144 | 947/2397 | 318/1087 | 14/1157 | 14 | 955 | 228 |
+| Rapid implementation | 1278 | 826/2329 | 560/1047 | 53/1176 | 51 | 936 | 263 |
+| Higher delegated quality | 147 | 737/2291 | 325/1113 | 43/1188 | 41 | 924 | 211 |
+| Zero baseline flakes | 173 | 261/2319 | 69/1294 | 59/1379 | 58 | 733 | 227 |
+| Debt disabled | 0 | 763/2327 | 297/1108 | 53/1171 | 51 | 941 | 243 |
+
+**What changed and why:**
+
+- `triage` is an explicitly assigned investigation playbook, not an engine
+  retry switch. Its 95% `rerun` outcome led to 419 rerun requests that
+  started. Weekly merges rose 2.04 (1.42 to 2.65) at 40.44 additional
+  minutes of CI overhead. Escapes changed by -0.19 per 100 merges
+  (-0.63 to +0.18); this does not establish equal quality.
+- With `runs: []`, NPCs still reviewed code but tests found nothing.
+  Merges rose by 4.77 per week and escapes rose by 3.05 per 100 merges
+  (1.73 to 4.56). Neither test rate has a denominator in this arm.
+- Raising the synthetic Copilot health distribution to mean 98, spread 2
+  affected new delegated work, not existing grades. Region-weighted initial
+  quality rose from 78.70 to 82.26. Initial defects fell from 428 to 365
+  in 3,984 behaviors per arm. The [quiet-region law](../CityCoding.md#stochastic-test-outcomes)
+  predicts 424.26 and 353.29 respectively conditional on sampled quality.
+- Rapid work raised red push tests by 22.07 points (18.20 to 26.12).
+  **Every red push was a flake** across these arms. A zero baseline still
+  allowed debt-induced flakes. This workload incurred no interest on later
+  edits; it measures debt's CI cost, not long-term repayment. Disabling
+  debt left 53 escapes but changed the denominator by six merges.
+
+These are exploratory, unadjusted intervals for one synthetic town, not
+GitHub measurements. The model separates defect introduction, detection,
+repair and escape. It does not infer production incidents from red builds
+or estimate the current number of live defects from cumulative escapes.
+For the exact denominators see the [playbook guide](../../skills/repotown/references/playbooks.md#flaky-tests-on-main).
+Older records predate NPC-initiated reruns; reproduce them at their recorded
+revisions rather than replacing their measurements.
+
 ## Explore developer and agent work
 
 Both workflows run the production simulator on synthetic data. They compare
@@ -247,8 +313,9 @@ acceptable margin and a separate sample calculation.
 | `aging`, `briefing`, `conflicts`, `flakes`, `flow`, `meetings`, `priority`, `retention`, `setup`, `sharing` | Ten single-setting comparisons on 24 fresh seed pairs each | 480 |
 | [Ten delegation comparisons](#delegation-results) | Optional delegation versus developer-only coding on 128 fresh seed pairs per workload | 2,560 |
 | [Earlier review bonuses](2026-12-14-behavior-two-reviewers-bonus4.json) | Four-arm behavior interaction on 128 fresh seeds | 512 |
+| [Quality path](2026-12-14-quality-path.json) | Actions, NPC reruns, debt, tests and delegated quality on 48 fresh seeds | 384 |
 
-The 32 records contain 4,728 simulation rows but only 1,768 distinct seeds. Training
+The 33 records contain 5,112 simulation rows but only 1,816 distinct seeds. Training
 reuses the first eight paired seeds. Holdouts share eight other seeds
 across workloads. The paired and search reports initially ran with local
 changes on `67990d9`; their records point to `e537ff4`, the commit that

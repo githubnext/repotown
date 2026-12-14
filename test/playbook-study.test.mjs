@@ -56,7 +56,7 @@ test("the quality study separates test exposure, debt and surviving defects", ()
   const m = row.metrics;
   assert.equal(m.principal + m.interest + m.retries + m.prFlakes + m.mainFlakes, 0);
   assert.ok(m.prTests > 0 && m.mainTests > 0 && m.qualityPoints > 0);
-  assert.ok(m.prFindingRuns > 0 && m.prFindingRuns <= m.test);
+  assert.ok(m.prFindingRuns > 0 && m.prFindingRuns + m.prTestBreaks <= m.prTests);
   assert.equal(m.initial + m.regressions, m.removed + m.escaped + m.pending);
   assert.ok(m.defectiveMerges <= m.escaped && m.defectiveMerges <= m.merges);
   const blocked = run("quality-control", { experiment: "quality", weeklyCoins: 0, agents: false, runs: [] });
