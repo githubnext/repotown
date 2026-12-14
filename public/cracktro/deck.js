@@ -18,6 +18,7 @@
     "world-portal": "people",
     "dev-planning": "issues,people",
     "dev-coding": "issues,pulls",
+    "dev-townbyte": "issues,pulls",
     "auto-economics": "credits,merged",
     "auto-outputs": "agents,pulls",
     "auto-mixed": "people,pulls",
@@ -59,7 +60,7 @@
   // Keep lesson instructions and primary variant choices in sight.
   const guidedSlides = new Set([
     "title", "play-big", "world-work", "world-workshop", "world-portal",
-    "dev-assign", "dev-editing", "dev-meetings", "auto-craft", "eco-quality",
+    "dev-assign", "dev-townbyte", "dev-editing", "dev-meetings", "auto-craft", "eco-quality",
     "com-specialization", "com-formal", "com-stats", "clover-webmcp", "finale",
   ]);
   // A lesson opts into districts and tools, rather than inheriting a full sandbox.
@@ -336,7 +337,7 @@
     /**
      * A real, lazily loaded RepoTown in an iframe.
      * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay, onPlay(playing) }
-     * Returns { el, enter, leave, reset, show(i), viewer(): Promise<viewer>, run(fn), win() }.
+     * Returns { el, enter, leave, reset, resetButton, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
       const variants = opts.variants ?? [opts];
@@ -398,7 +399,12 @@
         if (!frame) return load(true);
         box.inert = false;
         box.querySelector(".cr-interactive-frame-activate").click();
-        frame.contentDocument?.querySelector(".ccity-gl")?.focus({ preventScroll: true });
+        const doc = frame.contentDocument;
+        const game = doc?.querySelector("dialog[open] .ccity-byte:not([hidden])");
+        // A loading Simulator moves focus from its tab to the screen when the worker is ready.
+        const target = game ? game.querySelector("canvas:not([hidden])") ?? doc.querySelector(`[aria-controls="${game.id}"]`)
+          : doc?.querySelector(".ccity-gl");
+        target?.focus({ preventScroll: true });
       }
       function startPreview() {
         if (!visible()) return;
@@ -475,7 +481,7 @@
         if (active) load();
       }
       return {
-        el, variants: seg ? [...seg.children] : [], initial: opts.initial ?? 0,
+        el, resetButton: reset, variants: seg ? [...seg.children] : [], initial: opts.initial ?? 0,
         get index() { return index; },
         enter() {
           if (active) return;

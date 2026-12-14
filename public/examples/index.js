@@ -210,6 +210,18 @@ export default (() => {
         { id: "scan-2", number: 2, rule: "js/unused-local-variable", title: "Unused variable", severity: "note", state: "dismissed",
           path: "test/util.js", line: 8, message: "Unused variable tmp." },
       ],
+      // Repository security advisories: a private report in triage, a draft waiting on its CVE, and published and
+      // closed ones.
+      advisories: [
+        { id: "GHSA-4m6q-9xvc-2hpw", title: "Path traversal in static file server", state: "triage", severity: "high",
+          ecosystem: "npm", package: "repotown", reporter: "hubot", description: "A crafted URL reads files outside public/." },
+        { id: "GHSA-7c3r-p5gj-x8fm", title: "Prototype pollution in state merge", state: "draft", severity: "critical",
+          ecosystem: "npm", package: "repotown", cveState: "requested", description: "Merging untrusted JSON can set Object.prototype keys." },
+        { id: "GHSA-q2wh-3f9v-hm6c", title: "Open redirect after sign-in", state: "published", severity: "moderate",
+          ecosystem: "npm", package: "repotown", cve: "CVE-2025-31337", description: "The return URL was not checked against the host." },
+        { id: "GHSA-j8vr-6xq4-wc2m", title: "Timing leak in token compare", state: "closed", severity: "low",
+          ecosystem: "npm", package: "repotown", description: "Not exploitable: tokens are compared after hashing." },
+      ],
       people: [
         { id: "mona", avatar: "mona", label: "Maintainer", visits: ["branch", ...hot] },
         { id: "ducky-1", avatar: "ducky", label: "Contributor", visits: filed.length ? filed : ["branch"] },

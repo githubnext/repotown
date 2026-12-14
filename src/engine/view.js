@@ -1674,6 +1674,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "queue") s += `, ${e.count} items`;
     if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
+    if (e.kind === "advisory") s += `${e.ghsa ? `, ${e.ghsa}` : ""}${e.severity ? `, ${e.severity} severity` : ""}${e.cve ? `, ${e.cve}` : e.cveState === "requested" ? ", CVE requested" : ""}`;
     if (e.kind === "dependency") s += `${e.version ? ` ${e.version}` : ""}${e.state === "outdated" && e.latest ? `, update to ${e.latest}` : ""}${e.severity ? `, ${e.severity} severity` : ""}`;
     return s;
   }
@@ -1899,6 +1900,15 @@ function view(container, input, options = {}, surface = {}) {
       if (e.path) facts.itemLocation = `${e.path}${e.line ? `:${e.line}` : ""}`;
       if (e.message) facts.itemMessage = e.message;
     }
+    if (e.kind === "advisory") {
+      if (e.ghsa) facts.itemGhsa = e.ghsa;
+      facts.itemCve = e.cve ? `${e.cve} (${e.cveState})` : e.cveState === "requested" ? "Requested, GitHub reviews within 72 hours" : "None";
+      if (e.severity) facts.itemSeverity = e.severity;
+      if (e.ecosystem) facts.itemEcosystem = e.ecosystem;
+      if (e.package) facts.itemPackage = e.package;
+      if (e.reporter) facts.itemReporter = `@${e.reporter}`;
+      if (e.description) facts.itemMessage = e.description;
+    }
     // A live run's jobs are GitHub's, not the simulation's, so it shows only its real workflow's triggers.
     if (e.kind === "run" && e.workflow) {
       if (!live) facts.itemJobs = e.workflow.jobs.map(j => j.id).join(", ");
@@ -1975,6 +1985,15 @@ function view(container, input, options = {}, surface = {}) {
     const target = id && model.byId.get(id);
     return target?.kind === { closes: "issue", feature: "feature", blockingPR: "pull" }[relation] ? target : null;
   }
+  function inspectPull(ref, relatedIssue = false) {
+    const pull = resolveRef(model, ref);
+    if (pull?.kind !== "pull") return null;
+    const target = relatedIssue ? relatedItem(pull, "closes") : pull;
+    if (!target) return null;
+    closePick(false);
+    showDetails(target, relatedIssue ? { id: pull.id, edge: "closes" } : null);
+    return { inspected, navigationStep };
+  }
   let inspectedPull = null;
   let definitions = [];
   const inspectorActions = h("div", { class: "ccity-context-actions" });
@@ -2042,7 +2061,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
-    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas));
+    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate);
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
@@ -2083,6 +2102,31 @@ function view(container, input, options = {}, surface = {}) {
   let simulator;
   function hasSimulator(e) {
     return !live && !world.live && (e?.kind === "hall" || e?.kind === "pull") && !!model.branch.townbyte;
+  }
+  // A maintainer's repository security advisory transitions. Draft advisories are private, so a shared (room or
+  // multiplayer) or live city never offers them.
+  /** @type {[string, string, string, (a: any) => boolean][]} */
+  const ADVISORY_STEPS = [
+    ["accept", "Accept and open as draft", "shield-lock", a => a.state === "triage"],
+    ["publish", "Publish advisory", "megaphone", a => a.state === "draft"],
+    ["requestCve", "Request CVE", "shield", a => (a.state === "draft" || a.state === "published") && !a.cve && !a.cveState],
+    ["close", "Close advisory", "shield-x", a => a.state === "triage" || a.state === "draft"],
+    ["reopen", "Reopen advisory", "shield", a => a.state === "closed"],
+  ];
+  const canAdvise = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist && typeof world.advisory === "function";
+  function advisoryButtons(item, status) {
+    if (item.kind !== "advisory" || !canAdvise()) return [];
+    return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
+      const button = h("button", { type: "button", class: "ccity-context-action", "data-advisory": action }, octicon(icon, "currentColor"), label);
+      button.onclick = () => {
+        const current = model.byId.get(item.id);
+        if (current?.kind !== "advisory" || !canAdvise()) return;
+        try {
+          status.textContent = world.advisory(item.id, action, "You") ? `${label}: ${current.ghsa || current.label}` : `${label} is not available`;
+        } catch (err) { status.textContent = err.message; }
+      };
+      return button;
+    });
   }
   function showDetails(e, origin = null) {
     hideTooltip();
@@ -2174,7 +2218,11 @@ function view(container, input, options = {}, surface = {}) {
       hud.inspect(itemFacts(item));
       hall?.refresh();
       refreshWork?.();
-      inspectorActions.replaceChildren(...actionButtons("inspector", item));
+      inspectorActions.replaceChildren(...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      if (focused?.dataset.advisory) {
+        const next = [...inspectorActions.children].find(b => b.dataset.advisory);
+        (next ?? close).focus({ preventScroll: true });
+      }
       if (focused?.dataset.action) {
         const next = [...inspectorActions.children].find(b => b.dataset.action === focused.dataset.action && !b.disabled);
         (next ?? close).focus({ preventScroll: true });
@@ -2766,7 +2814,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (!edit(item)) showDetails(item);
   }
@@ -3420,6 +3468,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions,
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
+    inspectPull,
     /** Inspect without opening an editor or following an external link. */
     inspect(ref) {
       const item = resolveRef(model, ref);
@@ -3507,7 +3556,7 @@ function view(container, input, options = {}, surface = {}) {
   function interaction(offset, limit) {
     const focus = doc.activeElement;
     const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.template ?? el.dataset.control ?? el.dataset.id ?? el.dataset.key ??
-      el.dataset.layer ?? el.dataset.pick ?? null;
+      el.dataset.layer ?? el.dataset.pick ?? el.dataset.search ?? null;
     const describeControl = el => {
       const row = el.querySelector(".ccity-pick-label");
       const label = row?.textContent || el.getAttribute("aria-label") || el.labels?.[0]?.firstChild?.textContent ||
@@ -3517,7 +3566,7 @@ function view(container, input, options = {}, surface = {}) {
     const focused = host.contains(focus) ? {
       role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
     } : null;
-    const panel = details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
+    const panel = browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
     const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
@@ -3531,7 +3580,7 @@ function view(container, input, options = {}, surface = {}) {
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     viewer: catalog ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
-    guideActions, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
+    guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?

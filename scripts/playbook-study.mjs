@@ -25,6 +25,7 @@ const developers = {
   jay: { team: "app", skills: { ui: 77, test: 72, api: 70 }, minimumScore: 8, sessionLimit: 0 },
 };
 const people = Object.keys(developers).map((id, i) => ({ id, avatar: i % 2 ? "mona" : "ducky", script: "idle" }));
+const waypoint = { id: "pm", avatar: "waypoint", script: "idle" };
 const domains = ["ui", "api", "ui", "db", "ops", "api", "a11y", "test", "ci", "release"];
 function scope(i) {
   const domain = domains[i % domains.length], priority = ["security", "maintenance", "ux"][i % 3];
@@ -52,23 +53,32 @@ export function studyWorkload(fixed = false, issueCount = 24) {
 
 export function run(seed, options = {}, trace = null) {
   const { fixed, agents = true, reviewPriority, delayedReviewers, experiment, distributed, debt, quality,
-    runs = [{ id: "ci", status: "success" }], triage, ...policy } = options;
+    runs = [{ id: "ci", status: "success" }], triage, placement, ...policy } = options;
+  assert(placement == null || placement === "preplaced" || placement === "backlog", "Unknown issue placement");
   const warmup = experiment === "scheduled" || experiment === "live";
   assert(experiment == null || warmup || experiment === "quality", "Unknown study experiment");
   const { issues, pulls: requests } = studyWorkload(fixed, experiment === "scheduled" ? 0 : 24);
-  const input = { name: "sample/review", host: false, people, pulls: requests, issues, runs };
+  if (placement === "backlog") for (const issue of issues) issue.work.unplaced = true;
+  const input = {
+    name: "sample/review", host: false, people: placement ? [...people, waypoint] : people,
+    pulls: requests, issues, runs,
+  };
   if (experiment === "quality") for (const pull of input.pulls) delete pull.checks;
   const warm = [...new Set(domains)].flatMap(domain => [0, 1].map(i => ({
     id: `warm-${domain}-${i}`, checks: "success", work: { domain, regions: ["shared", "form", "state", "edge"] },
   })));
   const world = RepoTown.createWorld(warmup ? { ...input, pulls: warm, issues: [] } : input, {
-    seed, step: 0.25, debt, quality, simulation: { developers, weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy },
+    seed, step: 0.25, debt, quality, simulation: {
+      developers: placement ? { ...developers, [waypoint.id]: { role: "pm" } } : developers,
+      weeklyCoins: 140, reviewCoins: 1, meetings: [{ start: 540, minutes: 20 }], ...policy,
+    },
   });
   const board = world.playbooks;
+  const roster = board.roster().filter(id => id !== waypoint.id);
   const day = DAY / world.game.step;
   if (warmup) {
     // Observe identical unmanaged merges half a day before the measurement week.
-    board.enable(books.get("town.triage"), board.roster());
+    board.enable(books.get("town.triage"), roster);
     for (let i = 0; i < 6.5 * day; i++) world.step();
     world.update({ ...input, issues: [], pulls: warm.map(p => ({ ...p, state: "merged" })) });
     for (let i = 0; i < 0.5 * day; i++) world.step();
@@ -79,12 +89,19 @@ export function run(seed, options = {}, trace = null) {
     world.update(input);
   }
   if (experiment !== "scheduled") checkApprovals(world);
-  const roster = board.roster();
   const enableReviews = ids => board.enable(books.get("town.review"), reviewPriority == null ?
     ids : ids.map(id => ({ id, priority: reviewPriority })));
   enableReviews(delayedReviewers ? ["ada"] : roster);
   if (triage) board.enable(triage, roster);
   for (const id of ["town.repair", "town.code", ...(agents ? ["town.delegate"] : [])]) board.enable(books.get(id), roster);
+  const placed = new Set();
+  if (placement) {
+    world.on("issue:placed", ({ id, by }) => {
+      assert.equal(by, waypoint.id);
+      placed.add(id);
+    });
+    board.enable(books.get("town.place"), [waypoint.id]);
+  }
   const start = board.snapshot().now;
   const first = new Map(), byReviewer = new Map(), claims = new Map(), history = new Map();
   let cancelled = 0, revisits = 0, availableCoins = board.settings.weeklyCoins, recoveryHours = null;
@@ -136,7 +153,7 @@ export function run(seed, options = {}, trace = null) {
       episodes.set(p.key, { key: p.key, quality: p.quality, breadth: p.regions.length, scores, predicted: 1 - clean, defects: p.bugs.length });
     }
   }
-  let firstDayReviews, idleWithOffers = 0, payrollBlocked = 0;
+  let firstDayReviews, firstDaySubmissions, idleWithOffers = 0, payrollBlocked = 0;
   for (let d = 0; d < 5; d++) {
     for (let i = 0; i < day; i++) {
       world.step();
@@ -156,7 +173,7 @@ export function run(seed, options = {}, trace = null) {
       }
     }
     if (!d) {
-      firstDayReviews = board.snapshot().stats.reviews;
+      ({ reviews: firstDayReviews, submissions: firstDaySubmissions } = board.snapshot().stats);
       if (delayedReviewers) enableReviews(roster);
     }
   }
@@ -178,6 +195,7 @@ export function run(seed, options = {}, trace = null) {
   // counters above before draining the final tick's events.
   world.step();
   assert.deepEqual(world.errors, []);
+  assert.equal(placed.size, placement === "backlog" ? issues.length : 0);
   assert.equal(availableCoins, available);
   assert.equal([...byReviewer.values()].reduce((a, b) => a + b, 0), reviews);
   const total = key => Object.values(ledger).reduce((n, row) => n + row[key], 0);
@@ -210,6 +228,7 @@ export function run(seed, options = {}, trace = null) {
   const waits = [...first.values()], served = summarize(waits), unreviewed = pulls.length - first.size;
   const horizon = (now - start) / HOUR;
   return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
+    ...(placement && { firstDaySubmissions }),
     paid, reserved, available, exhaustedHours, collisions, rerouted, calls, cancelled, revisits, flowBreaks: stats.flowBreaks,
     reviewers: byReviewer.size, busiestShare: reviews ? Math.max(...byReviewer.values()) / reviews : null, recoveryHours,
     idleWithOffers, payrollBlocked,
@@ -226,6 +245,7 @@ const cases = {
   noDelegation: { agents: false }, noSharing: { sharingPercent: 0 }, noFlowBonus: { flowPercent: 100 },
   fixedScope: { fixed: true }, fixedNoAgentBriefing: { fixed: true, briefPercent: 0 },
   noBudget: { weeklyCoins: 0 }, delayedReviewers: { delayedReviewers: true },
+  waypointPreplaced: { placement: "preplaced" }, waypointBacklog: { placement: "backlog" },
 };
 
 function ratesFor(metrics) {

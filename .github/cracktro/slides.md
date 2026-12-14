@@ -314,7 +314,7 @@ The world of RepoTown, RepoTown, chapter
 - What does each lot stand for?
 - Select a building, follow its streets and check the details against the field guide.
 
-### Every part of a repository has a building, and one town holds them all {#world-guide}
+### Explore the repository one district at a time {#world-guide}
 
 #### Notes
 
@@ -322,7 +322,7 @@ illustrative
 
 #### Summary
 
-RepoTown gives every kind of repository object its own building, and one synthetic town shows them all side by side as a clickable field guide.
+Explore issues, pull requests, automation, shipping and residents in five focused views of the same repository.
 
 #### Keywords
 
@@ -341,7 +341,7 @@ field guide, legend, building catalog, issue plot, construction, feature stack, 
 
 
 [
-  {"type":"text","text":"Each card selects and centres the real object in one synthetic town; the clock is paused so every state stays on show."},
+  {"type":"text","text":"Each tab shows one district. Pick a card to centre its example on the paused map."},
   {"type":"table","caption":"Field guide","columns":["Building","Represents","Config"],"rows":[
     ["Zoned plot","Issue (open, completed, not planned)","data.issues[].state, closeReason"],
     ["Hazard plot","Code scanning alert (open, fixed, dismissed)","data.codeScanning[]"],
@@ -398,7 +398,7 @@ issue plot, assigned, not planned, code scanning hazard, draft wireframe, approv
 
 
 [
-  {"type":"text","text":"Each state card selects and centres the real entity in one synthetic town with the clock paused."},
+  {"type":"text","text":"Each tab isolates one kind of work. Pick a state card to centre its example on the paused map."},
   {"type":"table","caption":"Work item states","columns":["Kind","State","Drawn as","Config"],"rows":[
     ["Issue","Open","Survey stakes on a zoned plot","issues[].state"],
     ["Issue","Assigned","Cones and a site trailer","issues[].assignees"],
@@ -1953,6 +1953,60 @@ fingerprint: 805f3484b688
 rubric: 1
 ranked: 2026-12-14
 why: The failed test and highlighted retry show why the path doubles back. The settings explanation adds some density.
+
+### Play the pull request before you merge {#dev-townbyte}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Waypoint puts a missed catch on the town map. Play the same move on main and PR #2 to see whether doubling the paddle speed fixes it.
+
+#### Keywords
+
+Waypoint, program manager, town.place, backlog, TownByte, main.tb, Simulator, Town Hall, pull request, PR head, paddle, playtest, review
+
+#### Captions
+
+- Waypoint put issue number one on the map. Why can’t I catch that drop?
+- Try it on main. Choose Town Hall, then Play. Hold the right arrow until the drop lands.
+- Zero. I held it the whole time and still fell short.
+- Press Shift and Escape to come back. Pick pull request number two, then Play. Hold right again.
+- One! The paddle made it. Did Waypoint write the fix?
+- No. Waypoint placed the issue. We supplied both versions of the game. Open main.tb to see the one line that changed.
+
+#### Reading
+
+[
+  {"type":"text","text":"In demo/catch, Waypoint is a simulated program manager. The town.place playbook gives backlog issue #1 a lot. The lesson supplies both versions of main.tb, the source of a small game written in TownByte."},
+  {"type":"text","text":"Select Town Hall or PR #2 to open that revision in the Simulator. Choose Play and hold Right until the drop lands. Shift+Esc returns to the slides. Repeat on the other revision."},
+  {"type":"table","caption":"The same input on two revisions","columns":["Revision","First line of main.tb","Result"],"rows":[
+    ["Town Hall · main","speed = 1","Miss (0). After 105 frames the paddle covers pixels 105–120. The drop starts at pixel 152."],
+    ["PR #2 · faster","speed = 2","Catch (1). The paddle reaches the right edge in 72 frames and covers pixels 144–159."]
+  ]},
+  {"type":"text","text":"Only the paddle speed changes. Playing the pull request tests its proposed code without changing main or merging the PR."}
+]
+
+#### Evidence
+
+verified: fc82ebebae4f2df7395a3a0c372abe8e38f24773 2026-12-14
+code: public/cracktro/deck/dev-townbyte.js
+code: src/engine/playbooks/simulation.js
+code: src/engine/townbyte/simulator.js
+code: test/play.browser.test.mjs
+docs: skills/repotown/references/townbyte-spec.md
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 7daf4e7ef183
+rubric: 1
+ranked: 2026-12-14
+why: Holding Right turns the same miss into a catch, with a clear distinction between placement and authorship. The two inspector sizes and small score make visual comparison less immediate.
+fix: Paired comparison: keep the simulator at a matching scale on both revisions. Try the title 'Play the same move to test a fix'.
 
 ### A resident takes the offer with the highest score, and every term is a dial {#dev-priorities}
 

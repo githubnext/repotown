@@ -1,0 +1,48 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.advisories",
+  "contributes": [
+    { "id": "advisories", "point": "picker.views", "view": {
+      "heading": "Open security advisories", "aliases": ["ghsa", "cve", "vulnerability reports"],
+      "filter": { "kind": "advisory", "state": ["triage", "draft"] }, "secondary": "severity"
+    }},
+    { "id": "counter.advisories", "point": "hud.widgets", "widget": {
+      "type": "counter", "icon": "shield-lock", "tone": "fail", "picker": "advisories", "visible": { "field": "openAdvisories" },
+      "label": "! security advisories", "title": "Quarantine plots: security advisories in triage or draft"
+    }},
+    { "id": "legend.advisories", "point": "legend.items", "item": {
+      "visible": { "field": "advisoriesEnabled" },
+      "markers": [{ "icon": "shield", "tone": "fail" }, { "icon": "shield-lock", "tone": "fail" }, { "icon": "megaphone", "tone": "done" }, { "icon": "shield-x", "tone": "idle" }],
+      "value": "Quarantine plot: security advisory (red fence = triage or draft, banner = published, plaque = CVE, cross = closed)"
+    }},
+    { "id": "nav.advisory", "point": "navigation.groups", "view": { "kind": "advisory", "heading": "Security advisories", "order": 106 } },
+    { "id": "advisory", "point": "dialog.views", "view": { "target": "advisory", "rows": [
+      { "type": "field", "label": "GHSA", "value": { "field": "itemGhsa" } },
+      { "type": "field", "label": "CVE", "value": { "field": "itemCve" } },
+      { "type": "field", "label": "Severity", "value": { "field": "itemSeverity" } },
+      { "type": "field", "label": "Ecosystem", "value": { "field": "itemEcosystem" } },
+      { "type": "field", "label": "Package", "value": { "field": "itemPackage" } },
+      { "type": "field", "label": "Reporter", "value": { "field": "itemReporter" } },
+      { "type": "section", "label": "Description", "value": { "field": "itemMessage" } }
+    ] }},
+    { "id": "session.advisory", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "advisory" }, "label": "Security advisory", "value": { "field": "itemLabel" }
+    }},
+    { "id": "session.advisory.package", "point": "session.context", "widget": {
+      "type": "field", "visible": { "field": "itemKind", "equals": "advisory" }, "label": "Package", "value": { "field": "itemPackage" }
+    }},
+    { "id": "advisory.scope", "point": "session.context", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "advisory" },
+      "value": { "when": { "field": "itemState", "equals": "draft" },
+        "then": "Fix the vulnerability in the advisory's temporary private fork so it stays private until the advisory is published. Specify the regression test and which checks to run.",
+        "else": "Ask whether the report is a real vulnerability before accepting it as a draft." }
+    }},
+    { "id": "advisory.review", "point": "session.review", "widget": {
+      "type": "section", "visible": { "field": "itemKind", "equals": "advisory" },
+      "value": { "when": { "field": "initialState", "equals": "draft" },
+        "then": "Confirm the fix closes the vulnerability without disclosing it, tests pass and the advisory lists the patched versions.",
+        "else": "" }
+    }}
+  ]
+}

@@ -18,7 +18,7 @@ export function town(hallName, features, capabilities) {
   return {
     hallName, issuesEnabled: features.issues !== false, pullsEnabled: features.pulls !== false,
     featuresEnabled: features.features !== false, runsEnabled: features.runs !== false, agentsEnabled: features.agents !== false,
-    dependenciesEnabled: features.dependencies !== false, codeScanningEnabled: features.codeScanning !== false, queuesEnabled: features.queues !== false,
+    dependenciesEnabled: features.dependencies !== false, codeScanningEnabled: features.codeScanning !== false, advisoriesEnabled: features.advisories !== false, queuesEnabled: features.queues !== false,
     deploymentsEnabled: features.deployments !== false, releasesEnabled: features.releases !== false,
     memoriesEnabled: features.memories !== false, peopleEnabled: features.people !== false,
     canEditIssues: !!editIssues, canBuild: !!build, simulatedSessions: !!simulatedSessions, cloudSessions: !!cloudSessions,

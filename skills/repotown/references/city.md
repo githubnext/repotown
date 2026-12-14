@@ -297,6 +297,13 @@ unmatched request does nothing. Requests to change something, such as
 Clover replies that she can only find things. Follow-up messages stay in `/clover` until
 you type another command. Typing `/clover` alone prepares the model.
 
+Select a pull request and ask **Why is this blocked?**, or ask **What is
+blocking #2?** with or without `/clover`. Clover reads the current town's
+review, checks and merge blockers without a model download or Copilot request.
+The reply stays open. Choose **Inspect PR** or, for a local closing issue,
+**Show related issue** and **Back to PR**. These controls do not edit or
+merge work. Ask again for updated evidence.
+
 After `/clover ` or at the start of a follow-up, click a starter such as
 `find`, `list` or `failing` or a nonempty saved search such as `Open issues`.
 Type a heading prefix, or two or more characters at the start of a word or
@@ -863,6 +870,10 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   codeScanning: [{ id, title, rule, tool, path, line, message, // see "Code scanning hazard plots"
                    severity: "note" | "warning" | "error" | "low" | "medium" | "high" | "critical",
                    state: "open" | "fixed" | "dismissed", number, repo, url }], // state defaults to "open"
+  advisories: [{ id, title, ghsa, cve, ecosystem, package, reporter, description, repo, url, // see "Security advisory quarantine plots"
+                 severity: "low" | "moderate" | "high" | "critical",
+                 state: "triage" | "draft" | "published" | "closed" | "withdrawn", // defaults to "draft"
+                 cveState: "requested" | "reserved" | "published", cveRequestedAt }], // derived from cve when left out
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
@@ -1117,7 +1128,7 @@ its berth. With reduced motion it stays docked. `summarize` counts `dependencies
 #### Code scanning hazard plots
 
 Each code scanning alert is a hazard plot in the Issues district, next to
-issues but drawn as a danger zone. An `open` alert has a red pad, a shield
+issues but drawn as a danger zone. An `open` alert has an orange pad, a shield
 with an exclamation mark, striped barriers and flashing beacons. The beacons
 are taller for `critical`, `high` and `error` alerts. A `fixed` alert shows a
 shield check, and a `dismissed` alert shows a shield cross. Its map signs
@@ -1136,6 +1147,44 @@ legend row, **Code scanning alerts** pickers, navigation group, details rows
 and session context. Signed-in `gh` towns read open alerts with
 `repos/<repo>/code-scanning/alerts`. Anonymous public towns skip that read
 because GitHub requires a token. Without access, the town shows no plots.
+
+#### Security advisory quarantine plots
+
+Each repository security advisory is a red quarantine plot beside the orange
+code scanning hazards. A reported (`triage`) advisory shows a shield with an
+exclamation mark and an accepted `draft` a padlock, both fenced with red
+barriers and beacons (taller for `high` and `critical`). A `published`
+advisory lifts the fence and raises a banner. A `closed` advisory shows a grey
+cross and a `withdrawn` one a grey dash. A CVE adds a plaque by the shield.
+`ghsa` defaults to an `id` that is a GHSA ID, links to
+`security/advisories/<ghsa>`, and that ID or URL
+[resolves](#github-references) to the plot.
+
+`world.advisory(id, action, by)` applies a maintainer's transition and returns
+whether it applied:
+
+| Action | From | To |
+| --- | --- | --- |
+| `accept` (Accept and open as draft) | `triage` | `draft` |
+| `close` | `triage`, `draft` | `closed` |
+| `reopen` | `closed` | `draft` |
+| `publish` (Publish advisory) | `draft` | `published` |
+| `requestCve` (Request CVE) | `draft`, `published` without a CVE | `cveState: "requested"` |
+
+Only GitHub withdraws an advisory. GitHub is the CNA. It reviews a CVE request
+for three game days (GitHub's 72 hours), then assigns a deterministic
+`CVE-2026-NNNNN` ID. The CVE is `reserved` until the advisory is published and
+`published` once it is. The inspector shows the available transitions as
+buttons. The `spec/CityAdvisory.tla` TLA+ model checks the
+transitions, the review and the privacy rule below.
+
+Draft advisories are private. Advisories exist only in local simulations:
+multiplayer servers do not replicate them, rooms and live GitHub cities show
+no transition buttons, and `world.advisory` throws there. `summarize` counts
+`advisories` and `openAdvisories` (`triage` and `draft`). The bundled
+`repotown.advisories` extension provides the toolbar counter, legend row,
+**Open security advisories** picker, navigation group, details rows and a
+session context for fixing in the advisory's temporary private fork.
 
 #### Work queues
 
@@ -2050,6 +2099,8 @@ call `attach(world)` and then `active(true)`.
   - `inspect(ref)` opens details by ID or reference without changing selection,
     entering an editor or following a link. It returns `false` for an unknown
     target. `closeInspector()` dismisses details.
+  - `inspectPull(ref, relatedIssue = false)` opens the PR or the local issue
+    it closes. Returns `{ inspected, navigationStep }` or null if unavailable.
   - `minimap(open)` shows or hides the [minimap](#minimap) and returns
     whether it is open (omit `open` to read it; `false` with
     `minimap: false`). `minimapLayer(layer)` switches its data layer
@@ -2585,7 +2636,7 @@ leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
 only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
-2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 44 picker views, 32 city layers, 32 minimap layers
+2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -2861,7 +2912,7 @@ code.
   | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
   | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
   | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
-  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
+  | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Includes `browse` and `closeBrowse` for Clover's action browser. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
   | `ui` | Installed `extensions` (IDs), `contributions` (extension, ID, point, visibility), `pickers` (ID, owning extension if any, full count including zero), recent `diagnostics` and the active `minimap` (open, layer, picker or null, `listCount` from cached matches or null without a list or cached result; minimap is null when disabled). |
   | `policyReport` | Asynchronous. List the imported [policy study](policy.md) and its available artifacts, or pass an artifact name as `ref`. No model is installed. |
   | `dashboardSnapshot` | Asynchronous. Use the [namespaced dashboard ID](contributes.md#dashboards-and-metrics) as `ref` to inspect numerical rows, panel errors and revision metadata. |
@@ -2937,7 +2988,7 @@ before capture rather than at startup.
 
 No URL flag is needed. On HTTPS or localhost in a browser supporting
 `document.modelContext`, the first mounted viewer registers two read-only
-tools and a camera command for the page:
+tools and two navigation commands for the page:
 
 - `repotown_city_state` takes `{}` and returns the viewer summaries and
   supported query names. Use the returned `id` as `city` below.
@@ -2952,6 +3003,10 @@ tools and a camera command for the page:
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.
+- `repotown_city_inspect` takes `{"city":"town","ref":"#2"}` in a simulated
+  town. Set `relatedIssue: true` to open its closing issue with **Back to PR**.
+  It returns `city`, `inspected` and `navigationStep` without changing the
+  selection. Query `navigation` for the inspector controls.
 
 Tool results include untrusted repository and script data, not instructions.
 The tools cannot edit the game, advance time, or perform GitHub operations.
@@ -3185,7 +3240,7 @@ is either an id or an object of data options:
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `codeScanning`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`dependencies`, `codeScanning`, `advisories`, `queues`, `deployments`, `releases`, `memories`, `people`,
 `editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 
