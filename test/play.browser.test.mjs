@@ -12,6 +12,48 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
+  await evaluate(`document.querySelector("#generate").click()`);
+  const loaded = waitForNavigation();
+  await evaluate(`(() => {
+    const form = document.querySelector("#preset-world"), select = form.querySelector("select");
+    select.selectedIndex = [...select.options].findIndex(option => option.text.startsWith("Review rush"));
+    if (form.hidden || select.selectedIndex < 0) throw Error("Missing built-in recipe");
+    form.requestSubmit();
+  })()`);
+  await loaded;
+  assert.deepEqual(await evaluate(`JSON.parse(new URLSearchParams(location.search).get("config"))`), expected);
+});
+
+cityTest("Random town validates a local recipe and opens synthetic PRs with review assignments", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate();
+  await evaluate(`document.querySelector("#generate").click()`);
+  const load = world => evaluate(`(() => {
+    const form = document.querySelector("#load-world"), files = new DataTransfer();
+    files.items.add(new File([${JSON.stringify(JSON.stringify({ world }))}], "town.json"));
+    form.querySelector("input").files = files.files;
+    form.requestSubmit();
+  })()`);
+  const recipe = { size: 4, seed: 23, repos: 1, affinity: 50, experience: 50, profile: { issues: 2, pulls: 3, reviewers: 2 } };
+  await load({ ...recipe, host: "invalid" });
+  assert.match(await evaluate(`(async () => {
+    const alert = document.querySelector("#load-world [role=alert]");
+    while (!alert.textContent) await new Promise(requestAnimationFrame);
+    return alert.textContent;
+  })()`), /host/);
+  const loaded = waitForNavigation();
+  await load(recipe);
+  await loaded;
+  assert.deepEqual(await evaluate(`(async () => {
+    while (!window.town) await new Promise(requestAnimationFrame);
+    const w = town.viewer.world;
+    return [w.model.entities.filter(e => e.kind === "pull").length,
+      w.playbooks.save().books.find(b => b.manifest.id === "town.review").developers.length];
+  })()`), [3, 2]);
+});
+
 cityTest("Random town shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const loaded = waitForNavigation();

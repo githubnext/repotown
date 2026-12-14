@@ -111,6 +111,47 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Scan a town recipe
+
+In a source checkout with authenticated `gh`, run:
+
+```sh
+node scripts/scan-town.mjs --days 14 --seed 42 -o town.json owner/one owner/two
+```
+
+Omit `-o` for JSON on stdout or `--seed` for a random seed. Choose **Random
+town → Town recipe**, select the file, then **Open town from file**. Selecting
+a file alone does not start work. Change `world.seed` for a different town
+with the same profile. This is a starting recipe, not a saved game.
+
+For a preloaded option, place the same JSON file directly in `recipes/`
+in the source checkout and run `npm run build`. The build validates and
+publishes the recipes in filename order, using the filename without `.json`
+as the label. Choose **Random town → Built-in recipes → Open town**.
+Both **Backlog sprint** and **Review rush** are synthetic examples. Recipe
+names and settings ship with the game, so keep private files outside the folder.
+
+The scanner samples issues and PRs **created** in the last 1–30 days
+(default 30), including closed items when estimating participation. It reads
+the combined GitHub issues endpoint serially, newest first, up to five
+100-item pages per distinct repository. It warns on truncation, stops before
+another request when GitHub reports 50 or fewer remaining, and does not retry
+rate-limit errors or write a partial recipe.
+
+Only pooled numeric settings are exported. The generator creates as many
+islands as distinct inputs, with no association to individual sources.
+Each gets the mean number of distinct human authors per repo (2–16 NPCs).
+Instead of `workload`, `world.profile` sets the rounded mean open `issues`
+(0–32) and `pulls` (0–16) per island, keeping at least one of each observed
+open kind. A quiet sample can start empty. `reviewers` assigns the built-in
+review playbook using mean human PR author count, from two to the team size.
+
+Copilot-authored PR share estimates `affinity` (delegate vs. code playbooks).
+The share of human PR authors with multiple submissions estimates `experience`.
+Both round to five percentage points and default to zero without submissions.
+These are simulation proxies, not measurements of individual skill or usage.
+All NPCs retain the triage and repair playbooks.
+
 ### Repository islands
 
 Open `?islands` or press **G** in Creative mode, a custom scenario or a
