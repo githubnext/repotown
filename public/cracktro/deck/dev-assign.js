@@ -59,12 +59,19 @@ window.CracktroDeck.slide({
     const t = town({
       title: "demo/assign",
       variants: [variant("No playbook", seeds[0]), variant("Mona reviews", seeds[1]), variant("Ducky codes", seeds[2]), variant("Both", seeds[3])],
-      hint: "Same data and seed in every variant; only config.playbooks differs. Clock paused at Monday 09:00.",
+      hint: "Same data and seed in every variant; only config.playbooks differs. Clock paused at Monday 09:00; Play runs it.",
+      onPlay: on => {
+        clearInterval(running); running = 0;
+        if (on) running = setInterval(() => advance(TICK, false), 100);
+        read();
+      },
       onVariant: i => { seedPre.replaceChildren(...json(seeds[i]).childNodes); log("Reloaded with the seeded assignments. The clock is paused.", true); },
     });
 
     const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const DAY = 20; // game seconds per simulated day
+    const TICK = 0.025; // days per 100 ms while playing: one simulated day every four seconds
+    let running = 0;
     const stat = (label) => { const dd = h("dd", {}, "0"); return [h("div", {}, h("dt", {}, label), dd), dd]; };
     const [claimsBox, claims] = stat("claims"), [opened, prs] = stat("PRs opened"), [revBox, reviews] = stat("reviews"),
       [mergedBox, merges] = stat("merged"), [paidBox, paid] = stat("coins paid");
@@ -82,7 +89,7 @@ window.CracktroDeck.slide({
     const read = () => t.run((v, w) => {
       const board = v.world.playbooks, snap = board.snapshot();
       const minutes = 9 * 60 + Math.round(elapsed * 1440 / DAY);
-      clock.textContent = `${DAYS[Math.floor(minutes / 1440) % 7]} ${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")} · paused${Math.floor(minutes / 1440) % 7 >= 5 ? " · weekend, off shift" : ""}`;
+      clock.textContent = `${DAYS[Math.floor(minutes / 1440) % 7]} ${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")} · ${running ? "running" : "paused"}${Math.floor(minutes / 1440) % 7 >= 5 ? " · weekend, off shift" : ""}`;
       claims.textContent = String(snap?.trace.filter(e => e.type === "claimed").length ?? 0);
       prs.textContent = String(snap?.stats.submissions ?? 0);
       reviews.textContent = String(snap?.stats.reviews ?? 0);
@@ -92,10 +99,10 @@ window.CracktroDeck.slide({
         developers: e.developers.map(d => d.priority != null ? { id: d.id, priority: d.priority } : d.id) }));
       boardPre.replaceChildren(...json(entries).childNodes);
     });
-    const advance = days => t.run((v, w) => {
+    const advance = (days, logged = true) => t.run((v, w) => {
       w.RepoTown.advanceTime("town", { game: days * DAY });
       elapsed += days * DAY;
-      log(`RepoTown.advanceTime("town", { game: ${days * DAY} })`);
+      if (logged) log(`RepoTown.advanceTime("town", { game: ${days * DAY} })`);
       return read();
     });
     const starter = (w, id) => JSON.parse(JSON.stringify(w.RepoTown.playbooks.find(b => b.id === id)));
@@ -106,7 +113,7 @@ window.CracktroDeck.slide({
 
     const panes = {
       run: h("div", { class: "s-da-pane", id: "s-da-run", role: "tabpanel", "aria-label": "Run the clock" },
-        h("p", { class: "s-da-h" }, "1 · advance the paused clock"),
+        h("p", { class: "s-da-h" }, "1 · play or advance the paused clock"),
         h("div", { class: "s-da-row", role: "group", "aria-label": "Advance the town clock" },
           button("+1 day", null, { "aria-label": "Advance the town by one simulated day", onclick: () => advance(1) }),
           button("+3 days", null, { "aria-label": "Advance the town by three simulated days", onclick: () => advance(3) }),
@@ -175,7 +182,7 @@ window.CracktroDeck.slide({
       group: "developers",
       kicker: "Programming the developers · assign a playbook",
       title: "Nothing moves until a playbook is assigned to a resident",
-      lede: "Same town, same seed. Seed assignments in the URL or call the board, then advance the paused clock.",
+      lede: "Same town, same seed. Seed assignments in the URL or call the board, then play or advance the paused clock.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated"),
@@ -185,7 +192,7 @@ window.CracktroDeck.slide({
       towns: [t],
       enter: () => { show(0); frameWin = null; poll = setInterval(watch, 500); },
       leave: () => { clearInterval(poll); poll = 0; },
-      notes: "Synthetic town demo/assign: four open issues, two green pull requests by Copilot, and two idle residents, Mona and Ducky, with UI and API skills. The four variants share the same data and seed and differ only in config.playbooks: none, Mona on town.review, Ducky on town.code, or both. The clock is paused at Monday 09:00. Advancing it with no playbook changes nothing. With town.review, Mona claims and approves both pull requests and they merge. With town.code, Ducky claims issues and opens one pull request per issue, which wait for review. With both, Ducky's pull requests are reviewed by Mona and merge too. The board buttons show the public API: pin saves a disabled book and nothing happens; setAssignments and enable activate work live. The JSON tab shows the URL seed and the live board entries; the Manifest tab shows the starter declarations. In game, players do the same at the crafting tables, and levels can lock this with the npcEditor feature. All work and counts are simulated.",
+      notes: "Synthetic town demo/assign: four open issues, two green pull requests by Copilot, and two idle residents, Mona and Ducky, with UI and API skills. The four variants share the same data and seed and differ only in config.playbooks: none, Mona on town.review, Ducky on town.code, or both. The clock is paused at Monday 09:00; Play runs it at one simulated day every four seconds until Pause. Advancing it with no playbook changes nothing. With town.review, Mona claims and approves both pull requests and they merge. With town.code, Ducky claims issues and opens one pull request per issue, which wait for review. With both, Ducky's pull requests are reviewed by Mona and merge too. The board buttons show the public API: pin saves a disabled book and nothing happens; setAssignments and enable activate work live. The JSON tab shows the URL seed and the live board entries; the Manifest tab shows the starter declarations. In game, players do the same at the crafting tables, and levels can lock this with the npcEditor feature. All work and counts are simulated.",
       extra: {
         onNext: () => { if (pane >= order.length - 1) return false; show(pane + 1); return true; },
         onPrev: () => { if (pane <= 0) return false; show(pane - 1); return true; },
