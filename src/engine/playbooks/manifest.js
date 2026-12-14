@@ -12,6 +12,7 @@ export const ACTIONS = Object.freeze({
 });
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
+export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", meeting: "hall", standup: "hall" };
 export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
@@ -96,7 +97,7 @@ function profile(action, input, at) {
     const key = Object.hasOwn(input, hours) ? hours : mins;
     distribution(input[key], `${at}.${key}`, x => whole(x, name === "work" ? 1 : 0, key === hours ? 168 : 10080, `${at}.${key}`));
   }
-  if (investigating) distribution(input.outcome, `${at}.outcome`, x => oneOf(x, ["investigated", "inconclusive", "blocked"], `${at}.outcome`));
+  if (investigating) distribution(input.outcome, `${at}.outcome`, x => oneOf(x, INVESTIGATION_OUTCOMES, `${at}.outcome`));
   return input;
 }
 

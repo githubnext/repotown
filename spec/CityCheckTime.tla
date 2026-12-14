@@ -1,43 +1,54 @@
 ------------------------ MODULE CityCheckTime ------------------------
 EXTENDS Naturals
 \* One local build, automated test and PR run. Jump to completion boundaries.
-VARIABLES product, base, phases, phase, quoted, due, elapsed, attempts, lost
-vars == <<product, base, phases, phase, quoted, due, elapsed, attempts, lost>>
+VARIABLES product, base, suite, phase, quoted, due, elapsed, attempts, lost
+vars == <<product, base, suite, phase, quoted, due, elapsed, attempts, lost>>
+Suites == {s \in [phases : 0..2, result : {"noTest", "build", "test", "pass"}] :
+             (s.phases = 0 => s.result = "noTest") /\ (s.phases = 2 => s.result # "noTest")}
 Products == [files : {0, 1, 3}, debt : {0, 1, 3, 30, 90}]
 Overhead(p) == p.files + ((p.debt + 2) \div 3)
-Seconds(kind, p) == IF kind = "ci" THEN base + phases * Overhead(p)
+Seconds(kind, p) == IF kind = "ci" THEN base + suite.phases * Overhead(p)
                     ELSE 60 + Overhead(p)
 Init ==
-  /\ product \in Products /\ base \in {180, 240, 600} /\ phases \in 0..2
+  /\ product \in Products /\ base \in {180, 240, 600} /\ suite \in Suites
   /\ phase = "build" /\ quoted = product /\ due = Seconds(phase, product)
   /\ elapsed = 0 /\ attempts = 0 /\ lost = 0
 
 \* Another merge can add files, borrow or repay without repricing current work.
 Merge ==
   /\ phase # "done" /\ product' \in Products /\ product'.files >= product.files
-  /\ UNCHANGED <<base, phases, phase, quoted, due, elapsed, attempts, lost>>
+  /\ UNCHANGED <<base, suite, phase, quoted, due, elapsed, attempts, lost>>
 Local ==
   /\ phase \in {"build", "test"}
   /\ phase' = IF phase = "build" THEN "test" ELSE "ci"
   /\ elapsed' = due /\ quoted' = product /\ due' = due + Seconds(phase', product)
-  /\ UNCHANGED <<product, base, phases, attempts, lost>>
-Finish(retry) ==
-  /\ phase = "ci" /\ (retry => attempts = 0)
+  /\ UNCHANGED <<product, base, suite, attempts, lost>>
+Finish(flake) ==
+  /\ phase = "ci" /\ (flake => suite.result = "pass")
   /\ attempts' = attempts + 1 /\ elapsed' = due
   /\ lost' = lost + (IF attempts # 0 THEN due - elapsed
                      ELSE IF due > elapsed + 240 THEN due - elapsed - 240 ELSE 0)
-  /\ phase' = IF retry THEN "ci" ELSE "done"
-  /\ due' = IF retry THEN due + Seconds("ci", quoted) ELSE due
-  /\ UNCHANGED <<product, base, phases, quoted>>
+  /\ phase' = IF flake THEN "failed" ELSE "done"
+  /\ UNCHANGED <<product, base, suite, quoted, due>>
+\* A completed NPC investigation may request a rerun. No fairness assumption on this action.
+RequestRerun ==
+  /\ phase = "failed" /\ attempts = 1
+  /\ phase' = "ci" /\ due' = elapsed + Seconds("ci", quoted)
+  /\ UNCHANGED <<product, base, suite, quoted, elapsed, attempts, lost>>
 Advance == Local \/ Finish(TRUE) \/ Finish(FALSE)
-Spec == Init /\ [][Merge \/ Advance]_vars /\ WF_vars(Advance)
-Frozen == IF phase = "done" THEN due = elapsed
+Spec == Init /\ [][Merge \/ Advance \/ RequestRerun]_vars /\ WF_vars(Advance)
+Settled == phase \in {"done", "failed"}
+Frozen == IF Settled THEN due = elapsed
           ELSE due = elapsed + Seconds(phase, quoted)
+RetryPolicy == /\ attempts <= 2
+               /\ (attempts > 1 \/ (phase = "ci" /\ attempts > 0) \/ phase = "failed") =>
+                    suite.phases > 0 /\ suite.result = "pass"
+OnlyByRequest == [][Settled /\ ~Settled' => RequestRerun]_vars
 Accounting ==
   LET cost == Seconds("ci", quoted) IN
   /\ lost \in Nat
   /\ lost = IF attempts = 0 THEN 0 ELSE attempts * cost - (IF cost < 240 THEN cost ELSE 240)
 Requote == [][phase' # phase /\ phase \in {"build", "test"} => quoted' = product]_vars
 NoFeedback == [][elapsed' # elapsed => product' = product]_vars
-Done == <>(phase = "done")
+Done == <>[]Settled
 =======================================================================

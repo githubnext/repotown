@@ -511,7 +511,7 @@ test("materialized sets follow equal-count swaps, successful recovery and remova
 });
 
 test("simultaneous test findings use the same threshold snapshot in preview and play; withdrawn heads are not fixes", () => {
-  const input = data({ pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
+  const input = data({ runs, pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
   const w = C.createWorld(input, game({ coverage: coverage(100) }, "ratio")), b = w.playbooks;
   const book = json(triage);
   book.contributes[1].query.checks = "success";
@@ -1170,6 +1170,47 @@ test("merged files and debt slow local checks and CI; repayment speeds up future
   assert.equal(stats.ciDebtSeconds, 66 + 6, "the original PR and the refactor's push both consumed CI time");
 });
 
+test("a manual-only repair cannot retry a broken automated test as a flake", () => {
+  const options = { ...game({ flakePercent: 99, manualMinutes: 15, developers: {
+    ducky: { localChecks: "use", skills: { ui: 90 } },
+  } }), seed: 0 };
+  const file = { path: "ui:form", build: true, test: false, use: true };
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", review: "changes",
+    work: { regions: ["form"], files: [file] } }] }), options);
+  w.playbooks.enable(repair, ["ducky"]);
+  for (let i = 0; i < 400 && !w.playbooks.snapshot().stats.repairs; i++) w.step();
+  assert.equal(w.resolve("p").checks, "pending");
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    ticks(world, 5);
+    const { stats } = world.playbooks.snapshot();
+    assert.equal(world.resolve("p").checks, "failure");
+    assert.equal(world.playbooks.inspect("p").failedCheck, "test");
+    assert.equal(stats.retries, 0);
+    assert.equal(stats.prTests, 1);
+    assert.equal(stats.prTestBreaks, 1);
+  }
+  const saved = json(saveOf(w));
+  saved.playbooks.stats.retries++;
+  assert.throws(() => restore(saved, options), /test counts/);
+});
+
+test("an unresolved review finding blocks approval without turning passing tests red", () => {
+  const w = C.createWorld(data({ runs, pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d"] } }] }),
+    { ...game({ coverage: coverage(0), manualMinutes: 15, developers: {
+      ducky: { skills: { ui: 0 } }, mona: { skills: { ui: 100 } },
+    } }), seed: 0, step: 0.25 });
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(repair, ["ducky"]);
+  for (let i = 0; i < 240 && !w.playbooks.snapshot().stats.prTests; i++) w.step();
+  assert.equal(w.playbooks.snapshot().stats.repairs, 1);
+  assert.ok(w.playbooks.inspect("p").findings.some(f => f.source === "review"));
+  assert.equal(w.resolve("p").checks, "success");
+  assert.equal(w.resolve("p").state, "open");
+  assert.equal(w.merge("p"), false);
+  conserved(w.playbooks);
+});
+
 test("debt can turn a passing required PR into a flaky red main, reproducibly after reload", () => {
   function merge(seed, debt) {
     const options = { ...game({ flakePercent: 15 }, seed), debt };
@@ -1197,8 +1238,42 @@ test("debt can turn a passing required PR into a flaky red main, reproducibly af
   assert.equal(result.flakePercent, 21);
   assert.equal(result.flake, true);
   assert.equal(stats.mainFlakes, 1);
+  assert.equal(stats.mainTests, 1);
+  assert.equal(stats.mainTestBreaks, 0);
   assert.equal(merge(1, true).model.branch.state, "success");
-  assert.ok(merge(2, true).playbooks.snapshot().stats.retries > merge(2, false).playbooks.snapshot().stats.retries);
+});
+
+test("a failed PR stays red until an assigned investigator requests a single same-head rerun", () => {
+  const book = short(triage, 1);
+  book.contributes.at(-1).rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  assert.deepEqual(toManifest(projectPlaybook(book)), book);
+  for (const seed of [1, 2]) {
+    const options = { ...game({ flakePercent: 50 }), seed };
+    const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+    w.playbooks.enable(review, ["mona"]);
+    w.playbooks.pin(book);
+    ticks(w, 30);
+    assert.equal(w.resolve("p").checks, "failure");
+    assert.equal(w.playbooks.snapshot().stats.prTests, 1);
+    assert.equal(w.playbooks.snapshot().stats.retries, 0);
+    const head = w.playbooks.inspect("p").head;
+    const copy = restore(json(saveOf(w)), options);
+    copy.playbooks.enable(book, ["ducky"]);
+    for (let i = 0; i < 100 && !copy.playbooks.snapshot().stats.retries; i++) copy.step();
+    assert.equal(copy.resolve("p").checks, "pending");
+    const replay = restore(json(saveOf(copy)), options);
+    for (const world of [copy, replay]) {
+      ticks(world, 100);
+      assert.equal(world.resolve("p").checks, seed === 1 ? "success" : "failure");
+      assert.equal(world.playbooks.inspect("p").head, head);
+      const { stats } = world.playbooks.snapshot();
+      assert.equal(stats.prTests, 2);
+      assert.equal(stats.retries, 1);
+      assert.equal(stats.ciDebtSeconds, 240);
+      assert.equal(stats.prFlakes, seed);
+    }
+    assert.deepEqual(json(copy.playbooks.snapshot()), json(replay.playbooks.snapshot()));
+  }
 });
 
 test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
@@ -1219,6 +1294,25 @@ test("push checks use the latest merged tree, not PR checks or an earlier push",
   assert.equal(w.model.branch.state, "failure");
   const results = w.playbooks.snapshot().trace.filter(e => e.type === "main-checks");
   assert.deepEqual(results.map(e => [e.target, e.failedCheck, e.flakePercent]), [["fix", null, 0], ["again", "build", 0]]);
+  assert.equal(w.playbooks.snapshot().stats.mainTests, 0);
+});
+
+test("only completed push tests count, with build failures and superseded pushes excluded", () => {
+  const pulls = ["superseded", "build", "test"].map(id => ({ ...green(id), review: "approved",
+    work: { regions: ["form"], files: [{ path: "ui:form", build: id !== "build", test: false, use: true }] } }));
+  const w = C.createWorld(data({ runs: [{ id: "ci", workflow: { on: "push", jobs: ["build", "test"] } }], pulls }),
+    game({ flakePercent: 99 }));
+  w.playbooks.enable(triage, ["ducky"]);
+  assert.ok(w.merge("superseded"));
+  assert.ok(w.merge("build"));
+  ticks(w, 6);
+  assert.ok(w.merge("test"));
+  ticks(w, 6);
+  const { stats, trace } = w.playbooks.snapshot();
+  assert.deepEqual(trace.filter(e => e.type === "main-checks").map(e => e.failedCheck), ["build", "test"]);
+  assert.equal(stats.mainTests, 1);
+  assert.equal(stats.mainTestBreaks, 1);
+  assert.equal(stats.mainFlakes, 0);
 });
 
 test("personal CI releases attention but not the coding slot until its actual completion", () => {
@@ -1272,7 +1366,7 @@ test("one personal coding identity survives exclusive attention for parallel age
   conserved(b);
 });
 
-test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most recent retry", () => {
+test("the five-minute prefix TTL uses elapsed time and a failed agent check does not retry itself", () => {
   assert.deepEqual([4, 5, 10, 11].map(buildBand), ["fast", "standard", "standard", "slow"]);
   assert.equal(agentCost(299).warm, true);
   assert.equal(agentCost(300).warm, false);
@@ -1280,6 +1374,7 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
     const w = C.createWorld(data({ runs, issues: [{ id: "i" }] }), { ...game({ buildMinutes, flakePercent }), step: 0.25 });
     w.playbooks.enable(short(delegate, 3), ["ducky"]);
     ticks(w, 25);
+    if (flakePercent) assert.equal(w.model.entities.find(e => e.kind === "pull").checks, "failure");
     return w.playbooks.snapshot().stats;
   };
   const warm = run(4), cold = run(5);
@@ -1287,11 +1382,12 @@ test("the five-minute prefix TTL uses elapsed time, not a rounded frame or most 
   assert.equal(cold.hits, 0);
   assert.equal(75 * warm.tokenCost + 25 * cold.tokenCost, 100 * 20100);
   assert.equal(cold.tokenCost, 27000);
-  const retry = run(4, 80);
-  assert.ok(retry.retries > 0);
-  assert.equal(retry.ciDebtSeconds, retry.retries * 240);
-  assert.equal(retry.calls, 2);
-  assert.equal(retry.tokenCost, cold.tokenCost);
+  const failed = run(4, 80);
+  assert.equal(failed.prFlakes, 1);
+  assert.equal(failed.retries, 0);
+  assert.equal(failed.ciDebtSeconds, 0);
+  assert.equal(failed.calls, 2);
+  assert.equal(failed.tokenCost, warm.tokenCost);
 });
 
 test("mandatory zero-value meeting playbooks interrupt work, stay inert until enabled and replay", () => {
@@ -1442,10 +1538,23 @@ test("overlap adds one reconciliation per revision pair, not one per region or r
   assert.equal(run(0, ["x"]).playbooks.snapshot().stats.merges, 2);
 });
 
+test("a supplied green status needs an Actions test step on pull requests to detect defects", () => {
+  for (const workflows of [[], [{ id: "lint", workflow: { on: "pull_request", jobs: ["lint"] } }],
+    [{ id: "push", workflow: { on: "push", jobs: ["test"] } }], runs]) {
+    const w = C.createWorld(data({ runs: workflows, pulls: [{ ...green("p"), health: 5,
+      work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] }), game({ coverage: coverage(100) }, "fault"));
+    w.playbooks.enable(review, both);
+    w.step();
+    assert.ok(Object.values(w.playbooks.snapshot().ledger).some(r => r.initial));
+    assert.equal(w.playbooks.inspect("p").findings.length > 0, workflows === runs);
+    assert.equal(w.resolve("p").checks, workflows === runs ? "failure" : "success");
+  }
+});
+
 test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
   function run(reach, assertion, requireCI) {
     const work = { regions: ["a", "b", "c", "d", "e", "f", "g", "h"], ...(requireCI != null && { requireCI }) };
-    const input = data({ pulls: [{ ...green("p"), health: 5, work }] });
+    const input = data({ runs, pulls: [{ ...green("p"), health: 5, work }] });
     const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
       developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
     const b = w.playbooks;

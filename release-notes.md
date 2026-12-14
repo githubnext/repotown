@@ -8,9 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
-**PR change bursts.** Active playbook saves now use version 3 to preserve
-recent merges and each pull's history at opening. Start a fresh simulation
-for older active boards. Unassigned playbooks are unchanged. Set
+**PR checks and change bursts.** Active playbook saves now use version 4 to
+preserve recent merges, each pull's history at opening, timed test outcomes
+and rerun state. Start a fresh simulation for older active boards. Unassigned
+playbooks are unchanged. Flaky PR checks stay red by default. To request a
+rerun, assign an `investigate` rule with a `rerun` outcome. Behavioral
+test findings require a `pull_request` workflow with a test step. Set
 `game.simulation.burstStrengthPercent` to `0` for the previous fault odds.
 
 **TownByte Simulator.** In simulated towns, `main.tb` in branch or PR files
