@@ -1720,7 +1720,7 @@ illustrative
 
 #### Summary
 
-A resident's scenario profile sets what it can do and how much attention it has, while the playbooks it holds decide which of five verbs it offers: code, review, repair, delegate to Copilot or investigate a failing pull request.
+A resident's scenario profile sets its skills and attention budget. The developers in this example use five playbook verbs: code, review, repair, delegate to Copilot or investigate a failing pull request.
 
 #### Keywords
 
@@ -1731,7 +1731,7 @@ cast, NPC, archetype, game.simulation.developers, skills, affinity, team, buddie
 - So every person in this town is running a different program?
 - Pretty much. The scenario gives each resident skills, a team and how many agent sessions they can watch, and the playbooks they hold decide what work they'll even offer to take.
 - What kinds of work can a playbook ask for?
-- Five verbs: write code for an issue, review a green pull request, repair a finding, hand an issue to a Copilot session, or investigate a red build. Click anyone and the inspector shows the job, its phase and what's next on their list.
+- The developers here write code for an issue, review a pull request once any required checks pass, repair a finding, hand an issue to Copilot or investigate a red build. Click anyone to see their job, its phase and what's next.
 - And someone with no playbook?
 - They just follow a built-in script, like the reviewer who walks over to approve green pull requests. Give them a book and they join the shared work board.
 
@@ -1749,13 +1749,14 @@ cast, NPC, archetype, game.simulation.developers, skills, affinity, team, buddie
     ["Fay","Ducky","ops 90, api 70; learning; minimum score 5","custom team.security: code security issues with the refactor strategy, priority 30"],
     ["Gus","Ducky","none","none; reviewer script"]
   ]},
-  {"type":"table","caption":"Playbook verbs","columns":["Verb","Target and result","Starter and base priority","Pay in coins"],"rows":[
+  {"type":"table","caption":"Developer verbs in this example","columns":["Verb","Target and result","Starter and base priority","Pay in coins"],"rows":[
     ["code","open issue, own pull request","town.code, 7","5"],
-    ["review","green pull request, approve or request changes","town.review, 5","2, plus 1 after 12 hours"],
+    ["review","approve or request changes once required checks pass; optional checks do not block review","town.review, 5","2, plus 1 after 12 hours"],
     ["repair","finding, change request or conflict, new head","town.repair, 7","4"],
     ["delegate","open issue, Copilot session and verified pull request","town.delegate, 7","0"],
     ["investigate","failing pull request, investigated, inconclusive or blocked","town.triage, 10 when more than 25 percent of open PRs fail","0"]
   ]},
+  {"type":"text","text":"PM playbooks have four separate planning actions. createIssue opens an issue. createEpic opens an epic with two child issues. place adds a backlog issue to the map without assigning it. assign gives a placed open issue to a specific resident."},
   {"type":"table","caption":"Resident fields in game.simulation.developers","columns":["Field","Range and default","Effect"],"rows":[
     ["skills","domain to 0-100; omitted map gives 60-95","eligibility and competence"],
     ["affinity","-100 to 100","willingness, not skill"],

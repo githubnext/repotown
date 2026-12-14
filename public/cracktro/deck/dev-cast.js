@@ -160,7 +160,7 @@ window.CracktroDeck.slide({
     const starter = (id, p) => h("span", { class: "s-dc-starter" }, h("code", {}, id), ` · ${p}`);
     const verbs = table(["verb", "target → result", "starter", "pay"], [
       ["code", "open issue → own PR", starter("town.code", 7), "5"],
-      ["review", "green PR → approve or request changes", starter("town.review", 5), "2, +1 after 12 h"],
+      ["review", "PR → approve or request changes", starter("town.review", 5), "2, +1 after 12 h"],
       ["repair", "finding, change request, conflict → new head", starter("town.repair", 7), "4"],
       ["delegate", "open issue → Copilot session, verified PR", starter("town.delegate", 7), "0"],
       ["investigate", "red PR → investigated, inconclusive, blocked", starter("town.triage", 10), "0"],
@@ -186,7 +186,7 @@ window.CracktroDeck.slide({
           clock)),
       verbs: h("div", { class: "s-dc-pane", id: "s-dc-verbs", role: "tabpanel", "aria-label": "Verbs", hidden: "" },
         verbs,
-        h("p", { class: "s-dc-note" }, "Starter · base priority; pay in coins. A rule picks one ", h("b", {}, "verb"), " and a ", h("b", {}, "query"),
+        h("p", { class: "s-dc-note" }, "Starter · base priority; pay in coins. Reviews wait for required checks to pass. A rule picks one ", h("b", {}, "verb"), " and a ", h("b", {}, "query"),
           " of targets (", h("code", {}, "domain"), ", ", h("code", {}, "priority"), ", ", h("code", {}, "checks"), ", debt), with an optional ",
           h("code", {}, "when"), " metric and a cooldown. Code and delegate also pick a ", h("code", {}, "strategy"), ": standard, rapid or refactor."),
         h("p", { class: "s-dc-note" }, h("b", {}, "Phases"), " preparing → traveling → working → validating; delegation runs brief → autonomous (→ redirect) → ci → verify.")),
@@ -210,7 +210,7 @@ window.CracktroDeck.slide({
       group: "developers",
       kicker: "Programming the developers · the cast",
       title: "Each resident is a profile plus the playbooks it holds",
-      lede: "The scenario sets skills, team and attention. Playbooks choose which of five verbs a resident offers to do.",
+      lede: "The scenario sets skills, team and attention. Developers here use five playbook verbs.",
       layout: "narrow",
       side: [
         tags("implemented", "simulated"),
@@ -224,7 +224,7 @@ window.CracktroDeck.slide({
         poll = setInterval(() => t.win()?.town?.viewer && start(), 1000);
       },
       leave: () => { clearInterval(poll); poll = 0; },
-      notes: "Synthetic town demo/cast, clock paused at Monday 11:00 after two simulated hours. Six residents carry different scenario profiles from game.simulation.developers and are bound to different playbooks: Ada codes, Bo reviews at a personal priority of 12, Cy delegates issues to Copilot and can supervise three sessions, Dee investigates failing pull requests, Eli repairs and reviews, and Fay holds a custom team.security playbook that codes only security issues with the refactor strategy. Gus runs the scripted reviewer instead of a playbook. Selecting a card opens that resident's inspector; the readout combines the scenario profile with the live board status. The Verbs and Resident fields tabs list the five playbook actions with their starters and pay, and the profile fields with ranges and defaults. All work and outcomes are simulated.",
+      notes: "Synthetic town demo/cast, clock paused at Monday 11:00 after two simulated hours. Six residents carry different scenario profiles from game.simulation.developers and are bound to different playbooks: Ada codes, Bo reviews at a personal priority of 12, Cy delegates issues to Copilot and can supervise three sessions, Dee investigates failing pull requests, Eli repairs and reviews, and Fay holds a custom team.security playbook that codes only security issues with the refactor strategy. Gus runs the scripted reviewer instead of a playbook. Selecting a card opens that resident's inspector; the readout combines the scenario profile with the live board status. The Verbs and Resident fields tabs list this example's five developer actions with their starters and pay, and the profile fields with ranges and defaults. All work and outcomes are simulated.",
       extra: {
         onNext: () => { if (pane >= order.length - 1) return false; show(pane + 1); return true; },
         onPrev: () => { if (pane <= 0) return false; show(pane - 1); return true; },
