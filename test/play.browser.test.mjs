@@ -1248,6 +1248,33 @@ cityTest("Play GitHub card steps follow clicks and focus the matching town item"
   assert.equal(await evaluate("cards[3].ariaPressed"), "true");
 });
 
+cityTest("field guide tabs isolate districts while keeping their examples selectable", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
+  await loaded;
+  await evaluate(`window.district = async (tab, target) => {
+    document.getElementById(tab).click();
+    for (let i = 0; i < 120; i++) {
+      const w = document.querySelector(".slide.active iframe")?.contentWindow, v = w?.town?.viewer;
+      if (v?.model.byId.has(target)) {
+        await v.ui.ready;
+        return [...new Set(v.model.entities.map(e => e.kind))].sort();
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Missing example " + target);
+  }`);
+  assert.deepEqual(await evaluate(`district("s-wg-tab-0", "cs-open")`), ["hall", "issue", "scan"]);
+  assert.deepEqual(await evaluate(`district("s-wg-tab-2", "q-inbox")`), ["agent", "hall", "memory", "queue", "run"]);
+  assert.deepEqual(await evaluate(`district("s-wg-tab-3", "dep-alert")`), ["dependency", "deployment", "hall", "release"]);
+  assert.deepEqual(await evaluate(`district("s-wg-tab-4", "playbook:town.review")`), ["hall", "meeting", "playbook"]);
+  await evaluate(`CracktroDeck.deck().go("world-work")`);
+  assert.deepEqual(await evaluate(`district("s-ww-tab-0", "i-open")`), ["hall", "issue"]);
+  assert.deepEqual(await evaluate(`district("s-ww-tab-2", "f-plan")`), ["feature", "hall", "pull"]);
+  assert.deepEqual(await evaluate(`district("s-ww-tab-3", "cs-high")`), ["hall", "scan"]);
+});
+
 cityTest("card steps reveal the matching tab, town variant and trailing cast sections", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate("location.origin");
   const loaded = waitForNavigation();

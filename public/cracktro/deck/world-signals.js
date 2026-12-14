@@ -58,7 +58,7 @@ window.CracktroDeck.slide({
       "High contrast theme: brighter state colors.", "Motion off: smoke, pulses and the Advisor hold still."];
 
     const t = town({ title: "demo/signals", variants,
-      hint: "Clock paused so every signal stays on show. The Legend opens on load; switch theme or turn motion off.",
+      hint: "Clock paused. Pick a signal, open the Legend or compare themes.",
       onVariant: i => { say(SAY[i]); setTimeout(start); } });
 
     const S = (key, glyph, name, short, id, badge, shape, without) => ({ key, glyph, name, short, id, badge, shape, without });
@@ -127,11 +127,11 @@ window.CracktroDeck.slide({
         legendBtn.setAttribute("aria-pressed", String(d.open));
       });
     }
-    const legendBtn = button("Legend", null, { class: "rt-btn", "aria-pressed": "true", "aria-label": "Toggle the town's Legend panel",
+    const legendBtn = button("Legend", null, { class: "rt-btn", "aria-pressed": "false", "aria-label": "Toggle the town's Legend panel",
       onclick: () => openLegend() });
 
     async function start() {
-      await openLegend(true);
+      await openLegend(false);
       if (!cards.querySelector('[aria-pressed="true"]')) return;
       await pick(current, true);
       await t.run(v => v.fitEntities(["branch", current.id].filter(id => id && v.locate(id))));

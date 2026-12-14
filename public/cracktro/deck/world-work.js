@@ -97,15 +97,23 @@ window.CracktroDeck.slide({
       view: { motion: false, select: "w-pr", focus: "w-pr" },
     };
 
-    let mode = 0;
+    const districts = [["issues"], ["pulls", "features"], ["pulls", "features"], ["codeScanning", "agents", "sessions"]];
+    let mode = 0, active = 1;
+    function yard(i) {
+      const data = ladder.data;
+      const features = i === 2 ? data.features : data.features.filter(f => f.id === "f-block" || f.id === "f-ship");
+      const pulls = data.pulls.filter(p => p.feature ? features.some(f => f.id === p.feature) : i === 1);
+      return { districts: districts[i], config: { ...ladder, data: { ...data, pulls, features } } };
+    }
     const t = town({ title: "Work item towns", flags: ["cityTime"],
-      variants: [{ label: "State ladder", config: ladder, flags: ["cityTime"] }, { label: "Watch one PR", config: watch, flags: ["cityTime"] }],
+      variants: [{ label: "State ladder", ...yard(active), flags: ["cityTime"] },
+        { label: "Watch one PR", config: watch, districts: ["issues", "pulls", "features"], flags: ["cityTime"] }],
       hint: "Clock paused so states hold still. Pick a state card to centre the real building, or press Play to explore.",
       onVariant: i => { mode = i; ladderBox.hidden = i !== 0; watchBox.hidden = i !== 1; step = 0; renderSteps(); setTimeout(frame); } });
     // Frame the work yard (or the one PR) rather than the whole map.
     const frame = () => t.run((v, w) => {
       if (!w.RepoTown.query("town", "state").time) w.RepoTown.advanceTime("town", { game: 1 });
-      const refs = mode === 0 ? ladder.data.pulls.map(p => p.id) : ["w-pr", "w-base", "i-cart"];
+      const refs = mode === 0 ? KINDS[active].states.map(s => s.id) : ["w-pr", "w-base", "i-cart"];
       v.fitEntities(refs.filter(id => v.locate(id)));
     });
 
@@ -210,6 +218,11 @@ window.CracktroDeck.slide({
     function pick(i) {
       tabs.forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); b.tabIndex = j === i ? 0 : -1; });
       bodies.forEach((p, j) => { p.hidden = j !== i; p.style.display = j === i ? "grid" : "none"; });
+      if (active === i) return;
+      active = i;
+      live.replaceChildren(h("span", {}, "Live: "), "pick a state");
+      t.setVariant(yard(i));
+      frame();
     }
     pick(1);
     const ladderBox = h("div", { class: "s-ww-ladder" },

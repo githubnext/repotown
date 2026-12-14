@@ -32,9 +32,7 @@ window.CracktroDeck.slide({
           { id: "i-docs", number: 5, title: "Document the export command", state: "open", labels: ["docs"] },
         ],
         runs: [
-          { id: "r-queued", number: 40, name: "Nightly build", status: "queued", for: "branch" },
           { id: "r-ci", number: 41, name: "CI", status: "running", for: "branch" },
-          { id: "r-ok", number: 42, name: "Deploy docs", status: "success", for: "branch" },
           { id: "r-fail", number: 43, name: "Lint", status: "failure", for: "branch" },
         ],
         agents: [
@@ -44,8 +42,6 @@ window.CracktroDeck.slide({
             workflow: { on: "schedule", tools: ["github"], outputs: ["create-issue"], prompt: "File one issue for a gap in the docs." } },
           { id: "ag-scribe", name: "Changelog scribe", engine: "codex", status: "success", for: "i-docs", memory: 3,
             workflow: { on: "push", tools: ["github", "edit", "repo-memory"], outputs: ["add-comment", "add-labels"], prompt: "Note what changed and remember it." } },
-          { id: "ag-flaky", name: "Flaky test fixer", engine: "copilot", status: "failure",
-            workflow: { on: "workflow_run", tools: ["github", "bash"], outputs: ["create-pull-request"], prompt: "Fix the flakiest test." } },
           { id: "ag-release", name: "Release conductor", engine: "claude", status: "idle", dispatchRole: "orchestrator",
             workflow: { on: "workflow_dispatch", tools: ["github"], outputs: ["add-comment"], prompt: "Hand release chores to workers." } },
           { id: "lab-1", name: "Keyboard shortcut for search", engine: "copilot", lab: true, status: "running",
@@ -53,14 +49,12 @@ window.CracktroDeck.slide({
         ],
         memories: [
           { id: "memory/default", files: [{ path: "ag-scribe.md", content: "# Changelog scribe\n- v1.2: export command\n" }] },
-          { id: "memory/scratch", files: [] },
         ],
         queues: [
           { id: "q-inbox", name: "Triage inbox", agent: "ag-triage", items: [
             { id: "job-1", title: "Reproduce the timeout", target: "i-bug" },
             { id: "job-2", title: "Draft the export docs", target: "i-docs" },
           ] },
-          { id: "q-idle", name: "Release chores", agent: "ag-release", items: [] },
         ],
         flows: [{ from: "ag-release", to: "ag-triage", label: "dispatch-workflow", active: false }],
         events: [{ text: "Industrial district opened" }],
@@ -221,7 +215,7 @@ window.CracktroDeck.slide({
         say("pick one to follow"); buttons.forEach(b => b.disabled = false);
       },
       leave: () => { gen++; },
-      notes: "Synthetic town demo/industrial-district on a paused clock (?cityTime). It isolates industry: four Actions runs (queued, running, success, failure), agent factories (idle triage worker, failed fixer, successful changelog scribe with repo memory and three tools, an orchestrator with a dispatch mast), a scheduled farm, a running Copilot R&D lab, two data centers (stored and empty), and two work queues (two crates and an empty pallet). Cards select each building and show its encyclopedia entry. The delivery buttons advance simulated time until a courier, an agent NPC carrying a crate with the output's sign, reaches its target: the farm's scheduled harvest opens a new issue, the triage factory enqueues a crate, and the scribe writes a note to its data center. All runs and outcomes are simulated.",
+      notes: "Synthetic town demo/industrial-district on a paused clock (?cityTime). Compare running and failed Actions runs, agent factories, a scheduled farm, a Copilot R&D lab, a data center and a work queue. Cards select each building and show its encyclopedia entry. Follow a courier to see the farm open a new issue, the triage factory enqueue a crate or the scribe write a note to its data center. All runs and outcomes are simulated.",
     });
     out.el.classList.add("s-world-industry");
     return out;
