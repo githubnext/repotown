@@ -616,7 +616,7 @@ related work, Layers, city layers, closing pull request, closes, blocked by, blo
     ["Streets & river","demo/harbor","Two residents patrol fixed routes; healthy, outdated and alert dependency boats; Shipyard docks for a release and a prerelease; two deployment airports; an extension from the URL config adds layers that draw the deploy and publish flows."],
     ["Islands","demo/harbor on the repository map","The slide adds a simulated neighbour island that depends on demo/harbor; a boat carries release v2.3.0 to it. Keys: G map, E or Q next or previous island, Escape back to town."]
   ]},
-  {"type":"text","text":"Gaps: no duplicate-of link kind (only closes, blocks, parent and mentions); neighbour islands cannot be preloaded from a URL config."}
+  {"type":"text","text":"Use a world recipe to preload up to eight generated islands per map. This custom harbour uses the map to add a neighbour instead. Related work supports closes, blocks, parent and mentions, but not duplicate-of."}
 ]
 
 #### Evidence
@@ -1558,7 +1558,6 @@ Palettes adds a categorical chart (blue, vermilion, neutral by series order, at 
 
 Gaps:
 - Every city badge slot (avatars, engines, state signs) already has a built-in mark, and brand ids cannot be overridden, so a third-party brand's fg/bg colours are validated but never painted in the city; extension brands only appear as HUD and Legend icons.
-- The tiny SQL dialect has no arithmetic, so a balance layer cannot express "value minus target"; it needs a signed column such as debtDelta.
 - A scenario can set the theme only through the page's theme flag, not inside config.
 
 #### Keywords
@@ -2882,7 +2881,7 @@ code: src/engine/economy.js
 
 #### Notes
 
-File the issue and deliver Map repair’s pull request. Advance one day for Jo’s review. Wait or assign Sam the same playbook. Two distinct approvals let the pull request merge, closing the linked issue. Inspect the issue, then advance one day to see its lot disappear while the merged pull request remains.
+illustrative
 
 #### Summary
 
