@@ -2,7 +2,7 @@ import { compare, PM_ACTIONS } from "./manifest.js";
 import { competency, developer } from "./settings.js";
 import { HALL } from "../catalog.js";
 
-export const isEpic = entity => entity.related?.some(link => link.relation === "subIssue");
+export const isEpic = entity => entity.labels?.includes("epic") || entity.related?.some(link => link.relation === "subIssue");
 export const destination = job => job.action === "place" ? HALL : job.target;
 
 export function assigneeFor(ctx, issue) {

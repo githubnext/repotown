@@ -219,6 +219,14 @@ test("PM epics atomically create an issue with two linked children, never an imp
   assert.ok(preview.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
   const copy = restore(json(saveOf(w)), options);
   assert.deepEqual(copy.resolve(epic.id).related, epic.related);
+  w.playbooks.disable(createEpic.id);
+  w.playbooks.disable(place.id);
+  for (const child of children) w.editIssue(child.id, { state: "closed" });
+  ticks(w, 1441);
+  assert.ok(children.every(child => !w.model.byId.has(child.id)));
+  const afterExpiry = w.playbooks.preview(code, ["dev"]).choices.find(choice => choice.id === "dev");
+  assert.equal(afterExpiry.pick, null);
+  assert.ok(afterExpiry.reasons.some(reason => reason.target === epic.id && reason.reason === "Implement the child issues"));
   assert.deepEqual(w.errors, []);
 });
 

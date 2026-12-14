@@ -148,13 +148,19 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
       };
       const review = ${JSON.stringify(OCTICONS["git-pull-request"][0])}, clock = ${JSON.stringify(OCTICONS.clock[0])};
       board.enable(RepoTown.playbooks[1], ["ducky"]);
-      const compact = frame(2.8);
-      const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("ducky");
-      canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
-      return [compact, frame(0.1), frame(120)];
+      const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
+      const hover = () => {
+        const p = v.locate("ducky");
+        canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
+        return frame(0.1);
+      };
+      frame(2.2);
+      const walking = v.world.npc("ducky").walking, traveling = hover();
+      canvas.dispatchEvent(new PointerEvent("pointerleave"));
+      return [walking, traveling, frame(0.5), hover(), frame(120)];
     } finally { proto.fillText = original; window.Path2D = Path; }
   })()`);
-  assert.deepEqual(labels, [[[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
+  assert.deepEqual(labels, [true, [[], false, true], [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
 });
 
 cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {

@@ -288,8 +288,9 @@ filed by players or authored without this flag still appear immediately.
 
 An epic is an issue with ordinary `parent`/`subIssue` relationships, not a
 new building kind. PMs place the parent and children independently, and
-implementation and assignment playbooks skip the parent. Parents remain
-open for the player to track and close.
+implementation and assignment playbooks skip the parent. PM-created parents
+keep their `epic` label after closed children expire, so they remain
+coordination issues for the player to track and close.
 Assignment chooses a qualified developer with an enabled, matching
 `code` or `delegate` playbook, preferring fewer open assigned issues and
 then resident ID. Without one, the PM reports a blocker. An assignment

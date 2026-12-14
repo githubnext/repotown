@@ -11,9 +11,9 @@ Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
-They occasionally call out their destination. An Octicon stays on each avatar
-even during dialogue: a clock for idle or paused, an arrow for walking, a
-package for deliveries, an X for errors, or an action icon for active work.
+They walk without announcing their destination. Stationary residents show
+a clock when idle or paused and an action icon while working. Packages for
+deliveries and Xs for errors remain visible even in transit.
 The icon shifts around the avatar to avoid buildings and neighbors as the camera turns.
 Hover over a working resident to see the action and target, such as **Reviewing PR #42**.
 In the workday demo, select
@@ -2885,6 +2885,7 @@ is either an id or an object of data options:
 | `map` | A [map](#maps) |
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
+| `closedIssueRetentionDays` | Days to keep a closed issue in a simulated town (whole number, default `1`; `0` keeps it indefinitely). One day is 20 seconds of world time from closure or initial load. Reopening cancels expiry. Live repositories and history playback are unaffected. |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |

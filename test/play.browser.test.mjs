@@ -110,7 +110,7 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
   assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), false);
 });
 
-cityTest("Mona and Ducky announce trips and stay put for a second click", async ({ evaluate }) => {
+cityTest("Mona and Ducky skip trip announcements and stay put for a second click", async ({ evaluate }) => {
   const results = await evaluate(`(async () => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
     const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), draw = ctx.fillText.bind(ctx), lines = [];
@@ -123,7 +123,7 @@ cityTest("Mona and Ducky announce trips and stay put for a second click", async 
     for (const id of ["mona", "ducky-1"]) {
       advance(0.5);
       const n = v.world.npc(id), { x, z } = n;
-      if (id === "mona") results.push(lines.includes("Off to review " + v.model.byId.get(n.target).ref));
+      if (id === "mona") results.push(n.walking && !lines.some(line => /^(Off to review|Heading to|Back to )/.test(line)));
       click(v.locate(id));
       await frames2();
       const centered = v.locate(id);
