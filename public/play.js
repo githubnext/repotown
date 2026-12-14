@@ -18,6 +18,17 @@ window.citySim = citySim;
   let theme = "night";
   const params = new URLSearchParams(location.search);
   const practice = params.has("practice");
+  let stageVisible = true;
+  if (practice && window !== window.parent) {
+    window.addEventListener("cracktro:stage-visibility", event => {
+      const detail = /** @type {CustomEvent} */ (event).detail;
+      if (detail?.source !== "cracktro" || typeof detail.visible !== "boolean" || stageVisible === detail.visible) return;
+      stageVisible = detail.visible;
+      if (stageVisible) window.town?.viewer?.resume();
+      else window.town?.viewer?.cancel();
+    });
+    window.cracktroDispose = () => window.town?.destroy();
+  }
   class MissingLevelError extends Error {}
   let startupError;
   button.addEventListener("click", () => {
@@ -432,7 +443,7 @@ window.citySim = citySim;
       if (options.game === sampleGame && !unfollow) {
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
-          if (!document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
+          if (stageVisible && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
         }, 2400);
       } else if (steps) {
         let step = 0;
@@ -478,6 +489,7 @@ window.citySim = citySim;
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
         onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
       });
+      if (!stageVisible) window.town.viewer?.cancel();
     };
     if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
     else start();

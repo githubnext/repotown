@@ -986,6 +986,55 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
   }
 });
 
+cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#world-people" });
+  await loaded;
+  await evaluate(`window.deck = CracktroDeck.deck();
+    window.framesOnSlide = () => [...document.querySelectorAll(".rt-frame iframe")];
+    window.readyTowns = async count => {
+      for (let i = 0; i < 150; i++) {
+        const frames = framesOnSlide();
+        if (frames.length === count && frames.every(f => !f.parentElement.inert && f.contentWindow.town?.viewer)) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Expected " + count + " ready towns");
+    };
+    readyTowns(1)`);
+  assert.deepEqual(await evaluate(`window.first = framesOnSlide()[0];
+    window.viewer = first.contentWindow.town.viewer;
+    window.play = first.closest(".rt-town").querySelector(".rt-primary");
+    [first === document.activeElement, new URL(first.src).searchParams.has("practice"), first.contentWindow.errors]`), [false, true, []]);
+  await evaluate(`play.click()`);
+  assert.ok(await evaluate(`document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")`));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === play && first.inert`));
+  const paused = await evaluate(`deck.setView("reading"); viewer.world.frame`);
+  await evaluate(`new Promise(resolve => setTimeout(resolve, 300))`);
+  assert.equal(await evaluate(`viewer.world.frame`), paused);
+  assert.ok(await evaluate(`(async () => {
+    deck.setView("stage");
+    for (let i = 0; i < 60 && viewer.world.frame === ${paused}; i++) await new Promise(requestAnimationFrame);
+    return first.contentWindow.town.viewer === viewer && viewer.world.frame > ${paused} && first.inert;
+  })()`));
+  await evaluate(`deck.go("com-ab"); readyTowns(2)`);
+  assert.deepEqual(await evaluate(`window.pair = framesOnSlide();
+    window.originals = pair.map(f => f.contentWindow.town);
+    [first.isConnected, viewer.el.isConnected, ...pair.map(f => f.contentWindow.errors)]`), [false, false, [], []]);
+  await evaluate(`pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); readyTowns(2)`);
+  assert.ok(await evaluate(`!pair[0].isConnected && !originals[0].el.isConnected &&
+    pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src`));
+  await evaluate(`deck.go("play-loop"); deck.setView("reading"); new Promise(resolve => setTimeout(resolve, 500))`);
+  assert.equal(await evaluate(`framesOnSlide().length`), 0);
+  await evaluate(`deck.setView("stage"); readyTowns(1)`);
+  await evaluate(`window.oldFrame = framesOnSlide()[0];
+    oldFrame.closest(".rt-town").querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
+  assert.ok(await evaluate(`!oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
+    framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href`));
+});
+
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
   await navigate("?practice&level=poem-workflow");
   assert.deepEqual(await evaluate(`(() => {
