@@ -865,7 +865,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 14);
+  assert.equal(result.count, 15);
 });
 
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
@@ -995,7 +995,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   })()`);
-  assert.deepEqual(result, { fits:true, added:true, count:14, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:15, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 

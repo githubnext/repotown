@@ -380,9 +380,9 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(lesson.progress, null);
   const town = await d("city", "town");
   // The new workbench projection contributes four entries to the city's eight playbooks.
-  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 16]]);
+  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 17]]);
   const tables = await d("city", "town", { what: "entities", kind: "playbook" });
-  assert.equal(tables.total, 12);
+  assert.equal(tables.total, 13);
   const room = await d("city", "town", { what: "entities", kind: "meeting" });
   assert.deepEqual(room.items.map(e => [e.id, e.state]), [["meeting:room", "idle"]]);
   const empty = tables.items.find(e => e.state === "empty");
