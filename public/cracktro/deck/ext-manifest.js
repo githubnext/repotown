@@ -3,6 +3,10 @@ window.CracktroDeck.slide({
   css: `
     .rt.rt-narrow.s-ext-manifest .rt-body { grid-template-columns: 690px 1fr; transition: none; }
     .rt.rt-narrow.s-ext-manifest.s-em-wide .rt-body { grid-template-columns: 1180px 1fr; }
+    .s-ext-manifest .rt-bar .rt-name { display: none; }
+    .s-ext-manifest .rt-bar { flex-wrap: wrap; justify-content: center; }
+    .s-ext-manifest .rt-seg { justify-content: center; }
+    .s-ext-manifest .rt-bar .rt-btn { padding: 6px 9px; font-size: 18px; }
     .s-ext-manifest .rt-side { gap: 10px; min-height: 0; }
     .s-ext-manifest [hidden] { display: none !important; }
     .s-ext-manifest .s-em-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -17,15 +21,15 @@ window.CracktroDeck.slide({
     .s-ext-manifest .s-em-anat dt { font: 600 18px/1.3 var(--mono); color: #79c0ff; white-space: nowrap; }
     .s-ext-manifest .s-em-anat dd { margin: 0; }
     .s-ext-manifest .s-em-inv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 26px; align-items: start; }
-    .s-ext-manifest .s-em-grp { break-inside: avoid; margin: 0 0 12px; }
+    .s-ext-manifest .s-em-grp + .s-em-grp { margin-top: 5px; }
     .s-ext-manifest .s-em-grp h3 { margin: 0 0 4px; font: 700 19px/1.25 var(--sans); color: var(--rt-fg); display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid rgba(255,255,255,.18); padding-bottom: 2px; }
     .s-ext-manifest .s-em-grp h3 small { font: 500 18px/1.25 var(--mono); color: #d2a8ff; white-space: nowrap; }
-    .s-ext-manifest .s-em-grp ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+    .s-ext-manifest .s-em-grp ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
     .s-ext-manifest .s-em-grp li { display: grid; gap: 0; line-height: 1.15; }
     .s-ext-manifest .s-em-grp li code { line-height: 1.15; }
     .s-ext-manifest .s-em-grp li code { color: #79c0ff; font-weight: 600; }
     .s-ext-manifest .s-em-grp li code.here::after { content: " ★ here"; color: #3fb950; font: 600 18px var(--sans); }
-    .s-ext-manifest .s-em-grp li span { color: var(--rt-muted); font: 400 18px/1.15 var(--sans); }
+    .s-ext-manifest .s-em-grp li span { color: var(--rt-muted); font: 400 18px/1.1 var(--sans); }
     .s-ext-manifest .s-em-out { margin: 0; min-height: 4.2em; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border-left: 4px solid #9198a1; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); overflow-wrap: anywhere; white-space: pre-line; }
     .s-ext-manifest .s-em-out.ok { border-left-color: #3fb950; }
     .s-ext-manifest .s-em-out.bad { border-left-color: #f85149; }
@@ -57,6 +61,30 @@ window.CracktroDeck.slide({
           value: "Ready to merge: approved, checks passing, no conflict" } },
       ],
     };
+    const analytics = {
+      version: 1,
+      id: "demo.flow",
+      contributes: [
+        { id: "open", point: "metrics", view: {
+          query: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", interval: 1, capacity: 60 } },
+        { id: "desk", point: "dashboards", view: {
+          apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "desk" },
+          spec: {
+            display: { name: "Merge desk" }, duration: "1m",
+            panels: { trend: { kind: "Panel", spec: {
+              display: { name: "Open PRs (excluding drafts)" },
+              plugin: { kind: "TimeSeriesChart", spec: { decimals: 0 } },
+              queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
+                id: "trend", query: "SELECT time, value FROM observations WHERE metric = 'demo.flow:open' AND time >= :range_start AND time <= :range_end ORDER BY time",
+              } } } }],
+            } } },
+            layouts: [{ kind: "Grid", spec: { items: [
+              { x: 0, y: 0, width: 12, height: 4, content: { $ref: "#/spec/panels/trend" } },
+            ] } }],
+          },
+        } },
+      ],
+    };
     const data = {
       name: "demo/merge-desk",
       issues: [
@@ -83,12 +111,19 @@ window.CracktroDeck.slide({
       { label: "config.extensions", flags: ["diagnose"], config: { data, ...base, extensions: [manifest], view: { ...base.view, ...legendOpen } } },
       { label: "As a Planetarium", flags: ["diagnose"], config: { ...base, view: { ...base.view, ...legendOpen },
         data: { ...data, planetariums: [{ id: manifest.id, name: "Merge desk", summary: "Adds a Ready to merge counter, search and Legend row.", contributes: manifest.contributes }] } } },
+      { label: "Dashboard", flags: ["diagnose", "dashboard=demo.flow:desk"], config: { data, ...base, extensions: [analytics], view: { ...base.view, ...legendOpen } } },
     ];
     let handle = null, stage = 0;
+    const searchNote = "Three entries share one search: Ready to merge lists, counts and explains the same two pull requests.";
     const t = town({ title: "demo/merge-desk", variants, initial: 1,
-      hint: "Compare the HUD with and without the extension: the green Ready to merge counter (2) opens the saved search. Extension preview is in the toolbar.",
-      onVariant: i => { handle = null; stage = 0; syncRuntime(); say(i === 0 ? "No extension installed: the HUD shows only built-in counters." :
+      hint: "Ready to merge opens the two matching PRs. Choose Dashboard to chart all four open PRs, excluding the draft.",
+      onVariant: i => { handle = null; stage = 0; syncRuntime();
+        example.replaceChildren(json(i === 3 ? analytics : manifest));
+        explanation.textContent = i === 3 ?
+          "Experimental: the metric keeps up to 60 samples of the open PR count. The dashboard charts demo.flow:open. Select Merge desk to collapse or expand it." : searchNote;
+        say(i === 0 ? "No extension installed: the HUD shows only built-in counters." :
         i === 1 ? "Installed from the town's config.extensions on load: look for the Ready to merge counter." :
+        i === 3 ? "The URL opens demo.flow:desk. Use Dashboards to close or reopen it." :
         "Same contributions delivered as a Planetarium building in the town data; it installs on load.", "ok");
         // onVariant runs before the new town loads; wait for it.
         if (i === 2) setTimeout(() => t.run((v, w) => {
@@ -102,6 +137,8 @@ window.CracktroDeck.slide({
         })); } });
 
     // ---------- Anatomy ----------
+    const example = h("div", { class: "s-em-json" }, json(manifest));
+    const explanation = h("p", { class: "s-em-note" }, searchNote);
     const anatomy = h("div", { class: "s-em-pane" },
       h("dl", { class: "s-em-anat", "aria-label": "Manifest anatomy" },
         h("dt", {}, "version"), h("dd", {}, "Always 1."),
@@ -109,9 +146,7 @@ window.CracktroDeck.slide({
         h("dt", {}, "contributes[ ]"), h("dd", {}, "1 to 1,024 entries; each has an ", h("code", {}, "id"), ", a ", h("code", {}, "point"), " and exactly one payload."),
         h("dt", {}, "payload"), h("dd", {}, h("code", {}, "widget · layer · view · item · action · dialog · interaction · lot · recipe · brand")),
         h("dt", {}, "values"), h("dd", {}, "Text, or bindings to town facts, counts, searches, templates and read-only SQL.")),
-      h("div", { class: "s-em-json" }, json(manifest)),
-      h("p", { class: "s-em-note" }, "JSON only: no script, CSS or colours beyond theme tones. Three entries share one search: ",
-        h("b", {}, "Ready to merge"), " lists, counts and explains the same two pull requests."));
+      example, explanation);
 
     // ---------- Inventory ----------
     const GROUPS = [
@@ -159,12 +194,16 @@ window.CracktroDeck.slide({
         ["crafting.tabs", "Rename and order crafting stations"],
         ["clover.projections", "Style of Clover's extension summary"],
       ]],
+      ["Experimental", "ext-manifest", [
+        ["dashboards", "Dock a chart beside the town", true],
+        ["metrics", "Sample a SQL aggregate over time", true],
+      ]],
     ];
     const total = GROUPS.reduce((n, g) => n + g[2].length, 0);
     const inventoryPane = h("div", { class: "s-em-pane", hidden: true },
       h("p", { class: "s-em-note" }, h("b", {}, `${total} contribution points`), " in the version 1 schema. → names the slide that demonstrates each group; ★ marks this demo."),
       h("div", { class: "s-em-inv", role: "list", "aria-label": `All ${total} contribution points` },
-        [[0, 1], [3, 2], [4]].map(col => h("div", { role: "presentation" }, col.map(g => GROUPS[g]).map(([name, sid, items]) => h("section", { class: "s-em-grp", role: "listitem", "aria-label": `${name}: ${items.length} points, shown on slide ${sid}` },
+        [[0, 1, 5], [3, 2], [4]].map(col => h("div", { role: "presentation" }, col.map(g => GROUPS[g]).map(([name, sid, items]) => h("section", { class: "s-em-grp", role: "listitem", "aria-label": `${name}: ${items.length} points, shown on slide ${sid}` },
           h("h3", {}, h("span", {}, `${name} (${items.length})`), h("small", {}, `→ ${sid}`)),
           h("ul", {}, items.map(([p, d, here]) => h("li", {}, h("code", { class: here ? "here" : "" }, p), h("span", {}, d))))))))));
 
@@ -252,7 +291,7 @@ window.CracktroDeck.slide({
     out_ = slide({
       group: "extend",
       kicker: "Extending RepoTown",
-      title: "One JSON manifest plugs new views into 34 points of the town",
+      title: `One JSON manifest plugs new views into ${total} points of the town`,
       lede: "RepoTown validates each contribution, installs it live and swaps it without a restart.",
       layout: "narrow",
       side: [
@@ -261,7 +300,7 @@ window.CracktroDeck.slide({
       ],
       towns: [t],
       enter: () => { handle = null; stage = 0; syncRuntime(); showTab(0); say("Pick a manifest to install into the running town."); },
-      notes: "Synthetic town demo/merge-desk: three issues and five pull requests, of which two are approved with passing checks and no conflict. The town loads with the ?diagnose flag and three variants. Without extension shows the built-in HUD. config.extensions installs the demo.merge-desk manifest from the URL scenario: a picker.views saved search called Ready to merge, a hud.widgets counter bound to it and a legend.items row explaining the marker; the counter reads two and opens the same list. As a Planetarium delivers the identical contributions as a building in town data, which installs on load. The Anatomy tab shows the manifest: version 1, a stable id, and 1 to 1,024 contributions, each with an id, one of 34 points and exactly one payload. The inventory tab lists all 34 points of the version 1 schema grouped by purpose, each pointing to the later slide that demonstrates it. The Validate tab installs real manifests into the running town: an unknown point, custom CSS, an RGB colour instead of a theme tone, a logo below 3:1 contrast, a blank chart label, blank legend text, a script command and a reference to an unknown search are each rejected with the exact path. Install adds a small alert extension at runtime; Hot reload swaps its text and tone in place; a broken reload is rejected while the last good version stays; Remove disposes only that extension. Open Extension preview opens the town's own JSON editor for the same cycle. Clover authoring needs the local Copilot SDK preview and is not shown. There is no install from a manifest URL, no in-game extension gallery and no file-watching hot reload.",
+      notes: `Compare four variants of demo/merge-desk, a synthetic town with three issues and five PRs. Without extension shows the built-in HUD. config.extensions installs a saved search, counter and Legend row from the URL. Select Ready to merge to see the two approved PRs with passing checks and no conflict. As a Planetarium installs the same contributions through a building. Dashboard loads a separate experimental manifest via config.extensions. Its metrics contribution samples four open PRs, excluding the draft, and retains up to 60 samples. Its dashboards contribution plots demo.flow:open over the last minute of simulation time. Select Merge desk to collapse or expand it, or Dashboards to close or reopen it. Anatomy shows the example JSON. All ${total} points groups the v1 schema by purpose. Validate tries eight invalid manifests and reports the failing paths. Install an alert, hot reload it, then try a broken reload: the last good version stays. Remove disposes only the alert. Extension preview requires ?diagnose, set on all four variants. Clover authoring requires the local Copilot SDK preview. No hosted manifest URL, gallery or file watcher.`,
     });
     out_.el.classList.add("s-ext-manifest");
     return out_;
