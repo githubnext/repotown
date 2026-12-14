@@ -2880,6 +2880,7 @@ is either an id or an object of data options:
 | `map` | A [map](#maps) |
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
+| `closedIssueRetentionDays` | Days to keep a closed issue in a simulated town (whole number, default `1`; `0` keeps it indefinitely). One day is 20 seconds of world time from closure or initial load. Reopening cancels expiry. Live repositories and history playback are unaffected. |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |
