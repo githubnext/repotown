@@ -11,7 +11,8 @@ window.CracktroDeck.slide({
     .s-com-population .s-cp-mix button small { color: var(--rt-muted); font: 400 18px/1.25 var(--mono); }
     .s-com-population .s-cp-mix button[aria-pressed="true"] { border-color: var(--rt-fg); }
     .s-com-population .s-cp-mix button:focus-visible { outline: 3px solid var(--rt-fg); outline-offset: 2px; }
-    .s-com-population .s-cp-say { margin: 0; min-height: 1.35em; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); }
+    .s-com-population .s-cp-run { color: var(--rt-muted); font: 600 18px/1.3 var(--mono); }
+    .s-com-population .s-cp-say { margin: 0; min-height: 2.7em; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); }
     .s-com-population .s-cp-read { display: grid; grid-template-columns: repeat(5, auto); gap: 0 18px; margin: 0; font: 400 18px/1.3 var(--sans); }
     .s-com-population .s-cp-read dt { color: var(--rt-muted); }
     .s-com-population .s-cp-read dd { grid-row: 2; margin: 0; color: var(--rt-fg); font: 700 18px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
@@ -69,13 +70,13 @@ window.CracktroDeck.slide({
       test: ["Flaky test", "Fixture", "Snapshot", "Coverage", "E2E suite"], a11y: ["Focus ring", "Screen reader", "Contrast", "Keyboard trap", "Alt text"] };
     const WHAT = ["breaks on retry", "is slow", "needs docs", "drops data", "times out", "fails on mobile", "misreports", "needs cleanup"];
     const DW = [30, 25, 12, 10, 13, 10];
-    const ISSUES = Array.from({ length: 300 }, (_, i) => {
+    const ISSUES = Array.from({ length: 90 }, (_, i) => {
       const domain = pick(DOMAINS, DW), pr = rnd();
       return { id: `i${i + 1}`, number: 200 + i, title: `${AREA[domain][i % 5]} ${WHAT[Math.floor(rnd() * WHAT.length)]}`, state: "open",
         labels: [pr < 0.08 ? "security" : pr < 0.33 ? "ux" : "bug"],
         work: { domain, priority: pr < 0.08 ? "security" : pr < 0.33 ? "ux" : "maintenance" } };
     });
-    const PULLS = Array.from({ length: 20 }, (_, i) => {
+    const PULLS = Array.from({ length: 12 }, (_, i) => {
       const domain = pick(DOMAINS, DW), c = rnd();
       return { id: `p${i + 1}`, number: 120 + i, title: `${AREA[domain][(i + 2) % 5]} fix`, state: "open",
         author: i % 3 ? "copilot" : i % 2 ? "ducky" : "mona", checks: c < 0.25 ? "failure" : "success",
@@ -84,12 +85,12 @@ window.CracktroDeck.slide({
     const VERB = { code: "town.code", review: "town.review", repair: "town.repair", delegate: "town.delegate", triage: "town.triage" };
     const config = {
       data: { name: "demo/commons", branch: { name: "main", status: "success" }, issues: ISSUES, pulls: PULLS, people: PEOPLE },
-      game: { game: "town", seed: "com-population", simulation: { weeklyCoins: 4000, requiredReviewers: 1, developers } },
+      game: { game: "town", seed: "com-population", simulation: { weeklyCoins: 4000, requiredReviewers: 1, meetings: [{ start: 585, minutes: 30 }], developers } },
       playbooks: Object.keys(VERB).map(v => ({ manifest: VERB[v], developers: ARCH.filter(a => a.books.includes(v)).flatMap(a => MEMBERS[a.key]) })),
       view: { sound: false, minimap: false },
     };
     const t = town({ title: "demo/commons · 64 residents", config, flags: ["cityTime"],
-      hint: "Paused clock, Monday 09:00. 64 residents on six playbook mixes, 300 open issues, 20 open PRs. One seed." });
+      hint: "Paused clock, Monday 09:00. 64 residents on six playbook mixes, 90 open issues, 12 open PRs. One seed." });
 
     // ----- Sampling: each resident's activity every 30 simulated minutes on shift -----
     const BANDS = [
@@ -99,13 +100,14 @@ window.CracktroDeck.slide({
     ];
     const ACT = { code: "code", review: "review", repair: "fix", investigate: "fix", delegate: "steer" };
     const HALF = 1800 / 4320; // 30 simulated minutes in game seconds (1 day = 20 game seconds)
-    const MAX_H = 160;         // two working weeks of half-hour samples
-    const blank = () => ({ series: [], claims: 0, started: new Set(), seen: new Set(), opened: 0, merged: 0, open: 0, ms: [], frame: null });
+    const BUDGET = 12000;      // wall-time cap per button press (ms)
+    const MAX_H = 160;         // two working weeks of half-hour steps
+    const blank = () => ({ peak: 0, steps: 0, series: [], claims: 0, started: new Set(), seen: new Set(), opened: 0, merged: 0, open: 0, ms: [], frame: null });
     let st = blank(), gen = 0, busy = false;
 
     const pad = n => String(n).padStart(2, "0");
     const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const clock = sec => `${DAYS[Math.floor(sec / 86400) % 7]} ${pad(Math.floor(sec % 86400 / 3600))}:${pad(Math.floor(sec % 3600 / 60))}`;
+    const clock = sec => `Wk ${Math.floor(sec / 604800) + 1} ${DAYS[Math.floor(sec / 86400) % 7]} ${pad(Math.floor(sec % 86400 / 3600))}:${pad(Math.floor(sec % 3600 / 60))}`;
 
     function counters(v, w) {
       const snap = v.world.playbooks.snapshot();
@@ -121,13 +123,15 @@ window.CracktroDeck.slide({
       return snap;
     }
     function census(v) {
-      const board = v.world.playbooks, row = Object.fromEntries(BANDS.map(b => [b.key, 0]));
+      const board = v.world.playbooks, row = Object.fromEntries(BANDS.map(b => [b.key, 0])), why = {};
       for (const id of IDS) {
         const now = board.status(id);
         const band = !now ? "idle" : now.paused === "In a meeting" ? "meet" : now.doing ? ACT[now.doing.action] ?? "idle"
           : now.sessions?.length || now.awaitingCI ? "wait" : "idle";
         row[band]++;
+        if (band === "idle" && now?.reason) why[now.reason] = (why[now.reason] ?? 0) + 1;
       }
+      st.why = Object.entries(why).sort((a, b) => b[1] - a[1])[0] ?? null;
       return row;
     }
     // Advance the paused clock: half-hour steps on shift (sampled), one jump across nights and weekends.
@@ -136,14 +140,19 @@ window.CracktroDeck.slide({
       const t0 = performance.now();
       if (snap.onDuty) {
         w.RepoTown.advanceTime("town", { game: HALF });
+        st.peak = Math.max(st.peak, performance.now() - t0);
         const after = counters(v, w);
-        if (after.onDuty || after.now % 86400 === 17 * 3600) st.series.push({ at: after.now, ...census(v), opened: st.opened, merged: st.merged, open: st.open });
+        st.steps++;
+        if (after.onDuty) st.series.push({ at: after.now, ...census(v), opened: st.opened, merged: st.merged, open: st.open });
         st.ms.push(performance.now() - t0);
         return true;
       }
       let next = tod < 9 * 3600 ? day * 86400 + 9 * 3600 : (day + 1) * 86400 + 9 * 3600;
       while (Math.floor(next / 86400) % 7 >= 5) next += 86400;
-      w.RepoTown.advanceTime("town", { game: (next - now) / 4320 });
+      // Cross nights and weekends in one-hour chunks so no single call blocks for long.
+      const t1 = performance.now();
+      w.RepoTown.advanceTime("town", { game: Math.min(next - now, 3600) / 4320 });
+      st.peak = Math.max(st.peak, performance.now() - t1);
       counters(v, w);
       return false;
     }
@@ -165,18 +174,25 @@ window.CracktroDeck.slide({
       }[kind];
       return s("pattern", { id, width: 10, height: 10, patternUnits: "userSpaceOnUse" }, base, mark ?? []);
     }));
-    const W = 800, AL = 44, AR = 200, AT = 30, AH = 200, AB = 28;
+    // Nudge sorted label baselines (top to bottom) at least 21px apart, within [lo, hi].
+    const spread = (ys, lo, hi, gap = 21) => {
+      const out = [...ys];
+      for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i], i ? out[i - 1] + gap : lo);
+      for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], i < out.length - 1 ? out[i + 1] - gap : hi);
+      return out;
+    };
+    const W = 800, AL = 44, AR = 200, AT = 44, AH = 150, AB = 28;
     const area = s("svg", { class: "s-cp-chart", viewBox: `0 0 ${W} ${AT + AH + AB}`, role: "img" });
-    const LH = 110, LT = 30, LB = 28;
+    const LH = 80, LT = 44, LB = 28;
     const lines = s("svg", { class: "s-cp-chart", viewBox: `0 0 ${W} ${LT + LH + LB}`, role: "img" });
-    const span = () => Math.max(16, st.series.length);
+    const span = () => Math.max(15, st.series.length);
     const xOf = i => AL + (W - AL - AR) * i / span();
     function xAxis(y0, h0) {
       const out = [s("line", { class: "ax", x1: AL, y1: y0 + h0, x2: W - AR, y2: y0 + h0 })];
-      for (let d = 0; d * 16 <= span(); d++) {
-        const x = xOf(d * 16);
+      for (let d = 0; d * 15 <= span(); d++) {
+        const x = xOf(d * 15);
         out.push(s("line", { class: "grid", x1: x, y1: y0, x2: x, y2: y0 + h0 }));
-        if (d * 16 < span()) out.push(s("text", { class: "mu", x: x + 4, y: y0 + h0 + 22 }, span() > 48 ? "MTWTF"[d % 5] : DAYS[d % 5]));
+        if (d * 15 < span()) out.push(s("text", { class: "mu", x: x + 4, y: y0 + h0 + 22 }, span() > 48 ? "MTWTF"[d % 5] : DAYS[d % 5]));
       }
       return out;
     }
@@ -200,10 +216,9 @@ window.CracktroDeck.slide({
         hi.forEach((v, i) => { lo[i] = v; });
       }
       // Direct labels at the right edge, nudged apart so none overlap.
-      let prev = AT + AH + 40;
-      for (const b of BANDS) {
-        const [a, z] = last[b.key], mid = Math.min(y((a + z) / 2) + 6, prev - 21);
-        prev = mid;
+      const ys = spread(BANDS.map(b => y((last[b.key][0] + last[b.key][1]) / 2) + 6).reverse(), AT + 12, AT + AH + 6).reverse();
+      for (const [i, b] of BANDS.entries()) {
+        const [a, z] = last[b.key], mid = ys[i];
         body.push(s("rect", { class: "band", x: W - AR + 8, y: mid - 15, width: 18, height: 18, fill: `url(#s-cp-${b.key})` }),
           s("text", { x: W - AR + 32, y: mid }, `${b.label} ${n ? z - a : ""}`.trim()));
       }
@@ -224,7 +239,7 @@ window.CracktroDeck.slide({
       const marker = (m, cx, cy) => m === "circle" ? s("circle", { cx, cy, r: 6, fill: "#e6edf3" })
         : m === "square" ? s("rect", { x: cx - 6, y: cy - 6, width: 12, height: 12, fill: "#0d1117", stroke: "#e6edf3", "stroke-width": 2.5 })
           : s("path", { d: `M${cx} ${cy - 7}L${cx + 7} ${cy + 6}L${cx - 7} ${cy + 6}Z`, fill: "#e6edf3" });
-      const body = [s("text", { x: 0, y: 20 }, "Pull requests, cumulative and open (simulated)"),
+      const body = [s("text", { x: 0, y: 20 }, "PRs: opened by residents, merged, open (simulated)"),
         s("text", { class: "mu", x: AL - 8, y: LT + 6, "text-anchor": "end" }, String(yMax)), s("text", { class: "mu", x: AL - 8, y: LT + LH, "text-anchor": "end" }, "0"),
         s("line", { class: "ax", x1: AL, y1: LT, x2: AL, y2: LT + LH }), xAxis(LT, LH)];
       const ends = [];
@@ -237,7 +252,7 @@ window.CracktroDeck.slide({
         ends.push([y(v) + 6, l, v]);
       }
       ends.sort((a, b) => a[0] - b[0]);
-      for (let i = 1; i < ends.length; i++) ends[i][0] = Math.max(ends[i][0], ends[i - 1][0] + 21);
+      spread(ends.map(e => e[0]), LT + 12, LT + LH + 6).forEach((v, i) => { ends[i][0] = v; });
       for (const [yy, l, v] of ends) body.push(marker(l.mark, W - AR + 16, yy - 6), s("text", { x: W - AR + 32, y: yy }, `${l.label} ${v}`));
       if (!n) LINES.forEach((l, i) => body.push(marker(l.mark, W - AR + 16, LT + 14 + i * 26), s("text", { x: W - AR + 32, y: LT + 20 + i * 26 }, l.label)));
       lines.replaceChildren(...body.flat(3));
@@ -251,7 +266,7 @@ window.CracktroDeck.slide({
       [["clock", "Simulated time"], ["claims", "Claims"], ["started", "Issues started"], ["backlog", "Not started"], ["idle", "Idle now"]]
         .map(([key, label]) => [h("dt", {}, label), cells[key] = h("dd", {}, "–")]));
     const say = h("p", { class: "s-cp-say", "aria-live": "polite" }, "Loading 64 residents…");
-    const perf = h("p", { class: "s-cp-perf" }, "Engine step: –");
+    const perf = h("p", { class: "s-cp-perf", title: "Median wall time to advance 30 simulated minutes and census 64 residents; median frame time of the town" }, "Step –");
     const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
     function render(now) {
       const last = st.series[st.series.length - 1];
@@ -261,8 +276,8 @@ window.CracktroDeck.slide({
       cells.backlog.textContent = `${ISSUES.length - st.started.size} / ${ISSUES.length}`;
       cells.idle.textContent = last ? `${last.idle} / 64` : "–";
       const ms = median(st.ms);
-      perf.textContent = `64 residents · ${ms == null ? "–" : `${ms.toFixed(0)} ms`} per simulated half hour (median)` +
-        (st.frame ? ` · frame ${st.frame.toFixed(1)} ms` : "");
+      perf.textContent = `Step ${ms == null ? "–" : `${ms.toFixed(0)} ms`} · peak ${st.peak ? `${st.peak.toFixed(0)} ms` : "–"} · frame ${st.frame ? `${st.frame.toFixed(0)} ms` : "–"}`;
+      perf.setAttribute("aria-label", `Median wall time to advance 30 simulated minutes and census 64 residents: ${ms == null ? "not measured yet" : `${ms.toFixed(0)} milliseconds`}. Longest single engine call: ${st.peak ? `${st.peak.toFixed(0)} milliseconds` : "not measured yet"}. Median frame time: ${st.frame ? `${st.frame.toFixed(0)} milliseconds` : "not measured yet"}.`);
       drawArea(); drawLines();
     }
     const frameTime = w => new Promise(res => {
@@ -274,20 +289,21 @@ window.CracktroDeck.slide({
     const still = () => window.CracktroDeck.reducedMotion?.() || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     async function run(hours) {
-      if (busy || st.series.length >= MAX_H) return;
+      if (busy || st.steps >= MAX_H) return;
       busy = true; sync();
       const g = gen;
       try {
         const live = await t.run((v, w) => ({ v, w }));
         if (g !== gen || !live) return;
-        const goal = Math.min(MAX_H, st.series.length + hours * 2);
-        let guard = 0;
-        while (st.series.length < goal && g === gen && guard++ < 400) {
+        const goal = Math.min(MAX_H, st.steps + hours * 2);
+        // Yield after every step and stop after a wall-time budget so the deck stays responsive.
+        const until = performance.now() + BUDGET;
+        let guard = 0, cut = false;
+        while (st.steps < goal && g === gen && guard++ < 1000) {
+          if (performance.now() > until) { cut = true; break; }
           const sampled = tick(live.v, live.w);
-          if (sampled && st.series.length % 4 === 0) {
-            render(live.v.world.playbooks.snapshot().now);
-            if (!still()) await sleep(16); else await sleep(0);
-          }
+          if (sampled && st.steps % 4 === 0) render(live.v.world.playbooks.snapshot().now);
+          await sleep(still() ? 0 : 16);
         }
         if (g !== gen) return;
         const now = live.v.world.playbooks.snapshot().now;
@@ -296,14 +312,15 @@ window.CracktroDeck.slide({
         render(now);
         const r = st.series[st.series.length - 1];
         const busiest = BANDS.filter(b => b.key !== "idle").sort((a, b) => r[b.key] - r[a.key])[0];
-        say.textContent = `${clock(now)}: ${st.opened} PRs opened, ${st.merged} merged; busiest activity ${busiest.label} (${r[busiest.key]} of 64).`;
+        say.textContent = `${clock(now)}: ${st.opened} PRs opened, ${st.merged} merged; busiest: ${busiest.label} (${r[busiest.key]}).` +
+          (cut ? " Paused to keep the deck responsive; press again to continue." : st.why ? ` Top idle reason: “${st.why[0]}” (${st.why[1]}).` : "");
       } finally { busy = false; sync(); }
     }
-    const b2 = button("Run 2 hours", "play", { "aria-label": "Advance the paused clock by two simulated working hours, sampling every 30 minutes", onclick: () => run(2) });
-    const bd = button("Run 1 day", "play", { "aria-label": "Advance the paused clock by one simulated working day, sampling every 30 minutes", onclick: () => run(8) });
-    const bw = button("Run 1 week", "play", { class: "rt-btn rt-primary", "aria-label": "Advance the paused clock by one simulated working week, sampling every 30 minutes", onclick: () => run(40) });
+    const b2 = button("2 hours", "play", { "aria-label": "Advance the paused clock by two simulated working hours, sampling every 30 minutes", onclick: () => run(2) });
+    const bd = button("1 day", "play", { "aria-label": "Advance the paused clock by one simulated working day, sampling every 30 minutes", onclick: () => run(8) });
+    const bw = button("1 week", "play", { class: "rt-btn rt-primary", "aria-label": "Advance the paused clock by one simulated working week, sampling every 30 minutes", onclick: () => run(40) });
     const reset = button("Reset", "reset", { "aria-label": "Reload the town from its starting configuration and clear the charts", onclick: () => { t.reset(); start(); } });
-    function sync() { for (const b of [b2, bd, bw]) b.disabled = busy || st.series.length >= MAX_H; }
+    function sync() { for (const b of [b2, bd, bw]) b.disabled = busy || st.steps >= MAX_H; }
 
     const mix = h("div", { class: "s-cp-mix", role: "group", "aria-label": "Playbook mixes; select one to show a member in the town" },
       ARCH.map(a => {
@@ -338,14 +355,15 @@ window.CracktroDeck.slide({
       lede: "A game and a lab: program each developer, then observe what the population does.",
       side: [
         mix,
-        h("div", { class: "s-cp-row" }, h("div", { class: "s-cp-row", role: "group", "aria-label": "Advance the paused clock" }, b2, bd, bw, reset),
-          tags("implemented", "simulated")),
-        say, read, area, lines, perf,
+        h("div", { class: "s-cp-row" }, h("div", { class: "s-cp-row", role: "group", "aria-label": "Advance the paused clock" },
+          h("span", { class: "s-cp-run", "aria-hidden": "true" }, "Run"), b2, bd, bw, reset)),
+        h("div", { class: "s-cp-row" }, tags("implemented", "simulated"), perf),
+        say, read, area, lines,
       ],
       towns: [t],
       enter: start,
       leave: () => { gen++; },
-      notes: "One synthetic town, demo/commons, with 64 residents, the most a RepoTown town accepts. A seeded generator gives them six playbook mixes: 18 builders hold the starter Code and Repair playbooks, 12 reviewers only Review, 12 generalists Code, Review and Repair, 10 agent supervisors Delegate and Review, 6 triagers Triage and Repair, and 6 newcomers only Code with learning proficiency. Each resident also gets their own skills across six domains, a team, risk aversion and sometimes an affinity. The backlog is 300 open issues and 20 open pull requests, a quarter of them with failing checks. The clock is paused; the buttons advance it in 30-minute steps during working hours and skip nights and weekends. After every step the slide asks the playbook board what each resident is doing and stacks the counts: coding, reviewing, repair or triage, steering agents, waiting on CI or an agent session, in the daily briefing, or idle. The second chart follows pull requests opened, merged and still open. The bottom line measures how long the engine takes per simulated half hour and the frame time with 64 residents on screen. Everything here is simulated by RepoTown's models; it is an environment for asking questions about programmable developer communities, not a measurement of a real community.",
+      notes: "One synthetic town, demo/commons, with 64 residents, the most a RepoTown town accepts. A seeded generator gives them six playbook mixes: 18 builders hold the starter Code and Repair playbooks, 12 reviewers only Review, 12 generalists Code, Review and Repair, 10 agent supervisors Delegate and Review, 6 triagers Triage and Repair, and 6 newcomers only Code with learning proficiency. Each resident also gets their own skills across six domains, a team, risk aversion and sometimes an affinity. The backlog is 90 open issues and 12 open pull requests, a quarter of them with failing checks. The clock is paused; the buttons advance it in 30-minute steps during working hours and skip nights and weekends. After every step the slide asks the playbook board what each resident is doing and stacks the counts: coding, reviewing, repair or triage, steering agents, waiting on CI or an agent session, in the daily briefing, or idle. The second chart follows pull requests opened, merged and still open. The bottom line measures how long the engine takes per simulated half hour and the frame time with 64 residents on screen. Everything here is simulated by RepoTown's models; it is an environment for asking questions about programmable developer communities, not a measurement of a real community.",
     });
     out.el.classList.add("s-com-population");
     return out;

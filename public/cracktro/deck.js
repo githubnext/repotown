@@ -8,6 +8,10 @@
     :root { --rt-fg: #f0f6fc; --rt-muted: #9198a1; --rt-line: #3d444d; --rt-panel: #151b23; --rt-panel-2: #0d1117;
       --rt-green: #3fb950; --rt-blue: #4493f8; --rt-purple: #ab7df8; --rt-orange: #f0883e; --rt-yellow: #d29922; --rt-red: #f85149; }
 
+    .bh .bh-head { top: 106px; width: 1100px; }
+    .bh .bh-head h2 { font-size: 104px; }
+    .bh .bh-head .bh-sub { margin-top: 18px; font-size: 32px; }
+    .bh .bh-row.many { bottom: 112px; }
     .rt { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr; gap: 28px; padding: 64px 88px 96px;
       color: var(--rt-fg); font: 400 30px/1.4 var(--sans); box-sizing: border-box; }
     .rt-head .kicker { color: var(--rt-accent, var(--rt-green)); font: 600 22px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
@@ -165,7 +169,18 @@
     return out;
   }
 
-  function kit({ h, s, head }) {
+  function kit({ h: element, s, head }) {
+    // Keep the visible action as its voice-control name, with longer instructions as a description.
+    function h(name, attrs, ...children) {
+      const node = element(name, attrs, ...children);
+      if (name === "button" && attrs?.["aria-label"] && node.textContent.trim() &&
+          !attrs["aria-label"].toLowerCase().includes(node.textContent.trim().toLowerCase())) {
+        node.setAttribute("aria-description", attrs["aria-label"]);
+        node.removeAttribute("aria-label");
+      }
+      if (name === "pre" && attrs?.["aria-label"]) node.setAttribute("role", "region");
+      return node;
+    }
     const svg = d => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("path", { d }));
     const button = (label, icon, attrs = {}) => h("button", { type: "button", class: "rt-btn", ...attrs }, icon && svg(ICON[icon]), label);
     const tag = kind => h("span", { class: `rt-tag ${kind}` }, tagText[kind] ?? kind);
@@ -175,7 +190,7 @@
 
     /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params. */
     function url({ config, level, flags = [], theme } = {}) {
-      const q = [];
+      const q = ["practice"];
       if (theme) q.push(`theme=${theme}`);
       for (const f of flags) q.push(f);
       if (level) q.push(`level=${encodeURIComponent(level)}`);
@@ -224,8 +239,12 @@
       const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
 
       const src = () => url(variants[index]);
-      const syncOpen = () => { open.href = src(); const i = index; link(variants[i]).then(u => { if (index === i) open.href = u; }); };
-      syncOpen();
+      const syncOpen = () => {
+        if (!active) return;
+        open.href = src();
+        const variant = variants[index];
+        link(variant).then(u => { if (active && variants[index] === variant) open.href = u; });
+      };
       function focusTown() {
         const w = frame?.contentWindow;
         frame?.focus();
@@ -244,6 +263,7 @@
         idle.hidden = false;
       }
       function load() {
+        if (!active) return;
         unload();
         invited = false;
         idle.hidden = true;
@@ -255,14 +275,20 @@
           try { w = frame?.contentWindow; w.document; } catch { return; }
           if (!w || w.location.href === "about:blank") return;
           w.addEventListener("pointerdown", () => { invited = true; }, true);
-          for (const ms of [0, 200, 600, 1500, 3000]) setTimeout(() => guard(before), ms);
+          for (const ms of [0, 200, 600, 1500, 3000]) setTimeout(() => { if (frame === f) guard(before); }, ms);
           w.addEventListener("keydown", e => {
             if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); e.stopPropagation(); invited = false; play.focus(); }
           }, true);
           const settle = () => {
+            if (frame !== f || w.document.querySelector("#startup-error:not([hidden])")) return;
             const v = w.town?.viewer;
             if (!v) return void setTimeout(settle, 120);
-            Promise.resolve(v.ui?.ready).then(() => { guard(before); const ws = waiters; waiters = []; for (const f of ws) f(v); });
+            Promise.resolve(v.ui?.ready).then(() => {
+              if (frame !== f) return;
+              guard(before);
+              const ws = waiters; waiters = [];
+              for (const resolve of ws) resolve(v);
+            });
           };
           settle();
         });
@@ -281,7 +307,7 @@
         el,
         get index() { return index; },
         enter() { active = true; syncOpen(); clearTimeout(timer); timer = setTimeout(() => { if (active && !frame) load(); }, opts.delay ?? 350); },
-        leave() { active = false; unload(); },
+        leave() { active = false; waiters = []; unload(); },
         reset: load, show,
         win: () => frame?.contentWindow ?? null,
         /** Resolves with the live viewer once the town is mounted (waits for the slide to load it). */
@@ -347,7 +373,7 @@
       people: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `dev${String(i + 1).padStart(2, "0")}`, avatar: AVATARS[i % 2], ...f(i) })),
     };
 
-    return { tag, tags, json, code, url, link, town, slide, inventory, facts, table, button, data, GAME };
+    return { h, tag, tags, json, code, url, link, town, slide, inventory, facts, table, button, data, GAME };
   }
 
   window.CracktroDeck.create({

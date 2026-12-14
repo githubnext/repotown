@@ -653,6 +653,19 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
   })()`), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
+cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=poem-workflow");
+  assert.deepEqual(await evaluate(`(() => {
+    const levels = document.querySelector("#levels");
+    return [document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
+      levels.querySelector("[aria-current]").textContent, levels.querySelector("a").search,
+      document.querySelector("#creative").search, localStorage.getItem("repotown-level:pages-action")];
+  })()`), [false, 2, "3. Add an Agentic Workflow0/1", "?level=poem-generator&practice=", "?creative&practice", null]);
+  await evaluate(`localStorage.setItem("repotown-level:poem-generator", "1")`);
+  await navigate("?practice&level=poem-generator");
+  assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 2);
+});
+
 cityTest("the poem campaign unlocks three small towns and creative mode keeps the full simulation", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(`(() => {

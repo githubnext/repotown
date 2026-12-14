@@ -59,6 +59,12 @@ playbooks and adjust personal priorities on their crafting grid.
 Residents walk to the district's meeting room for each scheduled briefing.
 Use the [repo picker](#repo-picker) to keep designs and assignments between visits.
 
+Add `practice` to a scenario or lesson URL for a repeatable synthetic session.
+For example, `?practice&level=poem-workflow` starts the third lesson with its
+prerequisites complete, independently of the player's saved campaign. Practice
+does not connect to live repositories, shared sessions, local model or checkout
+services, or persist Planetariums. Reload the URL to start again.
+
 Append `?config=` followed by URL-encoded JSON. For example,
 `?config=%7B%22game%22%3A%22stroll%22%7D` changes the game and keeps the
 station clock playtest repository. For a custom scenario, encode an object like:

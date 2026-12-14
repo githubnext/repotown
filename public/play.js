@@ -15,6 +15,8 @@ window.citySim = citySim;
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
   let theme = "night";
+  const params = new URLSearchParams(location.search);
+  const practice = params.has("practice");
   class MissingLevelError extends Error {}
   let startupError;
   button.addEventListener("click", () => {
@@ -64,6 +66,7 @@ window.citySim = citySim;
     failure.querySelector("pre").textContent = error.message;
     for (const link of failure.querySelectorAll("a")) {
       const query = new URLSearchParams(link.getAttribute("href"));
+      if (practice) query.set("practice", "");
       if (theme !== "night") query.set("theme", theme);
       link.setAttribute("href", `?${query}`);
     }
@@ -80,6 +83,7 @@ window.citySim = citySim;
     console.error(error);
   }
   function localKey(name) {
+    if (practice) return null;
     const id = `repotown-${name}`;
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
     if (fresh !== null) {
@@ -112,7 +116,6 @@ window.citySim = citySim;
     return RepoTown.joinCity({ token });
   }
   try {
-    const params = new URLSearchParams(location.search);
     const requested = params.get("theme");
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
@@ -149,12 +152,24 @@ window.citySim = citySim;
     }
     const initialPlaybooks = config.playbooks ?? [];
     if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
-    const live = document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    const shared = document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const live = !practice && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
+    const shared = !practice && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     if (live || shared) menu.querySelector("nav").hidden = true;
-    let campaign = live || shared ? [] : createLevels(levels);
+    // A shared practice link starts at the named lesson without reading or writing campaign saves.
+    const practiceProgress = new Map();
+    if (practice) {
+      const start = levels.findIndex(level => level.id === params.get("level"));
+      for (const level of levels.slice(0, Math.max(0, start))) {
+        practiceProgress.set(`repotown-level:${level.id}`, String(level.metric.target));
+      }
+    }
+    const campaignHost = practice ? { localStorage: {
+      getItem: key => practiceProgress.get(key) ?? null,
+      setItem: (key, value) => practiceProgress.set(key, value),
+    } } : window;
+    let campaign = live || shared ? [] : createLevels(levels, campaignHost);
     /** @type {typeof campaign[number]} */
     let active;
     /** @type {ReturnType<typeof playLevel>} */
@@ -166,9 +181,9 @@ window.citySim = citySim;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" } } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative, islands, extensions: config.extensions, locale: config.locale, ...initialView };
+        return { data, game, links: creative && !practice, islands, extensions: config.extensions, locale: config.locale, ...initialView };
       }
-      if (params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
+      if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
       if (params.has("build")) return { data: citySim.features, game: { game: "build", seed: "floors" } };
       if (params.has("review") || params.has("story")) {
@@ -234,6 +249,7 @@ window.citySim = citySim;
     let celebrated = false;
     function levelUrl(level) {
       const query = new URLSearchParams({ level: level.id });
+      if (practice) query.set("practice", "");
       if (theme !== "night") query.set("theme", theme);
       return `?${query}`;
     }
@@ -275,7 +291,7 @@ window.citySim = citySim;
       }
     }
     function showLevels() {
-      document.getElementById("creative").setAttribute("href", theme !== "night" ? `?creative&theme=${encodeURIComponent(theme)}` : "?creative");
+      document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}`);
       const list = document.getElementById("levels");
       list.replaceChildren(...campaign.map(level => {
         const current = level === active, { blockedBy, complete } = level;
@@ -350,7 +366,7 @@ window.citySim = citySim;
         showLevels();
         menu.show();
         window.addEventListener("pageshow", event => {
-          if (event.persisted) { campaign = createLevels(levels); showLevels(); }
+          if (event.persisted) { campaign = createLevels(levels, campaignHost); showLevels(); }
         });
         return;
       }
@@ -428,7 +444,7 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, onIsland: showTrace, nativeFullscreen: true,
-        savedPlanetariums: session ? clover && "shared" : !options.playlist && (active?.id || "town"),
+        savedPlanetariums: !practice && (session ? clover && "shared" : !options.playlist && (active?.id || "town")),
         extensionFiles: clover && (async body => {
           const response = await fetch("/.repotown/clover", {
             method: "POST", mode: "same-origin", redirect: "error",
