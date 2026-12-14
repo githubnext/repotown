@@ -25,7 +25,7 @@ async function browserInference(cases) {
     const { result, exceptionDetails } = await send("Runtime.callFunctionOn", { objectId: context.result.objectId,
       functionDeclaration: "async function(cases) { return (await import('/playbooks/webgpu.js')).webgpu(cases); }",
       arguments: [{ value: cases }], awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split("\n", 1)[0] ?? exceptionDetails.text);
     return result.value;
   } finally {
     await browser.close();
@@ -138,7 +138,7 @@ export async function benchmark(models, rows, design, timings = []) {
     const failures = required.flatMap(r => r.failures.map(reason => `f32 batch ${r.batch}: ${reason}`));
     if (!cases.at(-1).batches.every(batch => required.some(r => r.batch === batch))) failures.push("Incomplete WebGPU evidence");
     const fallbackFrequency = required.length ? Math.max(...required.map(r => r.fallbackRate ?? 1)) : 1;
-    return { version: 1, records, softwareAdapter: result.softwareAdapter, half: result.half, fallbackFrequency,
+    return { version: 1, records, adapter: result.adapter, softwareAdapter: result.softwareAdapter, half: result.half, fallbackFrequency,
       failures, passed: !failures.length };
   } catch (error) {
     return { version: 1, records, fallbackFrequency: 1, error: error.message, failures: [error.message], passed: false };

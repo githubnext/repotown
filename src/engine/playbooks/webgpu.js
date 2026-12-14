@@ -85,7 +85,9 @@ export async function webgpu(cases) {
       weights.destroy();
       outputs.push(results);
     }
-    return { outputs, half, softwareAdapter: adapter.info?.isFallbackAdapter ?? null };
+    const { vendor, architecture, device: name, description, isFallbackAdapter } = adapter.info ?? {};
+    return { outputs, half, softwareAdapter: isFallbackAdapter ?? null,
+      adapter: { vendor: vendor || null, architecture: architecture || null, device: name || null, description: description || null } };
   } finally {
     device.destroy();
   }

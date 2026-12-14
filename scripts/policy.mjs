@@ -3,16 +3,19 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { registry } from "./policy/registry.mjs";
+import { policyCatalog } from "./policy/catalog.mjs";
 import { phases, samplePlan, template } from "./policy/design.mjs";
 import { compare, deploy, reproduce, run } from "./policy/lifecycle.mjs";
 import { analyze, coverage, partition, splitDataset, validateDataset } from "./policy/data.mjs";
 
 const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DIR] [--json]
-  experiment template [PREFIX] | create MANIFEST.json | list | reproduce ID
+  experiment template [PREFIX] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
-  activate ID --authority 0.1 | deploy | drift | mine | retrain | deprecate | quarantine | retire
+  activate ID --authority 0.1 | deploy | drift | mine | retrain
+  serving | challenge ID | incident ID | deprecate|quarantine|retire ID [--reason TEXT]
+  audit ID [--catalog FILE] [--replacement ID] | synthesize ID
   dataset-card | model-card | diagnostics | dashboard | compare ID ID
   dataset validate|analyze|coverage|split --file DATASET.json [--options CONFIG.json]
   Use --full for report payloads, --human for cards. Acquisition exports training runs only until retirement.
@@ -25,11 +28,20 @@ export async function cli(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
     full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" },
-    authority: { type: "string" }, file: { type: "string" }, options: { type: "string" },
+    authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
+    reason: { type: "string" }, replacement: { type: "string" },
   } });
   const words = [...positionals], command = words.shift();
   if (!command || values.help || command === "help") return help;
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
+  if (values.catalog && command !== "audit" && !(command === "experiment" && ["create", "catalog"].includes(operation)))
+    throw new Error("--catalog is for catalog inspection, registration or audit only");
+  if (values.replacement && command !== "audit") throw new Error("--replacement is for revalidation audits only");
+  if (values.reason !== undefined && !["retire", "deprecate", "quarantine"].includes(command))
+    throw new Error("--reason is for retirement, deprecation or quarantine only");
+  const extension = values.catalog ? read(values.catalog) : null;
+  if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
+  if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
   if (command === "experiment" && operation === "template") return template(words[0]);
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
@@ -41,11 +53,15 @@ export async function cli(args) {
     return splitDataset(data, options);
   }
   const store = registry(resolve(values.registry));
+  if (command === "serving") {
+    const { serving, fallback, stale } = store.routing();
+    return { version: 1, policy: serving ? "residual" : "utility", authority: serving?.authority ?? 0, serving, fallback, stale };
+  }
   if (command === "experiment") {
     if (operation === "list") return store.list().map(id => summarize(store.open(id)));
     if (operation === "create") {
-      const study = store.create(read(words[0]));
-      return { version: 1, ...summarize(study), design: study.last("design"), samplePlan: samplePlan(study.design) };
+      const study = store.create(read(words[0]), extension);
+      return { version: 1, ...summarize(study), design: study.last("design"), catalog: study.design.catalog.digest, samplePlan: samplePlan(study.design) };
     }
     if (operation === "reproduce") return reproduce(store, store.open(words[0]));
     throw new Error("Unknown experiment command");
@@ -63,7 +79,8 @@ export async function cli(args) {
     return dashboardReport(store, study);
   }
   const op = operation === "cross-validate" && values.nested ? "nested" : operation;
-  const value = await run(store, study, op, { authority: values.authority == null ? null : Number(values.authority) });
+  const value = await run(store, study, op, { authority: values.authority == null ? null : Number(values.authority),
+    reason: values.reason, catalog: extension, replacement: values.replacement });
   if (op === "acquire" && values.full && study.state !== "Retired") {
     const quality = await run(store, study, "validate");
     if (!quality.valid) return quality;
@@ -71,10 +88,12 @@ export async function cli(args) {
     return { ...value, partition: "training", runs: partition(value, split).training };
   }
   if (values.human && value.markdown) return value.markdown;
-  if (values.full || value.markdown) return value;
+  if (values.full || value.markdown || ["incident", "audit", "retire", "synthesize"].includes(op)) return value;
   return { version: 1, ...summarize(study), operation: op, evidence: study.last(op), passed: value.passed ?? null,
     failures: value.failures ?? value.errors ?? value.violations ?? [], ...(value.error && { error: value.error }),
-    ...(op === "retrain" && { child: value.experiment, candidate: value.candidate }) };
+    ...(op === "retrain" && { child: value.experiment, candidate: value.candidate }),
+    ...(op === "mine" && { winner: value.winner }),
+    ...(op === "challenge" && { incumbent: value.incumbent, automaticActivation: false }) };
 }
 
 if (import.meta.main) {

@@ -56,7 +56,58 @@ also checks the resolution of the paired test. The template's three seeds
 are a pilot, not adequate confirmation. Increase `seeds.simulation` and
 `simulation.budget` **before** registration. The budget includes all paired
 arms and authority levels, candidate replay, independent stresses, shadow,
-monitoring, mining and forks. Do not add seeds until a comparison passes.
+monitoring, mining, forks, challenge rounds and a rollback drill. Do not
+add seeds until a comparison passes.
+
+### Contribute policy definitions
+
+`experiment catalog` lists the resolved [built-ins](../../../scripts/policy/catalog.contributes.json).
+Use a local version 1 JSON catalog to change just one part of a study:
+
+```json
+{
+  "version": 1,
+  "contributes": [
+    { "id": "small-team", "point": "policy.workloads", "extends": "manual",
+      "workload": { "reviewers": 2, "coins": 48 } },
+    { "id": "narrow", "point": "policy.architectures", "architecture": { "hidden": [8, 4] } },
+    { "id": "faster", "point": "policy.objectives", "extends": "first-review",
+      "objective": { "minimum": 1 } },
+    { "id": "gentle", "point": "policy.ladders", "ladder": { "levels": [0, 0.05, 0.2] } }
+  ]
+}
+```
+
+Save this as `catalog.json`. In a fresh template, set `workloads` to
+`["small-team"]`, `architectures` to `["narrow"]`, `primary` to
+`["faster"]` and `authority` to `"gentle"`. Leave other fields unchanged.
+
+```sh
+node scripts/policy.mjs experiment catalog --catalog catalog.json
+node scripts/policy.mjs experiment create study.json --catalog catalog.json
+```
+
+| Point | Payload | Reference in the experiment |
+|---|---|---|
+| `policy.workloads` | `workload` with synthetic town settings | `workloads[]`; `conditions[id]` overlays these settings |
+| `policy.cohorts` | `cohort` with deployment filters | `cohort` |
+| `policy.architectures` | `architecture.hidden` widths | `architectures[]` |
+| `policy.objectives` | `objective` with metric, direction, minimum and expectedSD | `primary[]` |
+| `policy.guardrails` | `guardrail` with metric, direction and margin | `guardrails[]` |
+| `policy.ladders` | `ladder.levels` starting at zero | `authority` |
+| `policy.alerts` | `alert` with sample, persistence, smoothing and shift thresholds | `thresholds.drift` |
+
+Alternatively put the `contributes` array directly in the experiment, not
+both places. IDs are unique across all points and built-ins. `extends` may
+refer forward to another entry at the same point. Child fields replace
+parent fields, including whole arrays. Missing references, cycles, unsupported
+fields and invalid bounds fail registration. Definitions cannot replace
+the engine's invariants, required comparisons or decision rules.
+
+Registration freezes the selected definitions and their digest. Reproduction
+uses that snapshot, not the original file. To check a **changed external
+file**, explicitly run `audit ID --catalog catalog.json`; the runner does
+not watch local files. These are study definitions, not viewer extensions.
 
 ## Evidence and commands
 
@@ -82,6 +133,11 @@ diagnostics; later successes cannot undo a mandatory failure.
 | V13 | `activate ID --authority 0.1` | Paired evidence for the next registered level only |
 | V14 | `deploy`, `drift` | Next synthetic deployment window or remaining monitoring scorecard |
 | V15 | `mine`, `retrain` | Matched mining comparison and a separate candidate experiment |
+| V16 | `challenge` | Independent paired comparison against the serving revision |
+| V17 | `incident`, `quarantine` | Rollback drill or operator stop, with resulting authority |
+| V18 | `deprecate`, `retire` | Reason, affected revision and reserved holdout |
+| V19 | `audit` | Current and registered environments, expired gates and optional replacement |
+| V20 | `synthesize` | Exploratory hypotheses and mining targets from pinned histories |
 
 ### Traces and partitions
 
@@ -128,7 +184,12 @@ to `split` with `method`, `seed`, `fractions` and, as applicable, `folds` or
 holdouts name a workload or personality. A holdout that leaves no eligible
 groups fails. The experiment's primary split is random or chronological;
 `cross-validate [--nested]` uses only the development groups. Nested refitting
-freezes the training duration before scoring an outer fold.
+freezes the training duration before scoring an outer fold. Chronological
+validation uses expanding training prefixes at **both** levels. Each fold
+lists training, held-out and excluded runs: later training-only groups cannot
+enter an earlier prefix. Insufficient inner history or no common finalist
+across every inner fold and training seed at the final halving budget gives
+an inconclusive score, not a promotion for an eliminated trial.
 
 ### Fit and interpretation
 
@@ -204,9 +265,11 @@ ticks, rankings and arbitration match the CPU exactly. `raw` reports
 disagreement before fallback. The gates apply after it: **zero final
 arbitration disagreements**, at most `fallbackRate` fallbacks on mined inputs,
 and `absoluteError` below half a quantum. `bySource` distinguishes changes on
-mined decisions from constructed numerical probes. Check `softwareAdapter`
-before generalizing results to hardware. Replay consumes recorded adjustments
-rather than performing floating-point inference again.
+mined decisions from constructed numerical probes. Inspect `adapter`,
+`softwareAdapter`, `half` and per-batch `precision`. A software adapter is
+not evidence for physical hardware, and an unavailable precision is untested.
+Replay consumes recorded adjustments rather than performing floating-point
+inference again.
 
 ## Control deployment
 
@@ -235,13 +298,71 @@ successive windows. Reports also include Wasserstein distance, mean, quantile
 and frequency shifts. Intervention-associated preference shifts are labeled
 separately. Drift prompts investigation; it is not evidence of harm.
 
-Hard runtime failures stop authority and quarantine the revision. Operators
-can explicitly `quarantine`, `deprecate` or `retire` an experiment. `mine`
-uses training gaps, disagreements and high-value decisions for matched
-targeted/uniform simulations and a selective fork. Sampling weights are
-training weights, not propensities. `retrain` links a new child to that
-evidence, generates fresh seeds and stops after selection. It neither changes
-the incumbent's status nor inherits test evidence, qualification or deployment.
+### Mine and retrain
+
+`mine ID --full` matches uniform and targeted runs on seeds, workload
+families and populations. It uses training gaps and disagreements to choose
+targets. A separate counterfactual fork diagnoses one valuable decision,
+not extra training labels. Compare each arm with the original checkpoint,
+the baselines and each other on the same **validation groups**. Inspect
+the paired intervals, reasons for missing or uncertain differences and
+cohort exposure: alternatives, unchosen offers and completed, cancelled or
+unresolved selections. Unchosen offers have no observed reward.
+
+The higher mean group score selects the plan; ties favor uniform. Missing
+arm scores or invariant violations block selection. This is a development
+choice, not evidence of superiority. `retrain ID` links a new child to the
+frozen plan, generates fresh seeds and stops after selection. Mined runs
+are training-only (weight 0.5 targeted, 1 uniform), not propensity estimates.
+Mining forks preserve the original logging choices up to the fork and
+apply the cohort filters to the candidate's proposal.
+The child inherits no test evidence, qualification or authority.
+
+### Replace or withdraw a revision
+
+`serving` reports the registry's current synthetic policy, authority and
+eligible fallback. Utility has zero residual authority. A challenger must
+independently qualify and cover the same cohort. With a serving incumbent:
+
+```sh
+node scripts/policy.mjs challenge "$CHALLENGER" --full
+# Only after a win and a separate decision to proceed:
+node scripts/policy.mjs shadow "$CHALLENGER"
+node scripts/policy.mjs activate "$CHALLENGER" --authority 0.1
+node scripts/policy.mjs serving
+```
+
+Use the **first nonzero level in that design**, not necessarily 0.1.
+`challenge` compares it with the incumbent at its actual serving level.
+`seeds.challenge` is a prefix for `simulation.challengeRounds` fresh blocks
+(default two), each the size of `seeds.simulation`. A win is evidence only.
+Changing the incumbent or its authority requires another block. A loss,
+missing observations or an exhausted budget cannot displace the incumbent.
+Activation deprecates the prior champion and preserves its approved level
+as the only potential fallback.
+
+**`incident ID` deliberately stops the serving revision.** It injects an
+inference failure in the registered cohort, checks the decision prefix and
+replays the applied adjustments. Inspect `trigger`, `lastSafe`, `replay`,
+`resulting` and `resultingAuthority`. Hard runtime faults also quarantine
+the policy. If the previous revision is incompatible, retired, quarantined
+or itself fails, utility takes over. An operator can `quarantine ID`,
+`deprecate ID` or `retire ID` with `--reason TEXT`. A serving revision,
+including a restored fallback, cannot be retired. Retirement never releases
+registered seeds or makes an exposed holdout independent again.
+
+`simulation.auditEvery` sets the cadence in monitoring windows (default
+one). Even a batch `drift` stops for each due audit and the final window.
+`audit ID` compares engine, feature schema, Node and selected definitions.
+Stale evidence moves an eligible revision to `Requalify` and removes its
+authority. Register a new study with fresh seeds. `audit OLD --replacement NEW`
+can link a separately qualified revision for the same hypothesis and cohort;
+it cannot clear the old expiry or activate the new model.
+
+`synthesize ID` appends a registry-wide **exploratory** comparison to `ID`.
+It pins each source's history, includes failed gates and missing results,
+and proposes questions and coverage targets. It neither pools unlike designs
+nor supplies fresh evidence. Register any follow-up hypothesis at V0.
 
 ## Inspect a study
 
@@ -254,8 +375,10 @@ not access control against a user who can rewrite the entire directory.
 
 Use `experiment list`, `diagnostics ID`, `dataset-card ID`, `model-card ID`
 and `compare ID OTHER_ID`. `compare` is descriptive, not a new paired test.
-`experiment reproduce ID` checks source and Node identity and reruns the
-scientific operations against artifact hashes without rewriting the study.
+`experiment reproduce ID` checks source, schema and Node identity and reruns
+the scientific operations against artifact hashes without rewriting the
+study. It uses the recorded incumbents, fallbacks and synthesis sources,
+not today's serving policy. Operator decisions and audits are not replayed.
 `diagnostics ID --full` includes the separate `timing` objects for inference
 latency, process memory and per-epoch throughput. These measurements are not
 expected to be bit-reproducible. Keep failed studies too.
