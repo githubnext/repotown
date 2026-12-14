@@ -1,6 +1,6 @@
 # Change risk in RepoTown
 
-**Design proposal, not current behavior.** Can a team ship the same scope
+**Experimental simulation, not a calibrated predictor.** Can a team ship the same scope
 with fewer escaped defects by spreading work across regions instead of
 repeatedly changing the same one? Compare that intervention with investing
 in tests or review. The first changes what gets introduced; the others
@@ -60,7 +60,8 @@ enrollment. For the first experiment:
    fault = draw(200, seed, pull.key, behaviorId, "fault") < tickets
    ```
 
-   Use `strength = 0` as control, `0.5` and `1` as sensitivity arms.
+   `strength = game.simulation.burstStrengthPercent / 100`. Use `0` as
+   control, `0.5` (default) and `1` as sensitivity arms.
    These settings, windows and smoothing are illustrative, not fitted.
    The strongest arm at most doubles the odds. Zero burst restores the
    original ticket threshold exactly, including zero risk at Q=100.
@@ -87,7 +88,7 @@ hidden bugs or their random draws to a rule or player.
 
 ## Measure and challenge the model
 
-Extend the paired workload in `scripts/playbook-study.mjs` for the experiment.
+Run `node scripts/playbook-study.mjs --bursts` for the experiment.
 Its five-day run would never leave cold start. Warm up for seven simulated
 days with identical control traffic, then fork each seed for five workdays.
 Use identical incoming work, IDs, staffing and rule IDs. First replay a
@@ -96,6 +97,24 @@ and merge timing to feed back into history. Compare concentrated vs
 distributed paths at equal breadth, then vary test reach or reviewer
 capacity separately. Report paired differences and 95% bootstrap intervals
 over seeds, not individual defects.
+
+The script replays identical warm-up traffic for each arm: two unmanaged
+merges per domain twelve hours before measurement, no carryover PRs.
+`scheduled` externally merges 20 PRs after one tick, regardless of checks,
+to isolate introduction. `live` starts with the same PRs and 24 issues
+and lets the normal workflow decide when to merge. Each distributed PR
+or issue uses disjoint region names. Names key the random draws, so
+compare each layout with its own zero-strength control. Stronger tests
+are compared with full strength at ordinary coverage.
+
+Across 16 synthetic seeds, half strength raised the initially defective
+share on the fixed schedule by 5.63 percentage points (95% paired bootstrap
+interval 3.44 to 8.13); full strength raised it by 10.63 points. Distributed
+scope showed no change against its control. With live scheduling, half
+strength added 1.79 escaped defects per 100 modeled merges on average,
+with 0.13 fewer merges per run. At full strength, stronger tests reduced
+escapes by 6.29 per 100 and merges by 0.50 per run. These intervals describe
+seed variation, not uncertainty about the real-world effect of churn.
 
 | Question | Measurement |
 | --- | --- |

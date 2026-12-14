@@ -8,6 +8,8 @@ import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
+import { burst, changeHistory, faultTickets } from "../src/engine/playbooks/quality.js";
+import { workDetails } from "../src/engine/playbooks/table.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
 const [triage, review, repair, code, delegate, createIssue, createEpic, assign, place] = C.playbooks;
@@ -1458,6 +1460,8 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
   ticks(advisory, 100);
   assert.equal(advisory.resolve("p").state, "merged");
   assert.ok(Object.values(advisory.playbooks.snapshot().ledger).some(r => r.knownEscaped > 0));
+  assert.equal(advisory.playbooks.snapshot().stats.managedMerges, 1);
+  assert.equal(advisory.playbooks.snapshot().stats.defectiveMerges, 1);
   const full = run(100, 100), b = full.playbooks;
   assert.ok(b.inspect("p").findings.length);
   assert.ok(b.inspect("p").findings.every(f => f.source === "test"));
@@ -1481,6 +1485,65 @@ test("test reach requires an assertion; reviewer findings pay the same as approv
   assert.equal(changes.pay, 2);
   assert.ok(none.playbooks.inspect("p").findings.some(f => f.source === "review"));
   conserved(none.playbooks);
+});
+
+test("burst windows exclude simultaneous, unrelated and expired merges; steady traffic is neutral", () => {
+  const now = 2 * WEEK;
+  const touch = (age, repo = "town", domain = "ui") => ({ time: now - age, repo, domain, regions: ["x"] });
+  const ctx = { now, observingSince: now - WEEK, merges: [
+    touch(0), touch(1), touch(DAY), touch(DAY + 1), touch(WEEK), touch(WEEK + 1), touch(1, "other"), touch(1, "town", "api"),
+  ] };
+  assert.deepEqual(changeHistory(ctx, "town", "ui", ["x"]), [{ region: "x", recent: 2, prior: 2 }]);
+  ctx.observingSince++;
+  assert.deepEqual(changeHistory(ctx, "town", "ui", ["x"]), []);
+  assert.equal(burst({ recent: 2, prior: 12 }), 0);
+  assert.equal(burst({ recent: 1, prior: 0 }), 0);
+  assert.equal(burst({ recent: 2, prior: 0 }), 1);
+  for (let q = 0; q <= 100; q++) {
+    assert.equal(faultTickets(q, 1, 0), 100 - q);
+    assert.equal(faultTickets(q, 0, 100), 100 - q);
+  }
+  assert.equal(faultTickets(80, 1, 100), 36);
+  assert.equal(faultTickets(80, 0.5, 100), 27);
+});
+
+test("merge bursts freeze before enrollment, survive reload and expire for replacement heads", () => {
+  const options = { ...game({ coverage: coverage(0) }), seed: 5, step: 0.25 };
+  const pull = id => ({ ...green(id), health: 80, state: "open", work: { regions: ["shared"], head: "first" } });
+  const input = data({ pulls: [pull("a"), pull("b")] });
+  const w = C.createWorld(input, options);
+  w.playbooks.enable(triage, both);
+  ticks(w, 7 * 80 - 1);
+  for (const p of input.pulls) p.state = "merged";
+  w.update(input);
+  w.step();
+  const copy = restore(json(saveOf(w)), options);
+  input.pulls.push(pull("target"));
+  for (const world of [w, copy]) {
+    world.update(input);
+    assert.deepEqual(world.playbooks.inspect("target").history, [{ region: "shared", recent: 2, prior: 0 }]);
+    assert.ok(workDetails(world, world.model.byId.get("target")).some(([name]) => name === "Merges at opening: shared"));
+    ticks(world, 7 * 80);
+    assert.deepEqual(world.playbooks.save().merges, []);
+    assert.equal(world.playbooks.inspect("target").history[0].recent, 2);
+  }
+  const saved = json(saveOf(copy));
+  const reloaded = restore(saved, options);
+  // Seed 5 draws 22: above the quiet threshold of 20, below the burst threshold of 27.
+  const control = json(saved);
+  control.playbooks.config.burstStrengthPercent = 0;
+  for (const [world, expected] of /** @type {const} */ ([[copy, 1], [restore(saved, options), 1], [restore(control, options), 0]])) {
+    world.playbooks.enable(review, both);
+    world.step();
+    assert.equal(world.playbooks.save().items.find(([id]) => id === "target")[1].bugs.length, expected);
+    conserved(world.playbooks);
+  }
+  saved.playbooks.items.find(([id]) => id === "target")[1].history[0].recent = -1;
+  assert.throws(() => restore(saved, options), /pull history/);
+  input.pulls.at(-1).work.head = "replacement";
+  reloaded.update(input);
+  assert.equal(reloaded.playbooks.inspect("target").history[0].recent, 0);
+  assert.equal(reloaded.playbooks.snapshot().stats.managedMerges, 0);
 });
 
 test("category mixtures partition a single fault at every quality; detection outcomes are exhaustive", () => {
