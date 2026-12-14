@@ -742,12 +742,28 @@ IDs for the people, and change `head` when replacing a revision. See the
 [scenario fields and constraints](playbooks.md#build-the-surrounding-town).
 
 Click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
-repository details. Hover over an abbreviated star count (for example, `5.8k`)
+its details. Town Hall opens on **Team** when people are enabled. Select
+**Code** for repository details, CI, stars and source files.
+Hover over an abbreviated star count (for example, `5.8k`)
 for the exact number. The dialog shows `0` for zero stars and hides the button when
 the count is unknown. In a simulation, click the count to add a star for this
 view and **Starred** to remove it. Public and read-only repositories show the
 count without allowing changes. GitHub supplies it with the regular snapshot,
 without a separate request or timer.
+
+Open **Team** in Town Hall to use the same crafting table as Agentic
+Workflows. Pick up a resident from the grid and select the book in the
+result slot to edit their playbooks. Escape puts a held tile back.
+
+To change the team, drag Mona or Ducky from **Inventory** to an open slot,
+or select the avatar and then the slot. Move a teammate back to inventory
+to remove them. Shift-click or Shift+Enter quick-moves a tile. Review the
+changes under the grid, then choose the checkmark or **Apply team changes**.
+Closing Town Hall discards unapplied changes. New residents start idle.
+Removing a resident clears their assignments, not the shared playbooks.
+Finish active work, meetings and on-call duties first. Manage a shared
+team in its home town and bring away residents back before removing them.
+Guides and coding agents appear in the grid but cannot be edited or removed.
 
 Choose **Browse source** in Town Hall to explore the default branch without
 leaving the town. Open a folder or file, then use **Back** to return to its

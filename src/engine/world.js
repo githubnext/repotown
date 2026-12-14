@@ -97,6 +97,7 @@ function createWorld(state, gameInput, options = {}) {
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
   const meets = simulated && game.simulation.meetings.length > 0;
   let portal = null, teamHome = false;
+  let nextResident = 1;
   const away = new Set();
   function furnish(next, entities, previous) {
     const tiles = [];
@@ -570,6 +571,35 @@ function createWorld(state, gameInput, options = {}) {
       version++;
     },
     isAway: id => away.has(id),
+    get canManageTeam() {
+      return !!playbooks && game.features.npcEditor && !options.replicated && !options.history && (!portal || teamHome);
+    },
+    updateTeam(removals, avatars) {
+      if (!world.canManageTeam) fail("Team editing is unavailable in this town");
+      const leaving = new Set(removals);
+      if (avatars.some(avatar => !AVATARS.includes(avatar))) fail("Choose a resident avatar");
+      const people = model.people.filter(p => !leaving.has(p.id));
+      if (people.length + avatars.length > MAX_PEOPLE) fail(`The team is full (${MAX_PEOPLE} people)`);
+      for (const id of leaving) {
+        if (!resident(id) || playbooks.busy(id) || (production && production.capacity(id) < 1))
+          fail(`${id} cannot leave. Only available residents can leave after active work, meetings or on-call duties.`);
+      }
+      const byId = new Map(model.byId);
+      for (const id of leaving) {
+        playbooks.removeResident(id);
+        byId.delete(id);
+      }
+      const added = avatars.map(avatar => {
+        let id;
+        do { id = `${avatar}-${nextResident++}`; } while (model.byId.has(id) || plan.lots.has(id) || npcs.has(id));
+        const person = { id, kind: "person", avatar, label: "Contributor", visits: [], script: "idle" };
+        byId.set(id, person);
+        people.push(person);
+        return id;
+      });
+      update({ ...model, byId, people, flows: model.flows.filter(f => !leaving.has(f.from) && !leaving.has(f.to)) });
+      return added;
+    },
     travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.available(id))),
     teleport(id, to) {
       if (!portal || !to?.portal || to === world || !world.travelers().includes(id))

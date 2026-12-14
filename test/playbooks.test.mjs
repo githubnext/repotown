@@ -26,6 +26,41 @@ const claims = b => b.snapshot().trace.filter(e => e.type === "claimed");
 const restore = (save, options) => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
 const corpus = [...C.playbooks, ...EXAMPLES.map(e => e.manifest)];
 
+test("team changes survive saves and remove only the departing resident's assignments", () => {
+  const w = C.createWorld(data({ issues: [{ id: "ducky-1" }], flows: [{ from: "mona", to: "branch" }] }), game());
+  const [id] = w.updateTeam([], ["ducky"]);
+  assert.notEqual(id, "ducky-1");
+  assert.equal(w.npc(id).script, "idle");
+  w.playbooks.enable(triage, ["mona", { id, priority: 8 }]);
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(code, both);
+  w.playbooks.disable(code.id);
+  w.updateTeam(["mona"], []);
+  const copy = restore(json(saveOf(w)), game());
+  assert.ok(!copy.npc("mona"));
+  assert.ok(copy.playbooks.roster().includes(id));
+  assert.deepEqual(copy.model.flows, []);
+  const entries = new Map(copy.playbooks.entries().map(book => [book.manifest.id, book]));
+  assert.deepEqual(entries.get(triage.id).developers, [{ id, priority: 8 }]);
+  assert.equal(entries.get(review.id).enabled, false);
+  assert.equal(entries.get(code.id).enabled, false);
+  assert.deepEqual(entries.get(code.id).developers, [{ id: "ducky" }]);
+});
+
+test("locked teams and residents with active claims cannot be changed", () => {
+  const locked = C.createWorld(five(), { ...game(), features: { npcEditor: false } });
+  assert.throws(() => locked.updateTeam([], ["ducky"]), /Team editing/);
+  assert.throws(() => locked.updateTeam(["mona"], []), /Team editing/);
+  const w = C.createWorld(five(), game());
+  w.playbooks.enable(triage, ["ducky"]);
+  w.step();
+  const before = w.playbooks.save();
+  assert.ok(before.jobs.length);
+  assert.throws(() => w.updateTeam(["mona", "ducky"], ["ducky"]), /active work/);
+  assert.ok(w.npc("mona"));
+  assert.deepEqual(w.playbooks.save(), before);
+});
+
 test("the typed projection preserves all gallery programs, including explicit and omitted models", () => {
   assert.equal(new Set(corpus.map(book => book.id)).size, 15);
   for (const input of corpus) {

@@ -221,6 +221,12 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-sr button{display:block;width:100%;text-align:left;margin:2px 0}.ccity-sr h3{margin:4px 6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-wf{--_wf-surface:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));--_wf-control:color-mix(in srgb,var(--_cc-fg) 7%,var(--_cc-bg));--_wf-hover:color-mix(in srgb,var(--_cc-fg) 12%,var(--_cc-bg));--_wf-focus:var(--city-info,light-dark(#0969da,#2f81f7));--_wf-selected:color-mix(in srgb,var(--_wf-focus) 14%,var(--_cc-bg));--_wf-s:clamp(32px,min(7vmin,11cqw),56px);container-type:inline-size;position:absolute;z-index:6;top:50%;left:50%;transform:translate(-50%,-50%);width:min(780px,calc(100% - 20px));max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 0 0 100vmax #01040980,0 8px 24px #01040966;overflow:auto;overscroll-behavior:contain;color-scheme:dark;font-size:13px}
 .ccity-light .ccity-wf{color-scheme:light}
+.ccity-details .ccity-wf[data-table=hall]{position:relative;inset:auto;transform:none;width:100%;max-height:none;padding:12px 0 0;border:0;box-shadow:none;overflow:visible}
+.ccity-details .ccity-wf p{margin-bottom:0}.ccity-details .ccity-wf .ccity-wf-recipe{margin-top:8px}
+.ccity-wf[data-table=hall] .ccity-face{width:calc(var(--_wf-s)*.72);height:calc(var(--_wf-s)*.72);pointer-events:none}
+.ccity-details .ccity-wf[data-table=hall] .ccity-wf-slot{color:inherit}
+.ccity-wf[data-table=hall] .ccity-wf-recipe:empty{display:none}
+.ccity-wf[data-table=hall] .ccity-wf-foot [hidden]{display:none}
 .ccity-wf[hidden],.ccity-wf-book[hidden],.ccity-wf-panel[hidden],.ccity-wf-fields[hidden],.ccity-wf-tip[hidden],.ccity-wf-cursor[hidden]{display:none}
 .ccity-wf h2{margin:0;font:600 16px/1.5 var(--sans,system-ui,sans-serif)}
 .ccity-wf h3,.ccity-wf h4,.ccity-wf-book label{display:block;margin:0 0 6px;font:600 13px/1.5 var(--sans,system-ui,sans-serif)}.ccity-wf h4{margin-top:8px;font-size:12px;color:var(--_cc-muted)}

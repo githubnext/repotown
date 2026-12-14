@@ -197,7 +197,7 @@ const AGENT = {
  *   exporter.kept(entity), the parts of the file kept as
  *   written, and save: { label, title, dirty(entity), run(entity) => promise of a status line } for the Propose button.
  * Returns { el, kind, open(id), close(), cancel() => whether a held block was dropped, refresh(), get id() }.
- * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").residentProfile>} [profile]
+ * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").residentProfile> | ReturnType<typeof import("./ui/team.js").teamProfile>} [profile]
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
@@ -222,7 +222,7 @@ function createEditor(env, profile = AGENT) {
   const label = key => { const { block } = blockOf(key); return block ? `${profile.yaml(key)} \u00B7 ${block[0]}` : key; };
   const keyed = text => h("span", { class: "ccity-wf-key" }, text);
   const item = (oct, tint) => craftItem(h, octicon(oct, "currentColor"), tone(tint));
-  const icon = key => { const { block } = blockOf(key); return item(block[1], block[2]); };
+  const icon = key => { const { block } = blockOf(key); return env.embedded?.icon(key) ?? item(block[1], block[2]); };
 
   const meta = h("p", { class: "ccity-wf-meta" });
   const closeButton = h("button", { type: "button", class: "ccity-wf-x", "data-act": "close", title: "Close (Escape)", "aria-label": "Close the crafting table (Escape)" }, octicon("x", "currentColor"));
@@ -288,9 +288,14 @@ function createEditor(env, profile = AGENT) {
       : st.id === "recipes" ? [recipeList, reviewPanel]
       : st.id === "search" ? [textBox(search), h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown]))]));
-  const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, "data-table": profile.kind,
+  const el = h("div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
+    ...(!env.embedded && { role: "dialog", "aria-modal": "true", "aria-labelledby": header.id }),
     ...(readOnly ? { "data-readonly": "true" } : {}), hidden: true },
-    header.el, tabs, ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), cursor);
+    ...(!env.embedded ? [header.el, tabs] : []), ...Object.values(panels), custom.summary, h("div", { class: "ccity-wf-foot" }, status, custom.action, saveButton), cursor);
+  if (env.embedded) {
+    panels[profile.home].removeAttribute("role");
+    panels[profile.home].removeAttribute("aria-labelledby");
+  }
 
   const entity = () => (id && world.model.byId.get(id)?.kind === profile.kind ? world.model.byId.get(id) : null);
   const station = sid => SHOWN.find(st => st.id === sid);
@@ -300,7 +305,7 @@ function createEditor(env, profile = AGENT) {
   const fits = (st, key, spec) => !(world.live && key === "out:enqueue") && (!st.available || st.available(key, spec, jobOf(spec)));
   const offered = (st, key, spec) => {
     const { prefix, id } = blockOf(key);
-    return (prefix !== "model" || !isAutoModel(id)) && fits(st, key, spec);
+    return (prefix !== "model" || !isAutoModel(id)) && fits(st, key, spec) && (!env.embedded || env.embedded.inInventory(key));
   };
   function layout(st, spec) {
     const list = st.read(spec, jobOf(spec));
@@ -338,7 +343,7 @@ function createEditor(env, profile = AGENT) {
   function hold(key, from) {
     if (readOnly) return;
     held = { key, from };
-    note = `Holding ${label(key)}: choose a slot, or click the inventory or press Escape to put it back`;
+    note = env.embedded ? "" : `Holding ${label(key)}: choose a slot, or click the inventory or press Escape to put it back`;
   }
   function placeAt(st, i) {
     const e = entity();
@@ -358,7 +363,7 @@ function createEditor(env, profile = AGENT) {
       if (occupant && blockOf(occupant).prefix !== prefix && gone(st, pos, occupant)) { note = needNote(occupant); render(); return; }
       pos[i] = key;
       held = occupant && !(st.one.includes(prefix) && blockOf(occupant).prefix === prefix) ? { key: occupant, from: null } : null;
-      if (held) note = `Swapped: now holding ${label(held.key)}`;
+      if (held && !env.embedded) note = `Swapped: now holding ${label(held.key)}`;
     }
     commit(st, pos);
   }
@@ -387,7 +392,7 @@ function createEditor(env, profile = AGENT) {
       const free = st.slots ? st.slots.indexOf(prefix) : j >= 0 ? j : pos.indexOf(null);
       if (free < 0) { note = `The ${st.title} grid is full: take a block out first`; render(); return; }
       pos[free] = key;
-      note = `Added ${label(key)}`;
+      if (!env.embedded) note = `Added ${label(key)}`;
     }
     commit(st, pos);
   }
@@ -422,7 +427,8 @@ function createEditor(env, profile = AGENT) {
   function run() {
     const e = entity();
     if (!e || readOnly) return;
-    const { ok, note: why } = profile.dispatch(world, e);
+    const { ok, note: why } = profile.dispatch(world, e, held?.key);
+    if (ok && env.embedded) held = null;
     note = why;
     render(); env.onDispatch?.(ok);
   }
@@ -463,7 +469,8 @@ function createEditor(env, profile = AGENT) {
   }
 
   function slotButton(key, attrs, name = "") {
-    return craftSlot(h, icon(key), { draggable: readOnly ? "false" : "true", ...attrs }, name);
+    const locked = env.embedded?.locked(key);
+    return craftSlot(h, icon(key), { draggable: !readOnly && !locked, ...(locked && { disabled: true }), ...attrs }, name);
   }
   function renderGrid(st, spec) {
     const pos = layout(st, spec);
@@ -482,7 +489,7 @@ function createEditor(env, profile = AGENT) {
       const row = (items, routers = false) => h("div", { class: `ccity-wf-row${routers ? " ccity-wf-router-row" : st.labels ? " ccity-wf-named" : ""}` }, ...items.map(key =>
         slotButton(key, { "data-inv": key, "data-block": key, "data-key": `inv:${key}`, "aria-pressed": String(crafted.includes(key)), "aria-label": label(key) },
           routers ? MODEL_ROUTERS[blockOf(key).id] : st.labels ? blockOf(key).block[0] : "")));
-      if (st.labels) return [row(choices)];
+      if (st.labels || env.embedded) return [row(choices)];
       if (prefix === "model") {
         const routers = [], pinned = [];
         for (const key of choices) (Object.hasOwn(MODEL_ROUTERS, blockOf(key).id) ? routers : pinned).push(key);
@@ -510,7 +517,7 @@ function createEditor(env, profile = AGENT) {
     header.render(e);
     meta.replaceChildren(...profile.meta(e, keyed));
     meta.title = profile.metaTitle?.(e) || "";
-    const s = profile.status(world, e.id), counts = profile.counts(spec, s, job);
+    const s = profile.status(world, e.id, held?.key), counts = profile.counts(spec, s, job);
     tabs.replaceChildren(...orderedTabs.map(st => h("button", { type: "button", role: "tab", id: `ccity-wf-tab-${n}-${st.id}`, "data-tab": st.id, "data-key": `tab:${st.id}`,
       "aria-selected": String(tab === st.id), "aria-controls": panels[st.id].id, tabindex: tab === st.id ? "0" : "-1", title: st.title },
     octicon(st.icon, "currentColor"), h("span", {}, st.tab || st.title), ...(counts[st.id] ? [h("span", { class: "ccity-wf-badge" }, String(counts[st.id]))] : []))));
@@ -524,7 +531,7 @@ function createEditor(env, profile = AGENT) {
       result.disabled = !!r.disabled;
       result.classList.toggle("ccity-wf-running", !!r.running);
       result.title = readOnly ? "Read only" : r.title;
-      result.setAttribute("aria-label", readOnly ? `${profile.kind === "run" ? "Actions workflow" : e.farm ? "Farm" : "Agent factory"}, read only: ${lines[st.id].textContent}` : r.aria);
+      result.setAttribute("aria-label", readOnly && !env.embedded ? `${profile.kind === "run" ? "Actions workflow" : e.farm ? "Farm" : "Agent factory"}, read only: ${lines[st.id].textContent}` : r.aria);
     }
     custom.fill(spec, s, tab, doc);
     if (tab === "search") {
@@ -642,7 +649,7 @@ function createEditor(env, profile = AGENT) {
   el.addEventListener("drop", e => {
     for (const o of el.querySelectorAll(".ccity-wf-over")) o.classList.remove("ccity-wf-over");
     const t = dropTarget(e), [from, key] = (e.dataTransfer?.getData(DRAG) || "").split(/\|(.*)/s), st = STATION_OF[blockOf(key || "").prefix];
-    if (!t || !key || !st || readOnly) return;
+    if (!t || !key || !st || readOnly || !blockOf(key).block || env.embedded?.locked(key)) return;
     e.preventDefault();
     if (st.id !== tab) { quickMove(key); return; }
     held = { key, from: from === "" ? null : Number(from) };
@@ -664,6 +671,7 @@ function createEditor(env, profile = AGENT) {
     get id() { return el.hidden ? null : id; },
     setBlocks(prefix, blocks) {
       GROUPS[prefix][2] = Object.assign(Object.create(null), blocks);
+      if (held && !blockOf(held.key).block) { held = null; note = ""; }
       api.refresh();
     },
     setRecipes(all) {
@@ -682,7 +690,7 @@ function createEditor(env, profile = AGENT) {
       id = e.id; note = ""; held = null; reviewing = null; el.hidden = false; render();
       if (tab === "recipes") renderRecipes();
       if (opening) env.onOpen?.(e);
-      (tabs.querySelector("[aria-selected=true]") || closeButton).focus({ preventScroll: true });
+      if (!env.embedded) (tabs.querySelector("[aria-selected=true]") || closeButton).focus({ preventScroll: true });
       return true;
     },
     // Escape first drops the held block back where it came from, like closing a Minecraft inventory with an item in hand.
