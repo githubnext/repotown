@@ -758,6 +758,8 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   }
   assert.equal(await evaluate(`document.querySelector('.ccity-minimap summary').title`), "Minimap (N)");
   assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
+  const conversation = () => evaluate(`RepoTown.query("town", { what: "chat", match: "/triage p" })`);
+  assert.partialDeepStrictEqual(await conversation(), { busy: true, total: 1, items: [{ who: "You", text: "/triage p" }] });
   await evaluate("window.releaseClover()");
   const answer = await evaluate(`(async () => {
     const log = document.querySelector(".clover-log");
@@ -765,6 +767,9 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
     return [log.textContent, log.querySelector("b") === null, log.querySelector("a")?.href];
   })()`);
   assert.match(answer[0], /Reply: <b>\/triage p<\/b> deployment/);
+  const replied = await conversation();
+  assert.equal(replied.busy, false);
+  assert.deepEqual(replied.items.map(row => row.who), ["Clover", "You"]);
   assert.deepEqual(answer.slice(1), [true, "https://github.com/octo/demo/issues/1"]);
   await key("t", "KeyT", 84, "t");
   assert.equal(await evaluate("document.activeElement.value"), "");

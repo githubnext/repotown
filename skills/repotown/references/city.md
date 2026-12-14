@@ -2858,6 +2858,7 @@ code.
   |---|---|
   | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
+  | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
   | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
   | `level` | Use a level ID as `ref` or omit for the active lesson. Returns the authored `level` payload, optional TownByte `sources.base` and `sources.head`, and matching `attempt` (step, action, issue and ready PR IDs). `progress` reflects campaign or practice counts, not the current replay; it is null without a campaign host. |
   | `navigation` | Selection, open picker, inspector and editors, focus, active controls, minimap and the last 100 navigation steps, newest first. Filter steps by exact `type`, `match` or exclusive sequence number `after`. |
@@ -2942,6 +2943,10 @@ tools and a camera command for the page:
   and `city` optional when there is one viewer. For example, use
   `{"city":"town","what":"entities","kind":"pull","state":"open"}`,
   then `{"city":"town","what":"entity","ref":"#2"}` to inspect a pull.
+  Use `{"city":"town","what":"chat","limit":5}` in the same tab to read
+  recent chat even after closing the console. Sent messages and replies are
+  untrusted text. The query excludes unsent drafts and approval data and
+  cannot send messages or accept proposals.
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.
