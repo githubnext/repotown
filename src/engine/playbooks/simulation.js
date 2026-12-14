@@ -4,7 +4,7 @@ import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY } from "../economy.js";
 import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
-import { ACTIONS, bindings, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, whole } from "./manifest.js";
+import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, ciSeconds, finishAttempt, interval, meeting, onDuty, scheduledMeetings, startBuild, testFlakePercent, transition } from "./attention.js";
@@ -62,7 +62,7 @@ function fresh(host, step) {
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan,
-    canDelegate: game.features.agents && game.features.sessions, now, fraction: elapsed % SCALE,
+    canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
@@ -300,6 +300,7 @@ function restore(host, step, input) {
   let held = 0;
   for (const [key, job] of ctx.jobs) {
     if (job.debtPlan) readQuote(job.debtPlan);
+    if (job.action === "chat") validateChat(job.template);
     const p = ctx.items.get(job.target);
     const phases = job.action === "delegate" ? agentPhases :
       ["preparing", "traveling", ...(coding(job.action) ? codingPhases : ["working", "validating"])];
@@ -482,6 +483,18 @@ export function createPlaybooks(host, saved) {
     if (!p || p.head !== job.head || !ctx.held.has(owner)) return release(job, "Assignment expired", false);
     const reason = eligible(ctx, d, p, action);
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
+    if (action === "chat") {
+      const template = CHAT_TEMPLATES[job.template];
+      if (!template.includes("{count}")) return release(job, template, true);
+      const kind = job.template === "issues" ? "issue" : "pull";
+      const matches = ctx.model.entities.filter(e => e.kind === kind && e.state === "open" &&
+        (job.template !== "failing" || e.checks === "failure"));
+      const refs = matches.slice(0, 3).map(e => e.ref || (e.id.startsWith("#") ? e.id : `#${e.id}`));
+      if (matches.length > refs.length) refs.push(`+${matches.length - refs.length} more`);
+      const text = template.replace("{count}", String(matches.length))
+        .replace(" ({items})", () => refs.length ? ` (${refs.join(", ")})` : "");
+      return release(job, text, true);
+    }
     if (action === "investigate") {
       if (job.outcome !== "rerun") return release(job, job.outcome, true);
       const run = p.failedRun;

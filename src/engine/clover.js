@@ -1,9 +1,11 @@
 import { elements } from "./dom.js";
+import { AVATARS, residentName } from "./catalog.js";
+import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query } from "./debug.js";
 import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
-import { parseRef } from "./refs.js";
+import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { townGuide } from "./guide.js";
 import { asksForChange } from "./commands.js";
@@ -12,6 +14,7 @@ import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 
 const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
 const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
+const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
 
@@ -34,7 +37,9 @@ function describeLesson(city, command, argument) {
 }
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
-const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|${githubUrl.source}|:([a-z][a-z0-9-]*):`, "gi");
+const shorthand = /(?<=^|[\s([{,:<])(?:(?:[a-z0-9-]{1,39}\/(?!\.{1,2}#)[a-z0-9_.-]{1,100})?#|GH-)[1-9]\d{0,14}\b/i;
+const plainToken = new RegExp(`${githubUrl.source}|\`[^\`]*\`|(?<ref>${shorthand.source})`, "gi");
+const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${plainToken.source}`, "gi");
 
 function reference(label, href) {
   const number = /^https:\/\/github\.com\//i.test(href) ? parseRef(href).number : 0;
@@ -46,15 +51,18 @@ function reference(label, href) {
 function inline(text, format) {
   const parts = [];
   let offset = 0;
-  for (const match of text.matchAll(format ? cloverToken : githubUrl)) {
-    const [source, label, href, code] = match;
+  for (const match of text.matchAll(format ? cloverToken : plainToken)) {
+    const [source, label, href] = match;
+    const { icon: code, ref } = match.groups;
+    if (source.startsWith("`")) continue;
     if (offset < match.index) parts.push(text.slice(offset, match.index));
     offset = match.index + source.length;
     if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
     else if (code) {
       const icon = code === "smile" ? "smiley" : code;
       parts.push(Object.hasOwn(OCTICONS, icon) ? { icon, label: code.replaceAll("-", " ") } : source);
-    } else {
+    } else if (ref) parts.push({ ref });
+    else {
       const url = source.replace(/[.,;!?]+$/, "");
       parts.push({ href: url });
       offset = match.index + url.length;
@@ -103,7 +111,20 @@ export async function cloverConsole(viewer, key, footer) {
       "Type a command or skill followed by your request, then press Enter.",
     ].filter(Boolean).join("\n")],
   ]);
-  const commands = [...new Set([...builtins.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
+  const weatherUsage = `/weather <${weatherTypes.join("|")}|auto>`;
+  /** @type {Map<string, {level: number, run: (args: string) => string}>} */
+  const localCommands = new Map([...builtins].map(([name, text]) => [name, { level: PLAYER, run: () => text }]));
+  localCommands.set("/list", { level: PLAYER, run: () => {
+    const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
+    return `Residents (${names.length}): ${names.join(", ") || "none"}`;
+  } });
+  localCommands.set("/weather", { level: WORLD_COMMAND, run: value => {
+    if (!weatherTypes.includes(value) && value !== "auto") return `Usage: ${weatherUsage}`;
+    if (!viewer.world.production || !viewer.world.setWeather) return "Weather requires an active local production simulation.";
+    viewer.world.setWeather(value === "auto" ? null : value);
+    return `Production weather: ${value}.`;
+  } });
+  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
@@ -127,6 +148,19 @@ export async function cloverConsole(viewer, key, footer) {
 
   function renderPart(part) {
     if (typeof part === "string") return part;
+    if (part.ref) {
+      const ref = part.ref.replace(/^GH-(?=\d+$)/i, "#");
+      const item = resolveRef(viewer.model, ref);
+      if (item?.kind === "issue" || item?.kind === "pull") {
+        return h("button", { type: "button", class: "clover-ref", title: item.label,
+          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref);
+      }
+      const { repo, number } = parseRef(ref);
+      const target = repo || (viewer.model.host === "https://github.com" && viewer.model.repo);
+      if (!target) return part.ref;
+      const href = urlOf({ kind: "issue", number }, "https://github.com", target);
+      return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, part.ref);
+    }
     if (part.src) return imagePreview(h, part);
     if (part.icon) return octiconSvg(host.ownerDocument, OCTICONS[part.icon], "currentColor", part.label);
     const { href, label, title, id } = part;
@@ -158,6 +192,29 @@ export async function cloverConsole(viewer, key, footer) {
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
+  // The input path supplies the permission level, never a resident ID, job or message field.
+  function runLocal(text, level) {
+    const [name, ...args] = text.split(/\s+/);
+    const command = localCommands.get(name);
+    if (!command || (args.length && builtins.has(name))) return false;
+    if (level < command.level) message("Clover", `${name} requires an operator.`);
+    else if (args.length && name === "/list") message("Clover", `Usage: ${name}`);
+    else {
+      try {
+        const reply = command.run(args.join(" "));
+        message("Clover", name === "/help" ? `${reply}\n/list for residents · ${weatherUsage} (operator only)` : reply);
+      } catch (error) {
+        message("Clover", error.message);
+      }
+    }
+    return true;
+  }
+  viewer.world.on("playbook:completed", ({ action, owner, result }) => {
+    if (action !== "chat") return;
+    const person = viewer.model.byId.get(owner);
+    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result);
+    if (result.startsWith("/") && !runLocal(result, PLAYER)) message("Clover", "That command is unavailable to NPCs.");
+  });
   function replaceDraft(value) {
     input.value = value;
     // Notify the field controls without restarting the current Tab completion cycle.
@@ -364,10 +421,7 @@ export async function cloverConsole(viewer, key, footer) {
     if (!text || text === "/") return;
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
-    if (local) {
-      message("Clover", local);
-      return;
-    }
+    if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
     const lesson = levelCommand.exec(text);
     if (lesson) {
       guiding = false;

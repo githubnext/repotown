@@ -742,7 +742,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate("document.activeElement.value"), "/");
   assert.deepEqual(await evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`),
-    ["/help", "/controls", "/skills", "/review", "/plan", "/clover", "/research", "/triage", "/levels", "/level"]);
+    ["/help", "/controls", "/skills", "/list", "/weather", "/review", "/plan", "/clover", "/research", "/triage", "/levels", "/level"]);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
   assert.equal(await evaluate("document.activeElement.value"), "/triage ");

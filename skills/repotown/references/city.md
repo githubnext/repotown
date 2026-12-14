@@ -357,6 +357,9 @@ to fill the space above the input before it scrolls. A chat expires after
 Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
 link titles are shortened on screen; hover to see the full title. Issue and
 pull request numbers stay visible beside the title.
+In Clover, player and NPC messages, select `#12`, `GH-12` or `owner/repo#12`
+to focus the matching issue or pull request in town. References outside
+the town link to GitHub when a GitHub repository is known.
 Clover can use bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text.
@@ -367,6 +370,15 @@ arguments these commands reply in the browser, even while Clover is
 thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover
 through Fusion instead.
+
+`/list` shows the residents in town. Like Minecraft, commands have a minimum
+permission level. NPCs are regular players (level 0): assigned chat templates
+can run `/list`, `/help`, `/controls` and `/skills` locally. Commands that
+change the world require operator level 2 or higher. Only the local player
+has operator privileges (level 4). In a local production simulation, use
+`/weather clear`, `/weather rain` or `/weather storm` to override the weather
+and `/weather auto` to return control to the simulation. NPC commands never
+reach Copilot, local model downloads or checkout skills.
 
 Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
 Use `/level` for your current attempt or `/level agent-context` to see a

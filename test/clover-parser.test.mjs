@@ -52,6 +52,16 @@ test("Clover parses multiple adjacent references and preserves the prose around 
   ]);
 });
 
+test("GitHub shorthand works in Clover, player and resident messages", () => {
+  for (const format of [true, false]) {
+    assert.deepEqual(parseCloverMessage("See (#41, octo/demo#36) and GH-7.", format), [{ parts: [
+      "See (", { ref: "#41" }, ", ", { ref: "octo/demo#36" }, ") and ", { ref: "GH-7" }, ".",
+    ] }]);
+    const text = "C#12 #0 #123abc #1234567890123456 `see #42` \\#4 https://example.org/a#12 octo/..#9";
+    assert.deepEqual(parseCloverMessage(text, format), [{ parts: [text] }]);
+  }
+});
+
 test("Clover leaves sentence punctuation outside bare URLs without losing query strings or anchors", () => {
   const search = `${repo}/issues?q=is%3Aopen&sort=created#results`;
   assert.deepEqual(parts(`(${pull}), ${search}; ${pages}...`), [
